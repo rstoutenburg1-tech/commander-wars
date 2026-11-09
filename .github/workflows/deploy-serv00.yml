@@ -1,0 +1,73 @@
+# Manual deploy to Serv00. Run it from the Actions tab between play sessions:
+# restarting the server ends active lobbies and matches (they live in memory).
+#
+# One-time setup (docs/serv00-hosting.md):
+#   Repository variables: SERV00_HOST, SERV00_USER, SERV00_DOMAIN
+#   Repository secret:    SERV00_SSH_KEY  (private key whose .pub is in Serv00's ~/.ssh/authorized_keys)
+#   Optional secret:      SERV00_KNOWN_HOSTS (pinned host key; otherwise it is fetched with ssh-keyscan)
+name: Deploy to Serv00
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Restarting ends any lobbies or matches in progress. Type "deploy" to continue.
+        required: true
+
+concurrency:
+  group: serv00-deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    if: inputs.confirm == 'deploy'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.19.0
+
+      - name: Install locked dependencies
+        run: npx --yes pnpm@11.19.0 install --frozen-lockfile
+
+      - name: Test
+        run: npx --yes pnpm@11.19.0 test
+
+      - name: Build client and bundled server
+        run: npx --yes pnpm@11.19.0 build && npx --yes pnpm@11.19.0 package:serv00
+
+      - name: Smoke-test the release without node_modules
+        run: |
+          work=$(mktemp -d) && cp -r release/serv00/. "$work/" && cd "$work"
+          PORT=8790 node app.js & pid=$!
+          for i in $(seq 1 20); do curl -fsS http://127.0.0.1:8790/health && break; sleep 0.5; done
+          curl -fsS http://127.0.0.1:8790/ | grep -q '<div'
+          kill $pid
+
+      - name: Configure SSH
+        env:
+          SERV00_SSH_KEY: ${{ secrets.SERV00_SSH_KEY }}
+          SERV00_KNOWN_HOSTS: ${{ secrets.SERV00_KNOWN_HOSTS }}
+          SERV00_HOST: ${{ vars.SERV00_HOST }}
+        run: |
+          test -n "$SERV00_SSH_KEY" || { echo "Add the SERV00_SSH_KEY repository secret"; exit 1; }
+          test -n "$SERV00_HOST" || { echo "Add the SERV00_HOST repository variable"; exit 1; }
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$SERV00_SSH_KEY" > ~/.ssh/serv00 && chmod 600 ~/.ssh/serv00
+          if [ -n "$SERV00_KNOWN_HOSTS" ]; then printf '%s\n' "$SERV00_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          else ssh-keyscan -T 15 "$SERV00_HOST" > ~/.ssh/known_hosts; fi
+
+      - name: Deploy and restart
+        env:
+          SERV00_HOST: ${{ vars.SERV00_HOST }}
+          SERV00_USER: ${{ vars.SERV00_USER }}
+          SERV00_DOMAIN: ${{ vars.SERV00_DOMAIN }}
+        run: |
+          export SERV00_SSH_OPTS="-i $HOME/.ssh/serv00 -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
+          bash scripts/deploy-serv00.sh

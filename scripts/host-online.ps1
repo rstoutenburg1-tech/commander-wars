@@ -30,7 +30,7 @@ try {
     try { $health = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/health" -TimeoutSec 2; $running = $health.ok -eq $true -and $health.game -eq 'commander-wars' } catch { }
     if (-not $running) {
         $env:PORT = [string]$Port
-        $gameServer = Start-Process -FilePath (Get-Command node).Source -ArgumentList '--import','tsx','server/index.ts' -WorkingDirectory $gameRoot -WindowStyle Hidden -RedirectStandardOutput 'test-results\online-server.log' -RedirectStandardError 'test-results\online-server-error.log' -PassThru
+        $gameServer = Start-Process -FilePath (Get-Command node).Source -ArgumentList 'dist-server/server.mjs' -WorkingDirectory $gameRoot -WindowStyle Hidden -RedirectStandardOutput 'test-results\online-server.log' -RedirectStandardError 'test-results\online-server-error.log' -PassThru
         for ($attempt = 0; $attempt -lt 30; $attempt++) {
             if ($gameServer.HasExited) { throw 'Game server could not start. Check test-results/online-server-error.log.' }
             try { $health = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/health" -TimeoutSec 1; if ($health.ok -and $health.game -eq 'commander-wars') { $running = $true; break } } catch { }

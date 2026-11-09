@@ -4,3 +4,5 @@ dist/
 .vercel/
 test-results/
 *.log
+dist-server/
+release/

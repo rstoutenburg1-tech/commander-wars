@@ -1,5 +1,7 @@
 # Public hosting
 
+> A move to Serv00 is in progress: see [Serv00 hosting](serv00-hosting.md). This Render service stays live until the Serv00 deployment is verified.
+
 Live game: [commander-wars-online.onrender.com](https://commander-wars-online.onrender.com).
 
 Published October 5, 2026 on the approved address and Free instance type. The website and authoritative match server are hosted together; the home PC and Cloudflare tunnel are not involved.
@@ -24,7 +26,7 @@ The service uses the public repository URL `https://github.com/rstoutenburg1-tec
 
 Auto-deploys are disabled because restarting or deploying the server ends active lobbies and matches. Deploy a tested commit manually between play sessions. No database, purchased domain, tunnel or running home PC is required.
 
-To update: push the tested game commit to `main`, then use **Manual Deploy → Deploy latest commit** in the service dashboard between play sessions. The cloud build installs locked dependencies, runs the tests and builds the client before starting the server. Changes to `render.yaml` alone do not change this manually created service; keep its dashboard settings in sync when changing deployment commands or runtime settings.
+To update: push the tested game commit to `main`, then use **Manual Deploy → Deploy latest commit** in the service dashboard between play sessions. The cloud build installs locked dependencies, runs the tests and builds the client and the bundled server (`dist-server/server.mjs`) before `npm start` runs it with plain `node`. Changes to `render.yaml` alone do not change this manually created service; keep its dashboard settings in sync when changing deployment commands or runtime settings.
 
 ## Players and source access
 

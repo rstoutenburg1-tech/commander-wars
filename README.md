@@ -16,7 +16,7 @@ pnpm build
 pnpm start
 ```
 
-Open <http://localhost:8787>. `pnpm build` checks both client and server and creates the browser build in `dist`; `pnpm start` serves that build and the lobby server together. For development, run `pnpm server:dev` and `pnpm dev` in separate terminals; Vite proxies `/ws` to port 8787. `pnpm preview` serves a static preview without a multiplayer server.
+Open <http://localhost:8787>. `pnpm build` checks both client and server, creates the browser build in `dist` and bundles the server into `dist-server/server.mjs`; `pnpm start` runs that bundle with plain `node`, serving the game and the lobby server together. For development, run `pnpm server:dev` and `pnpm dev` in separate terminals; Vite proxies `/ws` to port 8787. `pnpm preview` serves a static preview without a multiplayer server.
 
 ## Online matches
 
@@ -34,6 +34,8 @@ Lost connections automatically reconnect to the same seat and match. A heartbeat
 For temporary PC-hosted playtests, `Play Online.cmd` still prints a separate `https://...trycloudflare.com` game URL. It downloads Cloudflare's helper on first use. Keep the PC awake and the launcher running; that temporary URL changes on restart and has separate lobbies from the public Render server. [Cloudflare Quick Tunnel documentation](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/).
 
 For a permanent internet address, run `pnpm install --frozen-lockfile`, `pnpm build` and `pnpm start` on a Node service that supports persistent WebSockets. `PORT` and `HOST` configure the listener; the default is port 8787 on all interfaces. Serve HTTPS and proxy `/ws` to the same process. No database or account system is required for this prototype.
+
+**Moving to Serv00:** the game is being moved to [commanderwars.serv00.net](https://commanderwars.serv00.net) on Serv00's free plan (512 MB RAM). The bundled server uses about 50–65 MB idle and about 130 MB with eight live matches. See [Serv00 hosting](docs/serv00-hosting.md) for setup, deploys (`Deploy to Serv00` in GitHub Actions) and the 90-day login rule. Until that is verified, the Render service below stays live.
 
 The public game runs on Render's Free plan, with configuration in `render.yaml`. See [public hosting](docs/public-hosting.md) for the service dashboard, free-tier limits, source-access details, update procedure and verification results. Deploys are manual because replacing the server ends current matches.
 
