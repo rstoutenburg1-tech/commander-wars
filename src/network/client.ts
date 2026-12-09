@@ -3,6 +3,8 @@ import type { Effect, World } from '../game/types';
 import type { ClientMessage, GameAction, LobbyState, ServerMessage } from './protocol';
 import { applyAction } from '../game/actions';
 import { effectIdentity, SnapshotPlayback } from './playback';
+import { SnapshotDecoder } from './delta';
+import { MovementPredictor } from './prediction';
 
 export type LobbyView = LobbyState;
 export type ConnectionStatus = 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'disconnected';
@@ -15,6 +17,10 @@ interface ClientOptions {
 }
 interface ConnectOptions { mode: 'host' | 'join' | 'resume'; name: string; code?: string; settings?: MatchSettings; url?: string; token?: string }
 const sessionKey = 'commander-wars-session';
+/** Actions whose effect on unit control is replayed locally until the server confirms them. */
+const PREDICTED: GameAction['type'][] = ['order', 'formation', 'assign', 'escort', 'stopEscorts', 'heroSetting', 'regimentSetting', 'production', 'roster', 'outpostRegiment'];
+/** Rebuild the movement prediction from server state at most this often (ms). */
+const REBASE_INTERVAL = 100;
 
 /** Resolve the same-origin production endpoint, also used by Vite's /ws proxy. */
 export function websocketUrl(address?: string, base = location.href) {
@@ -51,6 +57,9 @@ export class NetworkClient {
   get pendingCount() { return this.pending.length; }
   private playback = new SnapshotPlayback();
   private authoritative?: World;
+  private decoder = new SnapshotDecoder();
+  private predictor = new MovementPredictor();
+  private lastRebase = -Infinity;
   private pending: { sequence: number; action: GameAction }[] = [];
   private heartbeat?: ReturnType<typeof setInterval>;
   private lastMessageAt = 0;
@@ -81,7 +90,7 @@ export class NetworkClient {
 
   connect(options: ConnectOptions) {
     const previous = this.socket; this.socket = undefined; previous?.close();
-    this.stopHeartbeat(); this.pending = []; this.authoritative = undefined; this.playback.reset(); this.latencyMs = undefined;
+    this.stopHeartbeat(); this.pending = []; this.authoritative = undefined; this.playback.reset(); this.decoder.reset(); this.predictor.reset(); this.latencyMs = undefined;
     this.intentionalClose = false; this.connectOptions = options; this.attempts = 0;
     this.sequence = 0; this.started = false; this.world = undefined; this.lobby = undefined;
     this.id = ''; this.token = options.token ?? ''; this.code = options.code ?? ''; this.lastError = '';
@@ -150,12 +159,23 @@ export class NetworkClient {
       this.pending = []; this.startHeartbeat();
       this.setStatus('connected', 'Connected.'); this.lobby = message.lobby; this.options.onLobby?.(message.lobby);
     } else if (message.type === 'lobby') { this.lobby = message.lobby; this.options.onLobby?.(message.lobby); }
-    else if (message.type === 'start' || message.type === 'snapshot') {
+    else if (message.type === 'start' || message.type === 'snapshot' || message.type === 'delta') {
       if (message.type === 'start') this.seat = message.seat;
-      this.authoritative = message.world;
+      const world = message.type === 'delta'
+        ? this.decoder.delta(message.seq, message.base, message.patch, message.fx)
+        : this.decoder.full(message.world, message.type === 'snapshot' ? message.seq : undefined);
+      // A delta that does not build on our state (e.g. after a reconnect race) needs a full snapshot.
+      if (!world) { this.send({ type: 'resync' }); return; }
+      this.authoritative = world;
+      const acknowledged = this.pending.length;
       this.pending = message.ack === undefined ? [] : this.pending.filter(action => action.sequence > message.ack!);
-      this.playback.push(message.world, performance.now(), message.type === 'start');
+      const now = performance.now();
+      this.playback.push(world, now, message.type === 'start');
       this.reconcile();
+      if (message.type === 'start' || acknowledged !== this.pending.length || now - this.lastRebase >= REBASE_INTERVAL) {
+        this.lastRebase = now;
+        this.predictor.rebase(world, this.seat, this.pending.map(pending => pending.action), (this.latencyMs ?? 100) / 1000);
+      }
       if (!this.started && this.world) { this.started = true; this.options.onMatch?.(this.world, this); }
     } else if (message.type === 'pong') {
       this.latencyMs = Math.max(0, performance.now() - message.sent);
@@ -183,7 +203,12 @@ export class NetworkClient {
     else this.world = incoming;
   }
 
-  renderWorld(now: number) { return this.world ? this.playback.sample(this.world, now) : undefined; }
+  /** Other players' units play back smoothly behind the server; your own units use local prediction. */
+  renderWorld(now: number) {
+    if (!this.world) return undefined;
+    this.predictor.advance(now);
+    return this.predictor.overlay(this.playback.sample(this.world, now));
+  }
 
   private stopHeartbeat() { if (this.heartbeat) clearInterval(this.heartbeat); this.heartbeat = undefined; }
   private startHeartbeat() {
@@ -206,9 +231,10 @@ export class NetworkClient {
   sendAction(action: GameAction) {
     const sequence = ++this.sequence;
     if (!this.send({ type: 'action', action, sequence })) return false;
-    if (['order', 'formation', 'assign', 'escort', 'stopEscorts', 'heroSetting', 'regimentSetting', 'production', 'roster', 'outpostRegiment'].includes(action.type)) {
+    if (PREDICTED.includes(action.type)) {
       this.pending.push({ sequence, action: structuredClone(action) });
       if (this.world) applyAction(this.world, this.seat, action);
+      this.predictor.apply(this.seat, structuredClone(action));
     }
     return true;
   }

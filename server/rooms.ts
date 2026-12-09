@@ -7,9 +7,11 @@ import { createWorld, notify } from '../src/game/world';
 import { step } from '../src/game/simulation';
 import type { World } from '../src/game/types';
 import type { LobbyMember, LobbyState, ServerMessage } from '../src/network/protocol';
+import { SnapshotEncoder } from '../src/network/delta';
 
-interface Member extends LobbyMember { token: string; socket?: WebSocket; lastSequence: number; disconnectedAt?: number }
-export interface Room { code: string; hostId: string; phase: LobbyState['phase']; settings: MatchSettings; members: Member[]; revision: number; world?: World; offlineSince?: number }
+/** baseSeq: the last snapshot this member's socket was sent; undefined means the next one must be full. */
+interface Member extends LobbyMember { token: string; socket?: WebSocket; lastSequence: number; disconnectedAt?: number; baseSeq?: number }
+export interface Room { code: string; hostId: string; phase: LobbyState['phase']; settings: MatchSettings; members: Member[]; revision: number; world?: World; offlineSince?: number; encoder?: SnapshotEncoder }
 interface Connection { room?: Room; member?: Member; rateStart: number; rateCount: number }
 export interface RoomOptions { reconnectGraceMs?: number; roomIdleMs?: number }
 
@@ -23,7 +25,6 @@ export class RoomManager {
   readonly rooms = new Map<string, Room>();
   private connections = new Map<WebSocket, Connection>();
   private tickTimer: ReturnType<typeof setInterval>;
-  private snapshotTicks = 0;
   private reconnectGraceMs: number;
   private roomIdleMs: number;
   private urgentSnapshots = new Set<Room>();
@@ -60,13 +61,19 @@ export class RoomManager {
   private broadcast(room: Room, message: ServerMessage) { for (const member of room.members) this.send(member.socket, message); }
   private snapshot(room: Room) {
     if (!room.world) return;
-    // Serialize once per room, not once per player. Drop obsolete snapshots for
-    // a slow connection instead of building a queue of old positions/commands.
-    const world = JSON.stringify(room.world);
+    // Encode once per room, not once per player. Members normally get only the
+    // changes since the snapshot they were last sent. A congested connection
+    // skips snapshots instead of queueing old positions, then gets a full one.
+    const encoder = room.encoder ??= new SnapshotEncoder(), seq = encoder.next(room.world);
     for (const member of room.members) {
       const socket = member.socket;
-      if (socket?.readyState === WebSocket.OPEN && socket.bufferedAmount < 64 * 1024)
-        socket.send(`{"type":"snapshot","ack":${member.lastSequence},"world":${world}}`);
+      if (socket?.readyState !== WebSocket.OPEN) continue;
+      if (socket.bufferedAmount >= 64 * 1024) { member.baseSeq = undefined; continue; }
+      const delta = member.baseSeq === seq - 1 ? encoder.delta() : null;
+      socket.send(delta
+        ? `{"type":"delta","seq":${seq},"ack":${member.lastSequence},${delta.slice(1)}`
+        : `{"type":"snapshot","seq":${seq},"ack":${member.lastSequence},"world":${encoder.full(room.world)}}`);
+      member.baseSeq = seq;
     }
   }
   private lobby(room: Room) { room.revision++; this.broadcast(room, { type: 'lobby', lobby: this.state(room) }); }
@@ -121,7 +128,7 @@ export class RoomManager {
       const member = room.members.find(member => member.token === message.token);
       if (!member) fail('This lobby reservation is no longer available');
       const oldSocket = member.socket;
-      member.socket = socket; member.connected = true; member.disconnectedAt = undefined; member.lastSequence = 0;
+      member.socket = socket; member.connected = true; member.disconnectedAt = undefined; member.lastSequence = 0; member.baseSeq = undefined;
       connection.room = room; connection.member = member; room.offlineSince = undefined;
       if (room.world) { room.world.players[member.seat].controller = 'human'; room.world.players[member.seat].aiTimer = 0; }
       if (oldSocket && oldSocket !== socket) oldSocket.close(1000, 'Session resumed elsewhere');
@@ -132,6 +139,7 @@ export class RoomManager {
     const room = connection.room, member = connection.member;
     if (!room || !member || member.socket !== socket) fail('Join a lobby first');
     if (message.type === 'leave') { this.leave(room, member, socket); return; }
+    if (message.type === 'resync') { member.baseSeq = undefined; this.urgentSnapshots.add(room); return; }
     if (message.type === 'action') {
       if (room.phase !== 'playing' || !room.world) fail('The match is not running');
       if (!Number.isSafeInteger(message.sequence) || (message.sequence as number) <= member.lastSequence) fail('Invalid action sequence');
@@ -168,7 +176,8 @@ export class RoomManager {
         const occupant = room.members.find(member => member.seat === seat);
         if (!occupant?.connected || !occupant.ready) fail('Every human player must be connected and ready');
       }
-      room.world = createWorld(room.settings); room.world.networked = true; room.phase = 'playing';
+      room.world = createWorld(room.settings); room.world.networked = true; room.phase = 'playing'; room.encoder = new SnapshotEncoder();
+      for (const occupant of room.members) occupant.baseSeq = undefined;
       for (const occupant of room.members) this.send(occupant.socket, { type: 'start', world: room.world, seat: occupant.seat, ack: occupant.lastSequence });
       this.lobby(room); return;
     }
@@ -201,7 +210,8 @@ export class RoomManager {
     this.send(socket, { type: 'left' }); this.lobby(room);
   }
   private tick() {
-    const now = Date.now(), snapshot = ++this.snapshotTicks % 2 === 0;
+    // Deltas are small enough to send every tick (20 Hz).
+    const now = Date.now(), snapshot = true;
     for (const room of this.rooms.values()) {
       if (room.offlineSince !== undefined && now - room.offlineSince > this.roomIdleMs) { this.rooms.delete(room.code); continue; }
       // Reserve abandoned matches for reconnect, but do not make the free host
