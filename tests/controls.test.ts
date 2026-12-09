@@ -1,0 +1,112 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createWorld, spawn } from '../src/game/world';
+import { applyAction } from '../src/game/actions';
+import { groupDestinations, orderGroups, unitsInRect } from '../src/game/selection';
+import { cardKind, commandCard, GRID_KEYS, nextEngagement, nextPriority } from '../src/game/command-card';
+import { grantLevelPoints, trainSkill } from '../src/game/skills';
+
+const footmen = (w: ReturnType<typeof createWorld>) => w.units.filter(u => u.team === 0 && u.kind === 'footman');
+
+test('a selection splits into whole regiments and loose individuals', () => {
+  const w = createWorld(), troops = footmen(w), hero = w.units.find(u => u.team === 0 && u.kind === 'hero')!;
+  const whole = orderGroups(w, 0, new Set(troops.map(u => u.id)));
+  assert.deepEqual(whole.map(g => g.regiment), [0]);
+  const partial = orderGroups(w, 0, new Set([troops[0].id, troops[1].id, hero.id]));
+  assert.equal(partial.length, 1); assert.equal(partial[0].regiment, undefined);
+  assert.deepEqual(new Set(partial[0].ids), new Set([troops[0].id, troops[1].id, hero.id]));
+  // An empty regiment chosen by number still receives the order.
+  const empty = orderGroups(w, 0, new Set(), [4]);
+  assert.deepEqual(empty.map(g => [g.regiment, g.ids.length]), [[4, 0]]);
+});
+
+test('group destinations keep relative spacing, capped for distant groups', () => {
+  const a = { ids: [1], center: { x: -5, z: 0 } }, b = { ids: [2], center: { x: 5, z: 0 } };
+  assert.deepEqual(groupDestinations([a], { x: 30, z: 30 }), [{ x: 30, z: 30 }]);
+  assert.deepEqual(groupDestinations([a, b], { x: 30, z: 30 }), [{ x: 25, z: 30 }, { x: 35, z: 30 }]);
+  const far = groupDestinations([{ ids: [1], center: { x: -100, z: 0 } }, { ids: [2], center: { x: 100, z: 0 } }], { x: 0, z: 0 }, 20);
+  assert.deepEqual(far, [{ x: -20, z: 0 }, { x: 20, z: 0 }]);
+});
+
+test('ordered individuals detach and rejoin by command or a whole-regiment order', () => {
+  const w = createWorld(), troops = footmen(w), r = w.regiments.find(r => r.team === 0 && r.index === 0)!;
+  assert.ok(applyAction(w, 0, { type: 'order', ids: [troops[0].id], order: 'move', point: { x: -60, z: 60 } }));
+  assert.equal(troops[0].tactical, true); assert.equal(troops[1].tactical, false);
+  assert.ok(applyAction(w, 0, { type: 'rejoin', ids: [troops[0].id] }));
+  assert.equal(troops[0].tactical, false); assert.equal(troops[0].order, r.movement);
+  assert.equal(applyAction(w, 0, { type: 'rejoin', ids: [troops[0].id] }), false, 'nothing left to rejoin');
+  applyAction(w, 0, { type: 'order', ids: [troops[0].id], order: 'move', point: { x: -60, z: 60 } });
+  applyAction(w, 0, { type: 'order', ids: [], regiments: [0], order: 'hold' });
+  assert.ok(troops.every(u => !u.tactical && u.order === 'hold'));
+});
+
+test('rejoin cannot touch another player\'s soldiers', () => {
+  const w = createWorld(), enemy = w.units.find(u => u.team === 1 && u.kind === 'footman')!;
+  enemy.tactical = true;
+  assert.equal(applyAction(w, 0, { type: 'rejoin', ids: [enemy.id] }), false);
+  assert.equal(enemy.tactical, true);
+});
+
+test('troop command card uses the fixed QWER / ASDF / ZXCV layout', () => {
+  const w = createWorld(), troops = footmen(w), ids = new Set(troops.map(u => u.id));
+  assert.equal(cardKind(w, 0, { ids }), 'troops');
+  const card = commandCard(w, 0, { ids });
+  assert.deepEqual(card.map(s => s.key), [...GRID_KEYS]);
+  assert.deepEqual(card.map(s => s.command.type), ['move', 'stop', 'hold', 'attackMove', 'formation', 'formation', 'formation', 'retreat', 'escort', 'engagement', 'priority', 'rejoin']);
+  assert.equal(card.find(s => s.key === 'a')!.active, true, 'regiments start in line');
+  assert.ok(card.find(s => s.key === 'v')!.reason, 'nothing to rejoin yet');
+  troops[0].tactical = true;
+  assert.equal(commandCard(w, 0, { ids }).find(s => s.key === 'v')!.reason, undefined);
+  const engagement = card.find(s => s.key === 'x')!.command;
+  assert.deepEqual(engagement, { type: 'engagement', value: nextEngagement('aggressive') });
+  assert.equal(nextEngagement('charge'), 'aggressive'); assert.equal(nextPriority('base'), 'closest');
+  // An empty regiment selected by number still shows troop commands.
+  assert.equal(cardKind(w, 0, { ids: new Set(), regiments: [5] }), 'troops');
+});
+
+test('hero card fills ability slots in learned order with the ultimate on C', () => {
+  const w = createWorld(), p = w.players[0], hero = w.units.find(u => u.team === 0 && u.kind === 'hero')!;
+  const ids = new Set([hero.id]);
+  assert.equal(cardKind(w, 0, { ids }), 'hero');
+  assert.deepEqual(commandCard(w, 0, { ids }).map(s => s.key), ['q', 'w', 'e', 'r', 'v']);
+  p.level = 20; p.tier = 2; grantLevelPoints(p);
+  trainSkill(w, 0, 'cleave'); trainSkill(w, 0, 'rally'); trainSkill(w, 0, 'ultimate');
+  const card = commandCard(w, 0, { ids });
+  const abilities = card.filter(s => s.command.type === 'ability').map(s => [s.key, (s.command as { ability: string }).ability]);
+  assert.deepEqual(abilities, [['a', 'cleave'], ['s', 'rally'], ['c', 'ultimate']]);
+  p.mana = 0;
+  assert.match(commandCard(w, 0, { ids }).find(s => s.key === 'a')!.reason!, /mana/);
+  // Hero plus troops shows the troop card; hero abilities need the hero alone.
+  assert.equal(cardKind(w, 0, { ids: new Set([hero.id, footmen(w)[0].id]) }), 'troops');
+});
+
+test('building, outpost and gate cards expose their actions', () => {
+  const w = createWorld(), p = w.players[0];
+  const barracks = w.structures.find(s => s.team === 0 && s.building === 'barracks')!;
+  const card = commandCard(w, 0, { ids: new Set([barracks.id]) });
+  assert.equal(card[0].command.type, 'upgrade');
+  const knight = card.find(s => s.command.type === 'troop' && s.command.kind === 'knight')!;
+  assert.equal(knight.key, 'f'); assert.match(knight.reason!, /Barracks 3/);
+  assert.equal(card.find(s => s.key === 'a')!.reason, undefined, 'footmen are always available');
+  const keep = w.structures.find(s => s.team === 0 && s.building === 'base')!;
+  assert.equal(cardKind(w, 0, { ids: new Set([keep.id]) }), 'building');
+  const gate = commandCard(w, 0, { ids: new Set(), gateSite: 0 });
+  assert.deepEqual(gate.map(s => s.key), ['q', 'w', 'e']);
+  assert.equal(gate[1].reason, 'Gate is standing');
+  p.gold = 0; assert.match(commandCard(w, 0, { ids: new Set(), gateSite: 0 })[0].reason!, /gold/);
+  // Enemy structures never produce a card.
+  const enemyKeep = w.structures.find(s => s.team === 1 && s.building === 'base')!;
+  assert.equal(cardKind(w, 0, { ids: new Set([enemyKeep.id]) }), 'none');
+});
+
+test('screen-rectangle selection picks own soldiers and filters by type', () => {
+  const w = createWorld();
+  spawn(w, 0, 'archer', { x: 1, z: 1 });
+  const screen = (u: { x: number; z: number }) => ({ x: u.x, y: u.z });
+  const everywhere = { left: -1e3, top: -1e3, right: 1e3, bottom: 1e3 };
+  const all = unitsInRect(w.units, 0, everywhere, screen);
+  assert.ok(all.every(u => u.team === 0 && u.kind !== 'base' && u.kind !== 'gate'));
+  assert.ok(all.some(u => u.kind === 'hero'));
+  assert.deepEqual(unitsInRect(w.units, 0, everywhere, screen, 'archer').map(u => u.kind), ['archer']);
+  assert.deepEqual(unitsInRect(w.units, 0, { left: 0, top: 0, right: 2, bottom: 2 }, screen).map(u => u.kind), ['archer']);
+});

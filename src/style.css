@@ -69,13 +69,15 @@ progress { display: block; width: 100%; height: 9px; accent-color: #41979c; marg
 footer { padding: 8px 17px; display: flex; justify-content: space-between; gap: 12px; min-height: 36px; background: linear-gradient(#715037, #523926); border-top: 3px solid #b28c56; color: #f1dfb6; font-size: 12px; }
 #time { font-weight: 700; color: #ffdd8a; }
 .selection-box { position: fixed; pointer-events: none; border: 2px solid #d5ff8c; background: #b0e87625; display: none; z-index: 5; }
-.keyboard-cursor { position: absolute; left: 50%; top: 50%; pointer-events: none; z-index: 2; color: #fff3b2; filter: drop-shadow(0 1px 1px #26352c); }
-.crosshair { position: absolute; left: -11px; top: -11px; width: 22px; height: 22px; border: 2px solid currentColor; border-radius: 50%; background: #273e3325; }
-.crosshair::before, .crosshair::after { content: ''; position: absolute; background: currentColor; }
-.crosshair::before { width: 32px; height: 1px; top: 9px; left: -7px; }
-.crosshair::after { width: 1px; height: 32px; left: 9px; top: -7px; }
-.keyboard-cursor small { position: absolute; top: 20px; left: 0; transform: translateX(-50%); white-space: nowrap; color: #fff1c4; background: #4b3b27ed; border: 1px solid #c6a169; border-radius: 5px; padding: 3px 7px; font-size: 10px; }
-.keyboard-cursor.has-target { color: #ffab73; }
+/* Command card: a 4×3 grid mirroring the QWER / ASDF / ZXCV keys. */
+#command-card { position: absolute; right: 13px; bottom: 13px; z-index: 3; display: grid; grid-template-columns: repeat(4, 74px); grid-auto-rows: 62px; gap: 5px; padding: 7px; border: 4px solid #9b754a; border-radius: 10px; background: linear-gradient(#5d432ee8, #3d2b1fe8); box-shadow: 0 3px 0 #58442c, 0 0 0 2px #f2d49b; }
+#command-card[hidden] { display: none; }
+#command-card button { position: relative; margin: 0; padding: 15px 4px 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-size: 11px; line-height: 1.1; text-align: center; overflow: hidden; }
+#command-card button.empty { visibility: hidden; }
+#command-card kbd { position: absolute; top: 3px; left: 5px; font: 900 10px/1 'Trebuchet MS', system-ui; color: #8a5f2c; }
+#command-card button.active kbd { color: #e8fff8; }
+#command-card small { font-size: 9px; line-height: 1.05; color: inherit; opacity: .8; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#battlefield.targeting canvas { cursor: crosshair; }
 
 /* Lobby and match setup share the village's parchment and timber palette. */
 #app.setup-active { min-width: 0; height: auto; min-height: 100dvh; }

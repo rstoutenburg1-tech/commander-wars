@@ -1,7 +1,7 @@
 import { ABILITIES, FORMATIONS, ITEMS, MAP, OUTPOSTS, RULES, SKILLS, SUPPORT, TARGET_PRIORITIES, UPGRADES, isTroop, type Ability, type Building, type ItemId, type ItemSlot, type OutpostBuilding, type SkillId, type Support, type TroopKind } from './config';
 import type { Engagement, Formation, Order, Point, Priority, World } from './types';
 import { buyConsumable, buyItem, equipItem, sellItem, startCraft, trainHero, unequipItem, type Training } from './items';
-import { command, commandRegiment } from './commands';
+import { command, commandRegiment, rejoinRegiment } from './commands';
 import { gatherArmy, selectedRegiments } from './formations';
 import { updateRegimentGoals } from './regiment-movement';
 import { startUpgrade, unlocked } from './economy';
@@ -18,6 +18,7 @@ export type GameAction =
   | { type: 'assign'; ids: number[]; index: number }
   | { type: 'escort'; ids: number[]; regiments?: number[]; all?: boolean }
   | { type: 'stopEscorts' }
+  | { type: 'rejoin'; ids: number[] }
   | { type: 'ability'; ability: Ability }
   | { type: 'upgrade'; building: Building }
   | { type: 'production'; field: 'interval' | 'reserve' | 'regiment'; value: number }
@@ -97,6 +98,7 @@ export function applyAction(w: World, seat: number, input: unknown): boolean {
       if (hero) command(w, new Set([hero.id]), 'hold', undefined, undefined, [], seat);
       for (const r of w.regiments.filter(r => r.team === seat && r.movement === 'follow')) commandRegiment(w, seat, r.index, 'hold'); return true;
     }
+    case 'rejoin': return selection(a.ids) && rejoinRegiment(w, seat, new Set(a.ids));
     case 'ability': return ownKey(ABILITIES, a.ability) && cast(w, seat, a.ability);
     case 'upgrade': return ownKey(UPGRADES, a.building) && startUpgrade(w, seat, a.building);
     case 'production': {

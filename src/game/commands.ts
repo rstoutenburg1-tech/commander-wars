@@ -53,3 +53,17 @@ export function command(w: World, ids: Set<number>, order: Order, point?: Point,
     if (order === 'retreat') { const base = w.units.find(b => b.team === team && b.kind === 'base'); if (base) u.goal = { x: base.x * 0.85, z: base.z * 0.85 }; }
   });
 }
+/** Return detached soldiers to their regiment's current order and formation. */
+export function rejoinRegiment(w: World, team: number, ids: ReadonlySet<number>) {
+  const troops = w.units.filter(u => ids.has(u.id) && u.team === team && u.hp > 0 && isTroop(u.kind) && u.garrison === undefined && u.tactical);
+  for (const u of troops) {
+    const r = w.regiments.find(r => r.team === team && r.index === u.regiment);
+    if (!r) continue;
+    u.tactical = false; u.order = r.movement; u.target = r.target; u.autoTarget = undefined; clearRoute(u);
+  }
+  for (const index of new Set(troops.map(u => u.regiment))) {
+    const r = w.regiments.find(r => r.team === team && r.index === index);
+    if (r) updateRegimentGoals(w, r, { reform: true });
+  }
+  return troops.length > 0;
+}

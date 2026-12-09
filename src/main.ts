@@ -8,6 +8,7 @@ import { Battlefield } from './view/battlefield';
 import { Input } from './view/input';
 import { HUD } from './ui/context-hud';
 import { Minimap } from './ui/minimap';
+import { CommandCardView } from './ui/command-card';
 import { SetupScreen } from './ui/setup';
 import type { NetworkClient } from './network/client';
 
@@ -19,13 +20,15 @@ function startGame(w: World, client?: NetworkClient) {
   setup?.destroy();
   app.innerHTML = `
     <header><div><strong>COMMANDER WARS</strong><span class="muted" id="network-status">${client ? 'ONLINE MATCH' : 'PRACTICE MATCH'}</span></div><div id="resources"></div><button id="pause" ${client ? 'hidden' : ''}>Pause</button><button id="leave-match">Leave match</button></header>
-    <main><div id="battlefield"><div class="objective">Defeat the opposing keeps with your team.<br><small>Tab: hero · 1–9: regiments · WASD: cursor · Arrows: camera<br>X: attack · Enter: move · F2/F3/F4: line/wall/wedge</small></div><div id="network-notice" hidden role="status"><span></span><button id="reconnect" hidden>Reconnect</button></div><div id="outcome" hidden></div></div><aside id="hud"></aside></main>
+    <main><div id="battlefield"><div class="objective">Defeat the opposing keeps with your team.<br><small>Click a soldier · double-click for its regiment · drag to box-select<br>Right-click: move / attack · Q W E R: Move · Stop · Hold · Attack-move<br>Tab: hero · 1–9: regiments · Arrows, screen edge or middle-drag: camera${client ? '' : ' · F10: pause'}</small></div><div id="network-notice" hidden role="status"><span></span><button id="reconnect" hidden>Reconnect</button></div><div id="outcome" hidden></div></div><aside id="hud"></aside></main>
     <footer><span id="selected"></span><span id="time"></span></footer>`;
   const view = new Battlefield(document.querySelector('#battlefield')!);
   view.center(MAP.bases[localPlayer(w)]);
-  const input = new Input(w, view, undefined, client ? action => client.sendAction(action) : undefined);
+  const input = new Input(w, view, client ? action => client.sendAction(action) : undefined);
   const hud = new HUD(w, input);
-  const minimap = new Minimap(w, view);
+  const card = new CommandCardView(document.querySelector('#battlefield')!, input);
+  input.onChange = () => card.update();
+  const minimap = new Minimap(w, view, point => input.orderSelection('move', point));
   let refreshConnection: (() => void) | undefined;
   document.querySelector('#leave-match')!.addEventListener('click', () => {
     client?.disconnect();
@@ -60,8 +63,8 @@ function startGame(w: World, client?: NetworkClient) {
       if (!w.paused && w.winner === null) accumulator += elapsed * hud.speed;
       while (accumulator >= RULES.tick) { step(w, RULES.tick); accumulator -= RULES.tick; }
     }
-    view.pan(elapsed); input.updateCursor(elapsed); view.render(client?.renderWorld(now) ?? w, input.selected, input.cursorTarget?.id);
-    if ((uiTime += elapsed) > 0.15) { uiTime = 0; hud.update(); minimap.update(); refreshConnection?.(); }
+    input.update(); view.pan(elapsed); view.render(client?.renderWorld(now) ?? w, input.selected, input.hoverTarget);
+    if ((uiTime += elapsed) > 0.15) { uiTime = 0; hud.update(); card.update(); minimap.update(); refreshConnection?.(); }
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

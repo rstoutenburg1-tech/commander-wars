@@ -18,10 +18,17 @@ interface BuildingView { root: THREE.Group; ring: THREE.Mesh; level: number; tea
 export class Battlefield {
   readonly renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   readonly scene = new THREE.Scene();
-  readonly camera = new THREE.OrthographicCamera(-50, 50, 40, -40, 0.1, 600);
+  /** WC3-style view: fixed 55° tilt, no rotation, zoom moves the camera along its view ray. */
+  readonly camera = new THREE.PerspectiveCamera(40, 1, 1, 1000);
+  static readonly TILT = 55 * Math.PI / 180;
+  static readonly MIN_ZOOM = 25;
+  static readonly MAX_ZOOM = 110;
   readonly canvas = this.renderer.domElement;
   readonly focus = new THREE.Vector3(-92, 0, 94);
   readonly keys = new Set<string>();
+  /** Screen-edge pan direction in screen axes, set by the input layer (-1, 0 or 1 each). */
+  readonly edge = { x: 0, y: 0 };
+  /** Height in world units of the view slice through the focus point. */
   zoom = 60;
   private ray = new THREE.Raycaster();
   private plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -67,23 +74,28 @@ export class Battlefield {
   resize() {
     const { width, height } = this.container.getBoundingClientRect();
     this.renderer.setSize(width, height);
-    const aspect = width / Math.max(height, 1);
-    this.camera.left = -this.zoom * aspect / 2; this.camera.right = this.zoom * aspect / 2;
-    this.camera.top = this.zoom / 2; this.camera.bottom = -this.zoom / 2;
+    this.camera.aspect = width / Math.max(height, 1);
     this.camera.updateProjectionMatrix(); this.updateCamera();
   }
+  setZoom(zoom: number) { this.zoom = clamp(zoom, Battlefield.MIN_ZOOM, Battlefield.MAX_ZOOM); this.updateCamera(); }
   private updateCamera() {
-    this.camera.position.set(this.focus.x, 80, this.focus.z + 65);
+    const distance = this.zoom / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2));
+    this.camera.position.set(this.focus.x, distance * Math.sin(Battlefield.TILT), this.focus.z + distance * Math.cos(Battlefield.TILT));
     this.camera.lookAt(this.focus); this.camera.updateMatrixWorld();
   }
   pan(dt: number) {
-    const step = dt * this.zoom * 0.5;
-    if (this.keys.has('arrowup')) this.focus.z -= step;
-    if (this.keys.has('arrowdown')) this.focus.z += step;
-    if (this.keys.has('arrowleft')) this.focus.x -= step;
-    if (this.keys.has('arrowright')) this.focus.x += step;
-    this.focus.x = clamp(this.focus.x, -MAP.half, MAP.half); this.focus.z = clamp(this.focus.z, -MAP.half, MAP.half);
+    const step = dt * this.zoom * 0.9;
+    const x = Number(this.keys.has('arrowright')) - Number(this.keys.has('arrowleft')) + this.edge.x;
+    const z = Number(this.keys.has('arrowdown')) - Number(this.keys.has('arrowup')) + this.edge.y;
+    this.focus.x = clamp(this.focus.x + Math.sign(x) * step, -MAP.half, MAP.half);
+    this.focus.z = clamp(this.focus.z + Math.sign(z) * step, -MAP.half, MAP.half);
     this.updateCamera();
+  }
+  /** Ground corners of the visible area (top-left, top-right, bottom-right, bottom-left), for the minimap. */
+  footprint(): Point[] {
+    const r = this.canvas.getBoundingClientRect();
+    return [[r.left, r.top], [r.right, r.top], [r.right, r.bottom], [r.left, r.bottom]]
+      .map(([x, y]) => { this.setRay(x, y); const p = this.ray.ray.intersectPlane(this.plane, new THREE.Vector3()); return p ? { x: p.x, z: p.z } : { x: this.focus.x, z: this.focus.z }; });
   }
   center(p: Point) { this.focus.set(p.x, 0, p.z); this.updateCamera(); }
   dragPan(fromX: number, fromY: number, toX: number, toY: number) {
@@ -214,7 +226,7 @@ export class Battlefield {
       v.aura!.rotation.y = -u.facing;
     }
   }
-  render(w: World, selected: Set<number>, cursorTarget?: number) {
+  render(w: World, selected: ReadonlySet<number>, cursorTarget?: number) {
     const structures = new Map(w.structures.map(s => [s.id, s]));
     for (const [id, b] of this.buildings) {
       const s = structures.get(id);
@@ -226,7 +238,7 @@ export class Battlefield {
       if (s.building === 'base' && !w.territories[s.site].captured || w.players[s.team].eliminated) continue;
       let b = this.buildings.get(s.id); if (!b) { b = this.createBuilding(s, structureLevel(w, s)); this.buildings.set(s.id, b); }
       b.ring.visible = selected.has(s.id) || s.id === cursorTarget;
-      b.label.visible = this.zoom < 110 || b.ring.visible;
+      b.label.visible = this.zoom < 100 || b.ring.visible;
       if (b.smoke) b.smoke.children.forEach((p, i) => { const t = (w.time * 0.55 + i / 3) % 1; p.position.set(t * 0.6, t * 2.3, 0); p.scale.setScalar(0.17 + Math.sin(t * Math.PI) * 0.45); });
     }
     const living = w.units.filter(u => u.hp > 0);
