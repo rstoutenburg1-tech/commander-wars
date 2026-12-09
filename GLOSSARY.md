@@ -1,0 +1,47 @@
+# Commander Wars
+
+A real-time strategy game where each player commands a hero and regiments of troops, holds territories and fights to destroy the enemy Keep.
+
+## Battlefield
+
+**Unit**:
+Anything on the battlefield that has health and can be ordered or attacked: troops, the hero, the boss, the Keep and gates.
+_Avoid_: Entity, actor
+
+**Troop**:
+A trainable soldier: footman, archer, musketeer or knight.
+_Avoid_: Soldier, minion
+
+**Regiment**:
+A numbered group of troops that takes orders together, with a formation and a facing.
+_Avoid_: Squad, group, army
+
+**Structure**:
+A building on a territory site: Barracks, Workshop, Gold Mine, Forest or Quarry. The Keep is a unit, not a structure.
+_Avoid_: Building (in general speech), outpost
+
+**Structure Site**:
+A spot on the map, set by the map, where one structure can stand.
+_Avoid_: Slot, plot, building spot
+
+**Territory**:
+A group of structure sites with an owner; a player's home base is their starting territory.
+_Avoid_: Outpost, zone, region
+
+**Map**:
+The layout of one battlefield: its size, bases, lanes, territories, structure sites, gates and obstacles.
+_Avoid_: Level, arena
+
+**Balance**:
+A named set of every gameplay number (unit stats, attacker-versus-defender modifiers, formation, cohesion and aura values, costs and timers) that a match is played with.
+_Avoid_: Config, tuning, stats file
+
+## Controls
+
+**Order Marker**:
+The brief indicator shown where the player clicked to give a move or attack order.
+_Avoid_: Selector, cursor, move indicator
+
+**Selection Ring**:
+The circle drawn under each selected unit.
+_Avoid_: Selector, highlight
