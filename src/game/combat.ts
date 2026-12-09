@@ -115,12 +115,16 @@ export function stepCombat(w: World, dt: number) {
       enemy = retained;
       let best = Infinity;
       for (const t of living) {
-        if (!targetValid(t)) continue;
-        if (t.kind === 'gate' && w.gates.find(g => g.id === t.id)?.open || blockingGate(w, u, t, [u.garrison ?? -1, t.garrison ?? -1, t.kind === 'gate' ? t.id : -1])) continue;
+        // Cheap range checks first: gate tests are the expensive part of this loop.
+        // An axis gap beyond the range already proves the distance is out of range.
+        const reach = aggro + STATS[t.kind].radius;
+        if (Math.abs(u.x - t.x) > reach || Math.abs(u.z - t.z) > reach) continue;
+        const d = distance(u, t) - STATS[t.kind].radius;
+        if (d > aggro || !targetValid(t)) continue;
         // Neutral boss responds to nearby attackers; ordinary units need an explicit boss order.
         if (t.kind === 'boss' && u.kind !== 'base') continue;
-        const d = distance(u, t) - STATS[t.kind].radius;
-        if (d > aggro || !withinLeash(t)) continue;
+        if (!withinLeash(t)) continue;
+        if (t.kind === 'gate' && w.gates.find(g => g.id === t.id)?.open || blockingGate(w, u, t, [u.garrison ?? -1, t.garrison ?? -1, t.kind === 'gate' ? t.id : -1])) continue;
         const preferred = matchesPriority(t, priority);
         const score = d - (preferred ? 30 : 0);
         if (score < best && (!retained || preferred && !matchesPriority(retained, priority))) { enemy = t; best = score; }
@@ -176,6 +180,8 @@ export function stepCombat(w: World, dt: number) {
   // Small local separation keeps units readable while allowing loose formation slots.
   for (let i = 0; i < living.length; i++) for (let j = i + 1; j < living.length; j++) {
     const a = living[i], b = living[j];
+    // Separation distance never exceeds (4 + 4) * 0.8 = 6.4, so pairs 7+ apart on either axis never interact.
+    if (Math.abs(a.x - b.x) >= 7 || Math.abs(a.z - b.z) >= 7) continue;
     if (a.hp <= 0 || b.hp <= 0 || a.kind === 'base' || b.kind === 'base' || a.kind === 'gate' || b.kind === 'gate' || a.garrison !== undefined || b.garrison !== undefined) continue;
     const d = distance(a, b), min = (STATS[a.kind].radius + STATS[b.kind].radius) * 0.8;
     if (d >= min) continue;
