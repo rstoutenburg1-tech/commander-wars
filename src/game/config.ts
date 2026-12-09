@@ -14,7 +14,7 @@ export const STATS: Record<Kind, Stats> = {
   gate: { hp: 12000, damage: 0, range: 0, speed: 0, cooldown: 1, cost: 0, xp: 150, radius: 2 },
 };
 export const MAP = {
-  half: 125, baseHalf: 26, arenaHalf: 50, laneWidth: 24, overviewZoom: 250,
+  half: 125, baseHalf: 26, arenaHalf: 50, laneWidth: 24,
   bases: [{ x: -96, z: 96 }, { x: -96, z: -96 }, { x: 96, z: -96 }, { x: 96, z: 96 }],
   merchant: { x: -34, z: -12, radius: 10 },
   boss: { x: 0, z: 0, radius: 20 },

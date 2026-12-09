@@ -1,71 +1,74 @@
 import type { World, Unit, Formation, Order, Point } from '../game/types';
-import { ABILITIES, MAP, RULES, isTroop, type Ability, type Building } from '../game/config';
+import { MAP, RULES, isTroop, type Building } from '../game/config';
 import { applyAction, type GameAction } from '../game/actions';
 import { localPlayer, enemies } from '../game/match';
-import { ABILITY_KEYS, advanceCursor, bindAbility, learnedAbilities, syncAbilityBindings, type AbilityBindings } from '../game/hotkeys';
-import { inSafeZone } from '../game/objectives';
+import { commandCard, GRID_KEYS, type Command, type CommandSlot, type GridKey } from '../game/command-card';
+import { groupDestinations, orderGroups, regimentMembers, unitsInRect } from '../game/selection';
+import { selectedRegiments } from '../game/formations';
+import { canGarrison, gatePosition } from '../game/gates';
+import { distance } from '../game/math';
 import type { Battlefield } from './battlefield';
+
+/** A command waiting for a left-click on the battlefield. */
+export type Targeting = 'move' | 'attackMove';
+export type SidebarView = 'selection' | 'hero' | 'items' | 'merchant' | 'gate' | 'territories';
+
+const DOUBLE_CLICK_MS = 350;
+const EDGE_PX = 8;
+
+/**
+ * Warcraft III–style mouse and keyboard controls.
+ * Left-click selects, right-click is the smart order, the QWER/ASDF/ZXCV grid
+ * runs the selection's commands, and number keys select regiments.
+ */
 export class Input {
   readonly selected = new Set<number>();
-  private selectedRegimentIndices = new Set<number>();
-  private wholeArmy = false;
-  attackMove = false;
+  /** Regiments selected as a whole (number keys, double-click), so later recruits join the selection. */
+  private regiments = new Set<number>();
+  targeting: Targeting | null = null;
   activeRegiment: number | null = null;
-  sidebarView: 'selection' | 'hero' | 'items' | 'merchant' | 'gate' | 'territories' = 'hero';
+  sidebarView: SidebarView = 'hero';
   activeGateSite = 0;
-  cursorTarget?: Unit;
-  readonly cursorKeys = new Set<string>();
-  readonly screenCursor = { x: 0.5, y: 0.5 };
-  readonly abilityBindings: AbilityBindings = {};
-  private cursor = document.createElement('div');
+  /** Enemy under the mouse, highlighted while targeting. */
+  hoverTarget?: number;
+  /** Fires after any change the command card should show at once. */
+  onChange: () => void = () => {};
+  private pointer?: { x: number; y: number };
   private start?: { x: number; y: number };
   private panStart?: { pointerId: number; x: number; y: number };
+  private lastClick?: { id: number; time: number };
+  private lastNumber?: { key: string; time: number };
   private box = document.createElement('div');
   private orderMarker = document.createElement('div');
   private orderFeedback?: { point: Point; until: number };
   private get team() { return localPlayer(this.w); }
-  dispatch(action: GameAction) {
-    const accepted = this.sender ? !!this.sender(action) : applyAction(this.w, this.team, action);
-    if (accepted && action.type === 'order' && action.point) {
-      this.orderFeedback = { point: { ...action.point }, until: performance.now() + 750 };
-      this.orderMarker.textContent = action.order === 'move' ? 'Move' : action.order === 'retreat' ? 'Retreat' : 'Attack';
-      this.orderMarker.classList.toggle('attack', action.order === 'attack' || action.order === 'advance');
-      const point = this.view.screen(action.point), box = this.view.canvas.getBoundingClientRect();
-      this.orderMarker.style.left = `${point.x - box.left}px`; this.orderMarker.style.top = `${point.y - box.top}px`; this.orderMarker.hidden = false;
-    }
-    return accepted;
-  }
-  constructor(private w: World, private view: Battlefield, readonly onKey: (key: string) => void = () => {}, private sender?: (action: GameAction) => unknown) {
+
+  constructor(private w: World, private view: Battlefield, private sender?: (action: GameAction) => unknown) {
     this.activeGateSite = this.team;
     this.box.className = 'selection-box'; document.body.append(this.box);
-    this.cursor.className = 'keyboard-cursor'; this.cursor.innerHTML = '<span class="crosshair"></span><small></small>';
-    view.canvas.parentElement!.append(this.cursor);
     this.orderMarker.className = 'order-feedback'; this.orderMarker.hidden = true; view.canvas.parentElement!.append(this.orderMarker);
-    try {
-      const saved = JSON.parse(localStorage.getItem('commander-wars-ability-keys') ?? '{}');
-      for (const ability of Object.keys(ABILITIES) as Ability[]) if (saved[ability] === null || ABILITY_KEYS.includes(saved[ability])) this.abilityBindings[ability] = saved[ability];
-      const seen = new Set<string>();
-      for (const ability of Object.keys(this.abilityBindings) as Ability[]) { const key = this.abilityBindings[ability]; if (key && seen.has(key)) delete this.abilityBindings[ability]; else if (key) seen.add(key); }
-    } catch { /* Preferences are optional when storage is unavailable. */ }
     const hero = w.units.find(u => u.team === this.team && u.kind === 'hero'); if (hero) this.selected.add(hero.id);
-    view.canvas.addEventListener('contextmenu', e => e.preventDefault());
-    view.canvas.addEventListener('pointerdown', e => {
+    const canvas = view.canvas;
+    canvas.addEventListener('contextmenu', e => e.preventDefault());
+    canvas.addEventListener('pointerdown', e => {
       if (this.panStart) { e.preventDefault(); return; }
-      view.canvas.setPointerCapture(e.pointerId);
+      canvas.setPointerCapture(e.pointerId);
       if (e.button === 1) {
         e.preventDefault(); this.start = undefined; this.box.style.display = 'none';
         this.panStart = { pointerId: e.pointerId, x: e.clientX, y: e.clientY };
-        view.canvas.style.cursor = 'grabbing'; return;
+        canvas.style.cursor = 'grabbing'; return;
       }
-      if (e.button === 0) this.start = { x: e.clientX, y: e.clientY };
+      if (e.button === 0) {
+        if (this.targeting) { this.fireTargeting(e.clientX, e.clientY, e.shiftKey); return; }
+        this.start = { x: e.clientX, y: e.clientY };
+      }
       if (e.button === 2) {
-        const point = view.ground(e.clientX, e.clientY); const id = view.pick(e.clientX, e.clientY);
-        const enemy = w.units.find(u => u.id === id && enemies(w, this.team, u.team));
-        if (point) this.orderSelection(enemy ? 'attack' : 'move', point, enemy?.id);
-        this.attackMove = false;
+        if (this.targeting) { this.setTargeting(null); return; }
+        this.smartOrder(e.clientX, e.clientY);
       }
     });
-    view.canvas.addEventListener('pointermove', e => {
+    canvas.addEventListener('pointermove', e => {
+      this.pointer = { x: e.clientX, y: e.clientY };
       if (this.panStart) {
         if (e.pointerId !== this.panStart.pointerId) return;
         e.preventDefault();
@@ -77,172 +80,318 @@ export class Input {
       Object.assign(this.box.style, { display: 'block', left: `${Math.min(e.clientX, this.start.x)}px`, top: `${Math.min(e.clientY, this.start.y)}px`,
         width: `${Math.abs(e.clientX - this.start.x)}px`, height: `${Math.abs(e.clientY - this.start.y)}px` });
     });
-    view.canvas.addEventListener('pointerup', e => {
+    canvas.addEventListener('pointerleave', () => { this.pointer = undefined; });
+    canvas.addEventListener('pointerup', e => {
       if (this.panStart) { e.preventDefault(); if (e.pointerId === this.panStart.pointerId && !(e.buttons & 4)) this.endPan(); return; }
       if (e.button !== 0 || !this.start) return;
       const start = this.start; this.start = undefined; this.box.style.display = 'none';
-      if (this.attackMove) {
-        const p = view.ground(e.clientX, e.clientY); if (p) this.orderSelection('advance', p);
-        this.attackMove = false; return;
-      }
-      this.activeRegiment = null; this.sidebarView = 'selection';
-      this.clearRegimentSelection();
-      if (!e.shiftKey) this.selected.clear();
-      if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > 6) {
-        for (const u of w.units) {
-          if (u.team !== this.team || !isTroop(u.kind) && u.kind !== 'hero') continue;
-          const p = view.screen(u);
-          if (p.x >= Math.min(start.x, e.clientX) && p.x <= Math.max(start.x, e.clientX) && p.y >= Math.min(start.y, e.clientY) && p.y <= Math.max(start.y, e.clientY)) this.selected.add(u.id);
-        }
-      } else {
-        const id = view.pick(e.clientX, e.clientY);
-        if (id !== undefined && (w.units.find(u => u.id === id)?.team === this.team || w.structures.find(s => s.id === id)?.team === this.team)) this.selected.add(id);
-        if (this.selected.size === 1 && w.units.find(u => u.id === id)?.kind === 'hero') this.sidebarView = 'hero';
-        const gate = w.gates.find(g => g.id === id && g.owner === this.team); if (gate && this.selected.size === 1) { this.activeGateSite = gate.site; this.sidebarView = 'gate'; }
-      }
+      if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > 6) this.boxSelect(start, { x: e.clientX, y: e.clientY }, e.shiftKey);
+      else this.clickSelect(e.clientX, e.clientY, e.shiftKey, e.ctrlKey);
+      this.onChange();
     });
-    view.canvas.addEventListener('auxclick', e => { if (e.button === 1) e.preventDefault(); });
+    canvas.addEventListener('auxclick', e => { if (e.button === 1) e.preventDefault(); });
     const cancelDrag = () => { this.endPan(); this.start = undefined; this.box.style.display = 'none'; };
-    view.canvas.addEventListener('pointercancel', cancelDrag);
-    view.canvas.addEventListener('lostpointercapture', cancelDrag);
-    view.canvas.addEventListener('wheel', e => { e.preventDefault(); view.zoom = Math.max(25, Math.min(MAP.overviewZoom, view.zoom + e.deltaY * 0.08)); view.resize(); }, { passive: false });
-    window.addEventListener('keydown', e => {
-      if ((e.target as HTMLElement).matches('input:not([type="checkbox"]),select,textarea') || (e.target as HTMLElement).isContentEditable) {
-        if (e.key === 'Escape') { (e.target as HTMLElement).blur(); e.preventDefault(); } return;
-      }
-      if (e.altKey || e.metaKey) return;
-      const k = e.key.toLowerCase();
-      if (/^[1-9]$/.test(k)) {
-        e.preventDefault(); const index = Number(k) - 1;
-        if (!e.repeat) { if (e.ctrlKey) this.assignRegiment(index); else this.selectRegiment(index, e.shiftKey); }
-        return;
-      }
-      if (e.ctrlKey) return;
-      if (['w', 'a', 's', 'd'].includes(k)) { e.preventDefault(); this.cursorKeys.add(k); return; }
-      if (k.startsWith('arrow')) { e.preventDefault(); view.keys.add(k); return; }
-      if (['tab', ' ', 'home', 'end', 'enter', '+', '=', '-', 'f1', 'f2', 'f3', 'f4'].includes(k)) e.preventDefault();
-      if (e.repeat) return;
-      if (k === 'x') this.attackAtCursor();
-      if (k === 'enter') this.moveAtCursor();
-      if (k === 'h') this.holdSelection();
-      if (k === 't') this.orderSelection('retreat');
-      if (k === 'f') this.escortHero(e.shiftKey);
-      if (k === 'f1') { e.preventDefault(); this.selectHero(); }
-      if (k === 'f2') this.setFormation('line'); if (k === 'f3') this.setFormation('wall'); if (k === 'f4') this.setFormation('wedge');
-      if (k === ' ') this.focusSelection();
-      if (k === 'tab') this.selectHero(); if (k === '0') this.selectArmy();
-      if (k === 'b') this.selectBuilding('barracks'); if (k === 'k') this.selectBuilding('base');
-      if (k === 'home') { view.zoom = MAP.overviewZoom; view.center({ x: 0, z: 0 }); view.resize(); this.centerCursor(); }
-      if (k === 'end') this.centerCursor();
-      if (['+', '=', '-'].includes(k)) { view.zoom = Math.max(25, Math.min(MAP.overviewZoom, view.zoom * (k === '-' ? 1.2 : 1 / 1.2))); view.resize(); }
-      if (k === 'p' && !w.networked && w.winner === null) this.dispatch({ type: 'pause' });
-      if (k === 'escape') { this.attackMove = false; this.selected.clear(); this.clearRegimentSelection(); this.activeRegiment = null; this.sidebarView = 'selection'; }
-      syncAbilityBindings(w.players[this.team], this.abilityBindings);
-      const ability = learnedAbilities(w.players[this.team]).find(a => this.abilityBindings[a] === k); if (ability) this.dispatch({ type: 'ability', ability });
-      this.onKey(k);
-    });
-    window.addEventListener('keyup', e => {
-      const k = e.key.toLowerCase(); view.keys.delete(k); this.cursorKeys.delete(k);
-    });
-    document.addEventListener('focusin', e => { if ((e.target as HTMLElement).matches('input,select,textarea')) { this.cursorKeys.clear(); view.keys.clear(); } });
-    window.addEventListener('blur', () => { this.cursorKeys.clear(); view.keys.clear(); if (!w.networked) w.paused = true; cancelDrag(); });
+    canvas.addEventListener('pointercancel', cancelDrag);
+    canvas.addEventListener('lostpointercapture', cancelDrag);
+    canvas.addEventListener('wheel', e => { e.preventDefault(); view.setZoom(view.zoom * Math.exp(e.deltaY * 0.0012)); }, { passive: false });
+    window.addEventListener('keydown', e => this.keydown(e));
+    window.addEventListener('keyup', e => view.keys.delete(e.key.toLowerCase()));
+    document.addEventListener('focusin', e => { if ((e.target as HTMLElement).matches('input,select,textarea')) view.keys.clear(); });
+    document.documentElement.addEventListener('mouseleave', () => { this.pointer = undefined; });
+    window.addEventListener('blur', () => { view.keys.clear(); this.pointer = undefined; if (!w.networked) w.paused = true; cancelDrag(); });
   }
-  private endPan() {
-    const pan = this.panStart; this.panStart = undefined; this.view.canvas.style.cursor = '';
-    if (pan && this.view.canvas.hasPointerCapture(pan.pointerId)) this.view.canvas.releasePointerCapture(pan.pointerId);
+
+  dispatch(action: GameAction) {
+    const accepted = this.sender ? !!this.sender(action) : applyAction(this.w, this.team, action);
+    if (accepted && action.type === 'order' && action.point) {
+      this.orderFeedback = { point: { ...action.point }, until: performance.now() + 750 };
+      this.orderMarker.textContent = action.order === 'move' ? 'Move' : action.order === 'retreat' ? 'Retreat' : action.order === 'advance' ? 'Attack-move' : 'Attack';
+      this.orderMarker.classList.toggle('attack', action.order === 'attack' || action.order === 'advance');
+      this.placeMarker();
+    }
+    return accepted;
   }
-  centerCursor() { this.screenCursor.x = 0.5; this.screenCursor.y = 0.5; }
-  clearSelection() { this.selected.clear(); this.clearRegimentSelection(); this.activeRegiment = null; }
-  private clearRegimentSelection() { this.selectedRegimentIndices.clear(); this.wholeArmy = false; }
-  private refreshTroopSelection() {
-    const valid = new Set([...this.w.units.filter(u => u.hp > 0 && u.team === this.team).map(u => u.id), ...this.w.structures.filter(s => s.team === this.team).map(s => s.id)]);
-    for (const id of this.selected) if (!valid.has(id)) this.selected.delete(id);
-    for (const u of this.w.units) if (u.hp > 0 && u.team === this.team && isTroop(u.kind) && u.garrison === undefined && (this.wholeArmy || this.selectedRegimentIndices.has(u.regiment))) this.selected.add(u.id);
+
+  // ── Keyboard ────────────────────────────────────────────────────────────
+  private keydown(e: KeyboardEvent) {
+    const target = e.target as HTMLElement;
+    if (target.matches('input:not([type="checkbox"]),select,textarea') || target.isContentEditable) {
+      if (e.key === 'Escape') { target.blur(); e.preventDefault(); } return;
+    }
+    if (e.altKey || e.metaKey) return;
+    const k = e.key.toLowerCase(), view = this.view;
+    if (/^[1-9]$/.test(k) || /^Digit[1-9]$/.test(e.code)) {
+      const digit = /^[1-9]$/.test(k) ? k : e.code.slice(5);
+      e.preventDefault(); if (e.repeat) return;
+      const index = Number(digit) - 1;
+      if (e.ctrlKey) { this.assignRegiment(index); return; }
+      const again = this.lastNumber?.key === digit && performance.now() - this.lastNumber.time < DOUBLE_CLICK_MS;
+      this.lastNumber = { key: digit, time: performance.now() };
+      this.selectRegiment(index, e.shiftKey);
+      if (again) this.focusSelection();
+      this.onChange(); return;
+    }
+    if (e.ctrlKey) return;
+    if (k.startsWith('arrow')) { e.preventDefault(); view.keys.add(k); return; }
+    if (['tab', ' ', 'f1', 'f10', '+', '=', '-'].includes(k) || k === 'pause') e.preventDefault();
+    if (e.repeat) return;
+    if (GRID_KEYS.includes(k as GridKey)) { e.preventDefault(); this.pressGrid(k as GridKey, e.shiftKey); return; }
+    if (k === 'tab' || k === 'f1') {
+      const again = this.lastNumber?.key === 'hero' && performance.now() - this.lastNumber.time < DOUBLE_CLICK_MS;
+      this.lastNumber = { key: 'hero', time: performance.now() };
+      this.selectHero(); if (again) this.focusSelection();
+    }
+    if (k === ' ') this.focusSelection();
+    if (k === '0') this.selectArmy();
+    if (k === 'b') this.selectBuilding('barracks');
+    if (k === 'k') this.selectBuilding('base');
+    if (['+', '=', '-'].includes(k)) view.setZoom(view.zoom * (k === '-' ? 1.2 : 1 / 1.2));
+    if ((k === 'f10' || k === 'pause') && !this.w.networked && this.w.winner === null) this.dispatch({ type: 'pause' });
+    if (k === 'escape') {
+      if (this.targeting) this.setTargeting(null);
+      else if (this.sidebarView !== 'selection' && this.sidebarView !== 'hero') this.sidebarView = 'selection';
+      else this.clearSelection();
+    }
+    this.onChange();
+  }
+
+  // ── Command card ────────────────────────────────────────────────────────
+  card(): CommandSlot[] {
+    return commandCard(this.w, this.team, { ids: this.selected, regiments: [...this.regiments], gateSite: this.sidebarView === 'gate' ? this.activeGateSite : undefined });
+  }
+  /** Run the command in grid position `key`, if the selection has one and it is available. */
+  pressGrid(key: GridKey, shift = false) {
+    const slot = this.card().find(s => s.key === key);
+    if (slot && !slot.reason) this.run(slot.command, shift);
+    this.onChange();
+  }
+  run(command: Command, shift = false) {
+    if (this.w.winner !== null) return;
+    switch (command.type) {
+      case 'move': case 'attackMove': this.setTargeting(command.type); break;
+      case 'stop': this.stopSelection(); break;
+      case 'hold': this.holdSelection(); break;
+      case 'retreat': this.orderSelection('retreat'); break;
+      case 'formation': this.setFormation(command.formation); break;
+      case 'escort': this.escortHero(); break;
+      case 'engagement': case 'priority': {
+        const indices = this.selectedRegimentIndices();
+        if (indices.length) this.dispatch({ type: 'regimentSetting', indices, field: command.type, value: command.value });
+        break;
+      }
+      case 'rejoin': this.dispatch({ type: 'rejoin', ids: [...this.selected] }); break;
+      case 'ability': this.dispatch({ type: 'ability', ability: command.ability }); break;
+      case 'heroMenu': this.sidebarView = 'hero'; break;
+      case 'upgrade': this.dispatch({ type: 'upgrade', building: command.building }); break;
+      case 'troop': this.dispatch({ type: 'roster', kind: command.kind, delta: shift ? -1 : 1 }); break;
+      case 'support': this.dispatch({ type: 'support', support: command.support }); break;
+      case 'gate': this.dispatch({ type: 'gate', action: command.action, site: command.site }); if (command.action === 'repair') this.selectGate(command.site, false); break;
+      case 'outpost': this.dispatch({ type: 'outpost', site: command.site, building: command.building }); break;
+    }
+  }
+  setTargeting(mode: Targeting | null) {
+    this.targeting = mode && this.hasCommandableUnits() ? mode : null;
+    this.view.canvas.parentElement!.classList.toggle('targeting', !!this.targeting);
+    this.onChange();
+  }
+  private hasCommandableUnits() {
+    return this.regiments.size > 0 || this.w.units.some(u => this.selected.has(u.id) && u.team === this.team && u.hp > 0 && (isTroop(u.kind) || u.kind === 'hero'));
+  }
+  private fireTargeting(x: number, y: number, keep: boolean) {
+    const point = this.view.ground(x, y); if (!point) return;
+    const enemy = this.enemyAt(x, y);
+    if (this.targeting === 'attackMove') { if (enemy) this.orderSelection('attack', enemy, enemy.id); else this.orderSelection('advance', point); }
+    else this.orderSelection('move', point);
+    if (!keep) this.setTargeting(null);
+  }
+
+  // ── Orders ──────────────────────────────────────────────────────────────
+  private enemyAt(x: number, y: number): Unit | undefined {
+    const id = this.view.pick(x, y);
+    return this.w.units.find(u => u.id === id && u.hp > 0 && enemies(this.w, this.team, u.team));
+  }
+  /** Right-click: attack an enemy, station at an own gate tower, or move. */
+  private smartOrder(x: number, y: number) {
+    if (this.w.paused || this.w.winner !== null) return;
+    const point = this.view.ground(x, y), id = this.view.pick(x, y);
+    const enemy = this.w.units.find(u => u.id === id && u.hp > 0 && enemies(this.w, this.team, u.team));
+    if (enemy) { this.orderSelection('attack', enemy, enemy.id); return; }
+    const gate = this.w.gates.find(g => g.id === id && g.owner === this.team);
+    if (gate?.tower && this.garrisonAt(gate.site)) return;
+    if (point) this.orderSelection('move', point);
+  }
+  /** Station selected archers, musketeers or the hero on a gate tower, sending far ones toward it. */
+  private garrisonAt(site: number) {
+    const units = this.w.units.filter(u => this.selected.has(u.id) && u.team === this.team && u.hp > 0 && canGarrison(u) && u.garrison === undefined);
+    if (!units.length) return false;
+    const gate = gatePosition(site), far: number[] = [];
+    for (const u of units) if (distance(u, gate) > 14 || !this.dispatch({ type: 'garrison', site, unit: u.id })) far.push(u.id);
+    if (far.length) this.dispatch({ type: 'order', ids: far, order: 'move', point: gate });
+    return true;
   }
   orderSelection(order: Order, point?: Point, target?: number) {
-    this.refreshTroopSelection();
-    const groups = this.wholeArmy ? this.w.regiments.filter(r => r.team === this.team).map(r => r.index) : [...this.selectedRegimentIndices];
-    this.dispatch({ type: 'order', ids: [...this.selected], order, point: point ? { x: point.x, z: point.z } : undefined, target, regiments: groups });
+    this.refreshSelection();
+    const groups = orderGroups(this.w, this.team, this.selected, this.regiments);
+    if (!groups.length) return;
+    // Spread moves keep a mixed selection's layout; attacks and stationary orders go out as one.
+    if (!point || target !== undefined || groups.length === 1) {
+      this.dispatch({ type: 'order', ids: [...this.selected], order, point: point ? { x: point.x, z: point.z } : undefined, target, regiments: [...this.regiments] });
+      return;
+    }
+    groupDestinations(groups, point).forEach((dest, i) => {
+      const g = groups[i];
+      this.dispatch({ type: 'order', ids: g.ids, order, point: dest, regiments: g.regiment === undefined ? [] : [g.regiment] });
+    });
   }
-  escortHero(all = false) {
-    if (!this.w.units.some(u => u.team === this.team && u.kind === 'hero' && u.hp > 0)) return;
-    this.refreshTroopSelection();
-    const troops = this.w.units.filter(u => this.selected.has(u.id) && u.team === this.team && isTroop(u.kind) && u.garrison === undefined);
-    const heroSelected = this.w.units.some(u => this.selected.has(u.id) && u.team === this.team && u.kind === 'hero');
-    if (all || this.wholeArmy || heroSelected && !troops.length) { this.dispatch({ type: 'escort', ids: [...this.selected], all: true }); return; }
-    const indices = new Set([...this.selectedRegimentIndices, ...troops.map(u => u.regiment)]);
-    this.dispatch({ type: 'escort', ids: [...this.selected], regiments: [...indices] });
+  /** Stop: each group halts where it is but still fights anything that comes close. */
+  stopSelection() {
+    this.refreshSelection();
+    for (const g of orderGroups(this.w, this.team, this.selected, this.regiments))
+      this.dispatch({ type: 'order', ids: g.ids, order: 'advance', point: g.center, regiments: g.regiment === undefined ? [] : [g.regiment] });
   }
-  holdHeroEscorts() { this.dispatch({ type: 'stopEscorts' }); }
+  /** Hold: stand ground, engaging only within weapon range. Holding the hero also halts its escorts. */
   holdSelection() {
     const heroSelected = this.w.units.some(u => this.selected.has(u.id) && u.team === this.team && u.kind === 'hero');
     this.orderSelection('hold');
-    if (heroSelected) this.holdHeroEscorts();
+    if (heroSelected) this.dispatch({ type: 'stopEscorts' });
   }
+  escortHero(all = false) {
+    if (!this.w.units.some(u => u.team === this.team && u.kind === 'hero' && u.hp > 0)) return;
+    this.refreshSelection();
+    const troops = this.w.units.filter(u => this.selected.has(u.id) && u.team === this.team && isTroop(u.kind) && u.garrison === undefined);
+    if (all || !troops.length && !this.regiments.size) { this.dispatch({ type: 'escort', ids: [...this.selected], all: true }); return; }
+    const indices = new Set([...this.regiments, ...troops.map(u => u.regiment)]);
+    this.dispatch({ type: 'escort', ids: [...this.selected], regiments: [...indices] });
+  }
+  holdHeroEscorts() { this.dispatch({ type: 'stopEscorts' }); }
   setFormation(formation: Formation) {
-    this.refreshTroopSelection();
-    this.dispatch({ type: 'formation', ids: [...this.selected], formation, regiments: [...new Set([...this.selectedRegimentIndices, ...(this.activeRegiment === null ? [] : [this.activeRegiment])])] });
+    this.refreshSelection();
+    this.dispatch({ type: 'formation', ids: [...this.selected], formation, regiments: this.selectedRegimentIndices() });
   }
-  private cursorPosition() { const r = this.view.canvas.getBoundingClientRect(); return { x: r.left + r.width * this.screenCursor.x, y: r.top + r.height * this.screenCursor.y }; }
-  private findCursorTarget(): Unit | undefined {
-    const p = this.cursorPosition(), r = this.view.canvas.getBoundingClientRect();
-    const valid = (u: Unit) => enemies(this.w, this.team, u.team) && u.hp > 0 && !inSafeZone(u);
-    const hitId = this.view.pick(p.x, p.y), hit = this.w.units.find(u => u.id === hitId && valid(u)); if (hit) return hit;
-    let nearest: Unit | undefined, best = 34;
-    for (const u of this.w.units) {
-      if (!valid(u)) continue;
-      const s = this.view.screen(u); if (s.x < r.left || s.x > r.right || s.y < r.top || s.y > r.bottom) continue;
-      const d = Math.hypot(s.x - p.x, s.y - p.y); if (d < best) { nearest = u; best = d; }
+  private selectedRegimentIndices() {
+    return [...new Set([...this.regiments, ...selectedRegiments(this.w, this.selected, this.activeRegiment, this.team).map(r => r.index)])];
+  }
+
+  // ── Selection ───────────────────────────────────────────────────────────
+  private clickSelect(x: number, y: number, shift: boolean, ctrl: boolean) {
+    const id = this.view.pick(x, y), w = this.w;
+    const unit = w.units.find(u => u.id === id && u.hp > 0 && u.team === this.team);
+    const structure = w.structures.find(s => s.id === id && s.team === this.team);
+    const gate = w.gates.find(g => g.id === id && g.owner === this.team);
+    const soldier = unit && (isTroop(unit.kind) || unit.kind === 'hero') ? unit : undefined;
+    const now = performance.now(), doubled = !!soldier && this.lastClick?.id === soldier.id && now - this.lastClick.time < DOUBLE_CLICK_MS;
+    this.lastClick = soldier ? { id: soldier.id, time: now } : undefined;
+    if (soldier && ctrl) {
+      // Ctrl+click: every own soldier of that type on screen.
+      const r = this.view.canvas.getBoundingClientRect();
+      if (!shift) this.resetSelection();
+      for (const u of unitsInRect(w.units, this.team, r, u => this.view.screen(u), soldier.kind)) this.selected.add(u.id);
+      this.sidebarView = soldier.kind === 'hero' ? 'hero' : 'selection'; return;
     }
-    return nearest;
-  }
-  updateCursor(dt: number) {
-    const feedback = this.orderFeedback;
-    this.orderMarker.hidden = !feedback || performance.now() >= feedback.until;
-    if (feedback && !this.orderMarker.hidden) {
-      const point = this.view.screen(feedback.point), box = this.view.canvas.getBoundingClientRect();
-      this.orderMarker.style.left = `${point.x - box.left}px`; this.orderMarker.style.top = `${point.y - box.top}px`;
+    if (soldier && doubled && isTroop(soldier.kind)) { this.selectRegiment(soldier.regiment, shift); return; }
+    if (shift && soldier) {
+      // Shift+click toggles soldiers in and out of the current group.
+      this.regiments.clear(); this.activeRegiment = null;
+      if (this.selected.has(soldier.id)) this.selected.delete(soldier.id); else this.selected.add(soldier.id);
+      for (const s of w.structures) this.selected.delete(s.id);
+      this.sidebarView = 'selection'; return;
     }
-    this.refreshTroopSelection();
-    const r = this.view.canvas.getBoundingClientRect();
-    Object.assign(this.screenCursor, advanceCursor(this.screenCursor, this.cursorKeys, dt, r.width, r.height));
-    this.cursor.style.left = `${this.screenCursor.x * 100}%`; this.cursor.style.top = `${this.screenCursor.y * 100}%`;
-    this.cursorTarget = this.findCursorTarget(); this.cursor.classList.toggle('has-target', !!this.cursorTarget);
-    const p = this.cursorPosition(), point = this.view.ground(p.x, p.y);
-    this.cursor.querySelector('small')!.textContent = this.cursorTarget ? `X · Attack ${this.cursorTarget.kind} · ${Math.ceil(this.cursorTarget.hp)} HP` : `X · Attack-move / Enter · Move${point ? ` · ${Math.round(point.x)}, ${Math.round(point.z)}` : ''}`;
+    if (shift && !soldier) return;
+    this.resetSelection();
+    if (gate) { if (unit) this.selected.add(gate.id); this.activeGateSite = gate.site; this.sidebarView = 'gate'; return; }
+    if (soldier) { this.selected.add(soldier.id); this.sidebarView = soldier.kind === 'hero' ? 'hero' : 'selection'; return; }
+    if (structure && !w.players[this.team].eliminated) this.selected.add(structure.id);
+    this.sidebarView = 'selection';
   }
-  attackAtCursor() {
-    if (this.w.paused || this.w.winner !== null) return;
-    this.attackMove = false;
-    const p = this.cursorPosition(), point = this.view.ground(p.x, p.y), target = this.findCursorTarget();
-    if (point) this.orderSelection(target ? 'attack' : 'advance', target ?? point, target?.id);
+  private boxSelect(a: { x: number; y: number }, b: { x: number; y: number }, shift: boolean) {
+    const rect = { left: Math.min(a.x, b.x), right: Math.max(a.x, b.x), top: Math.min(a.y, b.y), bottom: Math.max(a.y, b.y) };
+    // view.screen projects each unit where it is drawn, including online prediction.
+    const units = unitsInRect(this.w.units, this.team, rect, u => this.view.screen(u));
+    if (!shift) this.resetSelection();
+    else { this.regiments.clear(); this.activeRegiment = null; for (const s of this.w.structures) this.selected.delete(s.id); }
+    for (const u of units) this.selected.add(u.id);
+    const only = this.w.units.filter(u => this.selected.has(u.id));
+    this.sidebarView = only.length === 1 && only[0].kind === 'hero' ? 'hero' : 'selection';
   }
-  moveAtCursor() {
-    if (this.w.paused || this.w.winner !== null) return;
-    this.attackMove = false;
-    const p = this.cursorPosition(), point = this.view.ground(p.x, p.y); if (point) this.orderSelection('move', point);
+  private resetSelection() { this.selected.clear(); this.regiments.clear(); this.activeRegiment = null; }
+  clearSelection() { this.resetSelection(); this.setTargeting(null); this.sidebarView = 'selection'; }
+  /** Keep regiment selections current (new recruits, deaths) every frame. */
+  private refreshSelection() {
+    const w = this.w;
+    for (const id of this.selected) {
+      if (!w.units.some(u => u.id === id && u.hp > 0 && u.team === this.team) && !w.structures.some(s => s.id === id && s.team === this.team)) this.selected.delete(id);
+    }
+    for (const index of this.regiments) for (const u of regimentMembers(w, this.team, index)) this.selected.add(u.id);
   }
-  focusSelection() {
-    const units = this.w.units.filter(u => this.selected.has(u.id) && u.hp > 0);
-    const site = this.w.structures.find(s => this.selected.has(s.id));
-    const point = units.length ? { x: units.reduce((sum, u) => sum + u.x, 0) / units.length, z: units.reduce((sum, u) => sum + u.z, 0) / units.length } : site ?? this.w.units.find(u => u.team === this.team && u.kind === 'hero');
-    if (point) { this.view.zoom = 45; this.view.center(point); this.view.resize(); this.centerCursor(); }
+  selectHero() {
+    this.resetSelection(); this.setTargeting(null); this.sidebarView = 'hero';
+    const u = this.w.units.find(u => u.team === this.team && u.kind === 'hero' && u.hp > 0); if (u) this.selected.add(u.id);
   }
-  assignAbility(ability: Ability, key: string) {
-    if (!bindAbility(this.w.players[this.team], this.abilityBindings, ability, key)) return;
-    try { localStorage.setItem('commander-wars-ability-keys', JSON.stringify(this.abilityBindings)); } catch { /* Session bindings still work. */ }
+  selectBuilding(building: Building) {
+    this.resetSelection(); this.setTargeting(null); this.sidebarView = 'selection';
+    const s = this.w.structures.find(s => s.team === this.team && s.site === this.team && s.building === building);
+    if (s && !this.w.players[this.team].eliminated) this.selected.add(s.id);
   }
-  selectHero() { this.clearRegimentSelection(); this.sidebarView = 'hero'; this.activeRegiment = null; this.selected.clear(); const u = this.w.units.find(u => u.team === this.team && u.kind === 'hero' && u.hp > 0); if (u) this.selected.add(u.id); }
-  selectBuilding(building: Building) { this.clearRegimentSelection(); this.sidebarView = 'selection'; this.activeRegiment = null; const s = this.w.structures.find(s => s.team === this.team && s.site === this.team && s.building === building); this.selected.clear(); if (s && !this.w.players[this.team].eliminated) this.selected.add(s.id); }
-  selectGate(site = this.team) { const g = this.w.gates.find(g => g.site === site && g.owner === this.team); if (!g) return; this.clearRegimentSelection(); this.sidebarView = 'gate'; this.activeGateSite = site; this.activeRegiment = null; this.selected.clear(); if (this.w.units.some(u => u.id === g.id && u.hp > 0)) this.selected.add(g.id); this.view.zoom = 45; this.view.center({ x: MAP.bases[site].x * 0.64, z: MAP.bases[site].z * 0.64 }); this.view.resize(); this.centerCursor(); }
-  selectTerritory(site: number) { const t = this.w.territories[site], s = this.w.structures.find(s => s.site === site && s.building === 'base'); if (!t?.captured || t.owner !== this.team || !s) return; this.clearRegimentSelection(); this.sidebarView = 'selection'; this.activeRegiment = null; this.selected.clear(); this.selected.add(s.id); this.view.zoom = 65; this.view.center(s); this.view.resize(); this.centerCursor(); }
-  selectArmy() { this.clearRegimentSelection(); this.wholeArmy = true; this.sidebarView = 'selection'; this.activeRegiment = null; this.selected.clear(); this.refreshTroopSelection(); }
-  selectRegiment(index: number, add = false) { if (index < 0 || index >= RULES.regimentCount) return; this.sidebarView = 'selection'; this.activeRegiment = index; if (!add) { this.selected.clear(); this.clearRegimentSelection(); } this.selectedRegimentIndices.add(index); this.refreshTroopSelection(); }
+  selectGate(site = this.team, focus = true) {
+    const g = this.w.gates.find(g => g.site === site && g.owner === this.team); if (!g) return;
+    this.resetSelection(); this.setTargeting(null); this.sidebarView = 'gate'; this.activeGateSite = site;
+    if (this.w.units.some(u => u.id === g.id && u.hp > 0)) this.selected.add(g.id);
+    if (focus) this.focus({ x: MAP.bases[site].x * 0.64, z: MAP.bases[site].z * 0.64 }, 45);
+  }
+  selectTerritory(site: number) {
+    const t = this.w.territories[site], s = this.w.structures.find(s => s.site === site && s.building === 'base');
+    if (!t?.captured || t.owner !== this.team || !s) return;
+    this.resetSelection(); this.setTargeting(null); this.sidebarView = 'selection'; this.selected.add(s.id); this.focus(s, 65);
+  }
+  selectArmy() {
+    this.resetSelection(); this.sidebarView = 'selection';
+    for (let i = 0; i < RULES.regimentCount; i++) this.regiments.add(i);
+    this.refreshSelection();
+  }
+  selectRegiment(index: number, add = false) {
+    if (index < 0 || index >= RULES.regimentCount) return;
+    this.sidebarView = 'selection';
+    if (!add) this.resetSelection();
+    for (const s of this.w.structures) this.selected.delete(s.id);
+    this.activeRegiment = index; this.regiments.add(index); this.refreshSelection();
+  }
   assignRegiment(index: number) {
     if (index < 0 || index >= RULES.regimentCount) return;
     const troops = this.w.units.filter(u => this.selected.has(u.id) && u.team === this.team && isTroop(u.kind) && u.garrison === undefined);
     if (!troops.length) return;
     this.dispatch({ type: 'assign', ids: troops.map(u => u.id), index });
-    this.clearRegimentSelection(); this.selectedRegimentIndices.add(index); this.activeRegiment = index;
+    this.regiments.clear(); this.regiments.add(index); this.activeRegiment = index;
+  }
+
+  // ── Camera ──────────────────────────────────────────────────────────────
+  private focus(point: Point, zoom: number) { this.view.setZoom(zoom); this.view.center(point); }
+  focusSelection() {
+    const units = this.w.units.filter(u => this.selected.has(u.id) && u.hp > 0);
+    const site = this.w.structures.find(s => this.selected.has(s.id));
+    const point = units.length ? { x: units.reduce((sum, u) => sum + u.x, 0) / units.length, z: units.reduce((sum, u) => sum + u.z, 0) / units.length } : site ?? this.w.units.find(u => u.team === this.team && u.kind === 'hero');
+    if (point) this.view.center(point);
+  }
+  private endPan() {
+    const pan = this.panStart; this.panStart = undefined; this.view.canvas.style.cursor = '';
+    if (pan && this.view.canvas.hasPointerCapture(pan.pointerId)) this.view.canvas.releasePointerCapture(pan.pointerId);
+  }
+  private placeMarker() {
+    if (!this.orderFeedback) return;
+    const point = this.view.screen(this.orderFeedback.point), box = this.view.canvas.getBoundingClientRect();
+    this.orderMarker.style.left = `${point.x - box.left}px`; this.orderMarker.style.top = `${point.y - box.top}px`;
+  }
+
+  /** Per-frame upkeep: selection, edge panning, hover highlight and order marker. */
+  update() {
+    this.refreshSelection();
+    if (this.targeting && !this.hasCommandableUnits()) this.setTargeting(null);
+    const r = this.view.canvas.getBoundingClientRect(), p = this.pointer, edge = this.view.edge;
+    const inside = !!p && !this.panStart && !this.start && p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y <= r.bottom;
+    edge.x = inside ? Number(p!.x >= r.right - EDGE_PX) - Number(p!.x <= r.left + EDGE_PX) : 0;
+    edge.y = inside ? Number(p!.y >= r.bottom - EDGE_PX) - Number(p!.y <= r.top + EDGE_PX) : 0;
+    this.hoverTarget = inside && this.targeting === 'attackMove' ? this.enemyAt(p!.x, p!.y)?.id : undefined;
+    const feedback = this.orderFeedback;
+    this.orderMarker.hidden = !feedback || performance.now() >= feedback.until;
+    if (!this.orderMarker.hidden) this.placeMarker();
   }
 }

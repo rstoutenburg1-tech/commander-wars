@@ -1,16 +1,27 @@
 import { MAP, TEAMS } from '../game/config';
-import type { World } from '../game/types';
+import type { Point, World } from '../game/types';
 import type { Battlefield } from '../view/battlefield';
 export class Minimap {
   readonly canvas = document.createElement('canvas');
   private c: CanvasRenderingContext2D;
-  constructor(private w: World, private view: Battlefield) {
-    this.canvas.width = 160; this.canvas.height = 160; this.canvas.id = 'minimap'; this.canvas.setAttribute('aria-label', 'Battlefield minimap: click to pan camera');
+  /** Left-click or drag pans the camera; right-click orders the selection there. */
+  constructor(private w: World, private view: Battlefield, onOrder: (point: Point) => void = () => {}) {
+    this.canvas.width = 160; this.canvas.height = 160; this.canvas.id = 'minimap'; this.canvas.setAttribute('aria-label', 'Battlefield minimap: click or drag to pan the camera, right-click to move the selection');
     this.c = this.canvas.getContext('2d')!; document.querySelector('#battlefield')!.append(this.canvas);
-    this.canvas.addEventListener('pointerdown', e => {
+    const world = (e: PointerEvent): Point => {
       const rect = this.canvas.getBoundingClientRect();
-      view.center({ x: (e.clientX - rect.left) / rect.width * MAP.half * 2 - MAP.half, z: (e.clientY - rect.top) / rect.height * MAP.half * 2 - MAP.half });
+      return { x: (e.clientX - rect.left) / rect.width * MAP.half * 2 - MAP.half, z: (e.clientY - rect.top) / rect.height * MAP.half * 2 - MAP.half };
+    };
+    let dragging = false;
+    this.canvas.addEventListener('contextmenu', e => e.preventDefault());
+    this.canvas.addEventListener('pointerdown', e => {
+      if (e.button === 2) { onOrder(world(e)); return; }
+      if (e.button !== 0) return;
+      dragging = true; this.canvas.setPointerCapture(e.pointerId); view.center(world(e));
     });
+    this.canvas.addEventListener('pointermove', e => { if (dragging) view.center(world(e)); });
+    const stop = () => { dragging = false; };
+    this.canvas.addEventListener('pointerup', stop); this.canvas.addEventListener('pointercancel', stop); this.canvas.addEventListener('lostpointercapture', stop);
   }
   update() {
     const c = this.c; c.fillStyle = '#408fb0'; c.fillRect(0, 0, 160, 160);
@@ -31,7 +42,7 @@ export class Minimap {
       c.fillRect(map(u.x) - r, map(u.z) - r, r * 2, r * 2);
     }
     c.strokeStyle = '#fff6d0'; c.lineWidth = 1.5;
-    const x = map(this.view.focus.x), y = map(this.view.focus.z);
-    c.strokeRect(x - 18, y - 13, 36, 26);
+    const corners = this.view.footprint();
+    c.beginPath(); corners.forEach((p, i) => i ? c.lineTo(map(p.x), map(p.z)) : c.moveTo(map(p.x), map(p.z))); c.closePath(); c.stroke();
   }
 }

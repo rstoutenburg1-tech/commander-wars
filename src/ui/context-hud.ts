@@ -1,18 +1,17 @@
-import { ABILITIES, FORMATIONS, ITEMS, MAP, RULES, SKILLS, TEAMS, UPGRADES, SHOP_TOMES, TROOP_COSTS, TROOP_ROLES, TARGET_PRIORITIES, isTroop, ranks, troopKinds, type Ability, type Building, type SkillId, type TroopKind, type ItemId, type ItemSlot, type OutpostBuilding, type Support } from '../game/config';
+import { ITEMS, MAP, RULES, SKILLS, TEAMS, UPGRADES, SHOP_TOMES, TROOP_COSTS, TROOP_ROLES, TARGET_PRIORITIES, isTroop, ranks, troopKinds, type Ability, type Building, type SkillId, type TroopKind, type ItemId, type ItemSlot, type OutpostBuilding, type Support } from '../game/config';
 import { buildingLevel, cycleCost, costText, productionBurn, resourceIncome, unlocked, upgradeReason } from '../game/economy';
 import { skillPoints, skillReason, activeSlots } from '../game/skills';
 import { buildingNames, selectedStructure } from '../game/structures';
 import { refreshStats, xpRequired } from '../game/hero';
 import { inSafeZone } from '../game/objectives';
 import { spawn } from '../game/world';
-import { ABILITY_KEYS, learnedAbilities, syncAbilityBindings } from '../game/hotkeys';
 import { selectedRegiments } from '../game/formations';
 import { atMerchant, abilityRank, craftReason, maxMana, trainingReason, type Training } from '../game/items';
 import { heroProgressionPanel, equipmentPanel, merchantPanel, workshopPanel } from './hero-panels';
 import { gatePanel, territoriesPanel, outpostPanel, updateGatePanel, updateOutpostPanel } from './territory-panels';
 import { gatePosition } from '../game/gates';
 import { supportReason } from '../game/support';
-import type { World, Formation, Engagement, Priority, Order } from '../game/types';
+import type { World, Engagement, Priority, Order } from '../game/types';
 import type { Input } from '../view/input';
 import { localPlayer, allied } from '../game/match';
 const escape = (value: unknown) => String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -29,13 +28,13 @@ export class HUD {
   private upgrade(building: Building) { return `<div class="upgrade"><button data-upgrade="${building}"></button><small id="upgrade-cost"></small><p id="upgrade-reason"></p><div id="construction"></div></div>`; }
   private renderContext(key: string) {
     this.context = key; const w = this.w, s = selectedStructure(w, this.input.selected);
-    const common = `<div class="buttons quick-select"><button data-action="hero">Tab · Hero</button><button data-panel="items">Items</button><button data-select="base">K · Keep</button><button data-select="barracks">B · Barracks</button><button data-select="crafting">Workshop</button><button data-select="goldmine">Gold mine</button><button data-select="quarry">Quarry</button><button data-select="forest">Forest</button><button data-panel="merchant">Merchant</button><button data-action="army">0 · Troops</button><button data-action="gate">Gate & tower</button><button data-action="territories">Captured bases</button></div><h2>Regiments · 1–9</h2><div class="regiments">${Array.from({ length: RULES.regimentCount }, (_, i) => `<button data-regiment="${i}"></button>`).join('')}</div><p>Ctrl + number: assign selected troops · Shift + number: add regiment.</p><div id="quick-formations"><h2>Formation</h2><div class="formation-buttons">${Object.entries(FORMATIONS).map(([id, f], i) => `<button data-formation="${id}" title="${f.name}: F${i + 2}" aria-pressed="false"><strong>F${i + 2}</strong>${f.name}</button>`).join('')}</div><p id="formation-status"></p></div>`;
+    const common = `<div class="buttons quick-select"><button data-action="hero">Tab · Hero</button><button data-panel="items">Items</button><button data-select="base">K · Keep</button><button data-select="barracks">B · Barracks</button><button data-select="crafting">Workshop</button><button data-select="goldmine">Gold mine</button><button data-select="quarry">Quarry</button><button data-select="forest">Forest</button><button data-panel="merchant">Merchant</button><button data-action="army">0 · Troops</button><button data-action="gate">Gate & tower</button><button data-action="territories">Captured bases</button></div><h2>Regiments · 1–9</h2><div class="regiments">${Array.from({ length: RULES.regimentCount }, (_, i) => `<button data-regiment="${i}"></button>`).join('')}</div><p>Double-tap a number to jump there · Ctrl + number: assign selected troops · Shift + number: add regiment.</p>`;
     let content = '';
     if (this.input.sidebarView === 'gate') content = gatePanel(w, this.input.activeGateSite);
     else if (this.input.sidebarView === 'territories') content = territoriesPanel(w);
     else if (this.input.sidebarView === 'items') content = equipmentPanel(w.players[this.team]);
     else if (this.input.sidebarView === 'merchant') content = merchantPanel(w.players[this.team]);
-    else if (this.input.sidebarView === 'hero') content = `<h2 id="selection-name">Hero</h2><p id="selection-stats"></p><h2>Hero command</h2><div class="buttons"><button data-action="gather">F · Gather army</button><button data-action="stop-escorts">H · Stop hero & escorts</button></div><p id="escort-status"></p><div class="buttons"><button data-escort-layout="ring">Ring</button><button data-escort-layout="vanguard">Vanguard</button><button data-escort-layout="rearguard">Rear guard</button></div><label>March at army speed<input id="march-army" type="checkbox"></label><label>Hero target priority<select id="hero-priority">${Object.entries(TARGET_PRIORITIES).map(([id, label]) => `<option value="${id}">${label}</option>`).join('')}</select></label><label>Automatic engagement<input id="auto-tracking" type="checkbox"></label><p>Move the hero and escorts follow. Select 1–9 then F to attach a regiment; its own move/attack order detaches it. Shift+F gathers the whole army from any selection. X overrides automatic targets.</p>${heroProgressionPanel()}<h2>Abilities</h2><div id="abilities"></div>`;
+    else if (this.input.sidebarView === 'hero') content = `<h2 id="selection-name">Hero</h2><p id="selection-stats"></p><h2>Hero command</h2><div class="buttons"><button data-action="gather">Gather army</button><button data-action="stop-escorts">Stop hero & escorts</button></div><p id="escort-status"></p><div class="buttons"><button data-escort-layout="ring">Ring</button><button data-escort-layout="vanguard">Vanguard</button><button data-escort-layout="rearguard">Rear guard</button></div><label>March at army speed<input id="march-army" type="checkbox"></label><label>Hero target priority<select id="hero-priority">${Object.entries(TARGET_PRIORITIES).map(([id, label]) => `<option value="${id}">${label}</option>`).join('')}</select></label><label>Automatic engagement<input id="auto-tracking" type="checkbox"></label><p>Move the hero and escorts follow. Select a regiment and press Z (Escort hero) to attach it; its own move or attack order detaches it. Hero abilities are on the command card (A S D F · Z X · C ultimate).</p>${heroProgressionPanel()}`;
     else if (s && w.territories[s.site].captured) content = outpostPanel(s.site);
     else if (s) {
       content = `<h2 id="selection-name"></h2><p id="selection-stats"></p>`;
@@ -47,7 +46,7 @@ export class HUD {
     } else {
       const units = w.units.filter(u => this.input.selected.has(u.id));
       content = `<h2 id="selection-name">${units.length ? 'Selected army' : 'Select a unit or building'}</h2><p id="selection-stats"></p>`;
-      if (units.length) content += `<p>WASD: move cursor · Arrows: pan · X: attack cursor · Enter: move to cursor · Space: focus</p><div class="buttons"><button data-order="advance">X · Attack cursor</button><button data-order="hold">H · Stop here</button><button data-order="follow">F · Join hero</button><button data-order="retreat">T · Retreat</button></div><p>Orders take effect immediately; troops form up at the destination. Shift+F gathers all regiments around the hero.</p><h2>Abilities</h2><div id="abilities"></div><details><summary>Change ability hotkeys</summary><div id="ability-bindings"></div></details><button data-action="hero">Hero levels & skills</button><details><summary>Advanced regiment settings</summary><p id="regiment-status"></p><button data-action="assign">Assign selected troops to regiment</button>
+      if (units.length) content += `<p>Right-click to move or attack. Orders, formations and regiment settings are on the command card. Ordered soldiers leave their regiment until a whole-regiment order or Rejoin (V).</p><button data-action="gather">Gather whole army on hero</button><button data-action="hero">Hero levels & skills</button><details><summary>Advanced regiment settings</summary><p id="regiment-status"></p><button data-action="assign">Assign selected troops to regiment</button>
         <label>Movement <select id="movement"><option value="hold">Hold</option><option value="follow">Follow commander</option><option value="advance">Advance</option><option value="move">Move</option><option value="retreat">Retreat</option><option value="attack">Attack target</option></select></label><label>Engagement <select id="engagement"><option value="aggressive">Aggressive</option><option value="defensive">Defensive</option><option value="charge">Charge</option></select></label><label>Priority <select id="priority"><option value="closest">Nearest</option><option value="hero">Heroes</option><option value="ranged">Ranged troops</option><option value="footman">Footmen</option><option value="archer">Archers</option><option value="musketeer">Musketeers</option><option value="knight">Knights</option><option value="base">Keeps</option></select></label></details>`;
       else content += `<p>Press Tab for hero progression; K for keep upgrades. Click the barracks for troop production. Each resource site has its own extraction controls.</p>`;
       content += `<details><summary>Central objectives</summary><p id="boss-status"></p><button data-action="boss">Attack boss with selected</button><p id="merchant-status"></p><button data-trade="buy">Buy healing · 90 gold</button><button data-trade="sell-sword">Sell sword · 100 gold</button><button data-trade="sell-armor">Sell armor · 130 gold</button></details>`;
@@ -84,9 +83,7 @@ export class HUD {
     if (b.dataset.support) this.input.dispatch({ type: 'support', support: b.dataset.support as Support });
     if (b.dataset.trade) this.input.dispatch(b.dataset.trade === 'buy' ? { type: 'consumable', item: 'healing' } : { type: 'sell', item: b.dataset.trade === 'sell-sword' ? 'sword' : 'armor' });
     if (b.dataset.regiment !== undefined) { this.editingRegiment = Number(b.dataset.regiment); this.input.selectRegiment(this.editingRegiment); }
-    if (b.dataset.formation) this.input.setFormation(b.dataset.formation as Formation);
-    if (b.dataset.order === 'advance') this.input.attackAtCursor();
-    else if (b.dataset.order === 'follow') this.input.escortHero();
+    if (b.dataset.order === 'follow') this.input.escortHero();
     else if (b.dataset.order === 'hold') this.input.holdSelection();
     else if (b.dataset.order) this.input.orderSelection(b.dataset.order as Order);
     if (b.dataset.action === 'hero') this.input.selectHero(); if (b.dataset.action === 'army') this.input.selectArmy();
@@ -107,7 +104,6 @@ export class HUD {
   private change(field: HTMLInputElement) {
     const s = selectedStructure(this.w, this.input.selected);
     const r = this.w.regiments.find(r => r.team === this.team && r.index === this.editingRegiment)!;
-    if (field.dataset.bind) { this.input.assignAbility(field.dataset.bind as Ability, field.value); field.blur(); }
     if (field.id === 'hero-priority') this.input.dispatch({ type: 'heroSetting', field: 'heroPriority', value: field.value });
     if (field.id === 'auto-tracking') this.input.dispatch({ type: 'heroSetting', field: 'autoTracking', value: field.checked });
     if (field.id === 'march-army') this.input.dispatch({ type: 'heroSetting', field: 'marchWithArmy', value: field.checked });
@@ -134,32 +130,16 @@ export class HUD {
     const w = this.w, p = w.players[this.team], hero = w.units.find(u => u.team === this.team && u.kind === 'hero' && u.hp > 0);
     const trading = atMerchant(w);
     if (trading && !this.wasTrading) { this.input.selectHero(); this.input.sidebarView = 'merchant'; } this.wasTrading = trading;
-    syncAbilityBindings(p, this.input.abilityBindings);
     if (this.input.activeRegiment !== null) this.editingRegiment = this.input.activeRegiment;
     for (const id of this.input.selected) if (!w.units.some(u => u.id === id && u.hp > 0) && !w.structures.some(s => s.id === id && !p.eliminated)) this.input.selected.delete(id);
     const s = selectedStructure(w, this.input.selected), selected = w.units.filter(u => this.input.selected.has(u.id));
     const pane = this.input.sidebarView, key = pane !== 'selection' ? `${pane}${pane === 'items' || pane === 'merchant' ? JSON.stringify([p.items, p.equipment]) : pane === 'gate' ? `${this.input.activeGateSite}:${JSON.stringify(w.gates.map(g => [g.id, g.owner]))}` : pane === 'territories' ? JSON.stringify(w.territories.map(t => [t.owner, t.captured])) : ''}` : s ? `building-${s.id}-${w.territories[s.site].captured}` : selected.length ? 'units' : 'none';
     if (key !== this.context) this.renderContext(key);
-    const formationGroups = selectedRegiments(w, this.input.selected, this.input.activeRegiment);
-    const formationPanel = document.querySelector<HTMLElement>('#quick-formations')!; formationPanel.hidden = !formationGroups.length || p.eliminated;
-    document.querySelectorAll<HTMLButtonElement>('[data-formation]').forEach(b => {
-      const active = !!formationGroups.length && formationGroups.every(r => r.formation === b.dataset.formation);
-      b.classList.toggle('active', active); b.setAttribute('aria-pressed', String(active)); b.disabled = w.winner !== null;
-    });
-    setText('formation-status', formationGroups.length ? `${formationGroups.length === 1 ? `Regiment ${formationGroups[0].index + 1}` : `${formationGroups.length} selected regiments`} · ${formationGroups.every(r => r.formation === formationGroups[0].formation) ? FORMATIONS[formationGroups[0].formation].name : 'Mixed formations'}` : '');
     document.querySelectorAll<HTMLButtonElement>('[data-regiment]').forEach(b => {
       const index = Number(b.dataset.regiment), troops = w.units.filter(u => u.team === this.team && u.hp > 0 && isTroop(u.kind) && u.garrison === undefined && u.regiment === index);
       b.textContent = `${index + 1} · ${troops.length}`; b.title = `Regiment ${index + 1}: ${troops.length} troops. Ctrl+${index + 1} assigns selection.`;
       b.classList.toggle('active', this.input.activeRegiment === index || troops.length > 0 && troops.every(u => this.input.selected.has(u.id)));
     });
-    const bindings = document.querySelector('#ability-bindings'), learned = learnedAbilities(p);
-    if (bindings) {
-      if (bindings.getAttribute('data-list') !== learned.join(',')) {
-        bindings.innerHTML = learned.length ? learned.map(a => `<label class="ability-binding">${ABILITIES[a].name}<select id="bind-${a}" data-bind="${a}"><option value="">Unassigned</option>${ABILITY_KEYS.map(k => `<option value="${k}">${k.toUpperCase()}</option>`).join('')}</select></label>`).join('') : '<p>Learn a skill to assign its hotkey.</p>';
-        bindings.setAttribute('data-list', learned.join(','));
-      }
-      for (const a of learned) this.field(`bind-${a}`, this.input.abilityBindings[a] ?? '');
-    }
     setText('resources', `Gold ${Math.floor(p.gold)} · Wood ${Math.floor(p.wood)} · Ore ${Math.floor(p.ore)}`);
     if (pane === 'gate') updateGatePanel(w, this.input.activeGateSite);
     if (s && w.territories[s.site].captured) updateOutpostPanel(w, s.site);
@@ -180,7 +160,7 @@ export class HUD {
         document.querySelectorAll<HTMLButtonElement>('[data-style]').forEach(b => b.classList.toggle('active', b.dataset.style === p.combatStyle));
         document.querySelectorAll<HTMLButtonElement>('[data-escort-layout]').forEach(b => b.classList.toggle('active', b.dataset.escortLayout === p.escortLayout));
         const escorts = w.regiments.filter(r => r.team === this.team && r.movement === 'follow' && w.units.some(u => u.hp > 0 && u.team === this.team && u.regiment === r.index && isTroop(u.kind) && u.garrison === undefined && !u.tactical));
-        setText('escort-status', `${escorts.length} regiment${escorts.length === 1 ? '' : 's'} following · Tab, then F: gather · Tab, then H: stop`);
+        setText('escort-status', `${escorts.length} regiment${escorts.length === 1 ? '' : 's'} following · Hold (E) on the hero also stops escorts`);
         this.field('hero-priority', p.heroPriority);
         for (const [id, value] of [['auto-tracking', p.autoTracking], ['march-army', p.marchWithArmy]] as const) { const field = document.querySelector<HTMLInputElement>(`#${id}`); if (field) field.checked = value; }
     }
@@ -203,9 +183,6 @@ export class HUD {
       const r = w.regiments.find(r => r.team === this.team && r.index === this.editingRegiment)!; setText('regiment-status', `Regiment ${r.index + 1} · Cohesion ${Math.round(r.cohesion)}%`);
       for (const k of ['movement', 'engagement', 'priority'] as const) this.field(k, r[k]);
     }
-    const abilities = document.querySelector('#abilities');
-    if (abilities && abilities.getAttribute('data-list') !== learned.join(',')) { abilities.innerHTML = learned.length ? learned.map(a => `<button data-ability="${a}"></button>`).join('') : '<p>Choose your first skill with Tab.</p>'; abilities.setAttribute('data-list', learned.join(',')); }
-    document.querySelectorAll<HTMLButtonElement>('[data-ability]').forEach(b => { const a = b.dataset.ability as Ability; b.textContent = `${this.input.abilityBindings[a]?.toUpperCase() ?? 'Unassigned'} · ${ABILITIES[a].name} ${abilityRank(p, a)} · ${p.cooldowns[a] > 0 ? `${Math.ceil(p.cooldowns[a])}s` : `${ABILITIES[a].cost} mana`}`; b.disabled = !hero || w.paused || p.mana < ABILITIES[a].cost || p.cooldowns[a] > 0; });
     setText('items-status', p.craft ? `Crafting ${ITEMS[p.craft.item].name} · ${Math.ceil(p.craft.remaining)}s` : 'Ready to craft. Equipment slots prevent duplicate bonuses.');
     document.querySelectorAll<HTMLButtonElement>('[data-craft]').forEach(b => { const id = b.dataset.craft as ItemId; b.disabled = !!craftReason(p, id); setText(`craft-reason-${id}`, craftReason(p, id) ?? 'Ready'); });
     document.querySelectorAll<HTMLButtonElement>('[data-support]').forEach(b => { const id = b.dataset.support as Support; b.disabled = !!supportReason(w, this.team, id); setText(`support-reason-${id}`, supportReason(w, this.team, id) ?? 'Ready'); });
@@ -218,7 +195,7 @@ export class HUD {
     const boss = w.units.find(u => u.kind === 'boss'); setText('boss-status', boss ? `Iron Golem · ${Math.ceil(boss.hp)} HP · contestable arena` : 'Iron Golem defeated');
     document.querySelector('#scores')!.innerHTML = w.players.map(p => `<p>${TEAMS[p.id].name} · ${escape(p.name)} · Team ${p.alliance + 1}${p.id === this.team ? ' · You' : allied(w, this.team, p.id) ? ' · Ally' : ''}: ${p.controller === 'closed' ? 'closed' : p.eliminated ? 'eliminated' : `Tier ${p.tier} · Lv ${p.level}`}</p>`).join('');
     document.querySelector('#log')!.innerHTML = w.events.map(e => `<p>${escape(e)}</p>`).join(''); this.field('speed', this.speed);
-    setText('selected', this.input.activeRegiment !== null && !selected.length ? `Regiment ${this.input.activeRegiment + 1} is empty · Select troops with 0, then Ctrl+${this.input.activeRegiment + 1} to assign` : 'WASD: cursor · Arrows: camera · X: attack · Enter: move · Tab: hero · 1–9: regiments · F2/F3/F4: formations');
+    setText('selected', this.input.activeRegiment !== null && !selected.length ? `Regiment ${this.input.activeRegiment + 1} is empty · Select troops with 0, then Ctrl+${this.input.activeRegiment + 1} to assign` : 'Click: soldier · Double-click: regiment · Right-click: move/attack · QWER/ASDF/ZXCV: command card · Tab: hero · 1–9: regiments · Esc: cancel');
     setText('time', `${Math.floor(w.time / 60)}:${String(Math.floor(w.time % 60)).padStart(2, '0')}`); setText('pause', w.paused ? 'Resume' : 'Pause');
     if (w.winner !== null) { const outcome = document.querySelector<HTMLElement>('#outcome')!; outcome.hidden = false; if (!outcome.innerHTML) { outcome.innerHTML = `<h1>${w.winner >= 0 && allied(w, w.winner, this.team) ? 'Victory' : 'Defeat'}</h1><button id="restart">New match</button>`; document.querySelector('#restart')!.addEventListener('click', () => document.querySelector<HTMLButtonElement>('#leave-match')!.click()); } }
   }
