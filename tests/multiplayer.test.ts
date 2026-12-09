@@ -8,12 +8,23 @@ import { WebSocket } from 'ws';
 import { createGameServer, type GameServerOptions } from '../server/index.ts';
 import { defaultSettings } from '../src/game/match.ts';
 import type { ClientMessage, ServerMessage } from '../src/network/protocol.ts';
+import { SnapshotDecoder, quantize } from '../src/network/delta.ts';
 
 class Peer {
   readonly messages: ServerMessage[] = [];
   private waiters: { test: (value: ServerMessage) => boolean; resolve: (value: ServerMessage) => void }[] = [];
+  readonly decoder = new SnapshotDecoder();
+  deltas = 0;
   constructor(readonly socket: WebSocket) { socket.on('message', data => {
-    const message = JSON.parse(data.toString()) as ServerMessage;
+    let message = JSON.parse(data.toString()) as ServerMessage;
+    // Rebuild full worlds from deltas exactly as the browser client does, so tests can assert on snapshots.
+    if (message.type === 'start' || message.type === 'snapshot') this.decoder.full(structuredClone(message.world), message.type === 'snapshot' ? message.seq : undefined);
+    if (message.type === 'delta') {
+      this.deltas++;
+      const world = this.decoder.delta(message.seq, message.base, message.patch, message.fx);
+      if (!world) { this.send({ type: 'resync' }); return; }
+      message = { type: 'snapshot', world: structuredClone(world), ack: message.ack, seq: message.seq };
+    }
     const index = this.waiters.findIndex(waiter => waiter.test(message));
     if (index >= 0) this.waiters.splice(index, 1)[0].resolve(message); else this.messages.push(message);
   }); }
@@ -59,7 +70,8 @@ test('actual WebSocket lobby supports human/AI 2v2 setup, teams, readiness and a
   // An extra claimed seat cannot override the seat derived from the connection.
   guest.send({ type: 'action', sequence: 2, seat: 0, action: { type: 'heroSetting', field: 'combatStyle', value: 'ranged' }, world: { winner: 1 } });
   const snap = await host.wait('snapshot', message => message.world.players[1].combatStyle === 'ranged');
-  assert.equal(snap.world.players[0].combatStyle, 'melee'); assert.equal(snap.world.winner, null); assert.deepEqual(snap.world.units.find(u => u.id === hostHero.id)!.goal, hostHero.goal);
+  assert.equal(snap.world.players[0].combatStyle, 'melee'); assert.equal(snap.world.winner, null); // Snapshots carry positions rounded to 3 decimals.
+  assert.deepEqual(snap.world.units.find(u => u.id === hostHero.id)!.goal, quantize(hostHero.goal));
   guest.send({ type: 'action', sequence: 2, action: { type: 'production', field: 'reserve', value: 2000 } }); assert.match((await guest.wait('error')).message, /sequence/);
   guest.send({ type: 'action', sequence: 3, action: { type: 'upgrade', building: 'forest' } });
   const upgrade = await guest.wait('snapshot', message => message.world.players[1].upgrades.some(job => job.building === 'forest'));
@@ -181,4 +193,23 @@ test('abandoned matches reserve their state without consuming simulation ticks a
   assert.equal(room.world!.time, time);
   const resumed = await open(); resumed.send({ type: 'resume', code: welcome.lobby.code, token: welcome.token }); await resumed.wait('start');
   assert.ok((await resumed.wait('snapshot', value => value.world.time > time)).world.time > time);
+});
+
+test('after one full snapshot the server streams small deltas at 20 Hz and resends a full world on resync', async t => {
+  const { open } = await fixture(t), host = await open(), guest = await open();
+  host.send({ type: 'create', name: 'Host', settings: twoHumans() }); const welcome = await host.wait('welcome');
+  guest.send({ type: 'join', name: 'Guest', code: welcome.lobby.code }); await guest.wait('welcome');
+  guest.send({ type: 'ready', ready: true }); await host.wait('lobby', value => value.lobby.members.some(member => member.seat === 1 && member.ready));
+  const raw: { type: string; bytes: number; at: number }[] = [];
+  guest.socket.on('message', data => { const text = data.toString(); raw.push({ type: JSON.parse(text).type, bytes: text.length, at: performance.now() }); });
+  host.send({ type: 'start' }); await guest.wait('start');
+  const first = (await guest.wait('snapshot')).world.time;
+  await guest.wait('snapshot', value => value.world.time >= first + 1);
+  const deltas = raw.filter(message => message.type === 'delta'), fulls = raw.filter(message => message.type === 'snapshot');
+  assert.equal(fulls.length, 1, 'only the first snapshot is a full world');
+  assert.ok(deltas.length >= 15, `about 20 updates per second (${deltas.length} in one second of game time)`);
+  assert.ok(Math.max(...deltas.map(message => message.bytes)) < fulls[0].bytes / 3, 'deltas are much smaller than the full world');
+  guest.messages.length = 0; raw.length = 0; guest.send({ type: 'resync' });
+  await guest.wait('snapshot'); await guest.wait('snapshot');
+  assert.ok(raw.some(message => message.type === 'snapshot'), 'resync answers with a full world');
 });

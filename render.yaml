@@ -2,9 +2,11 @@
 # Render confirms the exact available onrender.com hostname during service creation.
 services:
   - type: web
-    name: commander-wars-online
+    # Ohio gives the most even latency for players across the US. Render cannot
+    # move a service between regions, so this is a new service with a new URL.
+    name: commander-wars-ohio
     runtime: node
-    region: oregon
+    region: ohio
     plan: free
     branch: main
     numInstances: 1

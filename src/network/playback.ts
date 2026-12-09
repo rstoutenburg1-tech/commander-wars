@@ -6,6 +6,8 @@ export const effectIdentity = (effect: Effect, time: number) => JSON.stringify([
 ]);
 
 interface Frame { time: number; units: Map<number, Unit> }
+/** Seconds behind the newest snapshot: 1.5 server snapshots at 20 Hz, enough to absorb normal jitter. */
+export const PLAYBACK_DELAY = 0.075;
 
 /** Presentation only. Orders, hit points, costs and targeting use the current server state. */
 export class SnapshotPlayback {
@@ -38,11 +40,11 @@ export class SnapshotPlayback {
     const latest = this.frames.at(-1)!;
     // Browsers suspend animation frames in background tabs. Resume near the
     // current server state instead of replaying a minute of stale presentation.
-    if (now - this.renderedAt > 1000 || latest.time - this.time > 1) this.time = Math.max(this.time, latest.time - 0.1);
+    if (now - this.renderedAt > 1000 || latest.time - this.time > 1) this.time = Math.max(this.time, latest.time - PLAYBACK_DELAY);
     const elapsed = Math.max(0, Math.min((now - this.renderedAt) / 1000, 0.1)); this.renderedAt = now;
-    // Play about one snapshot behind. Adjust gently for jitter, never run time
+    // Play about 1.5 snapshots behind. Adjust gently for jitter, never run time
     // backwards, and freeze at the latest state rather than inventing combat.
-    const desired = Math.min(latest.time, latest.time - 0.1 + Math.max(0, now - this.receivedAt) / 1000);
+    const desired = Math.min(latest.time, latest.time - PLAYBACK_DELAY + Math.max(0, now - this.receivedAt) / 1000);
     const rate = Math.max(0.5, Math.min(1.5, 1 + (desired - this.time) * 4));
     this.time = Math.min(latest.time, Math.max(this.time, Math.min(desired, this.time + elapsed * rate)));
     let before = this.frames[0], after = latest;

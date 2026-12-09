@@ -5,6 +5,9 @@ import { createWorld } from '../src/game/world';
 import { defaultSettings } from '../src/game/match';
 import { applyAction } from '../src/game/actions';
 import type { LobbyState, ServerMessage } from '../src/network/protocol';
+import type { World } from '../src/game/types';
+import { step } from '../src/game/simulation';
+import { RULES } from '../src/game/config';
 
 test('public lobby endpoints use secure sockets and preserve custom server paths', () => {
   assert.equal(websocketUrl(undefined, 'https://game.example/play?room=ABC'), 'wss://game.example/ws');
@@ -151,5 +154,41 @@ test('a silent stalled connection stops accepting orders and reconnects instead 
     assert.equal(client.status, 'reconnecting'); assert.equal(socket.readyState, 2);
     assert.notEqual(FakeSocket.instances.at(-1), socket, 'start a replacement without waiting for close');
     assert.equal(client.sendAction({ type: 'roster', kind: 'archer', delta: 1 }), false);
+  } finally { client.disconnect(false); Object.assign(globalThis, original); }
+});
+
+test('own units start moving before the server confirms an order, and confirmation does not snap them back', () => {
+  const original = { WebSocket: globalThis.WebSocket, location: (globalThis as any).location, sessionStorage: (globalThis as any).sessionStorage };
+  Object.assign(globalThis, { WebSocket: FakeSocket, location: { href: 'https://game.example/' }, sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} } });
+  const client = new NetworkClient();
+  try {
+    const settings = defaultSettings(); settings.slots[1].controller = 'human';
+    const lobby: LobbyState = { code: 'ABC234', hostId: 'host', phase: 'playing', revision: 1, settings, members: [] };
+    const server = createWorld(settings); server.networked = true;
+    const hero = server.units.find(unit => unit.team === 1 && unit.kind === 'hero')!;
+    const enemy = server.units.find(unit => unit.team === 0 && unit.kind === 'hero')!;
+    client.connect({ mode: 'join', name: 'Friend', code: lobby.code });
+    const socket = FakeSocket.instances.at(-1)!; socket.open();
+    socket.receive({ type: 'welcome', id: 'friend', token: 'token', seat: 1, lobby });
+    socket.receive({ type: 'pong', sent: performance.now() - 100 });
+    socket.receive({ type: 'start', world: structuredClone(server), seat: 1, ack: 0 });
+    let now = performance.now();
+    const at = (world: World | undefined, id: number) => { const unit = world!.units.find(unit => unit.id === id)!; return { x: unit.x, z: unit.z }; };
+    const start = at(client.renderWorld(now), hero.id);
+    const order = { type: 'order' as const, ids: [hero.id], order: 'move' as const, point: { x: hero.x + 40, z: hero.z } };
+    client.sendAction(order);
+    now += 120; const moved = at(client.renderWorld(now), hero.id);
+    // 120 ms at the hero's marching speed (2.4/s) is ~0.25 world units toward the (walkable) destination.
+    const goal = client.world!.units.find(unit => unit.id === hero.id)!.goal, toGoal = (p: { x: number; z: number }) => Math.hypot(goal.x - p.x, goal.z - p.z);
+    assert.ok(toGoal(start) - toGoal(moved) > 0.15, `own hero moves within a few frames with no server reply (${(toGoal(start) - toGoal(moved)).toFixed(2)})`);
+    assert.deepEqual(at(client.renderWorld(now), enemy.id), at(server, enemy.id), 'other players are never predicted');
+    // The server receives the order half a round trip later; its snapshot must not pull the hero back.
+    applyAction(server, 1, order);
+    for (let i = 0; i < 3; i++) step(server, RULES.tick);
+    socket.receive({ type: 'snapshot', world: structuredClone(server), ack: 1 });
+    const confirmed = at(client.renderWorld(now), hero.id);
+    assert.ok(Math.hypot(confirmed.x - moved.x, confirmed.z - moved.z) < 0.05, 'confirmation is blended, not snapped');
+    now += 500; const later = at(client.renderWorld(now), hero.id);
+    assert.ok(toGoal(later) < toGoal(confirmed) - 0.5, 'keeps moving toward the destination');
   } finally { client.disconnect(false); Object.assign(globalThis, original); }
 });

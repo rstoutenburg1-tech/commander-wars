@@ -15,9 +15,10 @@ export function blockingGate(w: World, a: Point, b: Point, ignore?: number | num
   let nearest: Unit | undefined, best = Infinity;
   for (const g of w.gates) {
     if (g.open || (Array.isArray(ignore) ? ignore.includes(g.id) : g.id === ignore)) continue;
-    const unit = w.units.find(u => u.id === g.id && u.hp > 0); if (!unit) continue;
+    // Test the cheap side-of-gate geometry before scanning units for the gate.
     const from = gateSide(g.site, a), to = gateSide(g.site, b);
     if (from * to > 0 || Math.abs(from - to) < 0.0001) continue;
+    const unit = w.units.find(u => u.id === g.id && u.hp > 0); if (!unit) continue;
     const t = from / (from - to), cross = { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t };
     if (distance(cross, unit) > MAP.laneWidth / 2 + 1.5) continue;
     const d = distance(a, cross); if (d < best) { nearest = unit; best = d; }

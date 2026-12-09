@@ -2,7 +2,7 @@
 
 A small four-corner fantasy RTS prototype with solo practice and online matches for up to four commanders. TypeScript, Three.js, Vite and a small authoritative Node/WebSocket server; original procedural cartoon art. Defeat the opposing keeps with your team.
 
-**Play online:** [commander-wars-online.onrender.com](https://commander-wars-online.onrender.com). Open this same link with friends, host a lobby and share its code or invite link. No installation or GitHub account is needed. The free host can take about a minute to wake up after being idle.
+**Play online:** [commander-wars-online-umd4.onrender.com](https://commander-wars-online-umd4.onrender.com). Open this same link with friends, host a lobby and share its code or invite link. No installation or GitHub account is needed. The free host can take about a minute to wake up after being idle.
 
 ## Run
 
@@ -20,14 +20,14 @@ Open <http://localhost:8787>. `pnpm build` checks both client and server and cre
 
 ## Online matches
 
-1. Open [the public game](https://commander-wars-online.onrender.com) and have every friend use that same URL. No home server or tunnel needs to be running. If the free service is waking up, allow about a minute for the first load.
+1. Open [the public game](https://commander-wars-online-umd4.onrender.com) and have every friend use that same URL. No home server or tunnel needs to be running. If the free service is waking up, allow about a minute for the first load.
 2. Open that URL, enter your name and choose **Host a lobby**. Share its six-character lobby code or **Copy invite link**. Friends open the same website and choose **Join lobby**.
 3. The host sets each unoccupied section to **Human**, **AI** or **Closed**, assigns teams and picks **Easy**, **Normal** or **Hard** for each AI. **2 vs 2** pairs Blue/Red against Green/Purple; the host can change any team, and guests can choose their own team. You can play two friends against two AI, four friends in 2v2, free for all, or smaller matches with closed sections.
 4. Every human must join and click **Ready**. The host starts the match. Setup changes reset guest readiness. Closed sections have no keep or army. **Tab**, **1–9**, the sidebar and other existing controls operate your own section.
 
 Allies cannot damage or target each other, can benefit from nearby support abilities, and win together. An eliminated player can watch while their teammate continues. AI difficulty changes decision speed, opening timing and tactics; it does not grant resource or combat bonuses. Multiplayer runs continuously and has no pause, speed controls or developer grants.
 
-Orders and army settings give immediate local feedback while the server confirms them. Pending changes survive older updates and are reconciled against per-player command acknowledgements. Combat, costs and ability outcomes remain authoritative. Online movement, turning and effects play smoothly between server snapshots; the header shows measured round-trip latency and outstanding controls. A visible destination marker confirms each move/attack click. If an attack target dies while an order is in transit, the army attack-moves toward the clicked location instead of losing the command.
+Orders and army settings give immediate local feedback while the server confirms them. Pending changes survive older updates and are reconciled against per-player command acknowledgements. Combat, costs and ability outcomes remain authoritative. Your own units are predicted locally and start moving on the next frame after a click; other armies play smoothly between server snapshots, which carry only what changed, 20 times a second; the header shows measured round-trip latency and outstanding controls. A visible destination marker confirms each move/attack click. If an attack target dies while an order is in transit, the army attack-moves toward the clicked location instead of losing the command.
 
 Lost connections automatically reconnect to the same seat and match. A heartbeat detects silent stalled connections instead of leaving controls falsely online. After 60 seconds disconnected, AI temporarily takes over if other players remain; reconnecting restores human control. **Leave match** hands the section to AI immediately. If everyone is offline, the match stops simulating while its reservation remains available for five minutes. Restarting the server ends its lobbies and matches. Slow connections skip obsolete snapshots rather than queueing old positions; one serialization per room reduces server load.
 
