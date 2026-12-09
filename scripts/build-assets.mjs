@@ -21,7 +21,8 @@ const cachedFiles = await walk(cache);
 const characterRoot = path.dirname(cachedFiles.find(f => f.endsWith(`${path.sep}Characters${path.sep}gltf${path.sep}Knight.glb`)) ?? '');
 const hexMarker = cachedFiles.find(f => f.includes('KayKit-Medieval-Hexagon-Pack-1.0') && f.includes(`${path.sep}Assets${path.sep}gltf${path.sep}`));
 const hexRoot = hexMarker ? hexMarker.slice(0, hexMarker.indexOf(`${path.sep}Assets${path.sep}gltf${path.sep}`) + `${path.sep}Assets${path.sep}gltf`.length) : '';
-if (!characterRoot || !hexRoot) throw new Error('KayKit asset cache is incomplete');
+const horseSource = cachedFiles.find(f => f.endsWith(`${path.sep}quaternius${path.sep}animated-animals${path.sep}glTF${path.sep}Horse.gltf`));
+if (!characterRoot || !hexRoot || !horseSource) throw new Error('Phase 4 asset cache is incomplete');
 await rm(out, { recursive: true, force: true });
 await rm(path.join(root, 'public', 'assets'), { recursive: true, force: true });
 await mkdir(out, { recursive: true });
@@ -33,7 +34,7 @@ const copyFile = async (source, relative) => { const target = path.join(out, rel
 const sourceByName = async (base, name) => { const hit = cachedFiles.find(f => f.endsWith(`${path.sep}${name}`) && (!base || f.includes(base))); if (!hit) throw new Error(`Missing cached asset ${name}`); return hit; };
 
 const io = new NodeIO();
-const clips = ['Idle', 'Running_A', '1H_Melee_Attack_Chop', '1H_Ranged_Shoot', 'Death_A', 'Hit_A', 'Spellcast_Shoot'];
+const clips = ['Idle', 'Running_A', '1H_Melee_Attack_Chop', '2H_Melee_Attack_Chop', '2H_Melee_Attack_Slice', '1H_Ranged_Shoot', 'Death_A', 'Hit_A', 'Spellcast_Shoot'];
 const validateAnimationSamplers = async (file) => {
   const bytes = await readFile(file);
   if (bytes.readUInt32LE(0) !== 0x46546c67) throw new Error(`Invalid GLB written: ${file}`);
@@ -96,6 +97,14 @@ const writeCharacter = async (name, keepAnimations, outputName = name.toLowerCas
 for (const name of ['Knight', 'Barbarian', 'Rogue', 'Rogue_Hooded']) await writeCharacter(name, false);
 await writeCharacter('Knight', true, 'animations', true);
 
+const horseClips = ['Idle', 'Walk', 'Gallop', 'Attack_Kick', 'Attack_Headbutt', 'Idle_HitReact1', 'Death'];
+const horseDoc = await io.read(horseSource);
+for (const animation of horseDoc.getRoot().listAnimations()) {
+  if (!horseClips.includes(animation.getName())) { for (const sampler of animation.listSamplers()) sampler.dispose(); animation.dispose(); }
+}
+await horseDoc.transform(resample({ tolerance: 1e-3 }), weld(), dedup(), prune());
+const horseTarget = path.join(out, 'animals', 'horse.glb'); await mkdir(path.dirname(horseTarget), { recursive: true }); await io.write(horseTarget, horseDoc); await validateAnimationSamplers(horseTarget); files.push('models/animals/horse.glb');
+
 const modelNames = ['building_castle', 'building_barracks', 'building_blacksmith', 'building_mine', 'building_lumbermill', 'building_tower_base', 'building_tower_A', 'building_scaffolding', 'wall_straight', 'wall_straight_gate', 'tree_single_A', 'tree_single_B', 'rock_single_A', 'rock_single_B', 'hill_single_A', 'mountain_A'];
 const teamUvRegions = {};
 for (const name of modelNames) {
@@ -137,6 +146,7 @@ const atlas = await sourceByName(hexRoot, 'hexagons_medieval.png'); await copyFi
 const manifest = {
   version: 1,
   characters: { character_knight: 'models/characters/knight.glb', character_rogue_hooded: 'models/characters/rogue_hooded.glb', character_rogue: 'models/characters/rogue.glb', character_barbarian: 'models/characters/barbarian.glb', animations: 'models/characters/animations.glb' },
+  horse: 'models/animals/horse.glb',
   buildings: Object.fromEntries(['castle', 'barracks', 'blacksmith', 'mine', 'lumbermill', 'tower_base', 'tower_A', 'scaffolding'].map(n => [`building_${n}`, `models/hex/building_${n}.gltf`])),
   gates: { wall: 'models/hex/wall_straight.gltf', gate: 'models/hex/wall_straight_gate.gltf' },
   nature: ['tree_single_A', 'tree_single_B', 'rock_single_A', 'rock_single_B', 'hill_single_A', 'mountain_A'].map(n => `models/hex/${n}.gltf`),
@@ -152,7 +162,8 @@ const manifest = {
 };
 await writeFile(path.join(out, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
 const credits = '# Asset credits\n\nAll runtime models and textures in this phase are from KayKit by Kay Lousberg and are released under CC0 1.0.\n\n- [KayKit Character Pack: Adventures](https://kaylousberg.itch.io/kaykit-adventurers) — pinned commit 672074b73ba276876a19e8816ecdc5241817ab47.\n- [KayKit Medieval Hexagon Pack](https://kaylousberg.itch.io/kaykit-medieval-hexagon-pack) — pinned commit 84fa4e91af6a88989be7c99e0891cede11f2ca38.\n\nThe Iron Golem, musket, selection indicators, UI labels, terrain floor, and combat effects remain project-authored.\n';
-await writeFile(path.join(root, 'docs', 'asset-credits.md'), credits);
-await writeFile(path.join(out, 'asset-credits.md'), credits);
+const creditText = `${credits.replace('The Iron Golem, musket,', 'The musket,')}\n- Quaternius LowPoly Animals by Quaternius — CC0 1.0, Horse.gltf, downloaded by hand on 2026-12-09 (quaternius.com).\n\nPhase 4B presents the Iron Golem with the KayKit Knight runtime model; no external golem model is used.\n`;
+await writeFile(path.join(root, 'docs', 'asset-credits.md'), creditText);
+await writeFile(path.join(out, 'asset-credits.md'), creditText);
 await rm(hexTemp, { recursive: true, force: true });
 console.log(`Built ${files.length} runtime assets in public/models`);

@@ -1,14 +1,15 @@
 import * as THREE from 'three';
 import { TEAMS } from '../game/config';
 import type { Unit } from '../game/types';
-import { CartoonArt } from './cartoon-art';
 import { cloneRuntimeModel, mergeSkinnedMeshes, type RuntimeAssets } from './asset-loader';
-import { assetForKind, characterPropNodes, GATE_ASSETS } from './graphics';
+import { assetForKind, characterPropNodes, GATE_ASSETS, HORSE_MODEL_SCALE, HORSE_YAW_CORRECTION } from './graphics';
 
 export interface UnitRig {
   root: THREE.Group; body: THREE.Group; head: THREE.Group; leftArm: THREE.Group; rightArm: THREE.Group;
-  legs: THREE.Group[]; horse?: THREE.Group; cloak?: THREE.Group; sword?: THREE.Group; bow?: THREE.Group;
+  legs: THREE.Group[]; cloak?: THREE.Group; sword?: THREE.Group; bow?: THREE.Group;
   mixer?: THREE.AnimationMixer; actions?: Map<string, THREE.AnimationAction>; activeClip?: string;
+  horse?: THREE.Group; horseMixer?: THREE.AnimationMixer; horseActions?: Map<string, THREE.AnimationAction>; horseActiveClip?: string;
+  horseBack?: THREE.Object3D; riderMount?: THREE.Group; rider?: THREE.Group;
 }
 
 export function createAssetTroop(assets: RuntimeAssets, u: Unit): UnitRig {
@@ -45,7 +46,42 @@ export function createAssetTroop(assets: RuntimeAssets, u: Unit): UnitRig {
 }
 
 /** Cavalry seam: Phase 4B seats this rig on the Quaternius horse. */
-export function createCavalry(assets: RuntimeAssets, u: Unit): UnitRig { return createAssetTroop(assets, u); }
+export function createCavalry(assets: RuntimeAssets, u: Unit): UnitRig {
+  const rider = createAssetTroop(assets, u);
+  const horse = cloneRuntimeModel(assets.horse, '#ffffff', HORSE_MODEL_SCALE);
+  const horseBody = new THREE.Box3();
+  horse.traverse(object => { if (object instanceof THREE.SkinnedMesh) horseBody.union(new THREE.Box3().setFromObject(object)); });
+  if (Number.isFinite(horseBody.min.y)) horse.position.y -= horseBody.min.y;
+  const back = horse.getObjectByName('Torso3') ?? horse.getObjectByName('Torso2') ?? horse.getObjectByName('Back');
+  if (!back) throw new Error('Missing horse rider bone (expected Torso3, Torso2, or Back)');
+  const mount = new THREE.Group(); mount.name = 'rider_mount'; mount.add(rider.root);
+  rider.root.visible = true; rider.root.matrixAutoUpdate = true; rider.root.matrixWorldAutoUpdate = true;
+  rider.root.position.set(0, -0.1, 0.05); mount.rotation.set(0, 0, 0);
+  const blanket = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.08, 1.1), new THREE.MeshStandardMaterial({ color: TEAMS[u.team]?.color ?? TEAMS[0].color }));
+  blanket.name = 'team_saddle_blanket'; blanket.position.set(0, 0.2, 0); blanket.userData.ownedGeometry = true; (blanket.material as THREE.Material).userData.ownedRuntimeMaterial = true; mount.add(blanket);
+  const carrier = new THREE.Group(); carrier.name = 'cavalry_rig'; carrier.add(horse, mount); horse.rotation.y = HORSE_YAW_CORRECTION;
+  carrier.updateMatrixWorld(true); syncCavalryMount({ root: carrier, horseBack: back, riderMount: mount }); poseCavalryRider(rider.root); rider.root.updateMatrixWorld(true);
+  const mixer = new THREE.AnimationMixer(horse);
+  const actions = new Map(assets.horseAnimations.map(clip => [clip.name, mixer.clipAction(clip)]));
+  return { ...rider, root: carrier, horse, horseMixer: mixer, horseActions: actions, horseBack: back, riderMount: mount, rider: rider.root };
+}
+
+export function poseCavalryRider(root: THREE.Group) {
+  // GLTFLoader sanitizes upperleg.l/lowerleg.l to upperlegl/lowerlegl.
+  // Apply after every mixer update because the locomotion clips key these bones.
+  for (const name of ['upperlegl', 'upperlegr']) root.getObjectByName(name)?.rotation.set(-1.15, 0, 0);
+  for (const name of ['lowerlegl', 'lowerlegr']) root.getObjectByName(name)?.rotation.set(1.55, 0, 0);
+}
+
+const cavalryPoint = new THREE.Vector3();
+export function syncCavalryMount(rig: Pick<UnitRig, 'root' | 'horseBack' | 'riderMount'>) {
+  if (!rig.horseBack || !rig.riderMount) return;
+  rig.root.updateMatrixWorld(true);
+  rig.horseBack.getWorldPosition(cavalryPoint);
+  rig.riderMount.position.copy(rig.root.worldToLocal(cavalryPoint));
+  rig.riderMount.rotation.set(0, 0, 0);
+  rig.riderMount.updateMatrix();
+}
 
 export function createAssetBuilding(assets: RuntimeAssets, asset: string, team: number, scale = 1, props: string[] = []) {
   const source = assets.buildings[asset];
@@ -82,32 +118,32 @@ export function createAssetGate(assets: RuntimeAssets, open: boolean, team: numb
   return root;
 }
 
-/** Temporary Phase 4A seam. Part B replaces this implementation with the Quaternius golem. */
-export function createBoss(art: CartoonArt): UnitRig {
-  const root = new THREE.Group(), body = art.group(root), torso = art.group(body);
-  const head = art.group(body, 0, 4.45, 0.1), leftArm = art.group(body, -2.15, 3.65), rightArm = art.group(body, 2.15, 3.65);
-  art.block(torso, '#7e90a3', [0, 2.85, 0], [3.5, 3.3, 2.2]);
-  art.block(torso, '#acbec7', [0, 3.15, 1.12], [2.3, 1.5, 0.3]);
-  art.shape(torso, art.rock, '#ffb85c', [0, 3.05, 1.42], [0.65, 0.78, 0.4]);
-  art.block(torso, '#4f657e', [0, 1.65, 1.06], [3.2, 0.55, 0.38]);
-  for (const x of [-1.3, 1.3]) art.block(torso, '#60758d', [x, 3.05, 0.7], [0.65, 1.48, 1.02]);
-  art.block(head, '#9faeb9', [0, 0, 0], [1.92, 1.35, 1.48]);
-  art.block(head, '#344660', [0, 0.05, 0.78], [1.65, 0.3, 0.17]);
-  for (const x of [-0.46, 0.46]) art.block(head, '#ffd37c', [x, 0.05, 0.9], [0.36, 0.2, 0.16]);
-  art.block(head, '#42526b', [0, -0.4, 0.77], [0.7, 0.17, 0.2]);
-  for (const x of [-0.82, 0.82]) art.shape(head, art.cone, '#dae4dd', [x, 0.93, 0], [0.29, 1.2, 0.27], [0, 0, x * -0.45]);
-  for (const arm of [leftArm, rightArm]) {
-    art.shape(arm, art.rock, '#b1c2cc', [0, 0, 0], [1.15, 1.1, 1.15]);
-    art.block(arm, '#788ba4', [0, -0.9, 0], [1.07, 1.88, 1.15]);
-    art.block(arm, '#aebfca', [0, -2.05, 0.16], [1.58, 1.08, 1.46]);
-    art.block(arm, '#edb159', [0, -1.02, 0.61], [0.3, 1.06, 0.12]); art.bake(arm);
-  }
-  const legs: THREE.Group[] = [];
-  for (const x of [-0.91, 0.91]) {
-    const leg = art.group(root, x, 1.5, 0);
-    art.block(leg, '#61768f', [0, -0.39, 0], [1.16, 1.16, 1.28]);
-    art.block(leg, '#a4b8c2', [0, -1.12, 0.26], [1.38, 0.72, 1.89]); art.bake(leg); legs.push(leg);
-  }
-  art.bake(torso); art.bake(head);
-  return { root, body, head, leftArm, rightArm, legs };
+/** The boss uses the oversized Knight presentation until a dedicated golem pack is added. */
+export function createBoss(assets: RuntimeAssets, u: Unit): UnitRig {
+  const choice = assetForKind('boss');
+  const source = assets.characters[choice.asset];
+  if (!source) throw new Error(`Missing character runtime asset "${choice.asset}" for boss`);
+  const root = cloneRuntimeModel(source, '#7f8990', choice.scale ?? 3, undefined, assets.characterTeamMeshes[choice.asset]);
+  root.traverse(object => {
+    if (!(object instanceof THREE.Mesh)) return;
+    const name = object.name.toLowerCase();
+    if (/(sword|shield|cape|axe|crossbow)/.test(name)) object.visible = /2h_sword/.test(name);
+    const material = Array.isArray(object.material) ? object.material[0] : object.material;
+    if (material instanceof THREE.MeshStandardMaterial) {
+      material.map = null; material.color.set('#8d979e'); material.metalness = 0.18; material.roughness = 0.6; material.needsUpdate = true;
+      if (/helmet|visor|hat/.test(name)) { material.emissive.set('#ff7a18'); material.emissiveIntensity = 2.5; }
+    }
+  });
+  const headBone = root.getObjectByName('head');
+  if (!headBone) throw new Error('Missing boss head bone (expected head)');
+  const visorMaterial = new THREE.MeshBasicMaterial({ color: '#ff8a24', toneMapped: false });
+  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.16, 0.06), visorMaterial);
+  visor.name = 'boss_orange_visor'; visor.position.set(0, 0.02, 0.38); visor.userData.ownedGeometry = true; visorMaterial.userData.ownedRuntimeMaterial = true; headBone.add(visor);
+  root.updateMatrixWorld(true);
+  const bounds = new THREE.Box3(); root.traverse(object => { if (object instanceof THREE.SkinnedMesh) bounds.union(new THREE.Box3().setFromObject(object)); });
+  if (Number.isFinite(bounds.min.y)) root.position.y -= bounds.min.y;
+  mergeSkinnedMeshes(root);
+  const body = new THREE.Group(); root.add(body);
+  const mixer = new THREE.AnimationMixer(root), actions = new Map(assets.animations.map(clip => [clip.name, mixer.clipAction(clip)]));
+  return { root, body, head: new THREE.Group(), leftArm: new THREE.Group(), rightArm: new THREE.Group(), legs: [], mixer, actions };
 }

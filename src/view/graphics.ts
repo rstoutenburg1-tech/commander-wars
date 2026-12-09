@@ -16,7 +16,7 @@ const CHARACTER: Record<string, AssetChoice> = {
   musketeer: { asset: 'character_rogue', procedural: false, props: ['procedural_musket'] },
   hero: { asset: 'character_barbarian', procedural: false, scale: 1.35, props: ['axe', 'cape', 'crown_trim'] },
   knight: { asset: 'character_knight', procedural: false, props: ['2h_sword', 'cape'], scale: 1.08 },
-  boss: { asset: 'boss_iron_golem', procedural: true },
+  boss: { asset: 'character_knight', procedural: false, scale: 3, props: ['2h_sword'] },
   base: { asset: 'building_castle', procedural: false },
   gate: { asset: 'wall_straight_gate', procedural: false },
 };
@@ -34,15 +34,28 @@ export function assetForBuilding(building: Building, level: number, claimedOutpo
   return { asset: BUILDINGS[building], procedural: false, props: level > 1 ? ['tier_flags', 'tier_towers'] : [] };
 }
 
-export type AnimationInput = { moving: boolean; attacking: boolean; attackKind?: string; hit: boolean; dead: boolean; combatStyle: 'melee' | 'ranged' };
+export type AnimationInput = { moving: boolean; attacking: boolean; attackKind?: string; hit: boolean; dead: boolean; combatStyle: 'melee' | 'ranged'; twoHanded?: boolean };
 export function animationClip(state: AnimationInput): string {
   if (state.dead) return 'Death_A';
   if (state.hit) return 'Hit_A';
   if (state.attacking) {
+    if (state.attackKind === 'boss-smash' || state.twoHanded) return '2H_Melee_Attack_Slice';
     if (state.attackKind === 'spell' || ['rally', 'wind', 'cleave', 'warcry', 'standfast', 'ultimate'].includes(state.attackKind ?? '')) return 'Spellcast_Shoot';
     return ['ranged', 'arrow', 'shot'].includes(state.attackKind ?? '') || state.combatStyle === 'ranged' ? '1H_Ranged_Shoot' : '1H_Melee_Attack_Chop';
   }
   return state.moving ? 'Running_A' : 'Idle';
+}
+
+export type HorseAnimationInput = { moving: boolean; speed: number; attacking: boolean; hit: boolean; dead: boolean };
+/** Quaternius uses +Z as the long axis; KayKit units use +X in the battlefield. */
+export const HORSE_MODEL_SCALE = 0.43;
+export const HORSE_YAW_CORRECTION = Math.PI / 2;
+export function horseAnimationClip(state: HorseAnimationInput): string {
+  if (state.dead) return 'Death';
+  if (state.hit) return 'Idle_HitReact1';
+  if (state.attacking) return state.speed >= 4.8 ? 'Attack_Kick' : 'Attack_Headbutt';
+  if (state.moving) return state.speed >= 4.8 ? 'Gallop' : 'Walk';
+  return 'Idle';
 }
 
 export const QUALITY = {

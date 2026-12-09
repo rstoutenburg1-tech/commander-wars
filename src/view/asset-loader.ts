@@ -11,6 +11,8 @@ export interface RuntimeAssets {
   animations: THREE.AnimationClip[];
   teamUvRegions: Record<string, [number, number, number, number][]>;
   characterTeamMeshes: Record<string, string[]>;
+  horse: THREE.Group;
+  horseAnimations: THREE.AnimationClip[];
 }
 
 const load = (loader: GLTFLoader, url: string, name: string) => loader.loadAsync(`/${url}`).then(gltf => {
@@ -30,6 +32,7 @@ export async function preloadAssets(onProgress?: (done: number, total: number) =
     ...Object.entries(manifest.gates) as [string, string][],
     ...manifest.nature.map((url: string) => [url, url] as [string, string]),
     ['animations', manifest.characters.animations],
+    ['horse', manifest.horse],
   ];
   let done = 0;
   const loaded = new Map<string, Awaited<ReturnType<typeof load>>>();
@@ -44,6 +47,8 @@ export async function preloadAssets(onProgress?: (done: number, total: number) =
     animations: required('animations').animations,
     teamUvRegions: manifest.teamUvRegions ?? {},
     characterTeamMeshes: manifest.characterTeamMeshes ?? {},
+    horse: clone('horse', true),
+    horseAnimations: required('horse').animations,
   };
 }
 

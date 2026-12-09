@@ -4,10 +4,10 @@ import type { Effect, Point, Unit, World, Structure, Gate } from '../game/types'
 import { buildingNames, structureLevel } from '../game/structures';
 import { clamp } from '../game/math';
 import { CartoonArt, PALETTE } from './cartoon-art';
-import { createAssetBuilding, createAssetGate, createAssetTroop, createBoss, createCavalry, type UnitRig } from './cartoon-models';
+import { createAssetBuilding, createAssetGate, createAssetTroop, createBoss, createCavalry, poseCavalryRider, syncCavalryMount, type UnitRig } from './cartoon-models';
 import { type RuntimeAssets } from './asset-loader';
-import { animationClip, assetForBuilding, assetForKind, QUALITY } from './graphics';
-import { createCartoonMap } from './cartoon-map';
+import { animationClip, assetForBuilding, assetForKind, horseAnimationClip, QUALITY } from './graphics';
+import { createCartoonMap, MAP_LABEL_POSITIONS } from './cartoon-map';
 import { CartoonEffects, type EffectView } from './cartoon-effects';
 
 interface UnitView {
@@ -38,7 +38,7 @@ export class Battlefield {
   private views = new Map<number, UnitView>();
   private buildings = new Map<number, BuildingView>();
   private effects = new Map<Effect, EffectView>();
-  private deaths: { root: THREE.Group; until: number; start: number; ring: THREE.Material; fill: THREE.Material; aura: THREE.Material[]; mixer?: THREE.AnimationMixer }[] = [];
+  private deaths: { root: THREE.Group; until: number; start: number; ring: THREE.Material; fill: THREE.Material; aura: THREE.Material[]; mixer?: THREE.AnimationMixer; horseMixer?: THREE.AnimationMixer }[] = [];
   private art = new CartoonArt();
   private effectArt = new CartoonEffects(this.art);
   private ringGeometry = new THREE.RingGeometry(0.85, 1, 32);
@@ -48,6 +48,11 @@ export class Battlefield {
   private quality: Quality = 'medium';
   private decorFrame = 0;
   private gltfDecor?: THREE.Group;
+  private showcase = false;
+  private viewport = { left: 0, top: 0, right: 0, bottom: 0, width: 1, height: 1 };
+  private frustum = new THREE.Frustum();
+  private frustumMatrix = new THREE.Matrix4();
+  private visibilityPoint = new THREE.Vector3();
 
   constructor(private container: HTMLElement, private assets?: RuntimeAssets) {
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
@@ -59,11 +64,12 @@ export class Battlefield {
     const sun = new THREE.DirectionalLight('#fff0d0', 1.85); sun.position.set(-55, 85, 35); sun.castShadow = true; this.sun = sun; this.scene.add(sun);
     const rim = new THREE.DirectionalLight('#c4e8ff', 0.45); rim.position.set(40, 35, -50); this.scene.add(rim);
     container.append(this.canvas);
-    const map = createCartoonMap(this.art, this.assets); this.gltfDecor = map.userData.gltfDecor; this.scene.add(map);
-    this.label('TRADER’S HAVEN', MAP.merchant.x, MAP.merchant.z + 6.8, 1, 12);
-    this.label('IRON GOLEM ARENA', MAP.boss.x, MAP.boss.z + MAP.boss.radius + 3, 0.8, 14);
-    MAP.bases.forEach((b, i) => this.label(`${TEAMS[i].name.toUpperCase()} VILLAGE`, b.x, b.z + 11, 0.7, 12, TEAMS[i].color));
+    const map = createCartoonMap(this.art, this.assets); this.gltfDecor = map.userData.gltfDecor; this.scene.add(map); this.freezeStatic(map);
+    this.label('TRADER’S HAVEN', MAP_LABEL_POSITIONS.merchant.x, MAP_LABEL_POSITIONS.merchant.z, 1, 12);
+    this.label('IRON GOLEM ARENA', MAP_LABEL_POSITIONS.boss.x, MAP_LABEL_POSITIONS.boss.z, 0.8, 14);
+    MAP_LABEL_POSITIONS.villages.forEach((position, i) => this.label(`${TEAMS[i].name.toUpperCase()} VILLAGE`, position.x, position.z, 0.7, 12, TEAMS[i].color));
     new ResizeObserver(() => this.resize()).observe(container);
+    window.addEventListener('scroll', () => this.refreshViewport(), { passive: true });
     this.resize();
   }
   private makeLabel(text: string, width = 8, color = '#fff2cd') {
@@ -77,13 +83,22 @@ export class Battlefield {
     sprite.scale.set(width, width * 72 / 512, 1); return sprite;
   }
   private label(text: string, x: number, z: number, y: number, width: number, color?: string) {
-    const sprite = this.makeLabel(text, width, color); sprite.position.set(x, y, z); this.scene.add(sprite);
+    const sprite = this.makeLabel(text, width, color); sprite.position.set(x, y, z); sprite.updateMatrix(); sprite.matrixAutoUpdate = false; this.scene.add(sprite); sprite.updateMatrixWorld(true);
   }
   resize() {
     const { width, height } = this.container.getBoundingClientRect();
     this.renderer.setSize(width, height);
+    this.refreshViewport();
     this.camera.aspect = width / Math.max(height, 1);
     this.camera.updateProjectionMatrix(); this.updateCamera();
+  }
+  private refreshViewport() { const rect = this.canvas.getBoundingClientRect(); this.viewport = { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, width: rect.width || 1, height: rect.height || 1 }; }
+  getViewportRect() { return this.viewport; }
+  private freezeStatic(root: THREE.Object3D) {
+    root.updateMatrixWorld(true);
+    root.traverse(object => { object.updateMatrix(); object.matrixAutoUpdate = false; });
+    root.updateMatrixWorld(true);
+    root.traverse(object => { object.matrixWorldAutoUpdate = false; });
   }
   /** Graphics quality. For now it sets render resolution; Phase 4 adds effects per level. */
   setQuality(quality: Quality) {
@@ -111,6 +126,7 @@ export class Battlefield {
     this.resize();
   }
   setZoom(zoom: number) { this.zoom = clamp(zoom, Battlefield.MIN_ZOOM, Battlefield.MAX_ZOOM); this.updateCamera(); }
+  setShowcase(enabled: boolean) { this.showcase = enabled; }
   private updateCamera() {
     const distance = this.zoom / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2));
     this.camera.position.set(this.focus.x, distance * Math.sin(Battlefield.TILT), this.focus.z + distance * Math.cos(Battlefield.TILT));
@@ -136,7 +152,7 @@ export class Battlefield {
   }
   /** Ground corners of the visible area (top-left, top-right, bottom-right, bottom-left), for the minimap. */
   footprint(): Point[] {
-    const r = this.canvas.getBoundingClientRect();
+    const r = this.viewport;
     return [[r.left, r.top], [r.right, r.top], [r.right, r.bottom], [r.left, r.bottom]]
       .map(([x, y]) => { this.setRay(x, y); const p = this.ray.ray.intersectPlane(this.plane, new THREE.Vector3()); return p ? { x: p.x, z: p.z } : { x: this.focus.x, z: this.focus.z }; });
   }
@@ -157,7 +173,7 @@ export class Battlefield {
     return point ? { x: clamp(point.x, -MAP.half, MAP.half), z: clamp(point.z, -MAP.half, MAP.half) } : null;
   }
   private setRay(x: number, y: number) {
-    const r = this.canvas.getBoundingClientRect();
+    const r = this.viewport;
     this.ray.setFromCamera(new THREE.Vector2((x - r.left) / r.width * 2 - 1, -(y - r.top) / r.height * 2 + 1), this.camera);
   }
   pick(x: number, y: number): number | undefined {
@@ -171,7 +187,7 @@ export class Battlefield {
     // Selection and cursor targeting must match the interpolated on-screen unit.
     const shown = 'id' in p && typeof p.id === 'number' ? this.views.get(p.id)?.root.position : undefined;
     const v = new THREE.Vector3(shown?.x ?? p.x, 1, shown?.z ?? p.z).project(this.camera);
-    const r = this.canvas.getBoundingClientRect();
+    const r = this.viewport;
     return { x: r.left + (v.x + 1) * r.width / 2, y: r.top + (1 - v.y) * r.height / 2 };
   }
   private selectionRing(radius: number) {
@@ -198,7 +214,7 @@ export class Battlefield {
     let model: THREE.Group, rig: UnitRig | undefined;
     if (u.kind === 'base') { const choice = assetForBuilding('base', w.players[u.team].tier); model = createAssetBuilding(this.assets!, choice.asset, u.team, 4.5, choice.props); }
     else if (u.kind === 'gate') model = createAssetGate(this.assets!, gate!.open, u.team, gate!.tower);
-    else { rig = u.kind === 'boss' ? createBoss(this.art) : u.kind === 'knight' ? createCavalry(this.assets!, u) : createAssetTroop(this.assets!, u); model = rig.root; }
+    else { rig = u.kind === 'boss' ? createBoss(this.assets!, u) : u.kind === 'knight' ? createCavalry(this.assets!, u) : createAssetTroop(this.assets!, u); model = rig.root; }
     root.add(model); root.userData.shadowClass = u.kind === 'base' || u.kind === 'gate' ? 'building' : 'unit';
     root.traverse(object => { if (object instanceof THREE.Mesh) { object.castShadow = root.userData.shadowClass === 'building' || this.quality === 'high'; object.receiveShadow = true; } });
     root.traverse(object => { if (object instanceof THREE.Mesh) object.frustumCulled = true; });
@@ -243,34 +259,51 @@ export class Battlefield {
       smoke = this.art.group(root, 1.4, 5.9, -0.95);
       for (let i = 0; i < 3; i++) this.art.shape(smoke, this.art.ball, i % 2 ? '#d2cbc0' : '#bbbcb3', [0.13 * i, i * 0.6, 0], [0.35, 0.34, 0.35]);
     }
-    this.scene.add(root); return { root, ring, level, team: s.team, label, smoke };
+    this.scene.add(root); this.freezeStatic(root); return { root, ring, level, team: s.team, label, smoke };
   }
   private animateUnit(v: UnitView, u: Unit, w: World) {
     const traveled = Math.hypot(u.x - v.lastX, u.z - v.lastZ);
     if (traveled > 0.001) v.movingUntil = w.time + 0.12;
-    const moving = w.time < v.movingUntil;
+    const showcasePhase = this.showcase ? Math.floor(w.time / 3) % 5 : -1;
+    const moving = showcasePhase >= 0 ? showcasePhase === 1 : w.time < v.movingUntil;
     v.walkPhase += traveled * (u.kind === 'boss' ? 1.8 : u.kind === 'knight' ? 4.5 : 5.8);
     if (u.attackTimer > v.lastTimer + 0.1) v.attackUntil = w.time + (u.kind === 'boss' ? 0.55 : 0.36);
     if (u.hp < v.lastHp - 0.01) v.hitUntil = w.time + 0.18;
     v.lastX = u.x; v.lastZ = u.z; v.lastTimer = u.attackTimer; v.lastHp = u.hp;
     const rig = v.rig;
     if (!rig) return;
-    const phase = v.walkPhase, attack = Math.max(0, (v.attackUntil - w.time) / (u.kind === 'boss' ? 0.55 : 0.36));
-    const selectedClip = animationClip({ moving, attacking: attack > 0, attackKind: v.attackKind, hit: w.time < v.hitUntil, dead: false, combatStyle: u.kind === 'hero' ? w.players[u.team].combatStyle : u.kind === 'archer' || u.kind === 'musketeer' ? 'ranged' : 'melee' });
+    const phase = v.walkPhase, showcaseDead = showcasePhase === 4, showcaseHit = showcasePhase === 3, showcaseAttacking = showcasePhase === 2;
+    const attack = showcasePhase >= 0 ? (showcaseAttacking ? 1 : 0) : Math.max(0, (v.attackUntil - w.time) / (u.kind === 'boss' ? 0.55 : 0.36));
+    const hit = showcasePhase >= 0 ? showcaseHit : w.time < v.hitUntil;
+    const selectedClip = animationClip({ moving, attacking: attack > 0, attackKind: v.attackKind, hit, dead: showcaseDead, twoHanded: u.kind === 'knight' || u.kind === 'boss', combatStyle: u.kind === 'hero' ? w.players[u.team].combatStyle : u.kind === 'archer' || u.kind === 'musketeer' ? 'ranged' : 'melee' });
     v.root.userData.animationClip = selectedClip;
+    const distance = v.root.position.distanceTo(this.camera.position);
     if (rig.mixer && rig.actions) {
       if (rig.activeClip !== selectedClip) {
         const next = rig.actions.get(selectedClip);
-        if (next) { next.reset().fadeIn(0.12).play(); if (rig.activeClip) rig.actions.get(rig.activeClip)?.fadeOut(0.12); rig.activeClip = selectedClip; }
+        if (next) { next.reset(); if (showcaseDead) { next.setLoop(THREE.LoopOnce, 1); next.clampWhenFinished = true; } next.fadeIn(0.12).play(); if (rig.activeClip) rig.actions.get(rig.activeClip)?.fadeOut(0.12); rig.activeClip = selectedClip; }
       }
-      const distance = v.root.position.distanceTo(this.camera.position), interval = distance > 150 ? (1 / 60) / QUALITY[this.quality].distantAnimationRate : 1 / 60;
+      const interval = distance > 150 ? (1 / 60) / QUALITY[this.quality].distantAnimationRate : 1 / 60;
       const lastMixer = v.root.userData.lastMixerUpdate ?? w.time;
       const mixerDelta = clamp(w.time - lastMixer, 0, 0.1);
-      if (mixerDelta >= interval) { rig.mixer.update(mixerDelta); v.root.userData.lastMixerUpdate = w.time; }
+      if (mixerDelta >= interval) { rig.mixer.update(mixerDelta); if (rig.rider) poseCavalryRider(rig.rider); v.root.userData.lastMixerUpdate = w.time; }
+    }
+    if (rig.horseMixer && rig.horseActions) {
+      let horseAdvanced = false;
+      const horseClip = horseAnimationClip({ moving, speed: u.speed, attacking: attack > 0, hit, dead: showcaseDead });
+      if (rig.horseActiveClip !== horseClip) {
+        const next = rig.horseActions.get(horseClip);
+        if (next) { next.reset(); if (showcaseDead) { next.setLoop(THREE.LoopOnce, 1); next.clampWhenFinished = true; } next.fadeIn(0.12).play(); if (rig.horseActiveClip) rig.horseActions.get(rig.horseActiveClip)?.fadeOut(0.12); rig.horseActiveClip = horseClip; }
+      }
+      const lastHorse = v.root.userData.lastHorseMixerUpdate ?? w.time;
+      const horseDelta = clamp(w.time - lastHorse, 0, 0.1);
+      const horseInterval = distance > 150 ? (1 / 60) / QUALITY[this.quality].distantAnimationRate : 1 / 60;
+      if (horseDelta >= horseInterval) { rig.horseMixer.update(horseDelta); v.root.userData.lastHorseMixerUpdate = w.time; horseAdvanced = true; }
+      if (horseAdvanced) syncCavalryMount(rig);
     }
     const strike = attack > 0 ? Math.sin((1 - attack) * Math.PI) : 0;
     rig.body.position.y = moving ? Math.abs(Math.sin(phase)) * (u.kind === 'boss' ? 0.09 : 0.13) : Math.sin(w.time * 2 + u.id) * 0.023;
-    rig.body.rotation.z = w.time < v.hitUntil ? Math.sin(w.time * 50) * 0.06 : 0;
+    rig.body.rotation.z = hit ? Math.sin(w.time * 50) * 0.06 : 0;
     rig.head.rotation.y = !moving && !attack ? Math.sin(w.time * 0.9 + u.id) * 0.045 : 0;
     for (let i = 0; i < rig.legs.length; i++) rig.legs[i].rotation.x = moving ? Math.sin(phase + (i % 3 ? Math.PI : 0)) * (u.kind === 'boss' ? 0.18 : 0.58) : 0;
     if (rig.horse) { rig.horse.position.y = moving ? Math.abs(Math.sin(phase)) * 0.09 : 0; rig.body.position.y += moving ? Math.abs(Math.sin(phase)) * 0.09 : 0; }
@@ -300,6 +333,8 @@ export class Battlefield {
     }
   }
   render(w: World, selected: ReadonlySet<number>, cursorTarget?: number) {
+    this.camera.updateMatrixWorld();
+    this.frustumMatrix.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse); this.frustum.setFromProjectionMatrix(this.frustumMatrix);
     if (++this.decorFrame % 8 === 0) {
       if (this.gltfDecor) for (const child of this.gltfDecor.children) child.visible = child.position.distanceTo(this.focus) <= QUALITY[this.quality].decorDistance;
     }
@@ -316,7 +351,7 @@ export class Battlefield {
       b.ring.visible = selected.has(s.id) || s.id === cursorTarget;
       this.setSelectionLift(b.root, selected.has(s.id));
       b.label.visible = this.zoom < 100 || b.ring.visible;
-      if (b.smoke) b.smoke.children.forEach((p, i) => { const t = (w.time * 0.55 + i / 3) % 1; p.position.set(t * 0.6, t * 2.3, 0); p.scale.setScalar(0.17 + Math.sin(t * Math.PI) * 0.45); });
+      if (b.smoke) { b.smoke.children.forEach((p, i) => { const t = (w.time * 0.55 + i / 3) % 1; p.position.set(t * 0.6, t * 2.3, 0); p.scale.setScalar(0.17 + Math.sin(t * Math.PI) * 0.45); }); b.smoke.updateMatrixWorld(true); }
     }
     const living = w.units.filter(u => u.hp > 0);
     const ids = new Set(living.map(u => u.id));
@@ -325,12 +360,16 @@ export class Battlefield {
         if (v.rig.activeClip) v.rig.actions.get(v.rig.activeClip)?.fadeOut(0.08);
         const death = v.rig.actions.get('Death_A')!; death.reset().setLoop(THREE.LoopOnce, 1); death.clampWhenFinished = true; death.fadeIn(0.08).play(); v.rig.activeClip = 'Death_A'; v.rig.mixer?.update(0);
       }
+      if (v.rig?.horseActions?.has('Death')) {
+        if (v.rig.horseActiveClip) v.rig.horseActions.get(v.rig.horseActiveClip)?.fadeOut(0.08);
+        const death = v.rig.horseActions.get('Death')!; death.reset().setLoop(THREE.LoopOnce, 1); death.clampWhenFinished = true; death.fadeIn(0.08).play(); v.rig.horseActiveClip = 'Death'; v.rig.horseMixer?.update(0);
+      }
       v.ring.visible = false; v.bar.visible = false; if (v.aura) v.aura.visible = false;
-      this.deaths.push({ root: v.root, start: w.time, until: w.time + 1.5, ring: v.ring.material as THREE.Material, fill: v.fill.material as THREE.Material, aura: v.buffRings?.map(r => r.material as THREE.Material) ?? [], mixer: v.rig?.mixer }); this.views.delete(id);
+      this.deaths.push({ root: v.root, start: w.time, until: w.time + 1.5, ring: v.ring.material as THREE.Material, fill: v.fill.material as THREE.Material, aura: v.buffRings?.map(r => r.material as THREE.Material) ?? [], mixer: v.rig?.mixer, horseMixer: v.rig?.horseMixer }); this.views.delete(id);
     }
     for (let i = this.deaths.length - 1; i >= 0; i--) {
       const d = this.deaths[i], t = clamp((w.time - d.start) / 1.5, 0, 1);
-      d.mixer?.update(1 / 60);
+      d.mixer?.update(1 / 60); d.horseMixer?.update(1 / 60);
       d.root.scale.setScalar(1 - t * 0.15); d.root.position.y = 0.24 - t * 0.7;
       if (w.time >= d.until) { this.scene.remove(d.root); this.art.disposeObject(d.root); d.ring.dispose(); d.fill.dispose(); d.aura.forEach(m => m.dispose()); this.deaths.splice(i, 1); }
     }
@@ -341,8 +380,16 @@ export class Battlefield {
         this.scene.remove(v.root); this.art.disposeObject(v.root); (v.ring.material as THREE.Material).dispose(); (v.fill.material as THREE.Material).dispose(); v.buffRings?.forEach(r => (r.material as THREE.Material).dispose()); this.views.delete(u.id); v = undefined;
       }
       if (!v) { v = this.createUnit(u, w, gate); this.views.set(u.id, v); }
-      v.root.position.set(u.x, u.garrison !== undefined ? 6.76 : 0.24, u.z);
-      if (u.kind !== 'base') v.root.rotation.y = u.facing;
+      this.visibilityPoint.set(u.x, 1, u.z);
+      const visible = u.kind === 'base' || u.kind === 'gate' || this.frustum.planes.every(plane => plane.distanceToPoint(this.visibilityPoint) >= -18);
+      if (u.kind === 'base' || u.kind === 'gate') {
+        if (!v.root.userData.staticTransform) { v.root.position.set(u.x, 0.24, u.z); if (u.kind !== 'base') v.root.rotation.y = u.facing; this.freezeStatic(v.root); v.root.userData.staticTransform = true; }
+      } else if (visible) {
+        v.root.visible = true; v.root.matrixAutoUpdate = true; v.root.matrixWorldAutoUpdate = true; v.root.position.set(u.x, u.garrison !== undefined ? 6.76 : 0.24, u.z); v.root.rotation.y = u.facing; v.root.updateMatrix();
+      } else {
+        v.root.visible = false; v.root.matrixAutoUpdate = false; v.root.matrixWorldAutoUpdate = false;
+      }
+      if (!visible && u.kind !== 'base' && u.kind !== 'gate') continue;
       v.ring.visible = selected.has(u.id) || u.id === cursorTarget;
       this.setSelectionLift(v.root, selected.has(u.id));
       (v.ring.material as THREE.MeshBasicMaterial).color.set(u.id === cursorTarget ? '#ff9a6a' : '#c8ff7a');

@@ -285,7 +285,7 @@ export class Input {
     this.lastClick = soldier ? { id: soldier.id, time: now } : undefined;
     if (soldier && ctrl) {
       // Ctrl+click: every own soldier of that type on screen.
-      const r = this.view.canvas.getBoundingClientRect();
+      const r = this.view.getViewportRect();
       if (!shift) this.resetSelection();
       for (const u of unitsInRect(w.units, this.team, r, u => this.view.screen(u), soldier.kind)) this.selected.add(u.id);
       this.selectionView = 'selection'; return;
@@ -385,7 +385,7 @@ export class Input {
   }
   private placeMarker() {
     if (!this.orderFeedback) return;
-    const point = this.view.screen(this.orderFeedback.point), box = this.view.canvas.getBoundingClientRect();
+    const point = this.view.screen(this.orderFeedback.point), box = this.view.getViewportRect();
     this.orderMarker.style.left = `${point.x - box.left}px`; this.orderMarker.style.top = `${point.y - box.top}px`;
   }
 
@@ -394,7 +394,7 @@ export class Input {
     this.refreshSelection();
     if (this.targeting && !this.hasCommandableUnits()) this.setTargeting(null);
     // Edge panning uses the window edges, as in Warcraft III, so the HUD bars don't block it.
-    const r = this.view.canvas.getBoundingClientRect(), p = this.pointer, edge = this.view.edge;
+    const r = this.view.getViewportRect(), p = this.pointer, edge = this.view.edge;
     const pan = !!p && !this.panStart && !this.start && document.hasFocus();
     edge.x = pan ? Number(p!.x >= innerWidth - EDGE_PX) - Number(p!.x <= EDGE_PX) : 0;
     edge.y = pan ? Number(p!.y >= innerHeight - EDGE_PX) - Number(p!.y <= EDGE_PX) : 0;

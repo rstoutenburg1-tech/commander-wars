@@ -5,15 +5,16 @@ import path from 'node:path';
 import * as THREE from 'three';
 import { Building, Kind, TEAMS } from '../src/game/config';
 import { cloneRuntimeModel, mergeSkinnedMeshes } from '../src/view/asset-loader';
-import { createAssetTroop } from '../src/view/cartoon-models';
-import { DRESSING_POINTS } from '../src/view/cartoon-map';
+import { createAssetTroop, createCavalry } from '../src/view/cartoon-models';
+import { DRESSING_POINTS, MAP_LABEL_POSITIONS } from '../src/view/cartoon-map';
 import { walkable } from '../src/game/navigation';
-import { animationClip, assetForBuilding, assetForKind, GATE_ASSETS, QUALITY, teamColour } from '../src/view/graphics';
+import { animationClip, assetForBuilding, assetForKind, GATE_ASSETS, horseAnimationClip, HORSE_MODEL_SCALE, HORSE_YAW_CORRECTION, QUALITY, teamColour } from '../src/view/graphics';
 
 test('every gameplay kind has an explicit runtime asset mapping', () => {
   const kinds: Kind[] = ['hero', 'footman', 'archer', 'musketeer', 'knight', 'base', 'boss', 'gate'];
   for (const kind of kinds) assert.ok(assetForKind(kind), `missing mapping for ${kind}`);
-  assert.equal(assetForKind('boss').procedural, true);
+  for (const kind of kinds) assert.equal(assetForKind(kind).procedural, false, `${kind} still uses a procedural model`);
+  assert.equal(assetForKind('boss').asset, 'character_knight');
   assert.equal(assetForKind('footman').procedural, false);
 });
 
@@ -34,8 +35,26 @@ test('animation state selection prioritizes death, hit, attack, movement, then i
   assert.equal(animationClip({ moving: false, attacking: true, attackKind: 'shot', hit: false, dead: false, combatStyle: 'melee' }), '1H_Ranged_Shoot');
   assert.equal(animationClip({ moving: false, attacking: true, attackKind: 'warcry', hit: false, dead: false, combatStyle: 'melee' }), 'Spellcast_Shoot');
   assert.equal(animationClip({ moving: false, attacking: true, attackKind: 'spell', hit: false, dead: false, combatStyle: 'melee' }), 'Spellcast_Shoot');
+  assert.equal(animationClip({ moving: false, attacking: true, attackKind: 'melee', hit: false, dead: false, combatStyle: 'melee', twoHanded: true }), '2H_Melee_Attack_Slice');
   assert.equal(animationClip({ moving: true, attacking: false, attackKind: undefined, hit: false, dead: false, combatStyle: 'melee' }), 'Running_A');
   assert.equal(animationClip({ moving: false, attacking: false, attackKind: undefined, hit: false, dead: false, combatStyle: 'melee' }), 'Idle');
+});
+
+test('horse animation selection follows cavalry state and speed', () => {
+  assert.equal(horseAnimationClip({ moving: false, speed: 0, attacking: false, hit: false, dead: false }), 'Idle');
+  assert.equal(horseAnimationClip({ moving: true, speed: 3, attacking: false, hit: false, dead: false }), 'Walk');
+  assert.equal(horseAnimationClip({ moving: true, speed: 5, attacking: false, hit: false, dead: false }), 'Gallop');
+  assert.equal(horseAnimationClip({ moving: false, speed: 3, attacking: true, hit: false, dead: false }), 'Attack_Headbutt');
+  assert.equal(horseAnimationClip({ moving: false, speed: 5, attacking: true, hit: false, dead: false }), 'Attack_Kick');
+  assert.equal(horseAnimationClip({ moving: false, speed: 0, attacking: false, hit: true, dead: false }), 'Idle_HitReact1');
+  assert.equal(horseAnimationClip({ moving: false, speed: 0, attacking: false, hit: false, dead: true }), 'Death');
+});
+
+test('horse presentation scale and yaw align its forward axis with KayKit units', () => {
+  assert.ok(HORSE_MODEL_SCALE > 0.4 && HORSE_MODEL_SCALE < 0.5);
+  const horseForward = new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), HORSE_YAW_CORRECTION);
+  const kaykitForward = new THREE.Vector3(1, 0, 0);
+  assert.ok(horseForward.dot(kaykitForward) > 0.99, `horse forward ${horseForward.toArray()} is not KayKit +X`);
 });
 
 test('quality table encodes the three requested rendering budgets', () => {
@@ -62,6 +81,7 @@ test('generated manifest points only at existing runtime files and credits cover
   assert.match(credits, /Character Pack/);
   assert.match(credits, /Medieval Hexagon Pack/);
   assert.match(credits, /CC0 1\.0/);
+  assert.match(credits, /Quaternius/);
 });
 
 test('view asset lookups are keys in the generated manifest', () => {
@@ -95,7 +115,7 @@ test('generated animation samplers have valid value counts and all mapped clips 
     const input = gltf.accessors[sampler.input].count, output = gltf.accessors[sampler.output].count;
     assert.equal(output, input * (sampler.interpolation === 'CUBICSPLINE' ? 3 : 1), `${animation.name} sampler count`);
   }
-  for (const clip of ['Idle', 'Running_A', '1H_Melee_Attack_Chop', '1H_Ranged_Shoot', 'Death_A', 'Hit_A', 'Spellcast_Shoot']) assert.ok(names.has(clip), clip);
+  for (const clip of ['Idle', 'Running_A', '1H_Melee_Attack_Chop', '2H_Melee_Attack_Chop', '2H_Melee_Attack_Slice', '1H_Ranged_Shoot', 'Death_A', 'Hit_A', 'Spellcast_Shoot']) assert.ok(names.has(clip), clip);
 });
 
 test('runtime model cloning and skinned merging preserve valid material shapes', () => {
@@ -119,6 +139,12 @@ test('runtime model cloning and skinned merging preserve valid material shapes',
 
 test('GLTF dressing points are kept off walkable terrain', () => {
   for (const [x, z] of DRESSING_POINTS) assert.equal(walkable({ x, z }), false, `dressing point ${x},${z} is walkable`);
+});
+
+test('static map label positions stay attached to their intended landmarks', () => {
+  assert.deepEqual(MAP_LABEL_POSITIONS.merchant, { x: -34, z: -5.2 });
+  assert.deepEqual(MAP_LABEL_POSITIONS.boss, { x: 0, z: 23 });
+  assert.deepEqual(MAP_LABEL_POSITIONS.villages[3], { x: 96, z: 107 });
 });
 
 test('generated character GLBs retain the props selected by each unit mapping', () => {
@@ -181,4 +207,38 @@ test('constructed character rigs keep visible props on bones and ground the body
     assert.ok(propBox.min.y > (bodyBox.min.y + bodyBox.max.y) / 2, `${kind} prop is not above body mid-height`);
     assert.ok(Math.abs(bodyBox.min.y) < 0.03, `${kind} body is not grounded: ${bodyBox.min.y}`);
   }
+});
+
+test('cavalry keeps a visible seated rider on the horse back', () => {
+  const riderRoot = new THREE.Group(), hip = new THREE.Bone(), head = new THREE.Bone(), hand = new THREE.Bone();
+  hip.name = 'hips'; head.name = 'head'; hand.name = 'handr'; hip.add(head, hand); riderRoot.add(hip);
+  const riderSkeleton = new THREE.Skeleton([hip, head, hand]);
+  const riderGeometry = new THREE.BoxGeometry(0.8, 2.78, 0.5); riderGeometry.translate(0, 1, 0);
+  const riderVertices = riderGeometry.getAttribute('position').count;
+  riderGeometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(new Uint16Array(riderVertices * 4), 4));
+  riderGeometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(new Float32Array(Array.from({ length: riderVertices }, () => [1, 0, 0, 0]).flat()), 4));
+  const riderBody = new THREE.SkinnedMesh(riderGeometry, new THREE.MeshStandardMaterial()); riderBody.bind(riderSkeleton); hip.add(riderBody);
+  const horse = new THREE.Group(), back = new THREE.Bone(); back.name = 'Torso3'; back.position.y = 1.3; horse.add(back);
+  const horseSkeleton = new THREE.Skeleton([back]);
+  const horseGeometry = new THREE.BoxGeometry(1.8, 1.4, 4.8); horseGeometry.translate(0, 0.7, 0);
+  const horseVertices = horseGeometry.getAttribute('position').count;
+  horseGeometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(new Uint16Array(horseVertices * 4), 4));
+  horseGeometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(new Float32Array(Array.from({ length: horseVertices }, () => [1, 0, 0, 0]).flat()), 4));
+  const horseBody = new THREE.SkinnedMesh(horseGeometry, new THREE.MeshStandardMaterial()); horseBody.bind(horseSkeleton); horse.add(horseBody);
+  const assets = { characters: { character_knight: riderRoot }, buildings: {}, gates: {}, nature: [], animations: [], teamUvRegions: {}, characterTeamMeshes: {}, horse, horseAnimations: [] } as never;
+  const rig = createCavalry(assets, { kind: 'knight', team: 0 } as never);
+  rig.root.updateMatrixWorld(true);
+  const mountedBody = rig.root.getObjectByName('rider_mount')?.getObjectByProperty('isSkinnedMesh', true) as THREE.SkinnedMesh | undefined;
+  assert.ok(mountedBody, 'cavalry rider body is missing');
+  assert.equal(mountedBody.visible, true);
+  const riderBox = new THREE.Box3().setFromObject(mountedBody), horseBox = new THREE.Box3().setFromObject(horseBody);
+  const hips = rig.rider?.getObjectByName('hips') ?? rig.rider?.getObjectByName('root');
+  assert.ok(hips, 'cavalry rider hips bone is missing');
+  const hipsPosition = hips.getWorldPosition(new THREE.Vector3()), backPosition = rig.horseBack!.getWorldPosition(new THREE.Vector3());
+  assert.ok(Math.abs(hipsPosition.y - backPosition.y) <= 0.3, `rider hips are not seated on the horse back: ${hipsPosition.y} vs ${backPosition.y}`);
+  assert.ok(riderBox.max.y >= horseBox.max.y + 0.8, 'rider does not rise sufficiently above the horse body');
+  assert.ok(Math.abs((riderBox.min.x + riderBox.max.x) / 2 - (horseBox.min.x + horseBox.max.x) / 2) < 0.3, 'rider is not centred over the horse');
+  const blanket = rig.root.getObjectByName('team_saddle_blanket'); assert.ok(blanket, 'cavalry blanket is missing');
+  const blanketSize = new THREE.Box3().setFromObject(blanket).getSize(new THREE.Vector3()), horseSize = horseBox.getSize(new THREE.Vector3());
+  assert.ok(blanketSize.x * blanketSize.z < horseSize.x * horseSize.z, 'saddle blanket footprint is not smaller than the horse');
 });

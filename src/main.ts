@@ -1,5 +1,5 @@
 import './style.css';
-import { createWorld } from './game/world';
+import { createWorld, spawn } from './game/world';
 import { step } from './game/simulation';
 import { isTroop, MAP, RULES } from './game/config';
 import { localPlayer, type MatchSettings } from './game/match';
@@ -29,6 +29,19 @@ function benchCluster(w: World) {
   return units.length ? { x: units.reduce((sum, unit) => sum + unit.x, 0) / units.length, z: units.reduce((sum, unit) => sum + unit.z, 0) / units.length } : { x: 0, z: 0 };
 }
 
+function createShowcaseWorld() {
+  const w = createWorld();
+  w.units = w.units.filter(unit => unit.kind === 'base' || unit.kind === 'gate' || unit.kind === 'boss');
+  const boss = w.units.find(unit => unit.kind === 'boss'); if (boss) { boss.x = 16; boss.z = 8; }
+  const kinds = ['footman', 'archer', 'musketeer', 'knight', 'hero'] as const;
+  for (let team = 0; team < 4; team++) for (let column = 0; column < kinds.length; column++) {
+    const unit = spawn(w, team, kinds[column], { x: (column - 2) * 4, z: -4 + team * 4 });
+    unit.facing = Math.PI;
+  }
+  w.paused = true; w.aiEnabled = false; w.localPlayer = 0; w.winner = null;
+  return w;
+}
+
 async function startGame(w: World, client?: NetworkClient) {
   setup?.destroy();
   app.innerHTML = '<div class="loading-screen"><strong>Preparing battlefield…</strong><span id="asset-progress">Loading models</span></div>';
@@ -47,10 +60,11 @@ async function startGame(w: World, client?: NetworkClient) {
   const requestedQuality = query.get('quality');
   const benchQuality = requestedQuality === 'low' || requestedQuality === 'medium' || requestedQuality === 'high' ? requestedQuality : savedQuality();
   if (query.has('bench')) view.setQuality(benchQuality);
-  view.center(query.has('bench') ? benchCluster(w) : MAP.bases[localPlayer(w)]);
+  if (query.has('showcase')) { view.setShowcase(true); view.setZoom(30); view.center({ x: 4, z: 4 }); }
+  else view.center(query.has('bench') ? benchCluster(w) : MAP.bases[localPlayer(w)]);
   const input = new Input(w, view, client ? action => client.sendAction(action) : undefined);
   const leave = () => { client?.disconnect(); location.assign(location.pathname + '?setup=1'); };
-  const hud = new HUD(w, input, view, { online: !!client, leave });
+  const hud = new HUD(w, input, view, { online: !!client, leave, showcase: query.has('showcase') });
   input.onChange = () => hud.update();
   let refreshConnection: (() => void) | undefined;
   if (client) {
@@ -86,6 +100,7 @@ async function startGame(w: World, client?: NetworkClient) {
   function frame(now: number) {
     const elapsed = Math.min((now - last) / 1000, 0.1); last = now;
     if (!client) {
+      if (query.has('showcase')) w.time += elapsed;
       if (!w.paused && w.winner === null) accumulator += elapsed * hud.speed;
       while (accumulator >= RULES.tick) { step(w, RULES.tick); accumulator -= RULES.tick; }
       if (query.has('bench')) w.winner = null;
@@ -96,7 +111,7 @@ async function startGame(w: World, client?: NetworkClient) {
       benchFrames.push(now - last + elapsed * 1000);
       if (now - benchStart >= 20000) {
         const sorted = [...benchFrames].sort((a, b) => a - b), p = (q: number) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * q))] ?? 0;
-        const bounds = view.canvas.getBoundingClientRect();
+        const bounds = view.getViewportRect();
         const unitsOnScreen = benchTroops(w).filter(unit => { const point = view.screen(unit); return point.x >= bounds.left && point.x <= bounds.right && point.y >= bounds.top && point.y <= bounds.bottom; }).length;
         window.__bench = { fps: 1000 / (benchFrames.reduce((a, b) => a + b, 0) / Math.max(benchFrames.length, 1)), frameMs: { p50: p(.5), p95: p(.95) }, quality: benchQuality, drawCalls: view.renderer.info.render.calls, triangles: view.renderer.info.render.triangles, units: benchTroops(w).length, unitsOnScreen };
         if (benchReadout) benchReadout.dataset.quality = benchQuality;
@@ -126,5 +141,6 @@ if (query.has('bench')) {
   benchWorld.localPlayer = benchWorld.players.find(player => !player.eliminated)?.id ?? 0;
   benchWorld.winner = null;
   startGame(benchWorld);
-} else if (query.has('debug') && !query.has('setup') && !query.has('room') && !query.has('lobby')) startGame(createWorld());
+} else if (query.has('showcase')) startGame(createShowcaseWorld());
+else if (query.has('debug') && !query.has('setup') && !query.has('room') && !query.has('lobby')) startGame(createWorld());
 else setup = new SetupScreen({ root: app, onSolo: (settings: MatchSettings) => startGame(createWorld(settings)), onMatch: startGame });

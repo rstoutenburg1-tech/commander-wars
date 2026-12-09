@@ -7,6 +7,7 @@
     "character_barbarian": "models/characters/barbarian.glb",
     "animations": "models/characters/animations.glb"
   },
+  "horse": "models/animals/horse.glb",
   "buildings": {
     "building_castle": "models/hex/building_castle.gltf",
     "building_barracks": "models/hex/building_barracks.gltf",
@@ -1281,6 +1282,7 @@
     ]
   },
   "files": [
+    "models/animals/horse.glb",
     "models/characters/animations.glb",
     "models/characters/barbarian.glb",
     "models/characters/knight.glb",

@@ -8,6 +8,11 @@ import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 const noise = (i: number) => { const a = Math.sin(i * 127.1 + 311.7) * 43758.5453; return a - Math.floor(a); };
 const DRESSING_CANDIDATES = [[-112, 112], [-112, -112], [112, -112], [112, 112], [-55, 55], [-55, -55], [55, -55], [55, 55], [-42, 35], [42, 35], [-42, -35], [42, -35]] as const;
 export const DRESSING_POINTS = DRESSING_CANDIDATES.filter(([x, z]) => !walkable({ x, z }));
+export const MAP_LABEL_POSITIONS = {
+  merchant: { x: MAP.merchant.x, z: MAP.merchant.z + 6.8 },
+  boss: { x: MAP.boss.x, z: MAP.boss.z + MAP.boss.radius + 3 },
+  villages: MAP.bases.map(base => ({ x: base.x, z: base.z + 11 })),
+} as const;
 
 export function createCartoonMap(art: CartoonArt, assets?: RuntimeAssets) {
   const root = new THREE.Group(), floor = art.group(root), decor = art.group(root), gltfDecor = new THREE.Group();
