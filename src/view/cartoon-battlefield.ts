@@ -11,13 +11,14 @@ import { createCartoonMap, MAP_LABEL_POSITIONS } from './cartoon-map';
 import { CartoonEffects, type EffectView } from './cartoon-effects';
 import { freezeStaticObject } from './static-scene';
 import { setSelectionLift } from './selection-material';
+import { collectMeshCandidates, collectVisiblePickableMeshes } from './picking';
 
 interface UnitView {
-  root: THREE.Group; ring: THREE.Mesh; bar: THREE.Group; fill: THREE.Mesh; rig?: UnitRig; state: string;
+  root: THREE.Group; pickCandidates: THREE.Mesh[]; ring: THREE.Mesh; bar: THREE.Group; fill: THREE.Mesh; rig?: UnitRig; state: string;
   lastX: number; lastZ: number; lastTimer: number; lastHp: number; lastAnimTime: number; walkPhase: number; movingUntil: number; attackUntil: number; hitUntil: number; attackKind?: string;
   aura?: THREE.Group; buffRings?: THREE.Mesh[]; buffEmblems?: THREE.Group[];
 }
-interface BuildingView { root: THREE.Group; ring: THREE.Mesh; level: number; team: number; label: THREE.Sprite; smoke?: THREE.Group }
+interface BuildingView { root: THREE.Group; model: THREE.Group; pickCandidates: THREE.Mesh[]; ring: THREE.Mesh; level: number; team: number; label: THREE.Sprite; smoke?: THREE.Group }
 
 export type Quality = 'low' | 'medium' | 'high';
 export class Battlefield {
@@ -36,9 +37,12 @@ export class Battlefield {
   /** Height in world units of the view slice through the focus point. */
   zoom = 60;
   private ray = new THREE.Raycaster();
+  private rayNdc = new THREE.Vector2();
   private plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   private views = new Map<number, UnitView>();
   private buildings = new Map<number, BuildingView>();
+  private pickScratch: THREE.Mesh[] = [];
+  private pickHits: THREE.Intersection[] = [];
   private effects = new Map<Effect, EffectView>();
   private deaths: { root: THREE.Group; until: number; start: number; ring: THREE.Material; fill: THREE.Material; aura: THREE.Material[]; mixer?: THREE.AnimationMixer; horseMixer?: THREE.AnimationMixer }[] = [];
   private art = new CartoonArt();
@@ -173,14 +177,27 @@ export class Battlefield {
   }
   private setRay(x: number, y: number) {
     const r = this.viewport;
-    this.ray.setFromCamera(new THREE.Vector2((x - r.left) / r.width * 2 - 1, -(y - r.top) / r.height * 2 + 1), this.camera);
+    this.rayNdc.set((x - r.left) / r.width * 2 - 1, -(y - r.top) / r.height * 2 + 1);
+    this.ray.setFromCamera(this.rayNdc, this.camera);
   }
   pick(x: number, y: number): number | undefined {
     this.setRay(x, y);
-    const hit = this.ray.intersectObjects([...this.views.values(), ...this.buildings.values()].map(v => v.root), true)[0];
-    let o: THREE.Object3D | undefined = hit?.object;
-    while (o && o.userData.id === undefined) o = o.parent ?? undefined;
-    return o?.userData.id;
+    let picked: number | undefined, nearest = Infinity;
+    for (const [id, v] of this.views) {
+      const distance = this.pickDistance(v.root, v.pickCandidates);
+      if (distance !== undefined && distance < nearest) { picked = id; nearest = distance; }
+    }
+    for (const [id, v] of this.buildings) {
+      const distance = this.pickDistance(v.root, v.pickCandidates);
+      if (distance !== undefined && distance < nearest) { picked = id; nearest = distance; }
+    }
+    return picked;
+  }
+  private pickDistance(root: THREE.Object3D, candidates: THREE.Mesh[]) {
+    collectVisiblePickableMeshes(candidates, root, this.pickScratch);
+    this.pickHits.length = 0;
+    this.ray.intersectObjects(this.pickScratch, false, this.pickHits);
+    return this.pickHits[0]?.distance;
   }
   screen(p: Point) {
     // Selection and cursor targeting must match the interpolated on-screen unit.
@@ -191,6 +208,7 @@ export class Battlefield {
   }
   private selectionRing(radius: number) {
     const ring = new THREE.Mesh(this.ringGeometry, new THREE.MeshBasicMaterial({ color: '#c8ff7a', side: THREE.DoubleSide, transparent: true, opacity: 0.95, depthWrite: false }));
+    ring.userData.pickable = false; ring.name = 'selection_ring';
     ring.rotation.x = -Math.PI / 2; ring.position.y = 0.17; ring.scale.setScalar(radius); return ring;
   }
   private setSelectionLift(root: THREE.Group, selected: boolean) {
@@ -210,10 +228,10 @@ export class Battlefield {
     root.traverse(object => { if (object instanceof THREE.Mesh) object.frustumCulled = true; });
     if (u.kind === 'base' || u.kind === 'gate') this.art.shadow(root, u.kind === 'base' ? 5.9 : 13, u.kind === 'gate' ? 2.2 : undefined);
     else if (u.kind === 'boss') this.art.shadow(root, 3.3);
-    else { const disc = new THREE.Mesh(this.teamDiscGeometry, this.teamDiscMaterials[u.team] ?? this.teamDiscMaterials[0]); disc.rotation.x = -Math.PI / 2; disc.position.y = 0.11; disc.scale.set(u.kind === 'knight' || u.kind === 'hero' ? 1.3 : 0.8, u.kind === 'knight' || u.kind === 'hero' ? 1.3 : 0.8, 1); root.add(disc); }
+    else { const disc = new THREE.Mesh(this.teamDiscGeometry, this.teamDiscMaterials[u.team] ?? this.teamDiscMaterials[0]); disc.name = 'team_disc'; disc.rotation.x = -Math.PI / 2; disc.position.y = 0.11; disc.scale.set(u.kind === 'knight' || u.kind === 'hero' ? 1.3 : 0.8, u.kind === 'knight' || u.kind === 'hero' ? 1.3 : 0.8, 1); root.add(disc); }
     const ring = this.selectionRing(STATS[u.kind].radius * (u.kind === 'hero' ? 1.6 : 1.55)); root.add(ring);
     const modelBounds = new THREE.Box3().setFromObject(model);
-    const bar = new THREE.Group(); bar.userData.dynamic = true; bar.position.y = Number.isFinite(modelBounds.max.y) ? modelBounds.max.y + 0.35 : 3;
+    const bar = new THREE.Group(); bar.userData.dynamic = true; bar.userData.pickable = false; bar.name = 'health_bar'; bar.position.y = Number.isFinite(modelBounds.max.y) ? modelBounds.max.y + 0.35 : 3;
     const width = u.kind === 'base' ? 6 : u.kind === 'gate' ? 10 : u.kind === 'boss' ? 5.7 : u.kind === 'hero' ? 2.3 : 1.75;
     const back = new THREE.Mesh(this.art.box, this.art.basic('#2d3b42')); back.scale.set(width + 0.13, 0.27, 0.04); bar.add(back);
     const fill = new THREE.Mesh(this.art.box, new THREE.MeshBasicMaterial({ color: '#9bdc58' }));
@@ -233,13 +251,14 @@ export class Battlefield {
       buffEmblems.forEach(g => this.art.bake(g));
     }
     this.scene.add(root);
-    return { root, ring, bar, fill, rig, state: this.unitState(u, w, gate), lastX: u.x, lastZ: u.z, lastTimer: u.attackTimer, lastHp: u.hp,
+    const pickCandidates = collectMeshCandidates(root, []);
+    return { root, pickCandidates, ring, bar, fill, rig, state: this.unitState(u, w, gate), lastX: u.x, lastZ: u.z, lastTimer: u.attackTimer, lastHp: u.hp,
       lastAnimTime: w.time, walkPhase: u.id * 1.6, movingUntil: 0, attackUntil: 0, hitUntil: 0, aura, buffRings, buffEmblems };
   }
   private createBuilding(s: Structure, level: number, claimedOutpost = false): BuildingView {
     const root = new THREE.Group(); root.userData.id = s.id; root.userData.shadowClass = 'building'; root.position.set(s.x, 0.24, s.z);
     this.art.shadow(root, 5.3, 4.5);
-    const choice = assetForBuilding(s.building, level, claimedOutpost); root.add(createAssetBuilding(this.assets!, choice.asset, s.team, 4.4, choice.props));
+    const choice = assetForBuilding(s.building, level, claimedOutpost), model = createAssetBuilding(this.assets!, choice.asset, s.team, 4.4, choice.props); root.add(model);
     root.traverse(object => { if (object instanceof THREE.Mesh) { object.castShadow = true; object.receiveShadow = true; } });
     root.traverse(object => { if (object instanceof THREE.Mesh) object.frustumCulled = true; });
     const ring = this.selectionRing(5.3); root.add(ring);
@@ -250,7 +269,9 @@ export class Battlefield {
       smoke = this.art.group(root, 1.4, 5.9, -0.95); smoke.userData.dynamic = true;
       for (let i = 0; i < 3; i++) this.art.shape(smoke, this.art.ball, i % 2 ? '#d2cbc0' : '#bbbcb3', [0.13 * i, i * 0.6, 0], [0.35, 0.34, 0.35]);
     }
-    this.scene.add(root); this.freezeStatic(root); return { root, ring, level, team: s.team, label, smoke };
+    this.scene.add(root); this.freezeStatic(root);
+    const pickCandidates = collectMeshCandidates(model, []);
+    return { root, model, pickCandidates, ring, level, team: s.team, label, smoke };
   }
   private animateUnit(v: UnitView, u: Unit, w: World) {
     const traveled = Math.hypot(u.x - v.lastX, u.z - v.lastZ);

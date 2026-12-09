@@ -8,6 +8,10 @@ A real-time strategy game where each player commands a hero and regiments of tro
 Anything on the battlefield that has health and can be ordered or attacked: troops, the hero, the boss, the Keep and gates.
 _Avoid_: Entity, actor
 
+**Team**:
+One of the four sides in a match, named Azure, Crimson, Amber and Violet, each with its own colour; a lobby seat takes its team's name.
+_Avoid_: Seat colour, faction, Blue/Red/Green/Purple
+
 **Troop**:
 A trainable soldier: footman, archer, musketeer or knight.
 _Avoid_: Soldier, minion

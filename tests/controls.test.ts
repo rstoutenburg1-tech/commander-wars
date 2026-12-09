@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, spawn } from '../src/game/world';
 import { applyAction } from '../src/game/actions';
-import { groupDestinations, orderGroups, unitsInRect } from '../src/game/selection';
+import { groupDestinations, orderGroups, planOrderRequest, unitsInRect } from '../src/game/selection';
 import { cardKind, commandCard, GRID_KEYS, nextEngagement, nextPriority } from '../src/game/command-card';
 import { grantLevelPoints, trainSkill } from '../src/game/skills';
 
@@ -26,6 +26,40 @@ test('group destinations keep relative spacing, capped for distant groups', () =
   assert.deepEqual(groupDestinations([a, b], { x: 30, z: 30 }), [{ x: 25, z: 30 }, { x: 35, z: 30 }]);
   const far = groupDestinations([{ ids: [1], center: { x: -100, z: 0 } }, { ids: [2], center: { x: 100, z: 0 } }], { x: 0, z: 0 }, 20);
   assert.deepEqual(far, [{ x: -20, z: 0 }, { x: 20, z: 0 }]);
+});
+
+test('ten consecutive group move plans keep their markers at the click points', () => {
+  const w = createWorld(), troops = footmen(w);
+  const firstInSecond = spawn(w, 0, 'archer', { x: -45, z: 75 }, 1);
+  const secondInSecond = spawn(w, 0, 'archer', { x: -43, z: 75 }, 1);
+  const loose = spawn(w, 0, 'archer', { x: -35, z: 70 }, 2);
+  spawn(w, 0, 'archer', { x: -33, z: 70 }, 2);
+  const ids = new Set([...troops.map(u => u.id), firstInSecond.id, secondInSecond.id, loose.id]);
+  const groups = orderGroups(w, 0, ids);
+  assert.deepEqual(groups.map(group => group.regiment), [0, 1, undefined]);
+
+  for (let command = 0; command < 10; command++) {
+    const clickPoint = { x: 24 + command * 3, z: -18 - command * 2 };
+    const plan = planOrderRequest({ order: 'move', clickPoint, groups, ids: [...ids], regiments: [] });
+    assert.deepEqual(plan.marker, { order: 'move', point: clickPoint });
+    assert.equal(plan.actions.length, 3);
+    assert.equal(new Set(plan.actions.map(action => `${action.point!.x},${action.point!.z}`)).size, 3, 'group destinations should remain spread');
+    assert.notDeepEqual(plan.marker.point, plan.actions.at(-1)!.point, 'the marker must not take the last group destination');
+  }
+
+  const oneRegiment = orderGroups(w, 0, new Set(troops.map(u => u.id)));
+  const clickPoint = { x: 24, z: -18 };
+  const singlePlan = planOrderRequest({ order: 'move', clickPoint, groups: oneRegiment, ids: troops.map(u => u.id), regiments: [] });
+  assert.equal(singlePlan.actions.length, 1);
+  assert.deepEqual(singlePlan.actions[0].point, clickPoint);
+  assert.deepEqual(singlePlan.marker, { order: 'move', point: clickPoint });
+
+  const actionPoint = { x: -96, z: 96 };
+  const targeted = planOrderRequest({ order: 'attack', clickPoint, actionPoint, target: 91, groups, ids: [...ids], regiments: [] });
+  assert.equal(targeted.actions.length, 1);
+  assert.deepEqual(targeted.actions[0].point, actionPoint);
+  assert.deepEqual(targeted.actions[0].target, 91);
+  assert.deepEqual(targeted.marker, { order: 'attack', point: clickPoint });
 });
 
 test('ordered individuals detach and rejoin by command or a whole-regiment order', () => {

@@ -1,5 +1,5 @@
 import { isTroop } from './config';
-import type { Point, Unit, World } from './types';
+import type { Order, Point, Unit, World } from './types';
 
 /** A unit of a group order: a whole regiment, or the loose individuals of a selection. */
 export interface OrderGroup { regiment?: number; ids: number[]; center: Point }
@@ -54,6 +54,34 @@ export function groupDestinations(groups: readonly OrderGroup[], point: Point, m
     if (length > maxSpread) { dx *= maxSpread / length; dz *= maxSpread / length; }
     return { x: point.x + dx, z: point.z + dz };
   });
+}
+
+export interface OrderRequest {
+  order: Order;
+  clickPoint?: Point;
+  /** Preserve target coordinates in the action while placing feedback at the actual click. */
+  actionPoint?: Point;
+  target?: number;
+  groups: readonly OrderGroup[];
+  ids: readonly number[];
+  regiments: readonly number[];
+}
+export interface PlannedOrderAction { type: 'order'; ids: number[]; regiments?: number[]; order: Order; point?: Point; target?: number }
+export interface OrderPlan { actions: PlannedOrderAction[]; marker?: { order: Order; point: Point } }
+
+/** Build the orders sent for one command and its one click-point Order Marker placement. */
+export function planOrderRequest(request: OrderRequest): OrderPlan {
+  const { order, clickPoint, actionPoint = clickPoint, target, groups, ids, regiments } = request;
+  if (!groups.length) return { actions: [] };
+  const marker = clickPoint ? { order, point: { ...clickPoint } } : undefined;
+  if (!clickPoint || target !== undefined || groups.length === 1) {
+    return { actions: [{ type: 'order', ids: [...ids], order, point: actionPoint ? { x: actionPoint.x, z: actionPoint.z } : undefined, target, regiments: [...regiments] }], marker };
+  }
+  const destinations = groupDestinations(groups, clickPoint);
+  return {
+    actions: groups.map((group, i) => ({ type: 'order', ids: [...group.ids], order, point: destinations[i], regiments: group.regiment === undefined ? [] : [group.regiment] })),
+    marker,
+  };
 }
 
 /** Units of `kind` belonging to `team` whose screen position lies inside `rect`. */

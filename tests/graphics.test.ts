@@ -7,7 +7,8 @@ import { Building, Kind, TEAMS } from '../src/game/config';
 import { cloneRuntimeModel, mergeSkinnedMeshes } from '../src/view/asset-loader';
 import { freezeStaticObject } from '../src/view/static-scene';
 import { setSelectionEmissive, setSelectionLift } from '../src/view/selection-material';
-import { createAssetTroop, createBoss, createCavalry } from '../src/view/cartoon-models';
+import { createAssetBuilding, createAssetGate, createAssetTroop, createBoss, createCavalry } from '../src/view/cartoon-models';
+import { collectMeshCandidates, collectVisiblePickableMeshes } from '../src/view/picking';
 import { DRESSING_POINTS, MAP_LABEL_POSITIONS } from '../src/view/cartoon-map';
 import { walkable } from '../src/game/navigation';
 import { animationClip, assetForBuilding, assetForKind, GATE_ASSETS, horseAnimationClip, HORSE_MODEL_SCALE, HORSE_YAW_CORRECTION, QUALITY, teamColour } from '../src/view/graphics';
@@ -27,6 +28,170 @@ test('every gameplay building and tier has an explicit model choice', () => {
   }
   assert.equal(assetForBuilding('base', 1).asset, 'building_castle');
   assert.equal(assetForBuilding('crafting', 1).asset, 'building_blacksmith');
+});
+
+test('tier props stay close to level-one footprints on every building type', () => {
+  const kinds: Building[] = ['base', 'barracks', 'crafting', 'goldmine', 'forest', 'quarry'];
+  const buildings: Record<string, THREE.Group> = {};
+  const model = (width: number, height: number, depth: number) => {
+    const group = new THREE.Group();
+    group.add(new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), new THREE.MeshStandardMaterial()));
+    return group;
+  };
+  for (const kind of kinds) for (const level of [1, 2, 3]) buildings[assetForBuilding(kind, level).asset] = model(2, 4, 2);
+  buildings.building_tower_A = model(1, 4, 1);
+  const assets = { buildings, teamUvRegions: {} } as never;
+
+  for (const kind of kinds) {
+    const scale = kind === 'base' ? 4.5 : 4.4;
+    const sizeAt = (level: number) => {
+      const choice = assetForBuilding(kind, level);
+      const visual = createAssetBuilding(assets, choice.asset, 0, scale, choice.props);
+      return new THREE.Box3().setFromObject(visual).getSize(new THREE.Vector3()).multiplyScalar(1 / scale);
+    };
+    const levelOne = sizeAt(1);
+    for (const level of [2, 3]) {
+      const upgraded = sizeAt(level);
+      assert.ok(upgraded.x <= levelOne.x + 0.75, `${kind} level ${level} footprint width grew from ${levelOne.x} to ${upgraded.x}`);
+      assert.ok(upgraded.z <= levelOne.z + 0.75, `${kind} level ${level} footprint depth grew from ${levelOne.z} to ${upgraded.z}`);
+      assert.ok(upgraded.y <= levelOne.y + 1.5, `${kind} level ${level} footprint height grew from ${levelOne.y} to ${upgraded.y}`);
+    }
+  }
+});
+
+test('level-three tier flags rest on measured building or tower roofs', () => {
+  const kinds: Building[] = ['base', 'barracks', 'crafting', 'goldmine', 'forest', 'quarry'];
+  const heights: Record<Building, number> = { base: 4, barracks: 1.6, crafting: 1, goldmine: 1.1, forest: 2.2, quarry: 1.8 };
+  const model = (height: number, width = 2, depth = 2) => {
+    const group = new THREE.Group(), geometry = new THREE.BoxGeometry(width, height, depth);
+    geometry.translate(0, height / 2, 0);
+    group.add(new THREE.Mesh(geometry, new THREE.MeshStandardMaterial()));
+    return group;
+  };
+  const buildings: Record<string, THREE.Group> = {};
+  for (const kind of kinds) buildings[assetForBuilding(kind, 3).asset] = model(heights[kind]);
+  buildings.building_tower_A = model(6, 1.2, 1.2);
+  const assets = { buildings, teamUvRegions: {} } as never;
+  const flagHeight = 0.9;
+
+  const verify = (kind: Building, claimedOutpost = false) => {
+    const choice = assetForBuilding(kind, 3, claimedOutpost), scale = kind === 'base' ? 4.5 : 4.4;
+    const visual = createAssetBuilding(assets, choice.asset, 0, scale, choice.props);
+    visual.updateMatrixWorld(true);
+    const flags: THREE.Mesh[] = [], towers: THREE.Object3D[] = [];
+    visual.traverse(object => {
+      if (object instanceof THREE.Mesh && object.userData.ownedGeometry) flags.push(object);
+      else if (object.userData.tierTower === true) towers.push(object);
+    });
+    assert.equal(flags.length, 2, `${kind}: expected one flag for each side`);
+    assert.equal(towers.length, choice.props?.includes('tier_towers') ? 2 : 0, `${kind}: unexpected tier tower count`);
+
+    const supportTops = towers.length
+      ? towers.map(tower => new THREE.Box3().setFromObject(tower).max.y / scale)
+      : [choice.asset === 'building_tower_A' ? 6 : heights[kind]];
+    for (const flag of flags) {
+      const supportIndex = towers.length
+        ? towers.reduce((best, tower, index) => Math.abs(tower.position.x - flag.position.x) < Math.abs(towers[best].position.x - flag.position.x) ? index : best, 0)
+        : 0;
+      const flagBottom = flag.position.y - flagHeight / 2;
+      assert.ok(Math.abs(flagBottom - supportTops[supportIndex]) <= 0.05, `${kind}: flag bottom ${flagBottom} does not meet support top ${supportTops[supportIndex]}`);
+      if (towers.length) assert.ok(Math.abs(towers[supportIndex].position.x - flag.position.x) <= 0.05, `${kind}: flag is not over its tower`);
+    }
+    const footprintHeight = new THREE.Box3().setFromObject(visual).getSize(new THREE.Vector3()).y / scale;
+    assert.ok(footprintHeight <= Math.max(...supportTops) + flagHeight + 0.05, `${kind}: flag extends beyond its support`);
+  };
+
+  for (const kind of kinds) verify(kind);
+  verify('base', true);
+});
+
+test('tier flag roof measurement leaves the shared asset matrices and geometry untouched', () => {
+  const source = new THREE.Group(), geometry = new THREE.BoxGeometry(2, 1.1, 2);
+  geometry.translate(0, 0.55, 0);
+  source.position.y = 3;
+  source.add(new THREE.Mesh(geometry, new THREE.MeshStandardMaterial()));
+  const matrix = [...source.matrix.elements], matrixWorld = [...source.matrixWorld.elements];
+  const assets = { buildings: { building_mine: source }, teamUvRegions: {} } as never;
+  const visual = createAssetBuilding(assets, 'building_mine', 0, 4.4, ['tier_flags']);
+  const flags: THREE.Mesh[] = [];
+  visual.traverse(object => { if (object instanceof THREE.Mesh && object.name === 'tier_flag') flags.push(object); });
+  assert.equal(flags.length, 2);
+  assert.ok(flags.every(flag => Math.abs(flag.position.y - 0.45 - 1.1) < 0.05), 'flags should use the cloned roof height in unscaled local space');
+  assert.deepEqual(source.matrix.elements, matrix);
+  assert.deepEqual(source.matrixWorld.elements, matrixWorld);
+  assert.equal(geometry.boundingBox, null, 'measuring the clone must not cache bounds on shared geometry');
+});
+
+test('Structure, Keep and gate picks stop at their visible footprint', () => {
+  const buildings: Record<string, THREE.Group> = {};
+  const model = (width: number, height: number, depth: number) => {
+    const group = new THREE.Group();
+    group.add(new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), new THREE.MeshStandardMaterial()));
+    return group;
+  };
+  const kinds: Building[] = ['base', 'barracks', 'crafting', 'goldmine', 'forest', 'quarry'];
+  for (const kind of kinds) buildings[assetForBuilding(kind, 1).asset] = model(1.8, 4, 1.5);
+  buildings.building_tower_A = model(1, 3, 1);
+  const openGateAsset = new THREE.Group();
+  for (const x of [-0.7, 0.7]) { const post = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.1, 1), new THREE.MeshStandardMaterial()); post.position.x = x; openGateAsset.add(post); }
+  const assets = { buildings, gates: { wall: model(2, 1.1, 1), gate: openGateAsset }, teamUvRegions: {} } as never;
+  const verticalRay = (x: number, z: number) => new THREE.Ray(new THREE.Vector3(x, 100, z), new THREE.Vector3(0, -1, 0));
+  const checkFootprint = (name: string, visual: THREE.Group, shadowRadius: { x: number; z: number }, outsideAxis: 'x' | 'z', surfaceX = 0) => {
+    const root = new THREE.Group(); root.position.set(7, 0.24, -4); root.add(visual);
+    const shadow = new THREE.Mesh(new THREE.CircleGeometry(1, 24), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+    shadow.name = 'shadow_disc'; shadow.userData.pickable = false; shadow.rotation.x = -Math.PI / 2; shadow.scale.set(shadowRadius.x, shadowRadius.z, 1); root.add(shadow);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 24), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })); ring.userData.pickable = false;
+    ring.name = 'selection_ring'; root.add(ring);
+    root.updateMatrixWorld(true);
+    const bounds = new THREE.Box3().setFromObject(visual);
+    const outside = outsideAxis === 'x'
+      ? { x: bounds.max.x + 0.1, z: -3.95 }
+      : { x: 7.05, z: bounds.max.z + 0.1 };
+    const outsideRay = verticalRay(outside.x, outside.z);
+    assert.ok(new THREE.Raycaster(outsideRay.origin, outsideRay.direction).intersectObject(shadow, false).length > 0, `${name}: outside point ${outside.x},${outside.z} should lie on shadow centered at ${root.position.x},${root.position.z}`);
+    const candidates = collectMeshCandidates(root, []), meshes = collectVisiblePickableMeshes(candidates, root, []);
+    assert.equal(new THREE.Raycaster(outsideRay.origin, outsideRay.direction).intersectObjects(meshes, false).length, 0, `${name}: shadow must not extend the hit area`);
+    assert.ok(meshes.length > 0, `${name}: visible model mesh should be pickable`);
+    assert.equal(meshes.includes(shadow), false, `${name}: shadow must not be pickable`);
+    assert.equal(meshes.includes(ring), false, `${name}: Selection Ring must not be pickable`);
+    const surface = visual.localToWorld(new THREE.Vector3(surfaceX, 0, 0));
+    const centerRay = verticalRay(surface.x, surface.z);
+    assert.ok(new THREE.Raycaster(centerRay.origin, centerRay.direction).intersectObjects(meshes, false).length > 0, `${name}: visible model should be pickable`);
+  };
+
+  for (const kind of kinds) {
+    const choice = assetForBuilding(kind, 1);
+    checkFootprint(kind === 'base' ? 'Keep' : kind, createAssetBuilding(assets, choice.asset, 0, 4.4, choice.props), { x: 5.3, z: 4.5 }, 'x');
+  }
+  checkFootprint('gate', createAssetGate(assets, true, 0, true), { x: 13, z: 2.2 }, 'z', 8);
+
+  const keepChoice = assetForBuilding('base', 3), keep = createAssetBuilding(assets, keepChoice.asset, 0, 4.5, keepChoice.props);
+  const keepRoot = new THREE.Group(); keepRoot.position.set(7, 0.24, -4); keepRoot.add(keep); keepRoot.updateMatrixWorld(true);
+  const keepMeshes = collectVisiblePickableMeshes(collectMeshCandidates(keep, []), keepRoot, []);
+  const keepGapRay = verticalRay(11.5, -0.8), keepTowerRay = verticalRay(10.25, -4);
+  assert.equal(new THREE.Raycaster(keepGapRay.origin, keepGapRay.direction).intersectObjects(keepMeshes, false).length, 0, 'tiered Keep bounds must not fill the empty space beside its towers');
+  assert.ok(new THREE.Raycaster(keepTowerRay.origin, keepTowerRay.direction).intersectObjects(keepMeshes, false).length > 0, 'tiered Keep towers should remain pickable');
+
+  const openGate = createAssetGate(assets, true, 0, true), gateRoot = new THREE.Group(); gateRoot.position.set(7, 0.24, -4); gateRoot.add(openGate); gateRoot.updateMatrixWorld(true);
+  const gateCandidates = collectMeshCandidates(openGate, []), gateMeshes = collectVisiblePickableMeshes(gateCandidates, gateRoot, []);
+  const passageRay = verticalRay(7, -4), towerRay = verticalRay(15, -4);
+  assert.equal(new THREE.Raycaster(passageRay.origin, passageRay.direction).intersectObjects(gateMeshes, false).length, 0, 'the open gate passage should remain clear');
+  assert.ok(new THREE.Raycaster(towerRay.origin, towerRay.direction).intersectObjects(gateMeshes, false).length > 0, 'the visible gate tower should be pickable');
+});
+
+test('troop mesh picking respects opt-outs and current visibility while keeping team discs pickable', () => {
+  const model = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1, 2, 1), new THREE.MeshBasicMaterial());
+  const decal = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 0.01), new THREE.MeshBasicMaterial()); decal.name = 'team_decal';
+  const teamDisc = new THREE.Mesh(new THREE.CircleGeometry(1), new THREE.MeshBasicMaterial()); teamDisc.name = 'team_disc';
+  const bar = new THREE.Group(); bar.userData.pickable = false; bar.add(new THREE.Mesh(new THREE.BoxGeometry(2, 0.2, 0.1), new THREE.MeshBasicMaterial()));
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.8, 1), new THREE.MeshBasicMaterial()); ring.userData.pickable = false;
+  const shadow = new THREE.Mesh(new THREE.CircleGeometry(1), new THREE.MeshBasicMaterial()); shadow.userData.pickable = false;
+  model.add(body, decal, teamDisc, bar, ring, shadow);
+  const candidates = collectMeshCandidates(model, []), pickable = collectVisiblePickableMeshes(candidates, model, []);
+  assert.deepEqual(pickable, [body, decal, teamDisc]);
+  body.visible = false;
+  assert.deepEqual(collectVisiblePickableMeshes(candidates, model, []), [decal, teamDisc]);
 });
 
 test('animation state selection prioritizes death, hit, attack, movement, then idle', () => {

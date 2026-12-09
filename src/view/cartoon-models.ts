@@ -83,18 +83,49 @@ export function syncCavalryMount(rig: Pick<UnitRig, 'root' | 'horseBack' | 'ride
   rig.riderMount.updateMatrix();
 }
 
+/** Mesh bounds in this root's local space, without changing shared geometries or assets. */
+function localMeshBounds(root: THREE.Object3D) {
+  root.updateMatrixWorld(true);
+  const inverseRoot = root.matrixWorld.clone().invert(), bounds = new THREE.Box3();
+  const include = (object: THREE.Object3D) => {
+    if (!object.visible) return;
+    if (object instanceof THREE.Mesh) {
+      const positions = object.geometry.getAttribute('position');
+      if (positions) {
+        const meshToRoot = inverseRoot.clone().multiply(object.matrixWorld);
+        bounds.union(new THREE.Box3().setFromBufferAttribute(positions as THREE.BufferAttribute).applyMatrix4(meshToRoot));
+      }
+    }
+    for (const child of object.children) include(child);
+  };
+  include(root);
+  return bounds;
+}
+
 export function createAssetBuilding(assets: RuntimeAssets, asset: string, team: number, scale = 1, props: string[] = []) {
   const source = assets.buildings[asset];
   if (!source) throw new Error(`Missing building runtime asset "${asset}"`);
   const color = TEAMS[team]?.color ?? TEAMS[0].color;
   const root = cloneRuntimeModel(source, color, scale, assets.teamUvRegions[asset]);
+  const buildingRoof = localMeshBounds(root).max.y;
+  const towerSupports: { x: number; top: number }[] = [];
   if (props.includes('tier_towers')) {
     const tower = assets.buildings.building_tower_A;
-    if (tower) for (const x of [-0.72, 0.72]) { const model = cloneRuntimeModel(tower, color, 0.7, assets.teamUvRegions.building_tower_A); model.position.set(x * scale, 0, 0); root.add(model); }
+    if (tower) for (const x of [-0.72, 0.72]) {
+      const model = cloneRuntimeModel(tower, color, 0.7, assets.teamUvRegions.building_tower_A);
+      model.position.set(x, 0, 0); model.userData.tierTower = true;
+      const towerBounds = localMeshBounds(model);
+      towerSupports.push({ x, top: model.position.y + towerBounds.max.y * model.scale.y });
+      root.add(model);
+    }
   }
   if (props.includes('tier_flags')) {
-    const material = new THREE.MeshStandardMaterial({ color });
-    for (const x of [-0.62, 0.62]) { const flag = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.9, 0.08), material); flag.position.set(x * scale, 2.8 * scale, 0); flag.userData.ownedGeometry = true; root.add(flag); }
+    const height = 0.9, material = new THREE.MeshStandardMaterial({ color });
+    const supports = towerSupports.length ? towerSupports : [-0.62, 0.62].map(x => ({ x, top: buildingRoof }));
+    for (const support of supports) {
+      const flag = new THREE.Mesh(new THREE.BoxGeometry(0.08, height, 0.08), material);
+      flag.name = 'tier_flag'; flag.position.set(support.x, support.top + height / 2, 0); flag.userData.ownedGeometry = true; root.add(flag);
+    }
   }
   return root;
 }
