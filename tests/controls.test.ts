@@ -91,7 +91,8 @@ test('building, outpost and gate cards expose their actions', () => {
   const keep = w.structures.find(s => s.team === 0 && s.building === 'base')!;
   assert.equal(cardKind(w, 0, { ids: new Set([keep.id]) }), 'building');
   const gate = commandCard(w, 0, { ids: new Set(), gateSite: 0 });
-  assert.deepEqual(gate.map(s => s.key), ['q', 'w', 'e']);
+  assert.deepEqual(gate.map(s => s.key), ['q', 'w', 'e', 'v']);
+  assert.deepEqual(gate[3].command, { type: 'panel', panel: 'gate' });
   assert.equal(gate[1].reason, 'Gate is standing');
   p.gold = 0; assert.match(commandCard(w, 0, { ids: new Set(), gateSite: 0 })[0].reason!, /gold/);
   // Enemy structures never produce a card.
@@ -109,4 +110,19 @@ test('screen-rectangle selection picks own soldiers and filters by type', () => 
   assert.ok(all.some(u => u.kind === 'hero'));
   assert.deepEqual(unitsInRect(w.units, 0, everywhere, screen, 'archer').map(u => u.kind), ['archer']);
   assert.deepEqual(unitsInRect(w.units, 0, { left: 0, top: 0, right: 2, bottom: 2 }, screen).map(u => u.kind), ['archer']);
+});
+
+test('every command card button has a tooltip description', () => {
+  const w = createWorld(), hero = w.units.find(u => u.team === 0 && u.kind === 'hero')!;
+  const ids = (kind: 'base' | 'barracks' | 'crafting' | 'goldmine') => new Set([w.structures.find(s => s.team === 0 && s.building === kind)!.id]);
+  const cards = [
+    commandCard(w, 0, { ids: new Set(footmen(w).map(u => u.id)) }),
+    commandCard(w, 0, { ids: new Set([hero.id]) }),
+    commandCard(w, 0, { ids: ids('base') }), commandCard(w, 0, { ids: ids('barracks') }),
+    commandCard(w, 0, { ids: ids('crafting') }), commandCard(w, 0, { ids: ids('goldmine') }),
+    commandCard(w, 0, { ids: new Set(), gateSite: 0 }),
+  ];
+  for (const slot of cards.flat()) assert.ok(slot.description && slot.description.length > 10, `${slot.label} needs a description`);
+  assert.deepEqual(commandCard(w, 0, { ids: ids('barracks') }).find(s => s.key === 'v')!.command, { type: 'panel', panel: 'production' });
+  assert.deepEqual(commandCard(w, 0, { ids: ids('crafting') }).find(s => s.key === 'v')!.command, { type: 'panel', panel: 'workshop' });
 });
