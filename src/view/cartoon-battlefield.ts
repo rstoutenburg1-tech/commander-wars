@@ -4,7 +4,9 @@ import type { Effect, Point, Unit, World, Structure, Gate } from '../game/types'
 import { buildingNames, structureLevel } from '../game/structures';
 import { clamp } from '../game/math';
 import { CartoonArt, PALETTE } from './cartoon-art';
-import { createGolem, createGate, createKeep, createStructure, createTroop, type UnitRig } from './cartoon-models';
+import { createAssetBuilding, createAssetGate, createAssetTroop, createBoss, createCavalry, type UnitRig } from './cartoon-models';
+import { type RuntimeAssets } from './asset-loader';
+import { animationClip, assetForBuilding, assetForKind, QUALITY } from './graphics';
 import { createCartoonMap } from './cartoon-map';
 import { CartoonEffects, type EffectView } from './cartoon-effects';
 
@@ -36,23 +38,28 @@ export class Battlefield {
   private views = new Map<number, UnitView>();
   private buildings = new Map<number, BuildingView>();
   private effects = new Map<Effect, EffectView>();
-  private deaths: { root: THREE.Group; until: number; start: number; ring: THREE.Material; fill: THREE.Material; aura: THREE.Material[] }[] = [];
+  private deaths: { root: THREE.Group; until: number; start: number; ring: THREE.Material; fill: THREE.Material; aura: THREE.Material[]; mixer?: THREE.AnimationMixer }[] = [];
   private art = new CartoonArt();
   private effectArt = new CartoonEffects(this.art);
   private ringGeometry = new THREE.RingGeometry(0.85, 1, 32);
+  private teamDiscGeometry = new THREE.CircleGeometry(1, 16);
+  private teamDiscMaterials = TEAMS.map(team => new THREE.MeshBasicMaterial({ color: team.color, transparent: true, opacity: 0.82, depthWrite: false }));
   private inverseRotation = new THREE.Quaternion();
+  private quality: Quality = 'medium';
+  private decorFrame = 0;
+  private gltfDecor?: THREE.Group;
 
-  constructor(private container: HTMLElement) {
+  constructor(private container: HTMLElement, private assets?: RuntimeAssets) {
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
     this.renderer.setClearColor('#83bcc8');
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.92;
     this.scene.add(new THREE.HemisphereLight('#d8ebf0', '#43654a', 1.35));
-    const sun = new THREE.DirectionalLight('#fff0d0', 1.85); sun.position.set(-55, 85, 35); this.scene.add(sun);
+    const sun = new THREE.DirectionalLight('#fff0d0', 1.85); sun.position.set(-55, 85, 35); sun.castShadow = true; this.sun = sun; this.scene.add(sun);
     const rim = new THREE.DirectionalLight('#c4e8ff', 0.45); rim.position.set(40, 35, -50); this.scene.add(rim);
     container.append(this.canvas);
-    this.scene.add(createCartoonMap(this.art));
+    const map = createCartoonMap(this.art, this.assets); this.gltfDecor = map.userData.gltfDecor; this.scene.add(map);
     this.label('TRADER’S HAVEN', MAP.merchant.x, MAP.merchant.z + 6.8, 1, 12);
     this.label('IRON GOLEM ARENA', MAP.boss.x, MAP.boss.z + MAP.boss.radius + 3, 0.8, 14);
     MAP.bases.forEach((b, i) => this.label(`${TEAMS[i].name.toUpperCase()} VILLAGE`, b.x, b.z + 11, 0.7, 12, TEAMS[i].color));
@@ -80,14 +87,44 @@ export class Battlefield {
   }
   /** Graphics quality. For now it sets render resolution; Phase 4 adds effects per level. */
   setQuality(quality: Quality) {
-    this.renderer.setPixelRatio(quality === 'low' ? 0.75 : quality === 'medium' ? 1 : Math.min(devicePixelRatio, 1.5));
+    this.quality = quality;
+    const settings = QUALITY[quality];
+    this.effectArt.setParticleBudget(settings.particles);
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, settings.pixelRatio));
+    this.renderer.shadowMap.enabled = settings.shadows;
+    this.renderer.shadowMap.type = quality === 'medium' ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+    this.scene.traverse(object => {
+      if (object instanceof THREE.DirectionalLight && object.castShadow) {
+        const size = settings.shadowMap || 512;
+        if (object.shadow.mapSize.x !== size) { object.shadow.map?.dispose(); object.shadow.map = null; }
+        object.shadow.mapSize.set(size, size);
+      }
+      if (object instanceof THREE.Mesh) for (const material of Array.isArray(object.material) ? object.material : [object.material]) material.needsUpdate = true;
+    });
+    this.scene.traverse(object => {
+      if (!(object instanceof THREE.Mesh)) return;
+      let parent: THREE.Object3D | null = object;
+      while (parent && parent.userData.shadowClass === undefined) parent = parent.parent;
+      object.castShadow = parent?.userData.shadowClass === 'building' || (parent?.userData.shadowClass === 'unit' && quality === 'high');
+    });
+    this.updateShadowCamera();
     this.resize();
   }
   setZoom(zoom: number) { this.zoom = clamp(zoom, Battlefield.MIN_ZOOM, Battlefield.MAX_ZOOM); this.updateCamera(); }
   private updateCamera() {
     const distance = this.zoom / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2));
     this.camera.position.set(this.focus.x, distance * Math.sin(Battlefield.TILT), this.focus.z + distance * Math.cos(Battlefield.TILT));
-    this.camera.lookAt(this.focus); this.camera.updateMatrixWorld();
+    this.camera.lookAt(this.focus); this.camera.updateMatrixWorld(); this.updateShadowCamera();
+  }
+  private sun!: THREE.DirectionalLight;
+  private updateShadowCamera() {
+    if (!this.sun) return;
+    const half = Math.max(45, this.zoom * 0.72), mapSize = QUALITY[this.quality].shadowMap || 512;
+    const texel = (half * 2) / mapSize;
+    const x = Math.round(this.focus.x / texel) * texel, z = Math.round(this.focus.z / texel) * texel;
+    this.sun.position.set(x - 55, 85, z + 35); this.sun.target.position.set(x, 0, z); this.sun.target.updateMatrixWorld();
+    this.sun.shadow.camera.left = -half; this.sun.shadow.camera.right = half; this.sun.shadow.camera.top = half; this.sun.shadow.camera.bottom = -half;
+    this.sun.shadow.camera.updateProjectionMatrix();
   }
   pan(dt: number) {
     const step = dt * this.zoom * 0.9;
@@ -141,17 +178,33 @@ export class Battlefield {
     const ring = new THREE.Mesh(this.ringGeometry, new THREE.MeshBasicMaterial({ color: '#c8ff7a', side: THREE.DoubleSide, transparent: true, opacity: 0.95, depthWrite: false }));
     ring.rotation.x = -Math.PI / 2; ring.position.y = 0.17; ring.scale.setScalar(radius); return ring;
   }
+  private setSelectionLift(root: THREE.Group, selected: boolean) {
+    if (root.userData.selectionLift === selected) return;
+    root.userData.selectionLift = selected;
+    root.traverse(object => {
+      const mesh = object as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+        const lit = material as THREE.MeshStandardMaterial;
+        if (!lit.userData.sharedRuntimeMaterial && 'emissive' in lit) { lit.emissive.set(selected ? '#3d6b45' : '#000000'); lit.emissiveIntensity = selected ? 0.22 : 0; }
+      }
+    });
+  }
   private unitState(u: Unit, w: World, gate?: Gate) {
     return u.kind === 'gate' ? `${u.team}:${gate?.open}:${gate?.tower}` : u.kind === 'base' ? `${u.team}:${w.players[u.team].tier}` : u.kind;
   }
   private createUnit(u: Unit, w: World, gate?: Gate): UnitView {
     const root = new THREE.Group(); root.userData.id = u.id;
     let model: THREE.Group, rig: UnitRig | undefined;
-    if (u.kind === 'base') model = createKeep(this.art, u.team, w.players[u.team].tier);
-    else if (u.kind === 'gate') model = createGate(this.art, gate!, u.team);
-    else { rig = u.kind === 'boss' ? createGolem(this.art) : createTroop(this.art, u); model = rig.root; }
-    root.add(model);
-    this.art.shadow(root, u.kind === 'base' ? 5.9 : u.kind === 'gate' ? 13 : u.kind === 'boss' ? 3.3 : u.kind === 'knight' ? 1.3 : u.kind === 'hero' ? 1.3 : 0.8, u.kind === 'gate' ? 2.2 : undefined);
+    if (u.kind === 'base') { const choice = assetForBuilding('base', w.players[u.team].tier); model = createAssetBuilding(this.assets!, choice.asset, u.team, 4.5, choice.props); }
+    else if (u.kind === 'gate') model = createAssetGate(this.assets!, gate!.open, u.team, gate!.tower);
+    else { rig = u.kind === 'boss' ? createBoss(this.art) : u.kind === 'knight' ? createCavalry(this.assets!, u) : createAssetTroop(this.assets!, u); model = rig.root; }
+    root.add(model); root.userData.shadowClass = u.kind === 'base' || u.kind === 'gate' ? 'building' : 'unit';
+    root.traverse(object => { if (object instanceof THREE.Mesh) { object.castShadow = root.userData.shadowClass === 'building' || this.quality === 'high'; object.receiveShadow = true; } });
+    root.traverse(object => { if (object instanceof THREE.Mesh) object.frustumCulled = true; });
+    if (u.kind === 'base' || u.kind === 'gate') this.art.shadow(root, u.kind === 'base' ? 5.9 : 13, u.kind === 'gate' ? 2.2 : undefined);
+    else if (u.kind === 'boss') this.art.shadow(root, 3.3);
+    else { const disc = new THREE.Mesh(this.teamDiscGeometry, this.teamDiscMaterials[u.team] ?? this.teamDiscMaterials[0]); disc.rotation.x = -Math.PI / 2; disc.position.y = 0.11; disc.scale.set(u.kind === 'knight' || u.kind === 'hero' ? 1.3 : 0.8, u.kind === 'knight' || u.kind === 'hero' ? 1.3 : 0.8, 1); root.add(disc); }
     const ring = this.selectionRing(STATS[u.kind].radius * (u.kind === 'hero' ? 1.6 : 1.55)); root.add(ring);
     const bar = new THREE.Group(); bar.position.y = u.kind === 'base' ? 9.7 : u.kind === 'gate' ? 9 : u.kind === 'boss' ? 6.2 : u.kind === 'hero' ? 4.1 : u.kind === 'knight' ? 4.15 : 2.9;
     const width = u.kind === 'base' ? 6 : u.kind === 'gate' ? 10 : u.kind === 'boss' ? 5.7 : u.kind === 'hero' ? 2.3 : 1.75;
@@ -176,10 +229,12 @@ export class Battlefield {
     return { root, ring, bar, fill, rig, state: this.unitState(u, w, gate), lastX: u.x, lastZ: u.z, lastTimer: u.attackTimer, lastHp: u.hp,
       walkPhase: u.id * 1.6, movingUntil: 0, attackUntil: 0, hitUntil: 0, aura, buffRings, buffEmblems };
   }
-  private createBuilding(s: Structure, level: number): BuildingView {
-    const root = new THREE.Group(); root.userData.id = s.id; root.position.set(s.x, 0.24, s.z);
+  private createBuilding(s: Structure, level: number, claimedOutpost = false): BuildingView {
+    const root = new THREE.Group(); root.userData.id = s.id; root.userData.shadowClass = 'building'; root.position.set(s.x, 0.24, s.z);
     this.art.shadow(root, 5.3, 4.5);
-    root.add(createStructure(this.art, s, level));
+    const choice = assetForBuilding(s.building, level, claimedOutpost); root.add(createAssetBuilding(this.assets!, choice.asset, s.team, 4.4, choice.props));
+    root.traverse(object => { if (object instanceof THREE.Mesh) { object.castShadow = true; object.receiveShadow = true; } });
+    root.traverse(object => { if (object instanceof THREE.Mesh) object.frustumCulled = true; });
     const ring = this.selectionRing(5.3); root.add(ring);
     const label = this.makeLabel(s.building === 'base' ? 'CLAIMED OUTPOST' : `${buildingNames[s.building]}${level ? ` ${'I'.repeat(level)}` : ' · BUILD'}`, 7.5);
     label.position.set(0, s.building === 'crafting' ? 6.6 : 5.85, 0); root.add(label);
@@ -201,6 +256,18 @@ export class Battlefield {
     const rig = v.rig;
     if (!rig) return;
     const phase = v.walkPhase, attack = Math.max(0, (v.attackUntil - w.time) / (u.kind === 'boss' ? 0.55 : 0.36));
+    const selectedClip = animationClip({ moving, attacking: attack > 0, attackKind: v.attackKind, hit: w.time < v.hitUntil, dead: false, combatStyle: u.kind === 'hero' ? w.players[u.team].combatStyle : u.kind === 'archer' || u.kind === 'musketeer' ? 'ranged' : 'melee' });
+    v.root.userData.animationClip = selectedClip;
+    if (rig.mixer && rig.actions) {
+      if (rig.activeClip !== selectedClip) {
+        const next = rig.actions.get(selectedClip);
+        if (next) { next.reset().fadeIn(0.12).play(); if (rig.activeClip) rig.actions.get(rig.activeClip)?.fadeOut(0.12); rig.activeClip = selectedClip; }
+      }
+      const distance = v.root.position.distanceTo(this.camera.position), interval = distance > 150 ? (1 / 60) / QUALITY[this.quality].distantAnimationRate : 1 / 60;
+      const lastMixer = v.root.userData.lastMixerUpdate ?? w.time;
+      const mixerDelta = clamp(w.time - lastMixer, 0, 0.1);
+      if (mixerDelta >= interval) { rig.mixer.update(mixerDelta); v.root.userData.lastMixerUpdate = w.time; }
+    }
     const strike = attack > 0 ? Math.sin((1 - attack) * Math.PI) : 0;
     rig.body.position.y = moving ? Math.abs(Math.sin(phase)) * (u.kind === 'boss' ? 0.09 : 0.13) : Math.sin(w.time * 2 + u.id) * 0.023;
     rig.body.rotation.z = w.time < v.hitUntil ? Math.sin(w.time * 50) * 0.06 : 0;
@@ -233,6 +300,9 @@ export class Battlefield {
     }
   }
   render(w: World, selected: ReadonlySet<number>, cursorTarget?: number) {
+    if (++this.decorFrame % 8 === 0) {
+      if (this.gltfDecor) for (const child of this.gltfDecor.children) child.visible = child.position.distanceTo(this.focus) <= QUALITY[this.quality].decorDistance;
+    }
     const structures = new Map(w.structures.map(s => [s.id, s]));
     for (const [id, b] of this.buildings) {
       const s = structures.get(id);
@@ -242,20 +312,26 @@ export class Battlefield {
     }
     for (const s of w.structures) {
       if (s.building === 'base' && !w.territories[s.site].captured || w.players[s.team].eliminated) continue;
-      let b = this.buildings.get(s.id); if (!b) { b = this.createBuilding(s, structureLevel(w, s)); this.buildings.set(s.id, b); }
+      let b = this.buildings.get(s.id); if (!b) { b = this.createBuilding(s, structureLevel(w, s), w.territories[s.site].captured); this.buildings.set(s.id, b); }
       b.ring.visible = selected.has(s.id) || s.id === cursorTarget;
+      this.setSelectionLift(b.root, selected.has(s.id));
       b.label.visible = this.zoom < 100 || b.ring.visible;
       if (b.smoke) b.smoke.children.forEach((p, i) => { const t = (w.time * 0.55 + i / 3) % 1; p.position.set(t * 0.6, t * 2.3, 0); p.scale.setScalar(0.17 + Math.sin(t * Math.PI) * 0.45); });
     }
     const living = w.units.filter(u => u.hp > 0);
     const ids = new Set(living.map(u => u.id));
     for (const [id, v] of this.views) if (!ids.has(id)) {
+      if (v.rig?.actions?.has('Death_A')) {
+        if (v.rig.activeClip) v.rig.actions.get(v.rig.activeClip)?.fadeOut(0.08);
+        const death = v.rig.actions.get('Death_A')!; death.reset().setLoop(THREE.LoopOnce, 1); death.clampWhenFinished = true; death.fadeIn(0.08).play(); v.rig.activeClip = 'Death_A'; v.rig.mixer?.update(0);
+      }
       v.ring.visible = false; v.bar.visible = false; if (v.aura) v.aura.visible = false;
-      this.deaths.push({ root: v.root, start: w.time, until: w.time + 0.4, ring: v.ring.material as THREE.Material, fill: v.fill.material as THREE.Material, aura: v.buffRings?.map(r => r.material as THREE.Material) ?? [] }); this.views.delete(id);
+      this.deaths.push({ root: v.root, start: w.time, until: w.time + 1.5, ring: v.ring.material as THREE.Material, fill: v.fill.material as THREE.Material, aura: v.buffRings?.map(r => r.material as THREE.Material) ?? [], mixer: v.rig?.mixer }); this.views.delete(id);
     }
     for (let i = this.deaths.length - 1; i >= 0; i--) {
-      const d = this.deaths[i], t = clamp((w.time - d.start) / 0.4, 0, 1);
-      d.root.scale.setScalar(1 - t * 0.9); d.root.position.y = 0.24 - t * 0.7;
+      const d = this.deaths[i], t = clamp((w.time - d.start) / 1.5, 0, 1);
+      d.mixer?.update(1 / 60);
+      d.root.scale.setScalar(1 - t * 0.15); d.root.position.y = 0.24 - t * 0.7;
       if (w.time >= d.until) { this.scene.remove(d.root); this.art.disposeObject(d.root); d.ring.dispose(); d.fill.dispose(); d.aura.forEach(m => m.dispose()); this.deaths.splice(i, 1); }
     }
     for (const u of living) {
@@ -268,6 +344,7 @@ export class Battlefield {
       v.root.position.set(u.x, u.garrison !== undefined ? 6.76 : 0.24, u.z);
       if (u.kind !== 'base') v.root.rotation.y = u.facing;
       v.ring.visible = selected.has(u.id) || u.id === cursorTarget;
+      this.setSelectionLift(v.root, selected.has(u.id));
       (v.ring.material as THREE.MeshBasicMaterial).color.set(u.id === cursorTarget ? '#ff9a6a' : '#c8ff7a');
       this.inverseRotation.copy(v.root.quaternion).invert();
       v.bar.quaternion.copy(this.inverseRotation.multiply(this.camera.quaternion));
@@ -284,7 +361,7 @@ export class Battlefield {
       let v = this.effects.get(e);
       if (!v) {
         v = this.effectArt.create(e); this.scene.add(v.root); this.effects.set(e, v);
-        if (e.source !== undefined && e.to) { const source = this.views.get(e.source); if (source) { source.attackUntil = w.time + (w.units.find(u => u.id === e.source)?.kind === 'boss' ? 0.55 : 0.36); source.attackKind = e.kind; } }
+        if (e.source !== undefined) { const source = this.views.get(e.source); if (source) { source.attackUntil = w.time + (w.units.find(u => u.id === e.source)?.kind === 'boss' ? 0.55 : 0.36); source.attackKind = e.kind; } }
       }
       this.effectArt.update(v, e);
     }

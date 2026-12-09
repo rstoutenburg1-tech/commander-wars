@@ -4,3 +4,4 @@ dist/
 .vercel/
 test-results/
 *.log
+.asset-cache/

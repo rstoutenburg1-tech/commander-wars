@@ -1,9 +1,11 @@
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
+import { request as httpRequest } from 'node:http';
 import { once } from 'node:events';
 import { mkdtemp, writeFile, mkdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { WebSocket } from 'ws';
 import { createGameServer, type GameServerOptions } from '../server/index.ts';
 import { defaultSettings } from '../src/game/match.ts';
@@ -146,6 +148,21 @@ test('server serves the built game and health endpoint without exposing source o
   assert.deepEqual(await (await fetch(server.url + '/health')).json(), { ok: true, game: 'commander-wars', rooms: 0 });
   for (const path of ['/src/game/world.ts', '/.env', '/assets/missing.js', '/%2e%2e%5csrc%5cgame%5cworld.ts']) assert.equal((await fetch(server.url + path)).status, 404);
   assert.equal((await fetch(server.url + '/', { method: 'POST' })).status, 405);
+});
+
+test('server gzip-negotiates compressible static files and varies by Accept-Encoding', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'commander-wars-gzip-')); t.after(() => rm(directory, { recursive: true, force: true }));
+  await writeFile(join(directory, 'index.html'), '<!doctype html><title>Commander Wars</title>'); await mkdir(join(directory, 'assets')); await writeFile(join(directory, 'assets', 'game.js'), 'const game = "Commander Wars";'.repeat(100));
+  const { server } = await fixture(t, { distDir: directory });
+  const get = (acceptEncoding?: string) => new Promise<{ status: number; headers: import('node:http').IncomingHttpHeaders; body: Buffer }>((resolve, reject) => {
+    const request = httpRequest(`${server.url}/assets/game.js`, { headers: acceptEncoding ? { 'Accept-Encoding': acceptEncoding } : {} }, response => {
+      const chunks: Buffer[] = []; response.on('data', chunk => chunks.push(Buffer.from(chunk))); response.on('end', () => resolve({ status: response.statusCode ?? 0, headers: response.headers, body: Buffer.concat(chunks) }));
+    }); request.on('error', reject); request.end();
+  });
+  const plain = await get(), compressed = await get('gzip, deflate');
+  assert.equal(plain.status, 200); assert.equal(plain.headers['content-encoding'], undefined); assert.match(plain.body.toString(), /Commander Wars/);
+  assert.equal(compressed.status, 200); assert.equal(compressed.headers['content-encoding'], 'gzip'); assert.equal(compressed.headers.vary, 'Accept-Encoding');
+  assert.equal(gunzipSync(compressed.body).toString(), plain.body.toString()); assert.ok(compressed.body.length < plain.body.length);
 });
 
 test('invalid JSON reports an error and excessive messages close the connection', async t => {

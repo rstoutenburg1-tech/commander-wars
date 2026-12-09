@@ -112,6 +112,7 @@ export class CartoonArt {
   disposeObject(object: THREE.Object3D) {
     object.traverse(o => {
       if (o instanceof THREE.Mesh && o.userData.ownedGeometry) o.geometry.dispose();
+      if (o instanceof THREE.Mesh) for (const material of Array.isArray(o.material) ? o.material : [o.material]) if (material.userData.ownedRuntimeMaterial && !material.userData.sharedRuntimeMaterial) material.dispose();
       if (o instanceof THREE.Sprite) { o.material.map?.dispose(); o.material.dispose(); }
     });
   }
