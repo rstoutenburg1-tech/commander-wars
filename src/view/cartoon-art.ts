@@ -54,6 +54,7 @@ export class CartoonArt {
   group(parent: THREE.Object3D, x = 0, y = 0, z = 0) { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); return g; }
   shadow(parent: THREE.Object3D, rx: number, rz = rx) {
     const mesh = new THREE.Mesh(this.disc, this.basic('#24483a', 0.22));
+    mesh.userData.pickable = false; mesh.name = 'shadow_disc';
     mesh.rotation.x = -Math.PI / 2; mesh.position.y = 0.11; mesh.scale.set(rx, rz, 1); parent.add(mesh); return mesh;
   }
   beam(parent: THREE.Object3D, color: string, from: number[], to: number[], radius: number) {

@@ -3,7 +3,7 @@ import { MAP, RULES, isTroop, type Building } from '../game/config';
 import { applyAction, type GameAction } from '../game/actions';
 import { localPlayer, enemies } from '../game/match';
 import { commandCard, GRID_KEYS, type Command, type CommandSlot, type GridKey, type PanelId } from '../game/command-card';
-import { groupDestinations, orderGroups, regimentMembers, unitsInRect } from '../game/selection';
+import { orderGroups, planOrderRequest, regimentMembers, unitsInRect } from '../game/selection';
 import { selectedRegiments } from '../game/formations';
 import { canGarrison, gatePosition } from '../game/gates';
 import { distance } from '../game/math';
@@ -16,6 +16,13 @@ export type SelectionView = 'selection' | 'gate';
 
 const DOUBLE_CLICK_MS = 350;
 const EDGE_PX = 8;
+type OrderAction = Extract<GameAction, { type: 'order' }>;
+const ORDER_MARKERS: Partial<Record<Order, { label: string; attack: boolean }>> = {
+  move: { label: 'Move', attack: false },
+  attack: { label: 'Attack', attack: true },
+  advance: { label: 'Attack-move', attack: true },
+  retreat: { label: 'Retreat', attack: false },
+};
 
 /**
  * Warcraft III–style mouse and keyboard controls.
@@ -104,14 +111,22 @@ export class Input {
   }
 
   dispatch(action: GameAction) {
-    const accepted = this.sender ? !!this.sender(action) : applyAction(this.w, this.team, action);
-    if (accepted && action.type === 'order' && action.point) {
-      this.orderFeedback = { point: { ...action.point }, until: performance.now() + 750 };
-      this.orderMarker.textContent = action.order === 'move' ? 'Move' : action.order === 'retreat' ? 'Retreat' : action.order === 'advance' ? 'Attack-move' : 'Attack';
-      this.orderMarker.classList.toggle('attack', action.order === 'attack' || action.order === 'advance');
-      this.placeMarker();
-    }
+    return this.sender ? !!this.sender(action) : applyAction(this.w, this.team, action);
+  }
+
+  dispatchOrder(action: OrderAction, markerPoint = action.point) {
+    const accepted = this.dispatch(action);
+    if (accepted && markerPoint) this.showOrderMarker(action.order, markerPoint);
     return accepted;
+  }
+
+  private showOrderMarker(order: Order, point: Point) {
+    const marker = ORDER_MARKERS[order];
+    if (!marker) return;
+    this.orderFeedback = { point: { ...point }, until: performance.now() + 750 };
+    this.orderMarker.textContent = marker.label;
+    this.orderMarker.classList.toggle('attack', marker.attack);
+    this.placeMarker();
   }
 
   // ── Keyboard ────────────────────────────────────────────────────────────
@@ -202,7 +217,7 @@ export class Input {
   private fireTargeting(x: number, y: number, keep: boolean) {
     const point = this.view.ground(x, y); if (!point) return;
     const enemy = this.enemyAt(x, y);
-    if (this.targeting === 'attackMove') { if (enemy) this.orderSelection('attack', enemy, enemy.id); else this.orderSelection('advance', point); }
+    if (this.targeting === 'attackMove') { if (enemy) this.orderSelection('attack', enemy, enemy.id, point); else this.orderSelection('advance', point); }
     else this.orderSelection('move', point);
     if (!keep) this.setTargeting(null);
   }
@@ -217,7 +232,7 @@ export class Input {
     if (this.w.paused || this.w.winner !== null) return;
     const point = this.view.ground(x, y), id = this.view.pick(x, y);
     const enemy = this.w.units.find(u => u.id === id && u.hp > 0 && enemies(this.w, this.team, u.team));
-    if (enemy) { this.orderSelection('attack', enemy, enemy.id); return; }
+    if (enemy) { this.orderSelection('attack', enemy, enemy.id, point ?? enemy); return; }
     const gate = this.w.gates.find(g => g.id === id && g.owner === this.team);
     if (gate?.tower && this.garrisonAt(gate.site)) return;
     if (point) this.orderSelection('move', point);
@@ -228,28 +243,24 @@ export class Input {
     if (!units.length) return false;
     const gate = gatePosition(site), far: number[] = [];
     for (const u of units) if (distance(u, gate) > 14 || !this.dispatch({ type: 'garrison', site, unit: u.id })) far.push(u.id);
-    if (far.length) this.dispatch({ type: 'order', ids: far, order: 'move', point: gate });
+    if (far.length) this.dispatchOrder({ type: 'order', ids: far, order: 'move', point: gate });
     return true;
   }
-  orderSelection(order: Order, point?: Point, target?: number) {
+  orderSelection(order: Order, point?: Point, target?: number, markerPoint?: Point) {
     this.refreshSelection();
     const groups = orderGroups(this.w, this.team, this.selected, this.regiments);
     if (!groups.length) return;
-    // Spread moves keep a mixed selection's layout; attacks and stationary orders go out as one.
-    if (!point || target !== undefined || groups.length === 1) {
-      this.dispatch({ type: 'order', ids: [...this.selected], order, point: point ? { x: point.x, z: point.z } : undefined, target, regiments: [...this.regiments] });
-      return;
-    }
-    groupDestinations(groups, point).forEach((dest, i) => {
-      const g = groups[i];
-      this.dispatch({ type: 'order', ids: g.ids, order, point: dest, regiments: g.regiment === undefined ? [] : [g.regiment] });
-    });
+    const plan = planOrderRequest({ order, clickPoint: markerPoint ?? point, actionPoint: point, target, groups,
+      ids: [...this.selected], regiments: [...this.regiments] });
+    let accepted = false;
+    for (const action of plan.actions) if (this.dispatch(action)) accepted = true;
+    if (accepted && plan.marker) this.showOrderMarker(plan.marker.order, plan.marker.point);
   }
   /** Stop: each group halts where it is but still fights anything that comes close. */
   stopSelection() {
     this.refreshSelection();
     for (const g of orderGroups(this.w, this.team, this.selected, this.regiments))
-      this.dispatch({ type: 'order', ids: g.ids, order: 'advance', point: g.center, regiments: g.regiment === undefined ? [] : [g.regiment] });
+      this.dispatchOrder({ type: 'order', ids: g.ids, order: 'advance', point: g.center, regiments: g.regiment === undefined ? [] : [g.regiment] });
   }
   /** Hold: stand ground, engaging only within weapon range. Holding the hero also halts its escorts. */
   holdSelection() {

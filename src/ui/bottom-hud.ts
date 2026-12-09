@@ -159,7 +159,7 @@ export class HUD {
     if (action === 'gather') input.escortHero(true);
     if (action === 'stop-escorts') input.holdHeroEscorts();
     if (action === 'gate') input.selectGate();
-    if (action === 'travel-gate') { const h = w.units.find(u => u.team === this.team && u.kind === 'hero' && u.hp > 0); if (h) input.dispatch({ type: 'order', ids: [h.id], order: 'move', point: gatePosition(input.activeGateSite) }); }
+    if (action === 'travel-gate') { const h = w.units.find(u => u.team === this.team && u.kind === 'hero' && u.hp > 0); if (h) input.dispatchOrder({ type: 'order', ids: [h.id], order: 'move', point: gatePosition(input.activeGateSite) }); }
     if (action === 'travel-merchant') { input.selectHero(); input.orderSelection('move', MAP.merchant); this.openPanel('merchant'); }
     if (action === 'assign') input.assignRegiment(this.editingRegiment);
     if (action === 'boss') { const boss = w.units.find(u => u.kind === 'boss'); if (boss) input.orderSelection('attack', boss, boss.id); }
@@ -180,7 +180,7 @@ export class HUD {
     if (field.id === 'spawn-regiment') input.dispatch({ type: 'production', field: 'regiment', value: Number(field.value) });
     if (field.id === 'engagement') input.dispatch({ type: 'regimentSetting', indices: [r.index], field: 'engagement', value: field.value as Engagement });
     if (field.id === 'priority') input.dispatch({ type: 'regimentSetting', indices: [r.index], field: 'priority', value: field.value as Priority });
-    if (field.id === 'movement') input.dispatch({ type: 'order', ids: [], regiments: [r.index], order: field.value as Order, point: { ...r.goal }, target: field.value === 'attack' ? r.target : undefined });
+    if (field.id === 'movement') input.dispatchOrder({ type: 'order', ids: [], regiments: [r.index], order: field.value as Order, point: { ...r.goal }, target: field.value === 'attack' ? r.target : undefined });
     if (field.id === 'edit-regiment') this.editingRegiment = Number(field.value);
     if (field.id === 'speed' && !w.networked) this.speed = Number(field.value);
     if (field.tagName === 'SELECT') field.blur();
