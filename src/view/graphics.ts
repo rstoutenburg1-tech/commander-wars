@@ -39,6 +39,7 @@ export function animationClip(state: AnimationInput): string {
   if (state.dead) return 'Death_A';
   if (state.hit) return 'Hit_A';
   if (state.attacking) {
+    if (state.attackKind === 'boss-warning') return 'Idle';
     if (state.attackKind === 'boss-smash' || state.twoHanded) return '2H_Melee_Attack_Slice';
     if (state.attackKind === 'spell' || ['rally', 'wind', 'cleave', 'warcry', 'standfast', 'ultimate'].includes(state.attackKind ?? '')) return 'Spellcast_Shoot';
     return ['ranged', 'arrow', 'shot'].includes(state.attackKind ?? '') || state.combatStyle === 'ranged' ? '1H_Ranged_Shoot' : '1H_Melee_Attack_Chop';
@@ -46,14 +47,14 @@ export function animationClip(state: AnimationInput): string {
   return state.moving ? 'Running_A' : 'Idle';
 }
 
-export type HorseAnimationInput = { moving: boolean; speed: number; attacking: boolean; hit: boolean; dead: boolean };
-/** Quaternius uses +Z as the long axis; KayKit units use +X in the battlefield. */
+export type HorseAnimationInput = { moving: boolean; speed: number; attacking: boolean; hit: boolean; dead: boolean; attackStyle?: 'kick' | 'headbutt' };
+/** Both the KayKit unit facing convention and Horse.gltf use +Z as forward. */
 export const HORSE_MODEL_SCALE = 0.43;
-export const HORSE_YAW_CORRECTION = Math.PI / 2;
+export const HORSE_YAW_CORRECTION = 0;
 export function horseAnimationClip(state: HorseAnimationInput): string {
   if (state.dead) return 'Death';
   if (state.hit) return 'Idle_HitReact1';
-  if (state.attacking) return state.speed >= 4.8 ? 'Attack_Kick' : 'Attack_Headbutt';
+  if (state.attacking) return state.attackStyle === 'kick' || state.attackStyle === 'headbutt' ? `Attack_${state.attackStyle === 'kick' ? 'Kick' : 'Headbutt'}` : state.speed >= 4.8 ? 'Attack_Kick' : 'Attack_Headbutt';
   if (state.moving) return state.speed >= 4.8 ? 'Gallop' : 'Walk';
   return 'Idle';
 }

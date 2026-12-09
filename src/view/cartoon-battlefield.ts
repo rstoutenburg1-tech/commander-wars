@@ -9,10 +9,12 @@ import { type RuntimeAssets } from './asset-loader';
 import { animationClip, assetForBuilding, assetForKind, horseAnimationClip, QUALITY } from './graphics';
 import { createCartoonMap, MAP_LABEL_POSITIONS } from './cartoon-map';
 import { CartoonEffects, type EffectView } from './cartoon-effects';
+import { freezeStaticObject } from './static-scene';
+import { setSelectionLift } from './selection-material';
 
 interface UnitView {
   root: THREE.Group; ring: THREE.Mesh; bar: THREE.Group; fill: THREE.Mesh; rig?: UnitRig; state: string;
-  lastX: number; lastZ: number; lastTimer: number; lastHp: number; walkPhase: number; movingUntil: number; attackUntil: number; hitUntil: number; attackKind?: string;
+  lastX: number; lastZ: number; lastTimer: number; lastHp: number; lastAnimTime: number; walkPhase: number; movingUntil: number; attackUntil: number; hitUntil: number; attackKind?: string;
   aura?: THREE.Group; buffRings?: THREE.Mesh[]; buffEmblems?: THREE.Group[];
 }
 interface BuildingView { root: THREE.Group; ring: THREE.Mesh; level: number; team: number; label: THREE.Sprite; smoke?: THREE.Group }
@@ -83,7 +85,7 @@ export class Battlefield {
     sprite.scale.set(width, width * 72 / 512, 1); return sprite;
   }
   private label(text: string, x: number, z: number, y: number, width: number, color?: string) {
-    const sprite = this.makeLabel(text, width, color); sprite.position.set(x, y, z); sprite.updateMatrix(); sprite.matrixAutoUpdate = false; this.scene.add(sprite); sprite.updateMatrixWorld(true);
+    const sprite = this.makeLabel(text, width, color); sprite.position.set(x, y, z); sprite.updateMatrix(); sprite.matrixAutoUpdate = false; this.scene.add(sprite); sprite.updateMatrixWorld(true); sprite.matrixWorldAutoUpdate = false;
   }
   resize() {
     const { width, height } = this.container.getBoundingClientRect();
@@ -95,10 +97,7 @@ export class Battlefield {
   private refreshViewport() { const rect = this.canvas.getBoundingClientRect(); this.viewport = { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, width: rect.width || 1, height: rect.height || 1 }; }
   getViewportRect() { return this.viewport; }
   private freezeStatic(root: THREE.Object3D) {
-    root.updateMatrixWorld(true);
-    root.traverse(object => { object.updateMatrix(); object.matrixAutoUpdate = false; });
-    root.updateMatrixWorld(true);
-    root.traverse(object => { object.matrixWorldAutoUpdate = false; });
+    freezeStaticObject(root);
   }
   /** Graphics quality. For now it sets render resolution; Phase 4 adds effects per level. */
   setQuality(quality: Quality) {
@@ -195,16 +194,7 @@ export class Battlefield {
     ring.rotation.x = -Math.PI / 2; ring.position.y = 0.17; ring.scale.setScalar(radius); return ring;
   }
   private setSelectionLift(root: THREE.Group, selected: boolean) {
-    if (root.userData.selectionLift === selected) return;
-    root.userData.selectionLift = selected;
-    root.traverse(object => {
-      const mesh = object as THREE.Mesh;
-      if (!mesh.isMesh) return;
-      for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
-        const lit = material as THREE.MeshStandardMaterial;
-        if (!lit.userData.sharedRuntimeMaterial && 'emissive' in lit) { lit.emissive.set(selected ? '#3d6b45' : '#000000'); lit.emissiveIntensity = selected ? 0.22 : 0; }
-      }
-    });
+    setSelectionLift(root, selected);
   }
   private unitState(u: Unit, w: World, gate?: Gate) {
     return u.kind === 'gate' ? `${u.team}:${gate?.open}:${gate?.tower}` : u.kind === 'base' ? `${u.team}:${w.players[u.team].tier}` : u.kind;
@@ -215,14 +205,15 @@ export class Battlefield {
     if (u.kind === 'base') { const choice = assetForBuilding('base', w.players[u.team].tier); model = createAssetBuilding(this.assets!, choice.asset, u.team, 4.5, choice.props); }
     else if (u.kind === 'gate') model = createAssetGate(this.assets!, gate!.open, u.team, gate!.tower);
     else { rig = u.kind === 'boss' ? createBoss(this.assets!, u) : u.kind === 'knight' ? createCavalry(this.assets!, u) : createAssetTroop(this.assets!, u); model = rig.root; }
-    root.add(model); root.userData.shadowClass = u.kind === 'base' || u.kind === 'gate' ? 'building' : 'unit';
+    root.add(model); model.updateMatrixWorld(true); root.userData.shadowClass = u.kind === 'base' || u.kind === 'gate' ? 'building' : 'unit';
     root.traverse(object => { if (object instanceof THREE.Mesh) { object.castShadow = root.userData.shadowClass === 'building' || this.quality === 'high'; object.receiveShadow = true; } });
     root.traverse(object => { if (object instanceof THREE.Mesh) object.frustumCulled = true; });
     if (u.kind === 'base' || u.kind === 'gate') this.art.shadow(root, u.kind === 'base' ? 5.9 : 13, u.kind === 'gate' ? 2.2 : undefined);
     else if (u.kind === 'boss') this.art.shadow(root, 3.3);
     else { const disc = new THREE.Mesh(this.teamDiscGeometry, this.teamDiscMaterials[u.team] ?? this.teamDiscMaterials[0]); disc.rotation.x = -Math.PI / 2; disc.position.y = 0.11; disc.scale.set(u.kind === 'knight' || u.kind === 'hero' ? 1.3 : 0.8, u.kind === 'knight' || u.kind === 'hero' ? 1.3 : 0.8, 1); root.add(disc); }
     const ring = this.selectionRing(STATS[u.kind].radius * (u.kind === 'hero' ? 1.6 : 1.55)); root.add(ring);
-    const bar = new THREE.Group(); bar.position.y = u.kind === 'base' ? 9.7 : u.kind === 'gate' ? 9 : u.kind === 'boss' ? 6.2 : u.kind === 'hero' ? 4.1 : u.kind === 'knight' ? 4.15 : 2.9;
+    const modelBounds = new THREE.Box3().setFromObject(model);
+    const bar = new THREE.Group(); bar.userData.dynamic = true; bar.position.y = Number.isFinite(modelBounds.max.y) ? modelBounds.max.y + 0.35 : 3;
     const width = u.kind === 'base' ? 6 : u.kind === 'gate' ? 10 : u.kind === 'boss' ? 5.7 : u.kind === 'hero' ? 2.3 : 1.75;
     const back = new THREE.Mesh(this.art.box, this.art.basic('#2d3b42')); back.scale.set(width + 0.13, 0.27, 0.04); bar.add(back);
     const fill = new THREE.Mesh(this.art.box, new THREE.MeshBasicMaterial({ color: '#9bdc58' }));
@@ -243,7 +234,7 @@ export class Battlefield {
     }
     this.scene.add(root);
     return { root, ring, bar, fill, rig, state: this.unitState(u, w, gate), lastX: u.x, lastZ: u.z, lastTimer: u.attackTimer, lastHp: u.hp,
-      walkPhase: u.id * 1.6, movingUntil: 0, attackUntil: 0, hitUntil: 0, aura, buffRings, buffEmblems };
+      lastAnimTime: w.time, walkPhase: u.id * 1.6, movingUntil: 0, attackUntil: 0, hitUntil: 0, aura, buffRings, buffEmblems };
   }
   private createBuilding(s: Structure, level: number, claimedOutpost = false): BuildingView {
     const root = new THREE.Group(); root.userData.id = s.id; root.userData.shadowClass = 'building'; root.position.set(s.x, 0.24, s.z);
@@ -256,13 +247,14 @@ export class Battlefield {
     label.position.set(0, s.building === 'crafting' ? 6.6 : 5.85, 0); root.add(label);
     let smoke: THREE.Group | undefined;
     if (s.building === 'crafting' && level) {
-      smoke = this.art.group(root, 1.4, 5.9, -0.95);
+      smoke = this.art.group(root, 1.4, 5.9, -0.95); smoke.userData.dynamic = true;
       for (let i = 0; i < 3; i++) this.art.shape(smoke, this.art.ball, i % 2 ? '#d2cbc0' : '#bbbcb3', [0.13 * i, i * 0.6, 0], [0.35, 0.34, 0.35]);
     }
     this.scene.add(root); this.freezeStatic(root); return { root, ring, level, team: s.team, label, smoke };
   }
   private animateUnit(v: UnitView, u: Unit, w: World) {
     const traveled = Math.hypot(u.x - v.lastX, u.z - v.lastZ);
+    const animationDt = Math.max(w.time - v.lastAnimTime, 1 / 60), observedSpeed = traveled / animationDt; v.lastAnimTime = w.time;
     if (traveled > 0.001) v.movingUntil = w.time + 0.12;
     const showcasePhase = this.showcase ? Math.floor(w.time / 3) % 5 : -1;
     const moving = showcasePhase >= 0 ? showcasePhase === 1 : w.time < v.movingUntil;
@@ -290,7 +282,7 @@ export class Battlefield {
     }
     if (rig.horseMixer && rig.horseActions) {
       let horseAdvanced = false;
-      const horseClip = horseAnimationClip({ moving, speed: u.speed, attacking: attack > 0, hit, dead: showcaseDead });
+      const horseClip = horseAnimationClip({ moving, speed: observedSpeed, attackStyle: attack > 0 ? (u.id % 2 ? 'kick' : 'headbutt') : undefined, attacking: attack > 0, hit, dead: showcaseDead });
       if (rig.horseActiveClip !== horseClip) {
         const next = rig.horseActions.get(horseClip);
         if (next) { next.reset(); if (showcaseDead) { next.setLoop(THREE.LoopOnce, 1); next.clampWhenFinished = true; } next.fadeIn(0.12).play(); if (rig.horseActiveClip) rig.horseActions.get(rig.horseActiveClip)?.fadeOut(0.12); rig.horseActiveClip = horseClip; }
@@ -306,7 +298,6 @@ export class Battlefield {
     rig.body.rotation.z = hit ? Math.sin(w.time * 50) * 0.06 : 0;
     rig.head.rotation.y = !moving && !attack ? Math.sin(w.time * 0.9 + u.id) * 0.045 : 0;
     for (let i = 0; i < rig.legs.length; i++) rig.legs[i].rotation.x = moving ? Math.sin(phase + (i % 3 ? Math.PI : 0)) * (u.kind === 'boss' ? 0.18 : 0.58) : 0;
-    if (rig.horse) { rig.horse.position.y = moving ? Math.abs(Math.sin(phase)) * 0.09 : 0; rig.body.position.y += moving ? Math.abs(Math.sin(phase)) * 0.09 : 0; }
     if (rig.cloak) rig.cloak.rotation.x = moving ? -0.18 + Math.sin(phase * 0.75) * 0.1 : Math.sin(w.time * 2.2 + u.id) * 0.035;
     const heroRanged = u.kind === 'hero' && (u.garrison !== undefined || w.players[u.team].combatStyle === 'ranged') && !(attack && v.attackKind === 'melee');
     if (rig.sword) rig.sword.visible = !heroRanged;
@@ -398,6 +389,7 @@ export class Battlefield {
       const ratio = clamp(u.hp / u.maxHp, 0, 1);
       v.fill.scale.x = v.fill.userData.width * ratio;
       v.fill.position.x = -v.fill.userData.width * (1 - ratio) / 2;
+      v.bar.updateMatrixWorld(true);
       v.bar.visible = selected.has(u.id) || u.id === cursorTarget || ratio < 0.995 || u.kind === 'hero' || u.kind === 'boss' || u.kind === 'base';
       (v.fill.material as THREE.MeshBasicMaterial).color.set(w.time < v.hitUntil ? '#fff5d0' : ratio < 0.25 ? '#f47d5c' : ratio < 0.55 ? '#f7c861' : '#9bdc58');
       this.animateUnit(v, u, w);
@@ -408,7 +400,7 @@ export class Battlefield {
       let v = this.effects.get(e);
       if (!v) {
         v = this.effectArt.create(e); this.scene.add(v.root); this.effects.set(e, v);
-        if (e.source !== undefined) { const source = this.views.get(e.source); if (source) { source.attackUntil = w.time + (w.units.find(u => u.id === e.source)?.kind === 'boss' ? 0.55 : 0.36); source.attackKind = e.kind; } }
+        if (e.source !== undefined) { const source = this.views.get(e.source); if (source) { const sourceUnit = w.units.find(u => u.id === e.source); source.attackUntil = w.time + (e.kind === 'boss-warning' ? 1 : e.kind === 'boss-smash' ? 1.1 : sourceUnit?.kind === 'boss' ? 0.55 : 0.36); source.attackKind = e.kind; } }
       }
       this.effectArt.update(v, e);
     }

@@ -5,7 +5,9 @@ import path from 'node:path';
 import * as THREE from 'three';
 import { Building, Kind, TEAMS } from '../src/game/config';
 import { cloneRuntimeModel, mergeSkinnedMeshes } from '../src/view/asset-loader';
-import { createAssetTroop, createCavalry } from '../src/view/cartoon-models';
+import { freezeStaticObject } from '../src/view/static-scene';
+import { setSelectionEmissive, setSelectionLift } from '../src/view/selection-material';
+import { createAssetTroop, createBoss, createCavalry } from '../src/view/cartoon-models';
 import { DRESSING_POINTS, MAP_LABEL_POSITIONS } from '../src/view/cartoon-map';
 import { walkable } from '../src/game/navigation';
 import { animationClip, assetForBuilding, assetForKind, GATE_ASSETS, horseAnimationClip, HORSE_MODEL_SCALE, HORSE_YAW_CORRECTION, QUALITY, teamColour } from '../src/view/graphics';
@@ -35,6 +37,8 @@ test('animation state selection prioritizes death, hit, attack, movement, then i
   assert.equal(animationClip({ moving: false, attacking: true, attackKind: 'shot', hit: false, dead: false, combatStyle: 'melee' }), '1H_Ranged_Shoot');
   assert.equal(animationClip({ moving: false, attacking: true, attackKind: 'warcry', hit: false, dead: false, combatStyle: 'melee' }), 'Spellcast_Shoot');
   assert.equal(animationClip({ moving: false, attacking: true, attackKind: 'spell', hit: false, dead: false, combatStyle: 'melee' }), 'Spellcast_Shoot');
+  assert.equal(animationClip({ moving: false, attacking: true, attackKind: 'boss-warning', hit: false, dead: false, combatStyle: 'melee', twoHanded: true }), 'Idle');
+  assert.equal(animationClip({ moving: false, attacking: true, attackKind: 'boss-smash', hit: false, dead: false, combatStyle: 'melee' }), '2H_Melee_Attack_Slice');
   assert.equal(animationClip({ moving: false, attacking: true, attackKind: 'melee', hit: false, dead: false, combatStyle: 'melee', twoHanded: true }), '2H_Melee_Attack_Slice');
   assert.equal(animationClip({ moving: true, attacking: false, attackKind: undefined, hit: false, dead: false, combatStyle: 'melee' }), 'Running_A');
   assert.equal(animationClip({ moving: false, attacking: false, attackKind: undefined, hit: false, dead: false, combatStyle: 'melee' }), 'Idle');
@@ -53,8 +57,8 @@ test('horse animation selection follows cavalry state and speed', () => {
 test('horse presentation scale and yaw align its forward axis with KayKit units', () => {
   assert.ok(HORSE_MODEL_SCALE > 0.4 && HORSE_MODEL_SCALE < 0.5);
   const horseForward = new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), HORSE_YAW_CORRECTION);
-  const kaykitForward = new THREE.Vector3(1, 0, 0);
-  assert.ok(horseForward.dot(kaykitForward) > 0.99, `horse forward ${horseForward.toArray()} is not KayKit +X`);
+  const kaykitForward = new THREE.Vector3(0, 0, 1);
+  assert.ok(horseForward.dot(kaykitForward) > 0.99, `horse forward ${horseForward.toArray()} is not KayKit +Z`);
 });
 
 test('quality table encodes the three requested rendering budgets', () => {
@@ -135,6 +139,56 @@ test('runtime model cloning and skinned merging preserve valid material shapes',
   cloned.traverse(object => { if (object instanceof THREE.Mesh) meshes.push(object); });
   assert.equal(meshes.filter(mesh => mesh instanceof THREE.SkinnedMesh).length, 1);
   for (const mesh of meshes) assert.equal(Array.isArray(mesh.material), false);
+});
+
+test('freezing a building preserves dynamic health-bar transforms', () => {
+  const building = new THREE.Group(), bar = new THREE.Group(), fill = new THREE.Mesh(new THREE.BoxGeometry(1, 0.1, 0.1), new THREE.MeshBasicMaterial());
+  bar.userData.dynamic = true; bar.position.y = 4; bar.add(fill); building.add(bar); freezeStaticObject(building);
+  const before = fill.matrixWorld.clone(); fill.scale.x = 0.5; bar.updateMatrixWorld(true);
+  assert.notDeepEqual(fill.matrixWorld.elements, before.elements);
+});
+
+test('selection lift restores the exact base emissive after repeated toggles', () => {
+  const material = new THREE.MeshStandardMaterial({ color: '#78909c', emissive: '#102030', emissiveIntensity: 0.07 });
+  const originalColor = material.emissive.getHex(), originalIntensity = material.emissiveIntensity;
+  setSelectionEmissive(material, true); setSelectionEmissive(material, false); setSelectionEmissive(material, true); setSelectionEmissive(material, false);
+  assert.equal(material.emissive.getHex(), originalColor); assert.equal(material.emissiveIntensity, originalIntensity);
+});
+
+test('selection lift does not add meshes and is a no-op when the state is unchanged', () => {
+  const source = new THREE.Group(), bone = new THREE.Bone(); bone.name = 'root'; source.add(bone);
+  const skeleton = new THREE.Skeleton([bone]), geometry = new THREE.BoxGeometry(1, 1, 1); geometry.translate(0, 0.5, 0);
+  const count = geometry.getAttribute('position').count;
+  geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(new Uint16Array(count * 4), 4));
+  geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(new Float32Array(Array.from({ length: count }, () => [1, 0, 0, 0]).flat()), 4));
+  const body = new THREE.SkinnedMesh(geometry, new THREE.MeshStandardMaterial()); body.bind(skeleton); bone.add(body);
+  const rig = createAssetTroop({ characters: { character_knight: source }, buildings: {}, gates: {}, nature: [], animations: [], teamUvRegions: {}, characterTeamMeshes: {} } as never, { kind: 'footman', team: 0 } as never).root;
+  let meshCount = 0; rig.traverse(object => { if (object instanceof THREE.Mesh) meshCount++; });
+  assert.equal(setSelectionLift(rig, false), true);
+  assert.equal(setSelectionLift(rig, false), false);
+  assert.equal(setSelectionLift(rig, true), true);
+  assert.equal(setSelectionLift(rig, true), false);
+  assert.equal(setSelectionLift(rig, false), true);
+  let finalMeshCount = 0; rig.traverse(object => { if (object instanceof THREE.Mesh) finalMeshCount++; });
+  assert.equal(finalMeshCount, meshCount);
+});
+
+test('boss helmet stays non-emissive while the dedicated visor owns the glow', () => {
+  const source = new THREE.Group(), rootBone = new THREE.Bone(), head = new THREE.Bone();
+  rootBone.name = 'root'; head.name = 'head'; rootBone.add(head); source.add(rootBone);
+  const skeleton = new THREE.Skeleton([rootBone, head]);
+  const geometry = new THREE.BoxGeometry(0.8, 2, 0.5); geometry.translate(0, 1, 0);
+  const count = geometry.getAttribute('position').count;
+  geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(new Uint16Array(count * 4), 4));
+  geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(new Float32Array(Array.from({ length: count }, () => [1, 0, 0, 0]).flat()), 4));
+  const body = new THREE.SkinnedMesh(geometry, new THREE.MeshStandardMaterial()); body.bind(skeleton); rootBone.add(body);
+  const helmet = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.4, 0.7), new THREE.MeshStandardMaterial({ color: '#223344', emissive: '#ff7a18', emissiveIntensity: 3 })); helmet.name = 'Knight_Helmet'; head.add(helmet);
+  const assets = { characters: { character_knight: source }, buildings: {}, gates: {}, nature: [], animations: [], teamUvRegions: {}, characterTeamMeshes: {} } as never;
+  const rig = createBoss(assets, { kind: 'boss', team: 0 } as never);
+  const resultHelmet = rig.root.getObjectByName('Knight_Helmet') as THREE.Mesh;
+  const resultMaterial = resultHelmet.material as THREE.MeshStandardMaterial;
+  assert.equal(resultMaterial.emissive.getHex(), 0); assert.equal(resultMaterial.emissiveIntensity, 0);
+  assert.ok(rig.root.getObjectByName('boss_orange_visor'));
 });
 
 test('GLTF dressing points are kept off walkable terrain', () => {
@@ -218,7 +272,7 @@ test('cavalry keeps a visible seated rider on the horse back', () => {
   riderGeometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(new Uint16Array(riderVertices * 4), 4));
   riderGeometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(new Float32Array(Array.from({ length: riderVertices }, () => [1, 0, 0, 0]).flat()), 4));
   const riderBody = new THREE.SkinnedMesh(riderGeometry, new THREE.MeshStandardMaterial()); riderBody.bind(riderSkeleton); hip.add(riderBody);
-  const horse = new THREE.Group(), back = new THREE.Bone(); back.name = 'Torso3'; back.position.y = 1.3; horse.add(back);
+  const horse = new THREE.Group(), back = new THREE.Bone(), horseHead = new THREE.Bone(); back.name = 'Torso3'; back.position.y = 1.3; horseHead.name = 'Head'; horseHead.position.z = 4.8; horse.add(back, horseHead);
   const horseSkeleton = new THREE.Skeleton([back]);
   const horseGeometry = new THREE.BoxGeometry(1.8, 1.4, 4.8); horseGeometry.translate(0, 0.7, 0);
   const horseVertices = horseGeometry.getAttribute('position').count;
@@ -228,6 +282,12 @@ test('cavalry keeps a visible seated rider on the horse back', () => {
   const assets = { characters: { character_knight: riderRoot }, buildings: {}, gates: {}, nature: [], animations: [], teamUvRegions: {}, characterTeamMeshes: {}, horse, horseAnimations: [] } as never;
   const rig = createCavalry(assets, { kind: 'knight', team: 0 } as never);
   rig.root.updateMatrixWorld(true);
+  const footman = createAssetTroop(assets, { kind: 'footman', team: 0 } as never);
+  footman.root.updateMatrixWorld(true);
+  const horseHeadPosition = rig.root.getObjectByName('Head')!.getWorldPosition(new THREE.Vector3());
+  const horseForward = horseHeadPosition.sub(rig.root.getWorldPosition(new THREE.Vector3())).setY(0).normalize();
+  const footmanForward = new THREE.Vector3(0, 0, 1).applyQuaternion(footman.root.quaternion).setY(0).normalize();
+  assert.ok(horseForward.dot(footmanForward) > 0.99, `horse and footman face different directions: ${horseForward.toArray()} vs ${footmanForward.toArray()}`);
   const mountedBody = rig.root.getObjectByName('rider_mount')?.getObjectByProperty('isSkinnedMesh', true) as THREE.SkinnedMesh | undefined;
   assert.ok(mountedBody, 'cavalry rider body is missing');
   assert.equal(mountedBody.visible, true);

@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { NodeIO } from '@gltf-transform/core';
-import { dedup, prune, quantize, resample, weld, simplify } from '@gltf-transform/functions';
+import { dedup, joinPrimitives, prune, quantize, resample, weld, simplify } from '@gltf-transform/functions';
 
 const root = process.cwd();
 const cache = path.join(root, '.asset-cache');
@@ -101,6 +101,21 @@ const horseClips = ['Idle', 'Walk', 'Gallop', 'Attack_Kick', 'Attack_Headbutt', 
 const horseDoc = await io.read(horseSource);
 for (const animation of horseDoc.getRoot().listAnimations()) {
   if (!horseClips.includes(animation.getName())) { for (const sampler of animation.listSamplers()) sampler.dispose(); animation.dispose(); }
+}
+const horsePalette = horseDoc.createMaterial('HorseVertexPalette').setBaseColorFactor([1, 1, 1, 1]).setMetallicFactor(0).setRoughnessFactor(0.8);
+for (const mesh of horseDoc.getRoot().listMeshes()) for (const primitive of mesh.listPrimitives()) {
+  const sourceMaterial = primitive.getMaterial();
+  const color = sourceMaterial?.getBaseColorFactor() ?? [1, 1, 1, 1];
+  const position = primitive.getAttribute('POSITION');
+  if (!position) continue;
+  const colors = new Float32Array(position.getCount() * 4);
+  for (let i = 0; i < position.getCount(); i++) colors.set(color, i * 4);
+  const colorAccessor = horseDoc.createAccessor(`${mesh.getName() ?? 'Horse'}Color`).setType('VEC4').setArray(colors);
+  primitive.setAttribute('COLOR_0', colorAccessor).setMaterial(horsePalette);
+}
+for (const mesh of horseDoc.getRoot().listMeshes()) {
+  const primitives = mesh.listPrimitives();
+  if (primitives.length > 1) { const joined = joinPrimitives(primitives); primitives.forEach(primitive => primitive.dispose()); mesh.addPrimitive(joined); }
 }
 await horseDoc.transform(resample({ tolerance: 1e-3 }), weld(), dedup(), prune());
 const horseTarget = path.join(out, 'animals', 'horse.glb'); await mkdir(path.dirname(horseTarget), { recursive: true }); await io.write(horseTarget, horseDoc); await validateAnimationSamplers(horseTarget); files.push('models/animals/horse.glb');

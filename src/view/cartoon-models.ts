@@ -131,14 +131,14 @@ export function createBoss(assets: RuntimeAssets, u: Unit): UnitRig {
     const material = Array.isArray(object.material) ? object.material[0] : object.material;
     if (material instanceof THREE.MeshStandardMaterial) {
       material.map = null; material.color.set('#8d979e'); material.metalness = 0.18; material.roughness = 0.6; material.needsUpdate = true;
-      if (/helmet|visor|hat/.test(name)) { material.emissive.set('#ff7a18'); material.emissiveIntensity = 2.5; }
+      material.emissive.set('#000000'); material.emissiveIntensity = 0;
     }
   });
   const headBone = root.getObjectByName('head');
   if (!headBone) throw new Error('Missing boss head bone (expected head)');
   const visorMaterial = new THREE.MeshBasicMaterial({ color: '#ff8a24', toneMapped: false });
   const visor = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.16, 0.06), visorMaterial);
-  visor.name = 'boss_orange_visor'; visor.position.set(0, 0.02, 0.38); visor.userData.ownedGeometry = true; visorMaterial.userData.ownedRuntimeMaterial = true; headBone.add(visor);
+  visor.name = 'boss_orange_visor'; visor.position.set(0, 0.02, 0.38); visor.frustumCulled = true; visor.userData.ownedGeometry = true; visorMaterial.userData.ownedRuntimeMaterial = true; headBone.add(visor);
   root.updateMatrixWorld(true);
   const bounds = new THREE.Box3(); root.traverse(object => { if (object instanceof THREE.SkinnedMesh) bounds.union(new THREE.Box3().setFromObject(object)); });
   if (Number.isFinite(bounds.min.y)) root.position.y -= bounds.min.y;
