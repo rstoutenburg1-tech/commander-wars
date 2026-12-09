@@ -8,6 +8,7 @@
     "server:dev": "tsx watch server/index.ts",
     "start": "tsx server/index.ts",
     "build": "tsc --noEmit && vite build",
+    "assets": "node scripts/build-assets.mjs",
     "preview": "vite preview --host 127.0.0.1",
     "test": "tsx --test tests/*.test.ts"
   },
@@ -17,6 +18,9 @@
     "ws": "^8.22.0"
   },
   "devDependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
     "@types/node": "^26.6.4",
     "@types/three": "^0.180.0",
     "@types/ws": "^8.18.2",

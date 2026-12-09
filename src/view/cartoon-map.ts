@@ -2,11 +2,22 @@ import * as THREE from 'three';
 import { MAP, TEAMS } from '../game/config';
 import { walkable } from '../game/navigation';
 import { CartoonArt, PALETTE as C } from './cartoon-art';
+import type { RuntimeAssets } from './asset-loader';
+import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 
 const noise = (i: number) => { const a = Math.sin(i * 127.1 + 311.7) * 43758.5453; return a - Math.floor(a); };
+const DRESSING_CANDIDATES = [[-112, 112], [-112, -112], [112, -112], [112, 112], [-55, 55], [-55, -55], [55, -55], [55, 55], [-42, 35], [42, 35], [-42, -35], [42, -35]] as const;
+export const DRESSING_POINTS = DRESSING_CANDIDATES.filter(([x, z]) => !walkable({ x, z }));
+export const MAP_LABEL_POSITIONS = {
+  merchant: { x: MAP.merchant.x, z: MAP.merchant.z + 6.8 },
+  boss: { x: MAP.boss.x, z: MAP.boss.z + MAP.boss.radius + 3 },
+  villages: MAP.bases.map(base => ({ x: base.x, z: base.z + 11 })),
+} as const;
 
-export function createCartoonMap(art: CartoonArt) {
-  const root = new THREE.Group(), floor = art.group(root), decor = art.group(root);
+export function createCartoonMap(art: CartoonArt, assets?: RuntimeAssets) {
+  const root = new THREE.Group(), floor = art.group(root), decor = art.group(root), gltfDecor = new THREE.Group();
+  decor.userData.decor = true;
+  gltfDecor.userData.decor = true; root.userData.gltfDecor = gltfDecor; root.add(gltfDecor);
   art.shape(floor, art.box, '#418f96', [0, -2.75, 0], [MAP.half * 2 + 10, 1, MAP.half * 2 + 10]);
   art.shape(floor, art.box, '#74bfc1', [0, -2.16, 0], [MAP.half * 2 + 10, 0.13, MAP.half * 2 + 10]);
   const island = (x: number, z: number, sx: number, sz: number, color: string, rotation = 0, height = 0) => {
@@ -67,6 +78,12 @@ export function createCartoonMap(art: CartoonArt) {
       art.shape(decor, art.cone, i % 2 ? '#70a747' : '#add36e', [x, 0.34, z], [0.18, 0.63, 0.2], [0, i, 0.12]);
       if (i % 3 === 0) art.shape(decor, art.ball, i % 2 ? '#ffd981' : '#e9a8b8', [x, 0.5, z], [0.13, 0.13, 0.13]);
     }
+  }
+  if (assets) {
+    DRESSING_POINTS.forEach(([x, z], i) => {
+      const model = cloneSkinned(assets.nature[i % assets.nature.length]);
+      model.position.set(x, -0.18, z); model.scale.setScalar(i % 3 === 0 ? 2.2 : 1.35); gltfDecor.add(model);
+    });
   }
   createMerchant(art, decor);
   createArena(art, floor, decor);

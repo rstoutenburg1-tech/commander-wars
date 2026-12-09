@@ -1,5 +1,7 @@
 import { createServer, type Server } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
+import { gzip } from 'node:zlib';
+import { promisify } from 'node:util';
 import { resolve, relative, isAbsolute, extname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { WebSocketServer } from 'ws';
@@ -8,9 +10,19 @@ import { RoomManager, type RoomOptions } from './rooms';
 export interface GameServerOptions extends RoomOptions { port?: number; host?: string; distDir?: string; heartbeatMs?: number }
 export interface GameServer { http: Server; wss: WebSocketServer; rooms: RoomManager; url: string; port: number; close(): Promise<void> }
 const mime: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.ico': 'image/x-icon', '.json': 'application/json; charset=utf-8', '.woff2': 'font/woff2' };
+const gzipAsync = promisify(gzip);
+const compressible = new Set(['.glb', '.json', '.js', '.css', '.html', '.svg']);
+function acceptsGzip(header: string | string[] | undefined) {
+  const value = Array.isArray(header) ? header.join(',') : header ?? '';
+  return value.split(',').some(part => {
+    const [encoding, ...parameters] = part.trim().toLowerCase().split(';');
+    return encoding === 'gzip' && !parameters.some(parameter => parameter.trim() === 'q=0' || parameter.trim() === 'q=0.0');
+  });
+}
 
 export async function createGameServer(options: GameServerOptions = {}): Promise<GameServer> {
   const dist = resolve(options.distDir ?? fileURLToPath(new URL('../dist/', import.meta.url))), rooms = new RoomManager(options);
+  const compressed = new Map<string, Buffer<ArrayBufferLike>>();
   const http = createServer(async (request, response) => {
     response.setHeader('X-Content-Type-Options', 'nosniff');
     if (request.method !== 'GET' && request.method !== 'HEAD') { response.writeHead(405); response.end('Method not allowed'); return; }
@@ -25,8 +37,16 @@ export async function createGameServer(options: GameServerOptions = {}): Promise
       let file = requested;
       try { if (!(await stat(file)).isFile()) file = resolve(dist, 'index.html'); }
       catch { if (extname(pathname)) throw new Error('Not found'); file = resolve(dist, 'index.html'); }
-      const bytes = await readFile(file);
-      response.writeHead(200, { 'Content-Type': mime[extname(file)] ?? 'application/octet-stream', 'Cache-Control': extname(file) === '.html' ? 'no-cache' : 'public, max-age=3600' });
+      const extension = extname(file), raw = Buffer.from(await readFile(file));
+      const headers: Record<string, string> = { 'Content-Type': mime[extension] ?? 'application/octet-stream', 'Cache-Control': extension === '.html' ? 'no-cache' : 'public, max-age=3600' };
+      let bytes: Buffer<ArrayBufferLike> = raw;
+      if (compressible.has(extension) && acceptsGzip(request.headers['accept-encoding'])) {
+        bytes = compressed.get(file) ?? Buffer.from(await gzipAsync(raw, { level: 6 }));
+        compressed.set(file, bytes);
+        headers['Content-Encoding'] = 'gzip'; headers['Vary'] = 'Accept-Encoding';
+      }
+      headers['Content-Length'] = String(bytes.byteLength);
+      response.writeHead(200, headers);
       response.end(request.method === 'HEAD' ? undefined : bytes);
     } catch { response.writeHead(404); response.end('Game build not found. Run the production build first.'); }
   });

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Effect } from '../game/types';
-import { CartoonArt, PALETTE as C } from './cartoon-art';
+import { CartoonArt } from './cartoon-art';
 
 interface Particle { mesh: THREE.Object3D; angle: number; distance: number; height: number; speed: number }
 export interface EffectView {
@@ -11,7 +11,9 @@ export interface EffectView {
 
 export class CartoonEffects {
   private slash = new THREE.TorusGeometry(1, 0.06, 5, 20, Math.PI * 1.2);
+  private particleBudget = 1;
   constructor(private art: CartoonArt) {}
+  setParticleBudget(multiplier: number) { this.particleBudget = multiplier; }
   create(e: Effect): EffectView {
     const v: EffectView = { root: new THREE.Group(), kind: e.kind ?? (e.to ? 'arrow' : 'rally'), duration: e.duration ?? e.life,
       rings: [], particles: [], materials: [], geometries: [] };
@@ -19,6 +21,8 @@ export class CartoonEffects {
     if (e.to) {
       const start = new THREE.Vector3(e.x, (e.height ?? 0) + 1.75, e.z), end = new THREE.Vector3(e.to.x, (e.toHeight ?? 0) + 1.75, e.to.z);
       v.impact = this.art.group(root, end.x, end.y, end.z);
+      const decal = new THREE.Mesh(this.art.disc, this.glow(v, e.color, 0.22));
+      decal.rotation.x = -Math.PI / 2; decal.scale.setScalar(Math.max(0.8, e.radius * 0.32)); v.impact.add(decal);
       for (let i = 0; i < 6; i++) {
         const shard = this.art.shape(v.impact, this.art.cone, i % 2 ? '#fff2bd' : '#ffb75d', [Math.sin(i) * 0.22, Math.cos(i) * 0.22, 0], [0.12, 0.8, 0.11], [0, 0, i]);
         shard.userData.flash = true;
@@ -59,7 +63,7 @@ export class CartoonEffects {
     const emblem = this.art.group(root, 0, 1.6, 0); v.emblem = emblem;
     if (kind === 'wind') {
       this.cross(emblem, '#b8ffb8', 1.3);
-      for (let i = 0; i < 8; i++) {
+      for (let i = 0; i < this.particleCount(8); i++) {
         const p = this.art.group(root); this.cross(p, i % 2 ? '#dbffb4' : '#89edac', 0.34);
         v.particles.push({ mesh: p, angle: i / 8 * Math.PI * 2, distance: 1.25 + i % 3, height: i % 3, speed: 1.9 });
       }
@@ -73,7 +77,7 @@ export class CartoonEffects {
     } else if (kind === 'warcry') {
       // A rising red sun and radiating chevrons make the offensive buff unmistakable.
       this.art.shape(emblem, this.art.rock, '#ffcf88', [0, 0.4, 0], [0.75, 0.9, 0.75]);
-      for (let i = 0; i < 12; i++) {
+      for (let i = 0; i < this.particleCount(12); i++) {
         const ray = this.art.group(root);
         this.art.shape(ray, this.art.cone, i % 2 ? '#ffb57c' : '#ed7157', [0, 0, 0], [0.3, 1.4, 0.28], [0, 0, -Math.PI / 2]);
         v.particles.push({ mesh: ray, angle: i / 12 * Math.PI * 2, distance: 1.5, height: 0.5, speed: 0.9 });
@@ -83,7 +87,7 @@ export class CartoonEffects {
       this.art.block(emblem, '#d8f5ee', [0, 0.1, 0.2], [1.28, 1.58, 0.12]);
       this.art.block(emblem, '#529cce', [0, 0.1, 0.31], [0.3, 1.28, 0.08]);
       this.art.block(emblem, '#529cce', [0, 0.25, 0.31], [0.89, 0.27, 0.08]);
-      for (let i = 0; i < 10; i++) {
+      for (let i = 0; i < this.particleCount(10); i++) {
         const shield = this.art.group(root); this.art.block(shield, '#8fcdee', [0, 0, 0], [0.48, 0.69, 0.11]);
         v.particles.push({ mesh: shield, angle: i / 10 * Math.PI * 2, distance: Math.min(e.radius * 0.7, 7), height: 0.6, speed: 0.75 });
       }
@@ -96,7 +100,7 @@ export class CartoonEffects {
       this.burst(v, '#fff3b0', 20);
     } else if (kind === 'rally') {
       this.art.flag(emblem, '#ffdf86', -0.35, -0.4, 0, 2.1);
-      for (let i = 0; i < 8; i++) {
+      for (let i = 0; i < this.particleCount(8); i++) {
         const flag = this.art.group(root); this.art.flag(flag, i % 2 ? '#ffe5a0' : '#ffd36e', 0, 0, 0, 0.75);
         v.particles.push({ mesh: flag, angle: i / 8 * Math.PI * 2, distance: Math.min(e.radius * 0.55, 9), height: 0.2, speed: 0.8 });
       }
@@ -120,12 +124,14 @@ export class CartoonEffects {
     this.art.block(parent, color, [0, 0, 0], [1.1 * size, 0.27 * size, 0.2 * size]);
   }
   private burst(v: EffectView, color: string, count: number) {
+    count = this.particleCount(count);
     for (let i = 0; i < count; i++) {
       const mesh = this.art.group(v.root);
       this.art.shape(mesh, this.art.rock, color, [0, 0, 0], [0.15 + i % 3 * 0.05, 0.3, 0.15]);
       v.particles.push({ mesh, angle: i / count * Math.PI * 2, distance: 0.75 + i % 3 * 0.3, height: i % 4 * 0.15, speed: 2 + i % 3 });
     }
   }
+  private particleCount(count: number) { return Math.max(2, Math.round(count * this.particleBudget)); }
   update(v: EffectView, e: Effect) {
     const t = Math.min(1, Math.max(0, 1 - e.life / Math.max(v.duration, 0.001))), fade = Math.min(1, (1 - t) * 3);
     for (const mat of v.materials) mat.opacity = mat.userData.opacity * fade;
@@ -140,7 +146,7 @@ export class CartoonEffects {
         const tangent = end.clone().sub(start); tangent.y += Math.cos(flight * Math.PI) * arc * Math.PI;
         v.projectile.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), tangent.normalize());
       }
-      if (v.impact) { v.impact.visible = v.kind === 'melee' || t > 0.65; v.impact.scale.setScalar(0.2 + Math.sin(Math.max(0, t - 0.58) / 0.42 * Math.PI) * 0.75); v.impact.rotation.z = t * 2; }
+      if (v.impact) { v.impact.visible = v.kind === 'melee' || t > 0.65; v.impact.scale.setScalar(0.3 + Math.sin(Math.max(0, t - 0.58) / 0.42 * Math.PI) * 1.05); v.impact.rotation.z = t * 2; }
       for (const arc of v.rings) { arc.rotation.z = -1.4 + t * 3.3; arc.scale.setScalar(arc.userData.baseScale * (1 + t * 0.2)); }
       for (const child of v.root.children) if (child.userData.muzzle) { child.visible = t < 0.25; child.scale.setScalar(1 - t * 2.5); }
       return;

@@ -8,7 +8,7 @@ const QUALITY_KEY = 'commander-wars.quality';
 const HINT_KEY = 'commander-wars.f10-hint-dismissed';
 export function savedQuality(): Quality {
   const q = localStorage.getItem(QUALITY_KEY);
-  return q === 'low' || q === 'medium' || q === 'high' ? q : 'high';
+  return q === 'low' || q === 'medium' || q === 'high' ? q : 'medium';
 }
 
 const CONTROLS: [string, string][] = [
@@ -116,7 +116,7 @@ export class GameMenu {
     const quality = savedQuality();
     this.body.innerHTML = this.tab === 'controls' ? `<table class="controls-table">${CONTROLS.map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join('')}</table>`
       : this.tab === 'tips' ? `<ul class="tips">${tips().map(t => `<li>${t}</li>`).join('')}</ul>`
-      : this.tab === 'graphics' ? `<h2>Graphics quality</h2><div class="quality-options">${(['low', 'medium', 'high'] as const).map(q => `<button type="button" data-quality="${q}" class="${q === quality ? 'active' : ''}" aria-pressed="${q === quality}"><strong>${q[0].toUpperCase()}${q.slice(1)}</strong><small>${q === 'low' ? 'Lower resolution for integrated graphics' : q === 'medium' ? 'Standard resolution' : 'Sharpest on high-density screens'}</small></button>`).join('')}</div><p>Saved on this computer. More detail options arrive with the graphics update.</p>`
+      : this.tab === 'graphics' ? `<h2>Graphics quality</h2><div class="quality-options">${(['low', 'medium', 'high'] as const).map(q => `<button type="button" data-quality="${q}" class="${q === quality ? 'active' : ''}" aria-pressed="${q === quality}"><strong>${q[0].toUpperCase()}${q.slice(1)}</strong><small>${q === 'low' ? '0.75× resolution, blob shadows and fewer particles' : q === 'medium' ? '1× resolution, 1024px sun shadows' : 'Up to 1.5× resolution, 2048px shadows and full detail'}</small></button>`).join('')}</div><p>Saved on this computer.</p><p>Credits: <a href="/models/asset-credits.md" target="_blank" rel="noreferrer">KayKit + Quaternius CC0 asset credits</a></p>`
       : '<div id="menu-match"></div>';
     if (this.tab === 'match') this.hooks.renderMatch(this.body.querySelector('#menu-match')!);
     this.update();

@@ -92,10 +92,12 @@ export class HUD {
   private infoKey = ''; private panelKey = ''; private wasTrading = false;
   private outpostSite: number | null = null;
   private leave: () => void;
+  private showcaseMode = false;
 
-  constructor(private w: World, private input: Input, private view: Battlefield, opts: { online: boolean; leave: () => void }) {
+  constructor(private w: World, private input: Input, private view: Battlefield, opts: { online: boolean; leave: () => void; showcase?: boolean }) {
     const app = document.querySelector<HTMLElement>('#app')!;
     this.leave = opts.leave;
+    this.showcaseMode = !!opts.showcase;
     this.tooltip = new Tooltip(app);
     this.card = new CommandCardView(document.querySelector('#card-slot')!, input, this.tooltip);
     this.minimap = new Minimap(document.querySelector('#minimap-slot')!, w, view, point => input.orderSelection('move', point));
@@ -414,7 +416,7 @@ export class HUD {
     const supply = w.units.filter(u => u.team === this.team && u.hp > 0 && isTroop(u.kind)).length;
     setText('res-supply', `${supply} / ${RULES.armyCap}`); document.querySelector('.res.supply')?.classList.toggle('capped', supply >= RULES.armyCap);
     setText('time', `${Math.floor(w.time / 60)}:${String(Math.floor(w.time % 60)).padStart(2, '0')}`);
-    (document.querySelector('#paused-banner') as HTMLElement).hidden = !w.paused || w.networked || w.winner !== null;
+    (document.querySelector('#paused-banner') as HTMLElement).hidden = this.showcaseMode || !w.paused || w.networked || w.winner !== null;
 
     // Hero and regiment buttons
     const hero = w.units.find(u => u.team === this.team && u.kind === 'hero' && u.hp > 0);

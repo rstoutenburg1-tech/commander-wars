@@ -1,0 +1,12 @@
+# Asset credits
+
+All runtime models and textures in this phase are from KayKit by Kay Lousberg and are released under CC0 1.0.
+
+- [KayKit Character Pack: Adventures](https://kaylousberg.itch.io/kaykit-adventurers) — pinned commit 672074b73ba276876a19e8816ecdc5241817ab47.
+- [KayKit Medieval Hexagon Pack](https://kaylousberg.itch.io/kaykit-medieval-hexagon-pack) — pinned commit 84fa4e91af6a88989be7c99e0891cede11f2ca38.
+
+The musket, selection indicators, UI labels, terrain floor, and combat effects remain project-authored.
+
+- Quaternius LowPoly Animals by Quaternius — CC0 1.0, Horse.gltf, downloaded by hand on 2026-12-09 (quaternius.com).
+
+Phase 4B presents the Iron Golem with the KayKit Knight runtime model; no external golem model is used.
