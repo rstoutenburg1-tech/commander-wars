@@ -6,6 +6,18 @@ Published October 5, 2026 on the approved address and Free instance type. The we
 
 Service dashboard: [commander-wars-online](https://dashboard.render.com/web/srv-db1tbpbncjis73c9b680). Initial deployed game commit: `1063ef5`.
 
+## Ohio service and delta snapshots — December 2026 (not yet deployed)
+
+Tracked in issue #2. Players are spread across the US, so the game moves to a new Free service in **Ohio** (`render.yaml`: `commander-wars-ohio`). Render cannot change an existing service's region, so the Ohio service has its own URL; keep the Oregon service running until every player uses the new link, then suspend it.
+
+Changes measured locally on a 4-AI match:
+
+- **Snapshots:** the server sends one full world, then only the changes, 20 times a second instead of the full world 10 times a second. Positions are rounded to 0.001 on the wire; effects are sent once and aged by the client. Average snapshot 3.3 KB instead of 49 KB; about 0.54 Mbit/s per player instead of 4 Mbit/s. A congested connection skips updates and then receives a full world; a client that cannot apply an update asks for one (`resync`).
+- **Server CPU:** the enemy search tests range before gate geometry, giving byte-identical match results at about half the simulation cost. Simulation plus encoding now takes about 3.3 ms per tick where the old simulation alone took 6.2 ms on the same machine.
+- **Own-unit prediction:** the browser runs a private copy of the deterministic simulation one round trip ahead, with unconfirmed orders applied, and draws your own units from it. Units start moving on the next frame after a click; server corrections fade out over about 0.1 s. Other players' units still play back from server snapshots, now 75 ms behind instead of 100 ms. Combat, costs and ability outcomes remain authoritative.
+
+To create the Ohio service: Render dashboard → **New → Blueprint**, choose this repository and branch `main`, and apply `render.yaml`. Confirm the Free instance type and region Ohio, then record the service dashboard link and public URL here and in the README.
+
 ## Multiplayer responsiveness update — October 18, 2026
 
 Published game commit `70b8ed5` on the existing Free service. [Deployment](https://dashboard.render.com/web/srv-db1tbpbncjis73c9b680/deploys/dep-dbak93c9v7es738rma80). Render passed all 150 tests and the production build. The public entry page was verified to serve the exact final client asset `/assets/index-CIyebnS1.js`.
@@ -18,7 +30,7 @@ Players should refresh their pages and create a fresh lobby after deployment so 
 
 ## Deployment
 
-Use one Render Node web service for both the browser build and the authoritative multiplayer server. The root `render.yaml` selects a single **Free** instance in Oregon, using the locally verified Node version and locked dependency versions. Do not upgrade to a paid instance or purchase a domain without further approval. Free hosting sleeps after 15 minutes without inbound traffic and can take about a minute to wake up. Keep this deployment within the free workspace's bandwidth and build allowances; do not enable paid overages.
+Use one Render Node web service for both the browser build and the authoritative multiplayer server. The root `render.yaml` selects a single **Free** instance in Ohio (the original service is in Oregon), using the locally verified Node version and locked dependency versions. Do not upgrade to a paid instance or purchase a domain without further approval. Free hosting sleeps after 15 minutes without inbound traffic and can take about a minute to wake up. Keep this deployment within the free workspace's bandwidth and build allowances; do not enable paid overages.
 
 The service uses the public repository URL `https://github.com/rstoutenburg1-tech/commander-wars`, branch `main`, without granting additional GitHub integration permissions. Changing repository visibility would require updating its Render source connection. Render supplies HTTPS and forwards `/ws` to the same Node process. The server binds to Render's `PORT` on all interfaces, so no client server-address entry or separate frontend host is needed. Do not create multiple instances: lobby codes and match state currently exist in one process's memory.
 
