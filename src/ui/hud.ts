@@ -1,1 +1,1 @@
-export { HUD } from './context-hud';
+export { HUD, hudMarkup } from './bottom-hud';

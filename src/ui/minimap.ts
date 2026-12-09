@@ -5,9 +5,9 @@ export class Minimap {
   readonly canvas = document.createElement('canvas');
   private c: CanvasRenderingContext2D;
   /** Left-click or drag pans the camera; right-click orders the selection there. */
-  constructor(private w: World, private view: Battlefield, onOrder: (point: Point) => void = () => {}) {
+  constructor(parent: HTMLElement, private w: World, private view: Battlefield, onOrder: (point: Point) => void = () => {}) {
     this.canvas.width = 160; this.canvas.height = 160; this.canvas.id = 'minimap'; this.canvas.setAttribute('aria-label', 'Battlefield minimap: click or drag to pan the camera, right-click to move the selection');
-    this.c = this.canvas.getContext('2d')!; document.querySelector('#battlefield')!.append(this.canvas);
+    this.c = this.canvas.getContext('2d')!; parent.append(this.canvas);
     const world = (e: PointerEvent): Point => {
       const rect = this.canvas.getBoundingClientRect();
       return { x: (e.clientX - rect.left) / rect.width * MAP.half * 2 - MAP.half, z: (e.clientY - rect.top) / rect.height * MAP.half * 2 - MAP.half };

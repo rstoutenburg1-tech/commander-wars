@@ -2,7 +2,7 @@ import type { World, Unit, Formation, Order, Point } from '../game/types';
 import { MAP, RULES, isTroop, type Building } from '../game/config';
 import { applyAction, type GameAction } from '../game/actions';
 import { localPlayer, enemies } from '../game/match';
-import { commandCard, GRID_KEYS, type Command, type CommandSlot, type GridKey } from '../game/command-card';
+import { commandCard, GRID_KEYS, type Command, type CommandSlot, type GridKey, type PanelId } from '../game/command-card';
 import { groupDestinations, orderGroups, regimentMembers, unitsInRect } from '../game/selection';
 import { selectedRegiments } from '../game/formations';
 import { canGarrison, gatePosition } from '../game/gates';
@@ -11,7 +11,8 @@ import type { Battlefield } from './battlefield';
 
 /** A command waiting for a left-click on the battlefield. */
 export type Targeting = 'move' | 'attackMove';
-export type SidebarView = 'selection' | 'hero' | 'items' | 'merchant' | 'gate' | 'territories';
+/** What the info panel and command card describe: the unit/building selection, or a gate (gates are not units you own). */
+export type SelectionView = 'selection' | 'gate';
 
 const DOUBLE_CLICK_MS = 350;
 const EDGE_PX = 8;
@@ -27,7 +28,9 @@ export class Input {
   private regiments = new Set<number>();
   targeting: Targeting | null = null;
   activeRegiment: number | null = null;
-  sidebarView: SidebarView = 'hero';
+  selectionView: SelectionView = 'selection';
+  /** The pop-up window that is open, if any. */
+  panel: PanelId | null = null;
   activeGateSite = 0;
   /** Enemy under the mouse, highlighted while targeting. */
   hoverTarget?: number;
@@ -67,8 +70,8 @@ export class Input {
         this.smartOrder(e.clientX, e.clientY);
       }
     });
+    window.addEventListener('pointermove', e => { this.pointer = { x: e.clientX, y: e.clientY }; });
     canvas.addEventListener('pointermove', e => {
-      this.pointer = { x: e.clientX, y: e.clientY };
       if (this.panStart) {
         if (e.pointerId !== this.panStart.pointerId) return;
         e.preventDefault();
@@ -80,7 +83,6 @@ export class Input {
       Object.assign(this.box.style, { display: 'block', left: `${Math.min(e.clientX, this.start.x)}px`, top: `${Math.min(e.clientY, this.start.y)}px`,
         width: `${Math.abs(e.clientX - this.start.x)}px`, height: `${Math.abs(e.clientY - this.start.y)}px` });
     });
-    canvas.addEventListener('pointerleave', () => { this.pointer = undefined; });
     canvas.addEventListener('pointerup', e => {
       if (this.panStart) { e.preventDefault(); if (e.pointerId === this.panStart.pointerId && !(e.buttons & 4)) this.endPan(); return; }
       if (e.button !== 0 || !this.start) return;
@@ -133,7 +135,7 @@ export class Input {
     }
     if (e.ctrlKey) return;
     if (k.startsWith('arrow')) { e.preventDefault(); view.keys.add(k); return; }
-    if (['tab', ' ', 'f1', 'f10', '+', '=', '-'].includes(k) || k === 'pause') e.preventDefault();
+    if (['tab', ' ', 'f1', '+', '=', '-'].includes(k) || k === 'pause') e.preventDefault();
     if (e.repeat) return;
     if (GRID_KEYS.includes(k as GridKey)) { e.preventDefault(); this.pressGrid(k as GridKey, e.shiftKey); return; }
     if (k === 'tab' || k === 'f1') {
@@ -146,10 +148,10 @@ export class Input {
     if (k === 'b') this.selectBuilding('barracks');
     if (k === 'k') this.selectBuilding('base');
     if (['+', '=', '-'].includes(k)) view.setZoom(view.zoom * (k === '-' ? 1.2 : 1 / 1.2));
-    if ((k === 'f10' || k === 'pause') && !this.w.networked && this.w.winner === null) this.dispatch({ type: 'pause' });
+    if (k === 'pause' && !this.w.networked && this.w.winner === null) this.dispatch({ type: 'pause' });
     if (k === 'escape') {
       if (this.targeting) this.setTargeting(null);
-      else if (this.sidebarView !== 'selection' && this.sidebarView !== 'hero') this.sidebarView = 'selection';
+      else if (this.panel) this.panel = null;
       else this.clearSelection();
     }
     this.onChange();
@@ -157,7 +159,7 @@ export class Input {
 
   // ── Command card ────────────────────────────────────────────────────────
   card(): CommandSlot[] {
-    return commandCard(this.w, this.team, { ids: this.selected, regiments: [...this.regiments], gateSite: this.sidebarView === 'gate' ? this.activeGateSite : undefined });
+    return commandCard(this.w, this.team, { ids: this.selected, regiments: [...this.regiments], gateSite: this.selectionView === 'gate' ? this.activeGateSite : undefined });
   }
   /** Run the command in grid position `key`, if the selection has one and it is available. */
   pressGrid(key: GridKey, shift = false) {
@@ -181,7 +183,7 @@ export class Input {
       }
       case 'rejoin': this.dispatch({ type: 'rejoin', ids: [...this.selected] }); break;
       case 'ability': this.dispatch({ type: 'ability', ability: command.ability }); break;
-      case 'heroMenu': this.sidebarView = 'hero'; break;
+      case 'panel': this.panel = command.panel; break;
       case 'upgrade': this.dispatch({ type: 'upgrade', building: command.building }); break;
       case 'troop': this.dispatch({ type: 'roster', kind: command.kind, delta: shift ? -1 : 1 }); break;
       case 'support': this.dispatch({ type: 'support', support: command.support }); break;
@@ -286,7 +288,7 @@ export class Input {
       const r = this.view.canvas.getBoundingClientRect();
       if (!shift) this.resetSelection();
       for (const u of unitsInRect(w.units, this.team, r, u => this.view.screen(u), soldier.kind)) this.selected.add(u.id);
-      this.sidebarView = soldier.kind === 'hero' ? 'hero' : 'selection'; return;
+      this.selectionView = 'selection'; return;
     }
     if (soldier && doubled && isTroop(soldier.kind)) { this.selectRegiment(soldier.regiment, shift); return; }
     if (shift && soldier) {
@@ -294,14 +296,14 @@ export class Input {
       this.regiments.clear(); this.activeRegiment = null;
       if (this.selected.has(soldier.id)) this.selected.delete(soldier.id); else this.selected.add(soldier.id);
       for (const s of w.structures) this.selected.delete(s.id);
-      this.sidebarView = 'selection'; return;
+      this.selectionView = 'selection'; return;
     }
     if (shift && !soldier) return;
     this.resetSelection();
-    if (gate) { if (unit) this.selected.add(gate.id); this.activeGateSite = gate.site; this.sidebarView = 'gate'; return; }
-    if (soldier) { this.selected.add(soldier.id); this.sidebarView = soldier.kind === 'hero' ? 'hero' : 'selection'; return; }
+    if (gate) { if (unit) this.selected.add(gate.id); this.activeGateSite = gate.site; this.selectionView = 'gate'; return; }
+    if (soldier) { this.selected.add(soldier.id); this.selectionView = 'selection'; return; }
     if (structure && !w.players[this.team].eliminated) this.selected.add(structure.id);
-    this.sidebarView = 'selection';
+    this.selectionView = 'selection';
   }
   private boxSelect(a: { x: number; y: number }, b: { x: number; y: number }, shift: boolean) {
     const rect = { left: Math.min(a.x, b.x), right: Math.max(a.x, b.x), top: Math.min(a.y, b.y), bottom: Math.max(a.y, b.y) };
@@ -311,10 +313,16 @@ export class Input {
     else { this.regiments.clear(); this.activeRegiment = null; for (const s of this.w.structures) this.selected.delete(s.id); }
     for (const u of units) this.selected.add(u.id);
     const only = this.w.units.filter(u => this.selected.has(u.id));
-    this.sidebarView = only.length === 1 && only[0].kind === 'hero' ? 'hero' : 'selection';
+    this.selectionView = 'selection';
   }
   private resetSelection() { this.selected.clear(); this.regiments.clear(); this.activeRegiment = null; }
-  clearSelection() { this.resetSelection(); this.setTargeting(null); this.sidebarView = 'selection'; }
+  clearSelection() { this.resetSelection(); this.setTargeting(null); this.selectionView = 'selection'; }
+  /** Troop-list portrait click: select just that unit, or with Shift drop it from the group. */
+  selectUnit(id: number, remove = false) {
+    if (remove) { this.regiments.clear(); this.activeRegiment = null; this.selected.delete(id); }
+    else { this.resetSelection(); this.selected.add(id); }
+    this.selectionView = 'selection'; this.onChange();
+  }
   /** Keep regiment selections current (new recruits, deaths) every frame. */
   private refreshSelection() {
     const w = this.w;
@@ -324,33 +332,33 @@ export class Input {
     for (const index of this.regiments) for (const u of regimentMembers(w, this.team, index)) this.selected.add(u.id);
   }
   selectHero() {
-    this.resetSelection(); this.setTargeting(null); this.sidebarView = 'hero';
+    this.resetSelection(); this.setTargeting(null); this.selectionView = 'selection';
     const u = this.w.units.find(u => u.team === this.team && u.kind === 'hero' && u.hp > 0); if (u) this.selected.add(u.id);
   }
   selectBuilding(building: Building) {
-    this.resetSelection(); this.setTargeting(null); this.sidebarView = 'selection';
+    this.resetSelection(); this.setTargeting(null); this.selectionView = 'selection';
     const s = this.w.structures.find(s => s.team === this.team && s.site === this.team && s.building === building);
     if (s && !this.w.players[this.team].eliminated) this.selected.add(s.id);
   }
   selectGate(site = this.team, focus = true) {
     const g = this.w.gates.find(g => g.site === site && g.owner === this.team); if (!g) return;
-    this.resetSelection(); this.setTargeting(null); this.sidebarView = 'gate'; this.activeGateSite = site;
+    this.resetSelection(); this.setTargeting(null); this.selectionView = 'gate'; this.activeGateSite = site;
     if (this.w.units.some(u => u.id === g.id && u.hp > 0)) this.selected.add(g.id);
     if (focus) this.focus({ x: MAP.bases[site].x * 0.64, z: MAP.bases[site].z * 0.64 }, 45);
   }
   selectTerritory(site: number) {
     const t = this.w.territories[site], s = this.w.structures.find(s => s.site === site && s.building === 'base');
     if (!t?.captured || t.owner !== this.team || !s) return;
-    this.resetSelection(); this.setTargeting(null); this.sidebarView = 'selection'; this.selected.add(s.id); this.focus(s, 65);
+    this.resetSelection(); this.setTargeting(null); this.selectionView = 'selection'; this.selected.add(s.id); this.focus(s, 65);
   }
   selectArmy() {
-    this.resetSelection(); this.sidebarView = 'selection';
+    this.resetSelection(); this.selectionView = 'selection';
     for (let i = 0; i < RULES.regimentCount; i++) this.regiments.add(i);
     this.refreshSelection();
   }
   selectRegiment(index: number, add = false) {
     if (index < 0 || index >= RULES.regimentCount) return;
-    this.sidebarView = 'selection';
+    this.selectionView = 'selection';
     if (!add) this.resetSelection();
     for (const s of this.w.structures) this.selected.delete(s.id);
     this.activeRegiment = index; this.regiments.add(index); this.refreshSelection();
@@ -385,10 +393,12 @@ export class Input {
   update() {
     this.refreshSelection();
     if (this.targeting && !this.hasCommandableUnits()) this.setTargeting(null);
+    // Edge panning uses the window edges, as in Warcraft III, so the HUD bars don't block it.
     const r = this.view.canvas.getBoundingClientRect(), p = this.pointer, edge = this.view.edge;
-    const inside = !!p && !this.panStart && !this.start && p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y <= r.bottom;
-    edge.x = inside ? Number(p!.x >= r.right - EDGE_PX) - Number(p!.x <= r.left + EDGE_PX) : 0;
-    edge.y = inside ? Number(p!.y >= r.bottom - EDGE_PX) - Number(p!.y <= r.top + EDGE_PX) : 0;
+    const pan = !!p && !this.panStart && !this.start && document.hasFocus();
+    edge.x = pan ? Number(p!.x >= innerWidth - EDGE_PX) - Number(p!.x <= EDGE_PX) : 0;
+    edge.y = pan ? Number(p!.y >= innerHeight - EDGE_PX) - Number(p!.y <= EDGE_PX) : 0;
+    const inside = !!p && p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y <= r.bottom;
     this.hoverTarget = inside && this.targeting === 'attackMove' ? this.enemyAt(p!.x, p!.y)?.id : undefined;
     const feedback = this.orderFeedback;
     this.orderMarker.hidden = !feedback || performance.now() >= feedback.until;

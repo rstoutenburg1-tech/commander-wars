@@ -15,6 +15,7 @@ interface UnitView {
 }
 interface BuildingView { root: THREE.Group; ring: THREE.Mesh; level: number; team: number; label: THREE.Sprite; smoke?: THREE.Group }
 
+export type Quality = 'low' | 'medium' | 'high';
 export class Battlefield {
   readonly renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   readonly scene = new THREE.Scene();
@@ -76,6 +77,11 @@ export class Battlefield {
     this.renderer.setSize(width, height);
     this.camera.aspect = width / Math.max(height, 1);
     this.camera.updateProjectionMatrix(); this.updateCamera();
+  }
+  /** Graphics quality. For now it sets render resolution; Phase 4 adds effects per level. */
+  setQuality(quality: Quality) {
+    this.renderer.setPixelRatio(quality === 'low' ? 0.75 : quality === 'medium' ? 1 : Math.min(devicePixelRatio, 1.5));
+    this.resize();
   }
   setZoom(zoom: number) { this.zoom = clamp(zoom, Battlefield.MIN_ZOOM, Battlefield.MAX_ZOOM); this.updateCamera(); }
   private updateCamera() {

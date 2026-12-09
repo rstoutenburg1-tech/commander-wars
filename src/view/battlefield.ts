@@ -1,1 +1,1 @@
-export { Battlefield } from './cartoon-battlefield';
+export { Battlefield, type Quality } from './cartoon-battlefield';

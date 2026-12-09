@@ -6,7 +6,7 @@ Published October 5, 2026 on the approved address and Free instance type. The we
 
 Service dashboard: [commander-wars-online](https://dashboard.render.com/web/srv-db1tbpbncjis73c9b680). Initial deployed game commit: `1063ef5`.
 
-## Ohio service and delta snapshots — December 2026 (not yet deployed)
+## Ohio service and delta snapshots — December 2026
 
 Tracked in issue #2. Players are spread across the US, so the game moves to a new Free service in **Ohio** (`render.yaml`: `commander-wars-ohio`). Render cannot change an existing service's region, so the Ohio service has its own URL; keep the Oregon service running until every player uses the new link, then suspend it.
 
