@@ -1,6 +1,6 @@
 # Public hosting
 
-Live game: [commander-wars-online.onrender.com](https://commander-wars-online.onrender.com).
+Live game: [commander-wars-online-umd4.onrender.com](https://commander-wars-online-umd4.onrender.com) (Ohio). The original Oregon service, [commander-wars-online.onrender.com](https://commander-wars-online.onrender.com), stays up until every player has switched.
 
 Published October 5, 2026 on the approved address and Free instance type. The website and authoritative match server are hosted together; the home PC and Cloudflare tunnel are not involved.
 
@@ -16,7 +16,7 @@ Changes measured locally on a 4-AI match:
 - **Server CPU:** the enemy search tests range before gate geometry, giving byte-identical match results at about half the simulation cost. Simulation plus encoding now takes about 3.3 ms per tick where the old simulation alone took 6.2 ms on the same machine.
 - **Own-unit prediction:** the browser runs a private copy of the deterministic simulation one round trip ahead, with unconfirmed orders applied, and draws your own units from it. Units start moving on the next frame after a click; server corrections fade out over about 0.1 s. Other players' units still play back from server snapshots, now 75 ms behind instead of 100 ms. Combat, costs and ability outcomes remain authoritative.
 
-To create the Ohio service: Render dashboard → **New → Blueprint**, choose this repository and branch `main`, and apply `render.yaml`. Confirm the Free instance type and region Ohio, then record the service dashboard link and public URL here and in the README.
+Created December 2026 at [commander-wars-online-umd4.onrender.com](https://commander-wars-online-umd4.onrender.com). `/health` responds. Initially it served the previous build (client asset `index-CIyebnS1.js`, full snapshots only), so deploy the phase 1 commit to it after merging.
 
 ## Multiplayer responsiveness update — October 18, 2026
 

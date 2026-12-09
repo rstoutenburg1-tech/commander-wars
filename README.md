@@ -2,7 +2,7 @@
 
 A small four-corner fantasy RTS prototype with solo practice and online matches for up to four commanders. TypeScript, Three.js, Vite and a small authoritative Node/WebSocket server; original procedural cartoon art. Defeat the opposing keeps with your team.
 
-**Play online:** [commander-wars-online.onrender.com](https://commander-wars-online.onrender.com). Open this same link with friends, host a lobby and share its code or invite link. No installation or GitHub account is needed. The free host can take about a minute to wake up after being idle.
+**Play online:** [commander-wars-online-umd4.onrender.com](https://commander-wars-online-umd4.onrender.com). Open this same link with friends, host a lobby and share its code or invite link. No installation or GitHub account is needed. The free host can take about a minute to wake up after being idle.
 
 ## Run
 
@@ -20,7 +20,7 @@ Open <http://localhost:8787>. `pnpm build` checks both client and server and cre
 
 ## Online matches
 
-1. Open [the public game](https://commander-wars-online.onrender.com) and have every friend use that same URL. No home server or tunnel needs to be running. If the free service is waking up, allow about a minute for the first load.
+1. Open [the public game](https://commander-wars-online-umd4.onrender.com) and have every friend use that same URL. No home server or tunnel needs to be running. If the free service is waking up, allow about a minute for the first load.
 2. Open that URL, enter your name and choose **Host a lobby**. Share its six-character lobby code or **Copy invite link**. Friends open the same website and choose **Join lobby**.
 3. The host sets each unoccupied section to **Human**, **AI** or **Closed**, assigns teams and picks **Easy**, **Normal** or **Hard** for each AI. **2 vs 2** pairs Blue/Red against Green/Purple; the host can change any team, and guests can choose their own team. You can play two friends against two AI, four friends in 2v2, free for all, or smaller matches with closed sections.
 4. Every human must join and click **Ready**. The host starts the match. Setup changes reset guest readiness. Closed sections have no keep or army. **Tab**, **1–9**, the sidebar and other existing controls operate your own section.
