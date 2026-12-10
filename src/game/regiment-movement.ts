@@ -1,5 +1,5 @@
 import type { Balance } from './balance';
-import { MAP, isTroop, isRangedTroop } from './config';
+import { isTroop, isRangedTroop } from './config';
 import { projectWalkable } from './navigation';
 import type { Formation, Point, Regiment, Unit, World } from './types';
 import { hasUnitFlag, statsFor } from './unit-registry';
@@ -99,11 +99,11 @@ export function updateRegimentGoals(w: World, r: Regiment, options: { reform?: b
     const escorts = w.regiments.filter(group => group.team === r.team && group.movement === 'follow' && regimentTroops(w, group).length);
     const facing = escortFacing(hero), footprints = escorts.map(group => escortFootprint(group, regimentTroops(w, group), w.balance));
     const offset = escortOffset(w.players[r.team].escortLayout, Math.max(0, escorts.indexOf(r)), escorts.length, facing, footprints);
-    r.goal = projectWalkable({ x: hero.x + offset.x, z: hero.z + offset.z });
+    r.goal = projectWalkable({ x: hero.x + offset.x, z: hero.z + offset.z }, w.map);
     r.facing = facing;
-  } else if (r.movement === 'retreat') r.goal = { x: MAP.bases[r.team].x * 0.8, z: MAP.bases[r.team].z * 0.8 };
+  } else if (r.movement === 'retreat') r.goal = { ...w.map.territories[r.team].rally };
   const target = w.units.find(u => u.id === r.target && u.hp > 0 && u.team !== r.team);
-  if (r.movement === 'attack' && target) r.goal = projectWalkable(target);
+  if (r.movement === 'attack' && target) r.goal = projectWalkable(target, w.map);
   if (!target) r.target = undefined;
   const slots = troopFormationSlots(r.formation, troops, r.facing, w.balance);
   troops.forEach(u => {
@@ -111,7 +111,7 @@ export function updateRegimentGoals(w: World, r: Regiment, options: { reform?: b
     // formation change needs a slot in an already stationary regiment.
     if (r.movement !== 'hold' || options.reform || u === options.newMember) {
       const offset = slots.get(u.id)!;
-      u.goal = projectWalkable({ x: r.goal.x + offset.x, z: r.goal.z + offset.z });
+      u.goal = projectWalkable({ x: r.goal.x + offset.x, z: r.goal.z + offset.z }, w.map);
     }
     u.order = r.movement;
     u.target = r.target;

@@ -1,4 +1,4 @@
-import { MAP, TEAMS, isTroop } from './config';
+import { TEAMS, isTroop } from './config';
 import { distance, clamp } from './math';
 import type { World, Unit, Priority } from './types';
 import { notify, spawn } from './world';
@@ -31,11 +31,11 @@ export function bracedAgainst(w: World, victim: Unit, attacker: Unit) {
     Math.cos(Math.atan2(attacker.x - victim.x, attacker.z - victim.z) - r.facing) > w.balance.tuning.combat.frontalCosThreshold;
 }
 export function clampBoss(w: World, boss: Unit) {
-  const radius = MAP.boss.radius - statsFor(w, boss.kind).radius, d = distance(boss, MAP.boss);
-  if (d > radius) { boss.x = MAP.boss.x + (boss.x - MAP.boss.x) / d * radius; boss.z = MAP.boss.z + (boss.z - MAP.boss.z) / d * radius; }
+  const center = w.map.boss, radius = center.radius - statsFor(w, boss.kind).radius, d = distance(boss, center);
+  if (d > radius) { boss.x = center.x + (boss.x - center.x) / d * radius; boss.z = center.z + (boss.z - center.z) / d * radius; }
 }
 export function damageUnit(w: World, victim: Unit, attacker: Unit, amount: number) {
-  if (victim.hp <= 0 || !enemies(w, attacker.team, victim.team) || inSafeZone(victim) || inSafeZone(attacker) || w.invulnerable && victim.team === localPlayer(w)) return;
+  if (victim.hp <= 0 || !enemies(w, attacker.team, victim.team) || inSafeZone(victim, w.map) || inSafeZone(attacker, w.map) || w.invulnerable && victim.team === localPlayer(w)) return;
   const victimDefinition = unitDefinition(victim.kind);
   if (blockingGate(w, attacker, victim, [attacker.garrison ?? -1, victim.garrison ?? -1, victimDefinition.flags.gate ? victim.id : -1])) return;
   const r = w.regiments.find(r => r.team === victim.team && r.index === victim.regiment);
@@ -100,11 +100,11 @@ export function stepCombat(w: World, dt: number) {
     const melee = definition.flags.hero && u.garrison === undefined && w.players[u.team].combatStyle === 'melee';
     const attackRange = melee ? w.balance.tuning.combat.meleeReach : u.range + (u.garrison !== undefined ? w.balance.gates.rangeBonus : 0);
     const ranged = isRangedTroopDefinition(u.kind) || definition.flags.hero && !melee;
-    const targetValid = (t: Unit) => t.hp > 0 && enemies(w, u.team, t.team) && !inSafeZone(t) && !(groundMelee && t.garrison !== undefined) && (!definition.flags.boss || !isStructureUnit(t.kind) && distance(t, MAP.boss) <= MAP.boss.radius);
+    const targetValid = (t: Unit) => t.hp > 0 && enemies(w, u.team, t.team) && !inSafeZone(t, w.map) && !(groundMelee && t.garrison !== undefined) && (!definition.flags.boss || !isStructureUnit(t.kind) && distance(t, w.map.boss) <= w.map.boss.radius);
     if (definition.flags.boss) { clampBoss(w, u); if (u.target && !living.some(t => t.id === u.target && targetValid(t))) u.target = undefined; }
-    const explicit = !inSafeZone(u) ? living.find(t => t.id === u.target && targetValid(t)) : undefined;
+    const explicit = !inSafeZone(u, w.map) ? living.find(t => t.id === u.target && targetValid(t)) : undefined;
     let enemy = explicit;
-    if (!enemy && !inSafeZone(u) && u.order !== 'move' && u.order !== 'retreat' && (definition.flags.boss || definition.flags.keep || w.players[u.team].autoTracking)) {
+    if (!enemy && !inSafeZone(u, w.map) && u.order !== 'move' && u.order !== 'retreat' && (definition.flags.boss || definition.flags.keep || w.players[u.team].autoTracking)) {
       const awareness = u.garrison !== undefined ? u.range + w.balance.gates.rangeBonus + w.balance.tuning.combat.garrisonAwarenessBonus : definition.flags.keep ? u.range : definition.flags.boss ? w.balance.tuning.combat.bossAwareness : u.order === 'hold' ? u.range + w.balance.tuning.combat.holdAwarenessBonus : r ? w.balance.doctrine[r.engagement].aggro : w.balance.tuning.combat.defaultAwareness;
       // Defensive doctrine must still notice enemies already within firing range.
       const aggro = ranged ? Math.max(awareness, attackRange) : awareness;
@@ -155,10 +155,10 @@ export function stepCombat(w: World, dt: number) {
           height: u.garrison !== undefined ? 6.5 : 0, toHeight: enemy.garrison !== undefined ? 6.5 : 0 });
       }
     } else if (u.speed > 0 && u.garrison === undefined) {
-      const goal = definition.flags.boss ? enemy ?? MAP.boss : enemy && u.order !== 'hold' ? enemy : u.goal;
+      const goal = definition.flags.boss ? enemy ?? w.map.boss : enemy && u.order !== 'hold' ? enemy : u.goal;
       u.facing = distance(u, goal) > 0.1 ? Math.atan2(goal.x - u.x, goal.z - u.z) : r?.facing ?? u.facing;
       let speed = u.speed * (r && !u.tactical ? w.balance.formations[r.formation].speed : 1) * (rally ? w.balance.abilities.rally.movement : 1) * (u.order === 'retreat' ? w.balance.tuning.combat.retreatSpeedMultiplier : 1);
-      if (definition.flags.hero && w.players[u.team].marchWithArmy && !inSafeZone(u)) {
+      if (definition.flags.hero && w.players[u.team].marchWithArmy && !inSafeZone(u, w.map)) {
         const escorts = w.units.filter(t => t.hp > 0 && t.team === u.team && isTroop(t.kind) && t.garrison === undefined && distance(t, u) < w.balance.tuning.combat.heroEscortRadius && !t.tactical && w.regiments.some(group => group.team === u.team && group.index === t.regiment && group.movement === 'follow'));
         if (escorts.length) speed = Math.min(speed, Math.min(...escorts.map(t => t.speed * w.balance.formations[w.regiments.find(group => group.team === t.team && group.index === t.regiment)!.formation].speed)));
       }
@@ -166,15 +166,15 @@ export function stepCombat(w: World, dt: number) {
       const amount = ranged && enemy && u.order !== 'hold' ? Math.min(speed * dt, Math.max(0, d - attackRange)) : speed * dt;
       u.travel = Math.min(w.balance.tuning.combat.maxTravelDistance, u.travel + Math.min(distance(u, goal), amount));
       moveWithGates(w, u, goal, amount);
-      if (!definition.flags.hero && distance(u, MAP.merchant) < MAP.merchant.radius + w.balance.stats[definition.statsKey].radius) {
-        const angle = Math.atan2(u.z - MAP.merchant.z, u.x - MAP.merchant.x);
-        u.x = MAP.merchant.x + Math.cos(angle) * (MAP.merchant.radius + w.balance.stats[definition.statsKey].radius);
-        u.z = MAP.merchant.z + Math.sin(angle) * (MAP.merchant.radius + w.balance.stats[definition.statsKey].radius);
+      if (!definition.flags.hero && distance(u, w.map.merchant) < w.map.merchant.radius + statsFor(w, u.kind).radius) {
+        const angle = Math.atan2(u.z - w.map.merchant.z, u.x - w.map.merchant.x);
+        u.x = w.map.merchant.x + Math.cos(angle) * (w.map.merchant.radius + statsFor(w, u.kind).radius);
+        u.z = w.map.merchant.z + Math.sin(angle) * (w.map.merchant.radius + statsFor(w, u.kind).radius);
       }
-      u.x = clamp(u.x, -MAP.half + 1, MAP.half - 1); u.z = clamp(u.z, -MAP.half + 1, MAP.half - 1);
+      u.x = clamp(u.x, -w.map.size.half + 1, w.map.size.half - 1); u.z = clamp(u.z, -w.map.size.half + 1, w.map.size.half - 1);
     }
   }
-  for (const u of living) if (u.hp > 0 && !walkable(u)) Object.assign(u, projectWalkable(u));
+  for (const u of living) if (u.hp > 0 && !walkable(u, w.map)) Object.assign(u, projectWalkable(u, w.map));
   // Small local separation keeps units readable while allowing loose formation slots.
   for (let i = 0; i < living.length; i++) for (let j = i + 1; j < living.length; j++) {
     const a = living[i], b = living[j];
@@ -188,7 +188,7 @@ export function stepCombat(w: World, dt: number) {
     const beforeA = { x: a.x, z: a.z }, beforeB = { x: b.x, z: b.z };
     a.x -= Math.cos(angle) * push; a.z -= Math.sin(angle) * push;
     b.x += Math.cos(angle) * push; b.z += Math.sin(angle) * push;
-    if (!walkable(a)) Object.assign(a, projectWalkable(a)); if (!walkable(b)) Object.assign(b, projectWalkable(b));
+    if (!walkable(a, w.map)) Object.assign(a, projectWalkable(a, w.map)); if (!walkable(b, w.map)) Object.assign(b, projectWalkable(b, w.map));
     if (blockingGate(w, beforeA, a)) Object.assign(a, beforeA); if (blockingGate(w, beforeB, b)) Object.assign(b, beforeB);
   }
   w.units = w.units.filter(u => u.hp > 0);
@@ -197,7 +197,7 @@ export function stepCombat(w: World, dt: number) {
     if (p.eliminated) continue;
     if (p.respawn > 0) {
       p.respawn -= dt;
-      if (p.respawn <= 0) spawn(w, p.id, 'hero', { x: MAP.bases[p.id].x * 0.92, z: MAP.bases[p.id].z * 0.92 });
+      if (p.respawn <= 0) spawn(w, p.id, 'hero', { ...w.map.territories[p.id].heroSpawn });
     }
   }
 }

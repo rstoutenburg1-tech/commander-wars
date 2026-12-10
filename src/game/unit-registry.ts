@@ -1,4 +1,5 @@
 import type { Balance } from './balance';
+import { cloneDefinition, deepFreeze } from './definition-data';
 import type { World } from './types';
 
 export type UnitCategory = 'troop' | 'hero' | 'boss' | 'structure-unit';
@@ -99,18 +100,10 @@ export function statsFor(worldOrBalance: Pick<World, 'balance'> | Balance, kind:
 export function registerUnitDefinition(definition: UnitDefinition): () => void {
   if (!definition.id.trim() || !definition.statsKey.trim()) throw new Error(`Unit definition id and statsKey are required: ${definition.id}`);
   if (definitions.has(definition.id)) throw new Error(`Unit definition is already registered: ${definition.id}`);
-  const entry = deepFreeze(structuredClone(definition));
+  const entry = deepFreeze(cloneDefinition(definition));
   definitions.set(entry.id, entry);
   return () => {
     if (definitions.get(entry.id) !== entry) return;
     definitions.delete(entry.id);
   };
-}
-
-function deepFreeze<T>(value: T): T {
-  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
-    for (const child of Object.values(value)) deepFreeze(child);
-    Object.freeze(value);
-  }
-  return value;
 }

@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, spawn } from '../src/game/world';
-import { MAP, isTroop } from '../src/game/config';
+import { isTroop } from '../src/game/config';
+import { MAPS } from '../src/game/maps';
+const MAP = MAPS.default;
 import { gatePosition, gateSide, toggleGate, moveWithGates, blockingGate, buildTower, stepGates, garrisonUnit, repairGate } from '../src/game/gates';
 import { buildOutpost, stepOutposts } from '../src/game/outposts';
 import { damageUnit, kill, stepCombat } from '../src/game/combat';
@@ -10,7 +12,7 @@ import { refreshStats } from '../src/game/hero';
 import { selectedStructure, structureLevel } from '../src/game/structures';
 import { gatherArmy } from '../src/game/formations';
 const point = (site: number, side: number, lateral = 0) => {
-  const c = gatePosition(site), b = MAP.bases[site], n = Math.hypot(b.x, b.z);
+  const c = gatePosition(site, MAP), b = MAP.territories[site].base, n = Math.hypot(b.x, b.z);
   return { x: c.x + b.x / n * side + b.z / n * lateral, z: c.z + b.z / n * side - b.x / n * lateral };
 };
 test('gates charge only their owner, stop both directions across the full lane and reopen passage', () => {
@@ -22,17 +24,17 @@ test('gates charge only their owner, stop both directions across the full lane a
     assert.equal(blockingGate(w, a, b)?.id, w.gates[0].id); moveWithGates(w, a, b, 100); assert.deepEqual(a, before);
   }
   p.gold = 0; assert.equal(toggleGate(w, 0), false); p.gold = 20; assert.equal(toggleGate(w, 0), true); assert.equal(p.gold, 0);
-  const a = point(0, 5), b = point(0, -5); moveWithGates(w, a, b, 100); assert.ok(gateSide(0, a) < 0);
+  const a = point(0, 5), b = point(0, -5); moveWithGates(w, a, b, 100); assert.ok(gateSide(0, a, MAP) < 0);
 });
 test('closed enemy gate absorbs keep attack orders, blocks damage through it and can be breached', () => {
   const w = createWorld(), h = w.units.find(u => u.team === 0 && u.kind === 'hero')!, base = w.units.find(u => u.team === 1 && u.kind === 'base')!, gate = w.units.find(u => u.id === w.gates[1].id)!;
   w.units = [h, base, gate]; Object.assign(h, point(1, -10)); h.goal = { ...h }; const hp = base.hp;
   damageUnit(w, base, h, 1000); assert.equal(base.hp, hp);
   command(w, new Set([h.id]), 'attack', base, base.id); for (let i = 0; i < 120; i++) stepCombat(w, .05);
-  assert.equal(base.hp, hp); assert.ok(gate.hp < w.balance.stats.gate.hp); assert.ok(gateSide(1, h) <= 0);
+  assert.equal(base.hp, hp); assert.ok(gate.hp < w.balance.stats.gate.hp); assert.ok(gateSide(1, h, MAP) <= 0);
   damageUnit(w, gate, h, 20000); assert.equal(gate.hp, 0); assert.equal(w.gates[1].open, true);
-  command(w, new Set([h.id]), 'move', MAP.bases[1]); for (let i = 0; i < 100; i++) stepCombat(w, .05);
-  assert.ok(gateSide(1, h) > 5);
+  command(w, new Set([h.id]), 'move', MAP.territories[1].base); for (let i = 0; i < 100; i++) stepCombat(w, .05);
+  assert.ok(gateSide(1, h, MAP) > 5);
 });
 test('tower construction is paid once, allows only three eligible nearby occupants and excludes them from escorts', () => {
   const w = createWorld(), p = w.players[0]; Object.assign(p, { gold: 4000, wood: 1000, ore: 1000 });
@@ -69,8 +71,8 @@ test('captured barracks spawns paid local waves to its own regiment while respec
   const w = createWorld(), p = w.players[0], h = w.units.find(u => u.team === 0 && u.kind === 'hero')!; kill(w, w.units.find(u => u.team === 1 && u.kind === 'base')!, h);
   Object.assign(p, { gold: 3000, wood: 1000, ore: 1000 }); assert.equal(buildOutpost(w, 1, 'barracks'), true); stepOutposts(w, 25.1);
   const t = w.territories[1]; t.regiment = 8; p.gold = 90; t.spawnTimer = 0; const before = w.units.filter(u => u.team === 0 && isTroop(u.kind)).length;
-  stepOutposts(w, .05); const local = w.units.filter(u => u.team === 0 && u.regiment === 8 && isTroop(u.kind)); assert.equal(local.length, 2); assert.ok(local.every(u => Math.hypot(u.x - MAP.bases[1].x, u.z - MAP.bases[1].z) < 26)); assert.equal(p.gold, 58);
+  stepOutposts(w, .05); const local = w.units.filter(u => u.team === 0 && u.regiment === 8 && isTroop(u.kind)); assert.equal(local.length, 2); assert.ok(local.every(u => Math.hypot(u.x - MAP.territories[1].base.x, u.z - MAP.territories[1].base.z) < 26)); assert.equal(p.gold, 58);
   t.spawnTimer = 0; p.gold = 60; stepOutposts(w, .05); assert.equal(w.units.filter(u => u.team === 0 && isTroop(u.kind)).length, before + 2);
-  for (let i = before + 2; i < w.balance.rules.armyCap; i++) spawn(w, 0, 'footman', MAP.bases[0]); p.gold = 1000; t.spawnTimer = 0; stepOutposts(w, .05); assert.equal(w.units.filter(u => u.team === 0 && isTroop(u.kind)).length, w.balance.rules.armyCap);
+  for (let i = before + 2; i < w.balance.rules.armyCap; i++) spawn(w, 0, 'footman', MAP.territories[0].base); p.gold = 1000; t.spawnTimer = 0; stepOutposts(w, .05); assert.equal(w.units.filter(u => u.team === 0 && isTroop(u.kind)).length, w.balance.rules.armyCap);
   p.production.interval = 0; t.spawnTimer = 0; stepOutposts(w, 25); assert.equal(t.spawnTimer, 0);
 });

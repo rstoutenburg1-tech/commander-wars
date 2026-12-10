@@ -1,4 +1,4 @@
-import { ITEMS, MAP, SKILLS, TEAMS, SHOP_TOMES, TARGET_PRIORITIES, isTroop, ranks, trainableTroopKinds, type Ability, type Building, type SkillId, type TroopKind, type ItemId, type ItemSlot, type OutpostBuilding, type Support } from '../game/config';
+import { ITEMS, SKILLS, TEAMS, SHOP_TOMES, TARGET_PRIORITIES, isTroop, ranks, trainableTroopKinds, type Ability, type Building, type SkillId, type TroopKind, type ItemId, type ItemSlot, type OutpostBuilding, type Support } from '../game/config';
 import { troopRoleDescription } from '../game/balance-text';
 import { buildingLevel, cycleCost, costText, productionBurn, resourceIncome, unlocked } from '../game/economy';
 import { skillPoints, skillReason, activeSlots } from '../game/skills';
@@ -164,8 +164,8 @@ export class HUD {
     if (action === 'gather') input.escortHero(true);
     if (action === 'stop-escorts') input.holdHeroEscorts();
     if (action === 'gate') input.selectGate();
-    if (action === 'travel-gate') { const h = w.units.find(u => u.team === this.team && hasUnitFlag(u.kind, 'hero') && u.hp > 0); if (h) input.dispatchOrder({ type: 'order', ids: [h.id], order: 'move', point: gatePosition(input.activeGateSite) }); }
-    if (action === 'travel-merchant') { input.selectHero(); input.orderSelection('move', MAP.merchant); this.openPanel('merchant'); }
+    if (action === 'travel-gate') { const h = w.units.find(u => u.team === this.team && hasUnitFlag(u.kind, 'hero') && u.hp > 0); if (h) input.dispatchOrder({ type: 'order', ids: [h.id], order: 'move', point: gatePosition(input.activeGateSite, w.map) }); }
+    if (action === 'travel-merchant') { input.selectHero(); input.orderSelection('move', w.map.merchant); this.openPanel('merchant'); }
     if (action === 'assign') input.assignRegiment(this.editingRegiment);
     if (action === 'boss') { const boss = w.units.find(u => hasUnitFlag(u.kind, 'boss')); if (boss) input.orderSelection('attack', boss, boss.id); }
     if (b.dataset.debug) this.debug(b.dataset.debug);
@@ -196,7 +196,7 @@ export class HUD {
     if (action === 'resources') { p.gold += 1500; p.wood += 500; p.ore += 500; } if (action === 'xp') p.xp += 2000;
     if (action === 'tier') { p.tier = Math.min(4, p.tier + 1); p.barracks = Math.min(3, p.tier + 1); p.crafting = 1; p.xp += p.bankedXP; p.bankedXP = 0; refreshStats(this.w, this.team); }
     if (action === 'ai') this.w.aiEnabled = !this.w.aiEnabled; if (action === 'invulnerable') this.w.invulnerable = !this.w.invulnerable;
-    if (action === 'roster') for (const [i, kind] of trainableTroopKinds().entries()) spawn(this.w, this.team, kind, { x: MAP.bases[this.team].x * 0.82 + i * 2, z: MAP.bases[this.team].z * 0.82 });
+    if (action === 'roster') for (const [i, kind] of trainableTroopKinds().entries()) spawn(this.w, this.team, kind, { ...this.w.map.territories[this.team].debugSpawns[i] });
   }
   private field(id: string, value: string | number) { const f = document.getElementById(id) as HTMLInputElement | null; if (f && document.activeElement !== f && f.value !== String(value)) f.value = String(value); }
 
@@ -396,8 +396,8 @@ export class HUD {
     document.querySelectorAll<HTMLButtonElement>('[data-buy-item]').forEach(b => { const id = b.dataset.buyItem as ItemId; b.disabled = !trading || !!p.items[id] || p.gold < w.balance.items[id].buy; });
     document.querySelectorAll<HTMLButtonElement>('[data-sell-item]').forEach(b => { const id = b.dataset.sellItem as ItemId; b.disabled = !trading || !p.items[id] || w.merchantGold < w.balance.items[id].sell; });
     document.querySelectorAll<HTMLButtonElement>('[data-consumable]').forEach(b => { const id = b.dataset.consumable!, cost = id === 'healing' ? w.balance.potion.buy : id === 'mana' ? w.balance.tuning.items.manaPotionCost : w.balance.shopTomes[id as keyof typeof SHOP_TOMES].buy; b.disabled = !trading || p.gold < cost || (id === 'warcry' || id === 'standfast') && abilityRank(p, id) > 0; });
-    setText('merchant-status', hero && inSafeZone(hero) ? 'Commander in trading range' : 'Move the hero into the merchant circle to trade');
-    document.querySelectorAll<HTMLButtonElement>('[data-trade]').forEach(b => { b.disabled = !hero || !inSafeZone(hero) || (b.dataset.trade === 'buy' ? p.gold < w.balance.potion.buy : b.dataset.trade === 'sell-sword' ? !p.items.sword || w.merchantGold < w.balance.items.sword.sell : !p.items.armor || w.merchantGold < w.balance.items.armor.sell); });
+    setText('merchant-status', hero && inSafeZone(hero, w.map) ? 'Commander in trading range' : 'Move the hero into the merchant circle to trade');
+    document.querySelectorAll<HTMLButtonElement>('[data-trade]').forEach(b => { b.disabled = !hero || !inSafeZone(hero, w.map) || (b.dataset.trade === 'buy' ? p.gold < w.balance.potion.buy : b.dataset.trade === 'sell-sword' ? !p.items.sword || w.merchantGold < w.balance.items.sword.sell : !p.items.armor || w.merchantGold < w.balance.items.armor.sell); });
     const boss = w.units.find(u => hasUnitFlag(u.kind, 'boss')); setText('boss-status', boss ? `${unitName(boss.kind)} · ${Math.ceil(boss.hp)} HP · contestable arena` : 'Iron Golem defeated');
   }
 

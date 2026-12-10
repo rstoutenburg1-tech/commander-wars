@@ -1,5 +1,5 @@
 import type { Balance, ItemBonuses } from './balance';
-import { ITEMS, MAP, type ItemId, type ItemSlot, type Ability } from './config';
+import { ITEMS, type ItemId, type ItemSlot, type Ability } from './config';
 import type { Player, World } from './types';
 import { afford, pay } from './economy';
 import { refreshStats } from './hero';
@@ -36,7 +36,7 @@ export function startCraft(w: World, team: number, id: ItemId) {
   const p = w.players[team], recipe = w.balance.items[id]; if (craftReason(p, id, w.balance) || !recipe.cost) return false;
   pay(p, recipe.cost); p.craft = { item: id, remaining: recipe.craftTime! }; return true;
 }
-export function atMerchant(w: World, team = localPlayer(w)) { const hero = w.units.find(u => u.team === team && hasUnitFlag(u.kind, 'hero') && u.hp > 0); return !!hero && distance(hero, MAP.merchant) < MAP.merchant.radius; }
+export function atMerchant(w: World, team = localPlayer(w)) { const hero = w.units.find(u => u.team === team && hasUnitFlag(u.kind, 'hero') && u.hp > 0); return !!hero && distance(hero, w.map.merchant) < w.map.merchant.radius; }
 export function buyItem(w: World, id: ItemId, team = localPlayer(w)) {
   const p = w.players[team], spec = w.balance.items[id]; if (w.winner !== null || p.eliminated || !atMerchant(w, team) || p.items[id] || p.gold < spec.buy) return false;
   p.gold -= spec.buy; w.merchantGold += spec.buy; grantItem(w, team, id); return true;

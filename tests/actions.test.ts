@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { createWorld } from '../src/game/world';
 import { defaultSettings } from '../src/game/match';
 import { applyAction } from '../src/game/actions';
-import { MAP } from '../src/game/config';
+import { MAPS } from '../src/game/maps';
+const MAP = MAPS.default;
 
 function match() {
   const settings = defaultSettings();
@@ -41,7 +42,7 @@ test('network inputs reject malformed coordinates, identifiers and prototype enu
   assert.equal(JSON.stringify(w), before);
   assert.equal(applyAction(w, 1, { type: 'order', ids: [hero.id], order: 'move', point: { x: 1e9, z: -1e9 } }), true);
   assert.ok(Number.isFinite(hero.goal.x) && Number.isFinite(hero.goal.z));
-  assert.ok(hero.goal.x > 0 && hero.goal.x <= MAP.half && hero.goal.z < 0 && hero.goal.z >= -MAP.half);
+  assert.ok(hero.goal.x > 0 && hero.goal.x <= MAP.size.half && hero.goal.z < 0 && hero.goal.z >= -MAP.size.half);
 });
 
 test('an attack whose target died in transit becomes attack-move without allowing allied targets', () => {

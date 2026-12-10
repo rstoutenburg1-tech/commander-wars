@@ -30,8 +30,8 @@ export function stepRegiments(w: World, dt: number) {
     if (!troops.length) continue;
     const hero = w.units.find(u => u.team === r.team && hasUnitFlag(u.kind, 'hero') && u.hp > 0);
     const firing = new Set(troops.filter(u => {
-      if (!isRangedTroop(u.kind) || u.order === 'move' || u.order === 'retreat' || inSafeZone(u)) return false;
-      const valid = (t: typeof u) => t.hp > 0 && enemies(w, u.team, t.team) && !inSafeZone(t);
+      if (!isRangedTroop(u.kind) || u.order === 'move' || u.order === 'retreat' || inSafeZone(u, w.map)) return false;
+      const valid = (t: typeof u) => t.hp > 0 && enemies(w, u.team, t.team) && !inSafeZone(t, w.map);
       const exact = byId.get(u.target ?? -1), tracked = byId.get(u.autoTarget ?? -1);
       let target = exact && valid(exact) ? exact : tracked && valid(tracked) ? tracked : undefined;
       if (target) {

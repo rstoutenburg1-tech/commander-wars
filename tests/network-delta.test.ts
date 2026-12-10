@@ -12,8 +12,9 @@ function aiMatch() {
 }
 const live = (w: World) => w.effects.filter(effect => effect.life > 1e-6).length;
 function sameState(client: World, server: World) {
-  const { effects: _a, ...a } = client, { effects: _b, ...b } = server;
+  const { effects: _a, map: clientMap, ...a } = client, { effects: _b, map: serverMap, ...b } = server;
   assert.deepEqual(JSON.parse(JSON.stringify(a)), quantize(b));
+  assert.deepEqual(clientMap, serverMap, 'both worlds resolve the same local Map definition');
   assert.equal(live(client), live(server), 'effects arrive once and age like the simulation');
 }
 
@@ -37,7 +38,9 @@ test('full snapshots and deltas omit Balance tables and keep only the settings n
   encoder.next(server);
   const full = JSON.parse(encoder.full(server)) as Record<string, unknown>;
   assert.equal(Object.hasOwn(full, 'balance'), false);
+  assert.equal(Object.hasOwn(full, 'map'), false);
   assert.equal((full.settings as { balance?: string }).balance, 'default');
+  assert.equal((full.settings as { map?: string }).map, 'default');
   server.balance.stats.footman.damage++;
   encoder.next(server);
   const delta = encoder.delta()!;

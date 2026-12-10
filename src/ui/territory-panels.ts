@@ -26,7 +26,7 @@ export function updateGatePanel(w: World, site: number) {
   const repair = document.querySelector<HTMLButtonElement>('[data-gate-repair]'); if (repair) repair.disabled = !!unit || p.eliminated || p.gold < w.balance.gates.repair.gold || p.wood < w.balance.gates.repair.wood || p.ore < w.balance.gates.repair.ore;
   const tower = document.querySelector<HTMLButtonElement>('[data-gate-tower]'); if (tower) tower.disabled = !!towerReason(w, site);
   text('tower-status', g.tower ? `Tower ready · ${g.garrison.length} / ${w.balance.gates.capacity} occupied` : g.towerRemaining > 0 ? `Construction: ${Math.ceil(g.towerRemaining)}s` : towerReason(w, site) ?? 'Ready to build');
-  const mounted = w.units.filter(u => u.hp > 0 && u.garrison === g.id), nearby = w.units.filter(u => u.hp > 0 && u.team === localPlayer(w) && canGarrison(u) && u.garrison === undefined && distance(u, gatePosition(site)) <= garrisonDistance);
+  const mounted = w.units.filter(u => u.hp > 0 && u.garrison === g.id), nearby = w.units.filter(u => u.hp > 0 && u.team === localPlayer(w) && canGarrison(u) && u.garrison === undefined && distance(u, gatePosition(site, w.map)) <= garrisonDistance);
   for (const [id, units, action] of [['garrison-list', mounted, 'dismount'], ['garrison-nearby', nearby, 'mount']] as const) {
     const node = document.getElementById(id); if (!node) continue;
     const key = `${units.map(u => u.id).join(',')}:${g.tower}:${g.garrison.length}`;

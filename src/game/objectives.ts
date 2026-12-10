@@ -1,4 +1,5 @@
-import { ITEMS, MAP } from './config';
+import { ITEMS } from './config';
+import type { MapDefinition } from './maps';
 import { distance, clamp } from './math';
 import { buyConsumable, sellItem, grantItem } from './items';
 export { startCraft } from './items';
@@ -7,10 +8,10 @@ import { notify } from './world';
 import type { Unit, World } from './types';
 import { localPlayer } from './match';
 import { hasUnitFlag, isStructureUnit } from './unit-registry';
-export const inSafeZone = (u: Unit) => distance(u, MAP.merchant) < MAP.merchant.radius;
+export const inSafeZone = (u: Unit, map: MapDefinition) => distance(u, map.merchant) < map.merchant.radius;
 export function merchant(w: World, action: 'buy' | 'sell-sword' | 'sell-armor', team = localPlayer(w)) {
   const hero = w.units.find(u => u.team === team && hasUnitFlag(u.kind, 'hero'));
-  if (!hero || !inSafeZone(hero)) { notify(w, 'Move your commander into the merchant safe zone.'); return false; }
+  if (!hero || !inSafeZone(hero, w.map)) { notify(w, 'Move your commander into the merchant safe zone.'); return false; }
   return action === 'buy' ? buyConsumable(w, 'healing', team) : sellItem(w, action === 'sell-sword' ? 'sword' : 'armor', team);
 }
 export function stepObjectives(w: World, dt: number) {
@@ -26,7 +27,7 @@ export function stepObjectives(w: World, dt: number) {
   }
   const boss = w.units.find(u => hasUnitFlag(u.kind, 'boss'));
   if (!boss) return;
-  const nearby = w.units.filter(u => u.hp > 0 && u.team < 4 && !isStructureUnit(u.kind) && !inSafeZone(u) && distance(u, MAP.boss) <= MAP.boss.radius && distance(u, boss) < w.balance.boss.smashRadius);
+  const nearby = w.units.filter(u => u.hp > 0 && u.team < 4 && !isStructureUnit(u.kind) && !inSafeZone(u, w.map) && distance(u, w.map.boss) <= w.map.boss.radius && distance(u, boss) < w.balance.boss.smashRadius);
   if (!nearby.length) { w.bossTimer = Math.max(0, w.bossTimer - dt); return; }
   w.bossTimer += dt;
   // One-second visible warning gives the commander time to leave the smash radius.

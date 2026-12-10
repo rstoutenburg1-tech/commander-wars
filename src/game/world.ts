@@ -1,5 +1,7 @@
 import { BALANCES } from './balance';
-import { MAP, isTroop, type Kind, type SkillId } from './config';
+import { cloneDefinition } from './definition-data';
+import { isTroop, type Kind, type SkillId } from './config';
+import { cloneMap, MAPS, mapGate } from './maps';
 import type { World, Unit, Point } from './types';
 import { refreshStats } from './hero';
 import { createStructures } from './structures';
@@ -19,10 +21,12 @@ export function spawn(w: World, team: number, kind: Kind, pos: Point, regiment =
 }
 export function createWorld(settings?: MatchSettings): World {
   const match = validateSettings(settings ?? defaultSettings());
-  const balance = structuredClone(BALANCES[match.balance ?? 'default']);
+  const balance = cloneDefinition(BALANCES[match.balance ?? 'default']);
+  const map = cloneMap(MAPS[match.map ?? 'default']);
   const w: World = { time: 0, units: [], players: [], effects: [], events: ['Choose an opening: wood for archers, ore for musketeers, or workshop gear for your hero.'], nextId: 1, winner: null, paused: false,
-    balance, regiments: [], structures: [], gates: [], territories: MAP.bases.map((_, site) => ({ site, owner: match.slots[site].controller === 'closed' ? null : site, captured: false, buildings: { barracks: 0, goldmine: 0, forest: 0, quarry: 0 }, spawnTimer: balance.rules.spawnInterval, regiment: 0 })), aiEnabled: true, invulnerable: false, bossTimer: 0, merchantGold: balance.tuning.world.merchantGold, settings: match };
-  MAP.bases.forEach((base, team) => {
+    balance, map, regiments: [], structures: [], gates: [], territories: map.territories.map(({ site }) => ({ site, owner: match.slots[site].controller === 'closed' ? null : site, captured: false, buildings: { barracks: 0, goldmine: 0, forest: 0, quarry: 0 }, spawnTimer: balance.rules.spawnInterval, regiment: 0 })), aiEnabled: true, invulnerable: false, bossTimer: 0, merchantGold: balance.tuning.world.merchantGold, settings: match };
+  map.territories.forEach((territory, team) => {
+    const base = territory.base;
     const slot = match.slots[team];
     w.players.push({ id: team, ...slot, gold: balance.rules.startingGold, wood: balance.rules.startingWood, ore: balance.rules.startingOre,
       level: 1, xp: 0, respawn: 0, eliminated: slot.controller === 'closed', tier: 1, barracks: 1, crafting: 0, goldmine: 1, forest: 0, quarry: 0,
@@ -32,19 +36,20 @@ export function createWorld(settings?: MatchSettings): World {
       highestLevel: 1, skills: Object.fromEntries(Object.keys(balance.skills).map(id => [id, 0])) as Record<SkillId, number>, abilityOrder: [],
       aiTimer: 0, aiState: 'Muster', bankedXP: 0, items: {}, equipment: {}, itemAbilities: [], combatStyle: 'melee', training: { warfare: 0, vitality: 0, command: 0 },
       autoTracking: true, heroPriority: 'closest', escortLayout: 'ring', marchWithArmy: true, siegeUntil: 0, supportReady: { resupply: 0, siege: 0 } });
-    for (let index = 0; index < balance.rules.regimentCount; index++) w.regiments.push({ team, index, formation: 'line', movement: slot.controller === 'human' && index === 0 ? 'follow' : 'hold', engagement: 'aggressive', priority: 'closest', cohesion: 100, facing: Math.atan2(-base.x, -base.z),
-      anchor: { x: base.x * 0.82, z: base.z * 0.82 }, goal: { x: base.x * 0.82, z: base.z * 0.82 } });
+    const facing = territory.facingDegrees * Math.PI / 180;
+    for (let index = 0; index < balance.rules.regimentCount; index++) w.regiments.push({ team, index, formation: 'line', movement: slot.controller === 'human' && index === 0 ? 'follow' : 'hold', engagement: 'aggressive', priority: 'closest', cohesion: 100, facing,
+      anchor: { ...territory.regimentAnchor }, goal: { ...territory.regimentAnchor } });
     if (slot.controller === 'closed') return;
-    spawn(w, team, 'base', base);
+    spawn(w, team, 'base', { x: base.x, z: base.z });
     createStructures(w, team);
-    const gate = spawn(w, team, 'gate', gatePosition(team)); gate.facing = Math.atan2(base.x, base.z);
+    const gateSite = mapGate(map, team), gate = spawn(w, team, 'gate', gatePosition(team, map)); gate.facing = gateSite.facingDegrees * Math.PI / 180;
     w.gates.push({ id: gate.id, site: team, owner: team, open: slot.controller === 'human', tower: false, towerRemaining: 0, garrison: [] });
-    spawn(w, team, 'hero', { x: base.x * 0.92, z: base.z * 0.92 });
+    spawn(w, team, 'hero', { ...territory.heroSpawn });
     for (let i = 0; i < balance.rules.startingFootmen; i++) {
-      spawn(w, team, 'footman', { x: base.x * 0.82 + (i % 4) * 1.7 - 2.5, z: base.z * 0.82 + Math.floor(i / 4) * 1.7 });
+      spawn(w, team, 'footman', { ...territory.startingTroops[i] });
     }
   });
-  spawn(w, 4, 'boss', MAP.boss);
+  spawn(w, 4, 'boss', { x: map.boss.x, z: map.boss.z });
   return w;
 }
 export function notify(w: World, message: string) { w.events.unshift(message); w.events = w.events.slice(0, 5); }

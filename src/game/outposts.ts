@@ -1,8 +1,7 @@
-import { MAP, isTroop, trainableTroopKinds, type OutpostBuilding } from './config';
+import { isTroop, trainableTroopKinds, type OutpostBuilding } from './config';
 import type { World } from './types';
 import { afford, pay, unlocked, recruit } from './economy';
 import { spawn, notify } from './world';
-import { buildingPosition } from './structures';
 import { localPlayer } from './match';
 export function captureTerritory(w: World, site: number, team: number) {
   const t = w.territories[site]; t.owner = team; t.captured = true;
@@ -32,8 +31,8 @@ export function stepOutposts(w: World, dt: number) {
     let count = w.units.filter(u => u.team === p.id && u.hp > 0 && isTroop(u.kind)).length;
     for (const kind of trainableTroopKinds()) for (let i = 0; unlocked(p, kind, w.balance) && i < p.production.counts[kind]; i++) {
       if (count >= w.balance.rules.armyCap || !recruit(p, kind, w.balance)) continue;
-      const pos = buildingPosition(t.site, 'barracks'); pos.x += (count % 4) * 1.8; pos.z += 6;
-      spawn(w, p.id, kind, pos, t.regiment); count++;
+      const pos = w.map.territories[t.site].structures.find(site => site.building === 'barracks')!.barracksSpawns![(count % 4)];
+      spawn(w, p.id, kind, { ...pos }, t.regiment); count++;
     }
   }
 }

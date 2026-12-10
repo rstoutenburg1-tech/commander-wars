@@ -1,4 +1,5 @@
 import defaultBalance from './balance-default';
+import { cloneDefinition, deepFreeze } from './definition-data';
 
 export type Cost = { gold: number; wood: number; ore: number };
 export interface ItemBonuses { melee?: number; ranged?: number; hp?: number; mitigation?: number; speed?: number; range?: number; mana?: number; manaRegen?: number; hpRegen?: number }
@@ -14,21 +15,13 @@ export type Balance = DeepMutable<Omit<typeof defaultBalance, 'stats' | 'troopCo
   productionIntervals: number[];
 }>;
 
-function deepFreeze<T>(value: T): T {
-  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
-    for (const child of Object.values(value)) deepFreeze(child);
-    Object.freeze(value);
-  }
-  return value;
-}
-
 /** Add named definitions here when a rebalance needs to coexist with the default. */
 export const BALANCES: Record<string, Balance> = { default: deepFreeze(defaultBalance as unknown as Balance) };
 
 /** Register an isolated immutable definition. The returned cleanup removes this exact entry. */
 export function registerBalance(name: string, balance: Balance): () => void {
   if (!name.trim() || name === 'default' || Object.hasOwn(BALANCES, name)) throw new Error(`Balance name is unavailable: ${name}`);
-  const entry = deepFreeze(structuredClone(balance));
+  const entry = deepFreeze(cloneDefinition(balance));
   BALANCES[name] = entry;
   return () => { if (BALANCES[name] === entry) delete BALANCES[name]; };
 }

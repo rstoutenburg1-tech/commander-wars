@@ -1,13 +1,14 @@
 import * as THREE from 'three';
-import { MAP, TEAMS } from '../game/config';
+import { TEAMS } from '../game/config';
+import type { MapDefinition } from '../game/maps';
 import type { Effect, Point, Unit, World, Structure, Gate } from '../game/types';
 import { buildingNames, structureLevel } from '../game/structures';
 import { clamp } from '../game/math';
 import { CartoonArt, PALETTE } from './cartoon-art';
 import { createAssetBuilding, createAssetGate, createAssetTroop, createBoss, createCavalry, poseCavalryRider, syncCavalryMount, type UnitRig } from './cartoon-models';
 import { type RuntimeAssets } from './asset-loader';
-import { animationClip, assetForBuilding, horseAnimationClip, QUALITY } from './graphics';
-import { createCartoonMap, MAP_LABEL_POSITIONS } from './cartoon-map';
+import { animationClip, assetForBuilding, assetForKind, horseAnimationClip, QUALITY } from './graphics';
+import { createCartoonMap } from './cartoon-map';
 import { CartoonEffects, type EffectView } from './cartoon-effects';
 import { freezeStaticObject } from './static-scene';
 import { setSelectionLift } from './selection-material';
@@ -31,7 +32,7 @@ export class Battlefield {
   static readonly MIN_ZOOM = 25;
   static readonly MAX_ZOOM = 110;
   readonly canvas = this.renderer.domElement;
-  readonly focus = new THREE.Vector3(-92, 0, 94);
+  readonly focus = new THREE.Vector3();
   readonly keys = new Set<string>();
   /** Screen-edge pan direction in screen axes, set by the input layer (-1, 0 or 1 each). */
   readonly edge = { x: 0, y: 0 };
@@ -61,7 +62,8 @@ export class Battlefield {
   private frustumMatrix = new THREE.Matrix4();
   private visibilityPoint = new THREE.Vector3();
 
-  constructor(private container: HTMLElement, private assets?: RuntimeAssets) {
+  constructor(private container: HTMLElement, private assets: RuntimeAssets | undefined, private mapDefinition: MapDefinition) {
+    this.focus.set(this.mapDefinition.territories[0].base.x, 0, this.mapDefinition.territories[0].base.z);
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
     this.renderer.setClearColor('#83bcc8');
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -71,10 +73,10 @@ export class Battlefield {
     const sun = new THREE.DirectionalLight('#fff0d0', 1.85); sun.position.set(-55, 85, 35); sun.castShadow = true; this.sun = sun; this.scene.add(sun);
     const rim = new THREE.DirectionalLight('#c4e8ff', 0.45); rim.position.set(40, 35, -50); this.scene.add(rim);
     container.append(this.canvas);
-    const map = createCartoonMap(this.art, this.assets); this.gltfDecor = map.userData.gltfDecor; this.scene.add(map); this.freezeStatic(map);
-    this.label('TRADER’S HAVEN', MAP_LABEL_POSITIONS.merchant.x, MAP_LABEL_POSITIONS.merchant.z, 1, 12);
-    this.label('IRON GOLEM ARENA', MAP_LABEL_POSITIONS.boss.x, MAP_LABEL_POSITIONS.boss.z, 0.8, 14);
-    MAP_LABEL_POSITIONS.villages.forEach((position, i) => this.label(`${TEAMS[i].name.toUpperCase()} VILLAGE`, position.x, position.z, 0.7, 12, TEAMS[i].color));
+    const map = createCartoonMap(this.art, this.mapDefinition, this.assets); this.gltfDecor = map.userData.gltfDecor; this.scene.add(map); this.freezeStatic(map);
+    this.label('TRADER’S HAVEN', this.mapDefinition.labels.merchant.x, this.mapDefinition.labels.merchant.z, 1, 12);
+    this.label('IRON GOLEM ARENA', this.mapDefinition.labels.boss.x, this.mapDefinition.labels.boss.z, 0.8, 14);
+    this.mapDefinition.labels.villages.forEach((position, i) => this.label(`${TEAMS[i].name.toUpperCase()} VILLAGE`, position.x, position.z, 0.7, 12, TEAMS[i].color));
     new ResizeObserver(() => this.resize()).observe(container);
     window.addEventListener('scroll', () => this.refreshViewport(), { passive: true });
     this.resize();
@@ -150,8 +152,8 @@ export class Battlefield {
     const step = dt * this.zoom * 0.9;
     const x = Number(this.keys.has('arrowright')) - Number(this.keys.has('arrowleft')) + this.edge.x;
     const z = Number(this.keys.has('arrowdown')) - Number(this.keys.has('arrowup')) + this.edge.y;
-    this.focus.x = clamp(this.focus.x + Math.sign(x) * step, -MAP.half, MAP.half);
-    this.focus.z = clamp(this.focus.z + Math.sign(z) * step, -MAP.half, MAP.half);
+    this.focus.x = clamp(this.focus.x + Math.sign(x) * step, -this.mapDefinition.size.half, this.mapDefinition.size.half);
+    this.focus.z = clamp(this.focus.z + Math.sign(z) * step, -this.mapDefinition.size.half, this.mapDefinition.size.half);
     this.updateCamera();
   }
   /** Ground corners of the visible area (top-left, top-right, bottom-right, bottom-left), for the minimap. */
@@ -167,14 +169,14 @@ export class Battlefield {
     this.setRay(toX, toY);
     const to = this.ray.ray.intersectPlane(this.plane, new THREE.Vector3());
     if (!from || !to) return;
-    this.focus.x = clamp(this.focus.x + from.x - to.x, -MAP.half, MAP.half);
-    this.focus.z = clamp(this.focus.z + from.z - to.z, -MAP.half, MAP.half);
+    this.focus.x = clamp(this.focus.x + from.x - to.x, -this.mapDefinition.size.half, this.mapDefinition.size.half);
+    this.focus.z = clamp(this.focus.z + from.z - to.z, -this.mapDefinition.size.half, this.mapDefinition.size.half);
     this.updateCamera();
   }
   ground(clientX: number, clientY: number): Point | null {
     this.setRay(clientX, clientY);
     const point = this.ray.ray.intersectPlane(this.plane, new THREE.Vector3());
-    return point ? { x: clamp(point.x, -MAP.half, MAP.half), z: clamp(point.z, -MAP.half, MAP.half) } : null;
+    return point ? { x: clamp(point.x, -this.mapDefinition.size.half, this.mapDefinition.size.half), z: clamp(point.z, -this.mapDefinition.size.half, this.mapDefinition.size.half) } : null;
   }
   private setRay(x: number, y: number) {
     const r = this.viewport;

@@ -1,4 +1,5 @@
-import { MAP, isTroop, trainableTroopKinds, type Building } from './config';
+import { isTroop, type Building } from './config';
+import { trainableTroopKinds } from './unit-registry';
 import type { Player, Unit, World } from './types';
 import { distance } from './math';
 import { buildingLevel, cycleCost, resourceIncome, startUpgrade, unlocked } from './economy';
@@ -94,10 +95,10 @@ export function stepAI(w: World, dt: number) {
     for (const id of skills) trainSkill(w, p.id, id);
     const hero = w.units.find(u => u.team === p.id && hasUnitFlag(u.kind, 'hero') && u.hp > 0);
     const army = w.units.filter(u => u.hp > 0 && u.team === p.id && isArmyUnit(u.kind));
-    const b = MAP.bases[p.id];
+    const b = w.map.territories[p.id].base;
     const visible = w.units.filter(u => u.hp > 0 && enemies(w, p.id, u.team) && u.team < 4 && isArmyUnit(u.kind) && (distance(u, hero ?? b) < w.balance.tuning.ai.visionRadius || distance(u, b) < w.balance.tuning.ai.defenseVisionRadius));
     planEconomy(w, p, visible);
-    const threat = w.units.find(u => u.hp > 0 && enemies(w, p.id, u.team) && u.team < 4 && isArmyUnit(u.kind) && (distance(u, b) < w.balance.rules.ai.defendRadius || distance(u, gatePosition(p.id)) < w.balance.tuning.ai.defenseVisionRadius));
+    const threat = w.units.find(u => u.hp > 0 && enemies(w, p.id, u.team) && u.team < 4 && isArmyUnit(u.kind) && (distance(u, b) < w.balance.rules.ai.defendRadius || distance(u, gatePosition(p.id, w.map)) < w.balance.tuning.ai.defenseVisionRadius));
     const bases = w.units.filter(u => u.hp > 0 && hasUnitFlag(u.kind, 'keep') && enemies(w, p.id, u.team));
     bases.sort((a, c) => distance(a, hero ?? b) - distance(c, hero ?? b));
     // Stable team tie-break prevents all three AIs opening on the human.
@@ -124,7 +125,7 @@ export function stepAI(w: World, dt: number) {
     }
     // Staging stays outside the neutral boss leash; automatic tracking does not
     // attack that boss without an explicit order.
-    const rallyPoint = { x: p.id === 1 ? -32 : 32, z: p.id === 3 ? 32 : -32 };
+    const rallyPoint = { x: w.map.arena.x + (b.x - w.map.arena.x) / 3, z: w.map.arena.z + (b.z - w.map.arena.z) / 3 };
     const goal = retreat ? { x: b.x * tuning.retreatBaseFactor, z: b.z * tuning.retreatBaseFactor } : threat ? target : ready ? w.time < numbers.baseAssault ? rallyPoint : target : undefined;
     p.aiState = retreat ? 'Recover' : threat ? 'Defend' : ready ? 'Attack' : 'Muster';
     if (!goal) continue;
@@ -134,7 +135,7 @@ export function stepAI(w: World, dt: number) {
     for (const r of w.regiments.filter(r => r.team === p.id)) {
       r.formation = r.index === 2 ? 'wedge' : threat && r.index === 0 ? 'wall' : 'line';
       r.engagement = r.index === 2 ? 'charge' : threat ? 'defensive' : 'aggressive';
-      r.priority = r.index === 2 ? 'ranged' : r.index === 1 && army.some(u => u.kind === 'musketeer') ? 'knight' : 'closest';
+      r.priority = r.index === 2 ? 'ranged' : r.index === 1 && army.some(u => unitDefinition(u.kind).unlock === 'musketeerBarracksTier') ? 'knight' : 'closest';
       const offset = retreat ? { x: 0, z: 0 } : r.index === 1 ? { x: -Math.sin(heading) * tuning.regimentOffset, z: -Math.cos(heading) * tuning.regimentOffset } : r.index === 2 ? { x: Math.cos(heading) * tuning.regimentOffset, z: -Math.sin(heading) * tuning.regimentOffset } : { x: 0, z: 0 };
       commandRegiment(w, p.id, r.index, retreat ? 'retreat' : 'advance', { x: goal.x + offset.x, z: goal.z + offset.z });
     }

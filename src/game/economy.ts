@@ -1,5 +1,5 @@
 import type { Balance, Cost } from './balance';
-import { MAP, trainableTroopKinds, isTroop, type Building, type TroopKind } from './config';
+import { trainableTroopKinds, isTroop, type Building, type TroopKind } from './config';
 import type { Player, World } from './types';
 import { notify, spawn } from './world';
 import { refreshStats } from './hero';
@@ -89,9 +89,9 @@ export function stepEconomy(w: World, dt: number) {
         const reason = recruitmentReason(p, kind, w.balance);
         if (reason) { skipped++; shortages.add(reason); continue; }
         if (!recruit(p, kind, w.balance)) continue;
-        const b = MAP.bases[p.id];
-        const pos = { x: b.x * 0.82 + ((count + i) % 5 - 2) * 1.8, z: b.z * 0.82 + Math.floor((count + i) % 10 / 5) * 1.8 };
-        spawn(w, p.id, kind, pos, prod.regiment); count++; spawned++;
+        const territory = w.map.territories[p.id];
+        const pos = territory.productionSpawns[(count + i) % territory.productionSpawns.length];
+        spawn(w, p.id, kind, { ...pos }, prod.regiment); count++; spawned++;
       }
     }
     prod.status = count >= w.balance.rules.armyCap ? `Army cap · ${w.balance.rules.armyCap} troops` : skipped ? `${spawned} raised · ${skipped} skipped (${[...shortages].join(', ')})` : `${spawned} raised last cycle`;

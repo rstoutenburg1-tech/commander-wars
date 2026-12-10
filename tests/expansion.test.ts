@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld } from '../src/game/world';
-import { MAP } from '../src/game/config';
+import { MAPS } from '../src/game/maps';
+const MAP = MAPS.default;
 import { equipItem, grantItem, unequipItem, buyItem, buyConsumable, sellItem, maxMana, startCraft, trainHero, abilityRank } from '../src/game/items';
 import { stepObjectives } from '../src/game/objectives';
 import { cast } from '../src/game/abilities';
