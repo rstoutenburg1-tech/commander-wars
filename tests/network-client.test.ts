@@ -78,8 +78,9 @@ test('delayed confirmations preserve newer orders and rapid roster changes exact
     socket.receive({ type: 'snapshot', world: server, ack: 4 });
     assert.equal(client.pendingCount, 0); assert.equal(reference.players[1].production.counts.archer, 2);
     const gold = reference.players[1].gold;
-    client.sendAction({ type: 'upgrade', building: 'forest' });
-    assert.equal(reference.players[1].gold, gold); assert.equal(reference.players[1].upgrades.length, 0);
+    const forestId = reference.structures.find(s => s.team === 1 && s.structure === 'forest')!.id;
+    client.sendAction({ type: 'upgradeStructure', id: forestId });
+    assert.equal(reference.players[1].gold, gold); assert.equal(reference.structures.find(s => s.id === forestId)!.construction, undefined);
     client.sendAction({ type: 'heroSetting', field: 'combatStyle', value: 'ranged' });
     assert.equal(reference.players[1].combatStyle, 'ranged');
     socket.receive({ type: 'actionResult', sequence: 6, accepted: false });
@@ -109,10 +110,11 @@ test('resume restores the same world and seat without opening a second match or 
     assert.equal(NetworkClient.savedSession()?.token, 'reservation');
     first.receive({ type: 'start', world: createWorld(), seat: 2 });
     const reference = client.world!; assert.equal(reference.localPlayer, 2); assert.equal(reference.networked, true);
-    client.sendAction({ type: 'upgrade', building: 'forest' });
-    assert.deepEqual(JSON.parse(first.sent.at(-1)!), { type: 'action', action: { type: 'upgrade', building: 'forest' }, sequence: 1 });
+    const forestId = client.world!.structures.find(s => s.team === 2 && s.structure === 'forest')!.id;
+    client.sendAction({ type: 'upgradeStructure', id: forestId });
+    assert.deepEqual(JSON.parse(first.sent.at(-1)!), { type: 'action', action: { type: 'upgradeStructure', id: forestId }, sequence: 1 });
     first.close(); assert.equal(client.status, 'reconnecting');
-    assert.equal(client.sendAction({ type: 'upgrade', building: 'quarry' }), false);
+    assert.equal(client.sendAction({ type: 'upgradeStructure', id: -1 }), false);
     client.reconnect();
     const resumed = FakeSocket.instances.at(-1)!;
     resumed.open(); assert.deepEqual(JSON.parse(resumed.sent[0]), { type: 'resume', code: 'ABC123', token: 'reservation' });
@@ -122,7 +124,7 @@ test('resume restores the same world and seat without opening a second match or 
     assert.equal(client.world, reference); assert.equal(reference.time, 100); assert.equal(reference.players[2].gold, 123);
     assert.equal(reference.localPlayer, 2); assert.equal(starts, 1);
     client.chooseTeam(1); assert.deepEqual(JSON.parse(resumed.sent.at(-1)!), { type: 'team', alliance: 1 });
-    client.sendAction({ type: 'upgrade', building: 'forest' });
+    client.sendAction({ type: 'upgradeStructure', id: forestId });
     assert.ok(JSON.parse(resumed.sent.at(-1)!).sequence > 1);
     client.disconnect(); assert.equal(NetworkClient.savedSession(), undefined);
     assert.equal(client.status, 'disconnected');

@@ -96,19 +96,19 @@ const defaultBalance = {
     "maxProductionReserve": 5000,
     "killBounty": 0.5,
     "incomeRates": {
-      "goldmine": [
+      "gold": [
         0,
         4,
         6,
         9
       ],
-      "forest": [
+      "wood": [
         0,
         1.2,
         2,
         3
       ],
-      "quarry": [
+      "ore": [
         0,
         0.9,
         1.5,
@@ -201,7 +201,7 @@ const defaultBalance = {
     "damageBonus": 1.25,
     "mitigation": 0.35
   },
-  "outposts": {
+  "territoryBuilds": {
     "barracks": {
       "cost": {
         "gold": 350,
@@ -1008,7 +1008,7 @@ const defaultBalance = {
       "siegeEnemyRadius": 18,
       "towerPrerequisiteTier": 2,
       "towerGoldThreshold": 1600,
-      "outpostBarracksGoldThreshold": 600,
+      "territoryBarracksGoldThreshold": 600,
       "retreatBaseFactor": 0.9,
       "regimentOffset": 8
     },

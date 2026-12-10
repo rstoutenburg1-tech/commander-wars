@@ -1,5 +1,7 @@
-import { TEAMS, type Building, type Kind } from '../game/config';
+import { TEAMS, type Kind } from '../game/config';
+import type { StructureId } from '../game/structure-registry';
 import { unitDefinition } from '../game/unit-registry';
+import { STRUCTURES } from '../game/structure-registry';
 
 export type AssetChoice = { asset: string; procedural: boolean; scale?: number; props?: string[]; type?: 'character' | 'keep' | 'gate' };
 
@@ -8,20 +10,17 @@ export function characterPropNodes(kind: Kind): string[] {
   return [...(unitDefinition(kind).model.visibleProps ?? [])];
 }
 
-const BUILDINGS: Record<Building, string> = {
-  base: unitDefinition('base').model.asset, barracks: 'building_barracks', crafting: 'building_blacksmith',
-  goldmine: 'building_mine', forest: 'building_lumbermill', quarry: 'building_tower_base',
-};
-
 export function assetForKind(kind: Kind): AssetChoice {
   const model = unitDefinition(kind).model;
   return { asset: model.asset, procedural: false, scale: model.scale, props: [...(model.props ?? [])], type: model.type };
 }
-export function assetForBuilding(building: Building, level: number, claimedOutpost = false): AssetChoice {
-  if (building === 'base' && claimedOutpost) return { asset: 'building_tower_A', procedural: false, props: level > 1 ? ['tier_flags'] : [] };
-  if (level === 0 && building !== 'base') return { asset: 'building_scaffolding', procedural: false };
-  if (building === 'base' && level === 0) return { asset: 'building_tower_A', procedural: false };
-  return { asset: BUILDINGS[building], procedural: false, props: level > 1 ? ['tier_flags', 'tier_towers'] : [] };
+export function assetForStructure(structure: StructureId, level: number): AssetChoice {
+  if (level === 0) return { asset: 'building_scaffolding', procedural: false };
+  return { asset: STRUCTURES[structure].asset, procedural: false, props: level > 1 ? ['tier_flags', 'tier_towers'] : [] };
+}
+export function assetForKeep(level: number, claimedTerritory = false): AssetChoice {
+  if (claimedTerritory) return { asset: 'building_tower_A', procedural: false, props: level > 1 ? ['tier_flags'] : [] };
+  return { asset: unitDefinition('base').model.asset, procedural: false, props: level > 1 ? ['tier_flags', 'tier_towers'] : [] };
 }
 
 export type AnimationInput = { moving: boolean; attacking: boolean; attackKind?: string; hit: boolean; dead: boolean; combatStyle: 'melee' | 'ranged'; twoHanded?: boolean };

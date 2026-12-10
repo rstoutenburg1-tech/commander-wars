@@ -1,30 +1,55 @@
-import { type Building } from './config';
-import type { MapDefinition } from './maps';
+import type { MapStructureSite } from './maps';
 import { mapTerritory } from './maps';
 import type { Point, Structure, World } from './types';
-import { buildingLevel } from './economy';
 import { localPlayer } from './match';
-import { hasUnitFlag } from './unit-registry';
-export const buildingNames: Record<Building, string> = { base: 'Keep', barracks: 'Barracks', crafting: 'Workshop', goldmine: 'Gold Mine', forest: 'Forest', quarry: 'Quarry' };
-export function buildingPosition(team: number, building: Building, map: MapDefinition): Point {
-  const territory = mapTerritory(map, team);
-  if (building === 'base') return { x: territory.base.x, z: territory.base.z };
-  const site = territory.structures.find(structure => structure.building === building);
-  if (!site) throw new Error(`Map has no ${building} structure site for territory ${team}`);
-  return { x: site.x, z: site.z };
-}
+import { STRUCTURES, hasStructureRole, structureDefinition, type Resource, type StructureId, type StructureRole } from './structure-registry';
+
+export const structureName = (id: StructureId) => STRUCTURES[id].name;
+
+export function structurePosition(entry: MapStructureSite): Point { return { x: entry.x, z: entry.z }; }
 
 export function createStructures(w: World, team: number) {
-  for (const building of Object.keys(buildingNames) as Building[]) {
-    const id = building === 'base' ? w.units.find(u => u.team === team && hasUnitFlag(u.kind, 'keep'))!.id : w.nextId++;
-    w.structures.push({ id, team, site: team, building, ...buildingPosition(team, building, w.map) });
+  for (const [siteIndex, site] of mapTerritory(w.map, team).structures.entries()) {
+    w.structures.push({ id: w.nextId++, team, site: team, siteIndex, structure: site.structure,
+      level: site.startingLevel ?? structureDefinition(site.structure).startingLevel, ...structurePosition(site),
+      ...(structureDefinition(site.structure).producesTroops ? { spawnTimer: w.balance.rules.spawnInterval } : {}) });
   }
 }
-export function structureLevel(w: World, s: Structure) {
-  const territory = w.territories[s.site];
-  return territory.captured ? s.building in territory.buildings ? territory.buildings[s.building as keyof typeof territory.buildings] : 0 : buildingLevel(w.players[s.team], s.building);
+
+export function playerStructureLevel(w: World, team: number, id: StructureId) {
+  return w.structures.filter(s => s.team === team && s.structure === id && w.balance.territoryRules[w.territories[s.site].kind].playerAggregates.includes('structureLevels'))
+    .reduce((max, s) => Math.max(max, s.level), 0);
 }
-export function selectedStructure(w: World, ids: Set<number>): Structure | undefined {
+export function playerStructureRoleLevel(w: World, team: number, role: StructureRole) {
+  return w.structures.filter(s => s.team === team && hasStructureRole(s.structure, role) && w.balance.territoryRules[w.territories[s.site].kind].playerAggregates.includes('structureLevels'))
+    .reduce((max, s) => Math.max(max, s.level), 0);
+}
+export function playerStructureIncomeLevel(w: World, team: number, resource: Resource) {
+  return w.structures.filter(s => s.team === team && STRUCTURES[s.structure].income === resource && w.balance.territoryRules[w.territories[s.site].kind].playerAggregates.includes('structureIncome'))
+    .reduce((max, s) => Math.max(max, s.level), 0);
+}
+export function homeStructure(w: World, team: number, id: StructureId) {
+  return w.structures.find(s => s.team === team && s.site === team && s.structure === id);
+}
+export function homeStructureForRole(w: World, team: number, role: StructureRole) {
+  return w.structures.find(s => s.team === team && s.site === team && hasStructureRole(s.structure, role));
+}
+
+export function selectedStructure(w: World, ids: Set<number>, territorySite?: number | null): Structure | undefined {
+  if (territorySite !== undefined && territorySite !== null) {
+    const territory = w.territories[territorySite];
+    if (territory && hasTerritoryPanel(w, territorySite) && territory.owner === localPlayer(w) && !w.players[localPlayer(w)].eliminated)
+      return w.structures.find(s => s.site === territorySite && s.team === territory.owner);
+  }
   if (ids.size !== 1) return;
-  return w.structures.find(s => ids.has(s.id) && s.team === localPlayer(w) && !w.players[localPlayer(w)].eliminated);
+  const team = localPlayer(w);
+  return w.structures.find(s => ids.has(s.id) && s.team === team && !w.players[team].eliminated);
+}
+
+export function structureById(w: World, id: number) { return w.structures.find(s => s.id === id); }
+export function territoryStructures(w: World, site: number) { return w.structures.filter(s => s.site === site); }
+
+export function hasTerritoryPanel(w: World, site: number) {
+  const territory = w.territories[site];
+  return !!territory && !!w.balance.territoryRules[territory.kind].territoryPanel;
 }

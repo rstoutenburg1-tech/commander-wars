@@ -1,5 +1,5 @@
 import type { World, Unit, Formation, Order, Point } from '../game/types';
-import { isTroop, type Building } from '../game/config';
+import { isTroop } from '../game/config';
 import { applyAction, type GameAction } from '../game/actions';
 import { localPlayer, enemies } from '../game/match';
 import { commandCard, GRID_KEYS, type Command, type CommandSlot, type GridKey, type PanelId } from '../game/command-card';
@@ -9,10 +9,12 @@ import { canGarrison, gatePosition } from '../game/gates';
 import { distance } from '../game/math';
 import type { Battlefield } from './battlefield';
 import { hasUnitFlag, isArmyUnit } from '../game/unit-registry';
+import { structureIdsForRole, type StructureId } from '../game/structure-registry';
+import { hasTerritoryPanel } from '../game/structures';
 
 /** A command waiting for a left-click on the battlefield. */
 export type Targeting = 'move' | 'attackMove';
-/** What the info panel and command card describe: the unit/building selection, or a gate (gates are not units you own). */
+/** What the info panel and command card describe: a Unit or Structure selection, or a gate (gates are not units you own). */
 export type SelectionView = 'selection' | 'gate';
 
 const DOUBLE_CLICK_MS = 350;
@@ -40,6 +42,7 @@ export class Input {
   /** The pop-up window that is open, if any. */
   panel: PanelId | null = null;
   activeGateSite = 0;
+  selectedTerritorySite: number | null = null;
   /** Enemy under the mouse, highlighted while targeting. */
   hoverTarget?: number;
   /** Fires after any change the command card should show at once. */
@@ -161,8 +164,8 @@ export class Input {
     }
     if (k === ' ') this.focusSelection();
     if (k === '0') this.selectArmy();
-    if (k === 'b') this.selectBuilding('barracks');
-    if (k === 'k') this.selectBuilding('base');
+    if (k === 'b') this.selectStructure(structureIdsForRole('producesTroops')[0]);
+    if (k === 'k') this.selectKeep();
     if (['+', '=', '-'].includes(k)) view.setZoom(view.zoom * (k === '-' ? 1.2 : 1 / 1.2));
     if (k === 'pause' && !this.w.networked && this.w.winner === null) this.dispatch({ type: 'pause' });
     if (k === 'escape') {
@@ -175,7 +178,7 @@ export class Input {
 
   // ── Command card ────────────────────────────────────────────────────────
   card(): CommandSlot[] {
-    return commandCard(this.w, this.team, { ids: this.selected, regiments: [...this.regiments], gateSite: this.selectionView === 'gate' ? this.activeGateSite : undefined });
+    return commandCard(this.w, this.team, { ids: this.selected, regiments: [...this.regiments], gateSite: this.selectionView === 'gate' ? this.activeGateSite : undefined, territorySite: this.selectedTerritorySite ?? undefined });
   }
   /** Run the command in grid position `key`, if the selection has one and it is available. */
   pressGrid(key: GridKey, shift = false) {
@@ -200,11 +203,12 @@ export class Input {
       case 'rejoin': this.dispatch({ type: 'rejoin', ids: [...this.selected] }); break;
       case 'ability': this.dispatch({ type: 'ability', ability: command.ability }); break;
       case 'panel': this.panel = command.panel; break;
-      case 'upgrade': this.dispatch({ type: 'upgrade', building: command.building }); break;
+      case 'upgradeStructure': this.dispatch({ type: 'upgradeStructure', id: command.id }); break;
+      case 'upgradeKeep': this.dispatch({ type: 'upgradeKeep' }); break;
       case 'troop': this.dispatch({ type: 'roster', kind: command.kind, delta: shift ? -1 : 1 }); break;
       case 'support': this.dispatch({ type: 'support', support: command.support }); break;
       case 'gate': this.dispatch({ type: 'gate', action: command.action, site: command.site }); if (command.action === 'repair') this.selectGate(command.site, false); break;
-      case 'outpost': this.dispatch({ type: 'outpost', site: command.site, building: command.building }); break;
+      case 'territoryRegiment': this.dispatch({ type: 'territoryRegiment', site: command.site, index: command.index }); break;
     }
   }
   setTargeting(mode: Targeting | null) {
@@ -288,8 +292,16 @@ export class Input {
 
   // ── Selection ───────────────────────────────────────────────────────────
   private clickSelect(x: number, y: number, shift: boolean, ctrl: boolean) {
-    const id = this.view.pick(x, y), w = this.w;
-    const unit = w.units.find(u => u.id === id && u.hp > 0 && u.team === this.team);
+    const target = this.view.pickTarget(x, y), id = target.id, w = this.w;
+    if (target.territorySite !== undefined) {
+      this.lastClick = undefined;
+      if (!shift) {
+        if (w.territories[target.territorySite]?.owner === this.team) this.selectTerritory(target.territorySite, false);
+        else { this.resetSelection(); this.selectionView = 'selection'; }
+      }
+      return;
+    }
+    const unit = w.units.find(u => u.id === id && u.team === this.team && u.hp > 0);
     const structure = w.structures.find(s => s.id === id && s.team === this.team);
     const gate = w.gates.find(g => g.id === id && g.owner === this.team);
     const soldier = unit && isArmyUnit(unit.kind) ? unit : undefined;
@@ -307,10 +319,11 @@ export class Input {
       // Shift+click toggles soldiers in and out of the current group.
       this.regiments.clear(); this.activeRegiment = null;
       if (this.selected.has(soldier.id)) this.selected.delete(soldier.id); else this.selected.add(soldier.id);
-      for (const s of w.structures) this.selected.delete(s.id);
+      this.dropStructureSelection();
       this.selectionView = 'selection'; return;
     }
     if (shift && !soldier) return;
+    if (unit && hasUnitFlag(unit.kind, 'keep')) { this.selectKeep(); return; }
     this.resetSelection();
     if (gate) { if (unit) this.selected.add(gate.id); this.activeGateSite = gate.site; this.selectionView = 'gate'; return; }
     if (soldier) { this.selected.add(soldier.id); this.selectionView = 'selection'; return; }
@@ -322,12 +335,17 @@ export class Input {
     // view.screen projects each unit where it is drawn, including online prediction.
     const units = unitsInRect(this.w.units, this.team, rect, u => this.view.screen(u));
     if (!shift) this.resetSelection();
-    else { this.regiments.clear(); this.activeRegiment = null; for (const s of this.w.structures) this.selected.delete(s.id); }
+    else { this.regiments.clear(); this.activeRegiment = null; this.dropStructureSelection(); }
     for (const u of units) this.selected.add(u.id);
     const only = this.w.units.filter(u => this.selected.has(u.id));
     this.selectionView = 'selection';
   }
-  private resetSelection() { this.selected.clear(); this.regiments.clear(); this.activeRegiment = null; }
+  private dropStructureSelection() {
+    for (const s of this.w.structures) this.selected.delete(s.id);
+    for (const u of this.w.units) if (hasUnitFlag(u.kind, 'keep')) this.selected.delete(u.id);
+    this.selectedTerritorySite = null;
+  }
+  private resetSelection() { this.selected.clear(); this.regiments.clear(); this.activeRegiment = null; this.selectedTerritorySite = null; }
   clearSelection() { this.resetSelection(); this.setTargeting(null); this.selectionView = 'selection'; }
   /** Troop-list portrait click: select just that unit, or with Shift drop it from the group. */
   selectUnit(id: number, remove = false) {
@@ -339,7 +357,7 @@ export class Input {
   private refreshSelection() {
     const w = this.w;
     for (const id of this.selected) {
-      if (!w.units.some(u => u.id === id && u.hp > 0 && u.team === this.team) && !w.structures.some(s => s.id === id && s.team === this.team)) this.selected.delete(id);
+      if (!w.units.some(u => u.id === id && u.team === this.team && u.hp > 0) && !w.structures.some(s => s.id === id && s.team === this.team)) this.selected.delete(id);
     }
     for (const index of this.regiments) for (const u of regimentMembers(w, this.team, index)) this.selected.add(u.id);
   }
@@ -347,9 +365,14 @@ export class Input {
     this.resetSelection(); this.setTargeting(null); this.selectionView = 'selection';
     const u = this.w.units.find(u => u.team === this.team && hasUnitFlag(u.kind, 'hero') && u.hp > 0); if (u) this.selected.add(u.id);
   }
-  selectBuilding(building: Building) {
+  selectKeep() {
     this.resetSelection(); this.setTargeting(null); this.selectionView = 'selection';
-    const s = this.w.structures.find(s => s.team === this.team && s.site === this.team && s.building === building);
+    const keep = this.w.units.find(u => u.team === this.team && hasUnitFlag(u.kind, 'keep') && u.hp > 0);
+    if (keep && !this.w.players[this.team].eliminated) this.selected.add(keep.id);
+  }
+  selectStructure(structure: StructureId) {
+    this.resetSelection(); this.setTargeting(null); this.selectionView = 'selection';
+    const s = this.w.structures.find(s => s.team === this.team && s.site === this.team && s.structure === structure);
     if (s && !this.w.players[this.team].eliminated) this.selected.add(s.id);
   }
   selectGate(site = this.team, focus = true) {
@@ -358,10 +381,11 @@ export class Input {
     if (this.w.units.some(u => u.id === g.id && u.hp > 0)) this.selected.add(g.id);
     if (focus) this.focus(gatePosition(site, this.w.map), 45);
   }
-  selectTerritory(site: number) {
-    const t = this.w.territories[site], s = this.w.structures.find(s => s.site === site && s.building === 'base');
-    if (!t?.captured || t.owner !== this.team || !s) return;
-    this.resetSelection(); this.setTargeting(null); this.selectionView = 'selection'; this.selected.add(s.id); this.focus(s, 65);
+  selectTerritory(site: number, focus = true) {
+    const t = this.w.territories[site], keep = this.w.map.territories[site]?.base;
+    if (!t || !hasTerritoryPanel(this.w, site) || t.owner !== this.team || !this.w.structures.some(s => s.site === site && s.team === this.team) || !keep) return;
+    this.resetSelection(); this.selectedTerritorySite = site; this.setTargeting(null); this.selectionView = 'selection';
+    if (focus) this.focus(keep, 65);
   }
   selectArmy() {
     this.resetSelection(); this.selectionView = 'selection';
@@ -372,7 +396,7 @@ export class Input {
     if (index < 0 || index >= this.w.balance.rules.regimentCount) return;
     this.selectionView = 'selection';
     if (!add) this.resetSelection();
-    for (const s of this.w.structures) this.selected.delete(s.id);
+    this.dropStructureSelection();
     this.activeRegiment = index; this.regiments.add(index); this.refreshSelection();
   }
   assignRegiment(index: number) {
@@ -386,6 +410,7 @@ export class Input {
   // ── Camera ──────────────────────────────────────────────────────────────
   private focus(point: Point, zoom: number) { this.view.setZoom(zoom); this.view.center(point); }
   focusSelection() {
+    if (this.selectedTerritorySite !== null) { this.view.center(this.w.map.territories[this.selectedTerritorySite].base); return; }
     const units = this.w.units.filter(u => this.selected.has(u.id) && u.hp > 0);
     const site = this.w.structures.find(s => this.selected.has(s.id));
     const point = units.length ? { x: units.reduce((sum, u) => sum + u.x, 0) / units.length, z: units.reduce((sum, u) => sum + u.z, 0) / units.length } : site ?? this.w.units.find(u => u.team === this.team && hasUnitFlag(u.kind, 'hero'));

@@ -7,7 +7,7 @@ import { inSafeZone } from './objectives';
 import { walkable, projectWalkable } from './navigation';
 import { abilityRank, equipmentBonuses } from './items';
 import { blockingGate, moveWithGates, leaveTower } from './gates';
-import { captureTerritory } from './outposts';
+import { captureTerritory } from './territories';
 import { allied, enemies, localPlayer, updateVictory } from './match';
 import type { Player } from './types';
 import { hasUnitFlag, isRangedTroopDefinition, isStructureUnit, statsFor, unitDefinition } from './unit-registry';

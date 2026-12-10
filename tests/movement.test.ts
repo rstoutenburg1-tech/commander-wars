@@ -5,7 +5,8 @@ import { command, commandRegiment } from '../src/game/commands';
 import { stepRegiments, setSelectionFormation, gatherArmy } from '../src/game/formations';
 import { stepCombat } from '../src/game/combat';
 import { stepEconomy } from '../src/game/economy';
-import { captureTerritory, stepOutposts } from '../src/game/outposts';
+import { captureTerritory } from '../src/game/territories';
+import { stepTerritory } from '../src/game/economy';
 import { distance } from '../src/game/math';
 
 function setup() {
@@ -103,8 +104,9 @@ test('home and captured barracks waves use the regiment destination instead of t
   commandRegiment(w, 0, 8, 'move', destination);
   const firstId = w.nextId;
   stepEconomy(w, .05);
-  captureTerritory(w, 1, 0); const t = w.territories[1]; t.buildings.barracks = 1; t.regiment = 8; t.spawnTimer = 0;
-  stepOutposts(w, .05);
+  captureTerritory(w, 1, 0); const t = w.territories[1]; t.regiment = 8;
+  const barracks = w.structures.find(s => s.site === 1 && s.structure === 'barracks')!; barracks.level = 1; barracks.spawnTimer = 0;
+  stepTerritory(w, 1, .05);
   const recruits = w.units.filter(u => u.team === 0 && u.id >= firstId);
   assert.equal(recruits.length, p.production.counts.footman * 2);
   assert.ok(recruits.every(u => u.regiment === 8 && u.order === 'move' && distance(u.goal, destination) < 12));

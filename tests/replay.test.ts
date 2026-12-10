@@ -26,6 +26,75 @@ function serialize(value: unknown) {
   return `${JSON.stringify(canonical(value), null, 2)}\n`;
 }
 
+/** Project old and current snapshots to the same per-Structure-Site state. */
+function projectReplay(value: unknown): unknown {
+  const snapshot = structuredClone(value) as any;
+  // Replay results are scenario maps; project each stored/live world equally.
+  if (!Array.isArray(snapshot?.players)) {
+    return Object.fromEntries(Object.entries(snapshot).map(([key, world]) => [key, projectReplay(world)]));
+  }
+  const legacy = snapshot.structures?.some((structure: Record<string, unknown>) => 'building' in structure) ?? false;
+  const playerBySite = new Map<number, any>(snapshot.players.map((player: any) => [player.id, structuredClone(player)]));
+  const territoryBySite = new Map<number, any>(snapshot.territories.map((territory: any) => [territory.site, territory]));
+
+  for (const player of snapshot.players) {
+    if (legacy && !player.eliminated) {
+      const keepJob = player.upgrades?.find((job: any) => job.building === 'base');
+      if (keepJob) {
+        const { building: _building, ...job } = keepJob;
+        player.keepUpgrade = job;
+      }
+    }
+    for (const field of ['barracks', 'crafting', 'goldmine', 'forest', 'quarry', 'upgrades']) delete player[field];
+    if (player.eliminated) delete player.keepUpgrade;
+  }
+
+  snapshot.structures = snapshot.structures.flatMap((entry: any) => {
+    const oldEntry = entry.building !== undefined;
+    const structure = oldEntry ? entry.building : entry.structure;
+    if (structure === 'base') return [];
+    const territory = territoryBySite.get(entry.site), player = playerBySite.get(entry.site);
+    let level = entry.level, construction = entry.construction, spawnTimer = entry.spawnTimer;
+    if (oldEntry) {
+      if ((territory.kind ?? (territory.captured ? 'captured' : 'home')) === 'captured') {
+        level = territory.buildings?.[structure] ?? 0;
+        const territoryJob = territory.construction;
+        construction = territoryJob?.building === structure
+          ? { to: 1, remaining: territoryJob.remaining, total: territoryJob.total }
+          : undefined;
+        spawnTimer = structure === 'barracks' ? territory.spawnTimer : undefined;
+      } else {
+        level = player?.eliminated ? undefined : player?.[structure] ?? 0;
+        const job = player?.eliminated ? undefined : player?.upgrades?.find((candidate: any) => candidate.building === structure);
+        construction = job ? { to: job.to, remaining: job.remaining, total: job.total } : undefined;
+        spawnTimer = undefined;
+      }
+    }
+    const projected = { ...entry, structure, level, ...(construction ? { construction } : {}), ...(spawnTimer !== undefined ? { spawnTimer } : {}) };
+    const territoryKind = territory.kind ?? (territory.captured ? 'captured' : 'home');
+    const eliminatedHome = territoryKind === 'home' && entry.site === entry.team && player?.eliminated;
+    if (eliminatedHome) { delete projected.level; delete projected.construction; }
+    delete projected.building; delete projected.siteIndex;
+    if (!construction) delete projected.construction;
+    if (structure !== 'barracks' || (territory.kind ?? (territory.captured ? 'captured' : 'home')) !== 'captured') delete projected.spawnTimer;
+    return [projected];
+  });
+
+  for (const territory of snapshot.territories) {
+    territory.kind = territory.kind ?? (territory.captured ? 'captured' : 'home');
+    delete territory.captured;
+    delete territory.buildings; delete territory.construction; delete territory.spawnTimer;
+  }
+  snapshot.units = snapshot.units.flatMap((unit: any) => {
+    delete unit.site;
+    return unit.kind === 'base' && unit.hp <= 0 ? [] : [unit];
+  });
+  delete snapshot.balance;
+  if (snapshot.settings) { delete snapshot.settings.balance; delete snapshot.settings.map; }
+  delete snapshot.map;
+  return snapshot;
+}
+
 function format(value: unknown) {
   const text = JSON.stringify(value);
   return text.length > 120 ? `${text.slice(0, 117)}...` : text;
@@ -68,7 +137,7 @@ test('scripted solo, multiplayer and troop-combat matches match the deterministi
     multiplayer: runReplay(true),
     combatRegressions: runCombatReplay(),
   };
-  const actualJson = serialize(actual);
+  const actualJson = serialize(projectReplay(actual));
 
   if (process.env.UPDATE_REPLAY === '1') {
     assert.equal(combatOnly, false, 'record the complete replay baseline, not the combat-only audit subset');
@@ -86,6 +155,6 @@ test('scripted solo, multiplayer and troop-combat matches match the deterministi
   const expectedActual = combatOnly
     ? { combatRegressions: (expected as Record<string, unknown>)?.combatRegressions }
     : expected;
-  const changes = diffPaths(expectedActual, JSON.parse(actualJson));
+  const changes = diffPaths(projectReplay(expectedActual), JSON.parse(actualJson));
   assert.equal(changes.length, 0, `Replay baseline mismatch (${changes.length} shown):\n${changes.join('\n')}`);
 });

@@ -1,13 +1,15 @@
-import { isTroop, type Building } from './config';
+import { isTroop } from './config';
+import type { StructureId } from './structure-registry';
 import { trainableTroopKinds } from './unit-registry';
 import type { Player, Unit, World } from './types';
 import { distance } from './math';
-import { buildingLevel, cycleCost, resourceIncome, startUpgrade, unlocked } from './economy';
+import { cycleCost, resourceIncome, startKeepUpgrade, startStructureUpgrade, structureUpgradeSpec, unlocked } from './economy';
+import { hasTerritoryPanel, homeStructure, homeStructureForRole, playerStructureIncomeLevel, playerStructureLevel, playerStructureRoleLevel } from './structures';
+import { STRUCTURES, structureForIncome, structureIdsForRole, type StructureRole } from './structure-registry';
 import { cast } from './abilities';
 import { commandRegiment } from './commands';
 import { trainSkill } from './skills';
 import { toggleGate, buildTower, gatePosition, garrisonUnit, leaveTower } from './gates';
-import { buildOutpost } from './outposts';
 import { startCraft } from './items';
 import { useSupport } from './support';
 import { enemies } from './match';
@@ -25,51 +27,64 @@ function composition(w: World, p: Player, visible: Unit[]) {
   const cavalry = visible.filter(u => hasUnitFlag(u.kind, 'cavalry')).length;
   const infantry = visible.filter(u => hasUnitFlag(u.kind, 'frontline')).length;
   if (w.balance.aiDifficulties[p.difficulty].adapt) {
-    if (cavalry >= tuning.cavalryAdaptThreshold && unlocked(p, 'musketeer', w.balance)) Object.assign(counts, tuning.cavalryAdaptComposition);
-    else if (ranged >= tuning.rangedAdaptThreshold && unlocked(p, 'knight', w.balance)) Object.assign(counts, tuning.rangedAdaptComposition);
+    if (cavalry >= tuning.cavalryAdaptThreshold && unlocked(w, p.id, 'musketeer')) Object.assign(counts, tuning.cavalryAdaptComposition);
+    else if (ranged >= tuning.rangedAdaptThreshold && unlocked(w, p.id, 'knight')) Object.assign(counts, tuning.rangedAdaptComposition);
     else if (infantry >= tuning.infantryAdaptThreshold && infantry > ranged + cavalry) Object.assign(counts, tuning.infantryAdaptComposition);
   }
   const fallback = trainableTroopKinds().find(kind => hasUnitFlag(kind, 'frontline')) ?? trainableTroopKinds()[0];
-  for (const kind of trainableTroopKinds()) if (!unlocked(p, kind, w.balance)) {
+  for (const kind of trainableTroopKinds()) if (!unlocked(w, p.id, kind)) {
     counts[fallback] += counts[kind] ?? 0; counts[kind] = 0;
   }
   return counts;
 }
 
-function nextBuilding(w: World, p: Player, wave: ReturnType<typeof cycleCost>): Building | undefined {
+function nextStructure(w: World, p: Player, wave: ReturnType<typeof cycleCost>): StructureId | 'base' | undefined {
   const tuning = w.balance.tuning.ai, elapsed = w.time / w.balance.aiDifficulties[p.difficulty].upgradeDelay;
-  const available = (b: Building) => {
-    const spec = w.balance.upgrades[b][buildingLevel(p, b) + 1];
-    return spec && spec.requiresTier <= p.tier && !p.upgrades.some(j => j.building === b);
+  const troopProducer = structureIdsForRole('producesTroops')[0];
+  const workshop = structureIdsForRole('workshop')[0];
+  const goldProducer = structureForIncome('gold')!;
+  const available = (b: StructureId | 'base') => {
+    if (b === 'base') return w.balance.keepUpgrades[p.tier + 1] && !p.keepUpgrade;
+    const site = homeStructure(w, p.id, b), spec = site && structureUpgradeSpec(w, site);
+    return spec && (spec.requiresTier === undefined || spec.requiresTier <= p.tier) && !site.construction;
   };
-  for (const b of ['forest', 'quarry', 'crafting'] as const) if (!p[b] && available(b)) return b;
-  if (p.upgrades.length) return;
-  if (p.goldmine < Math.min(tuning.maxResourceTier, p.tier) && available('goldmine')) return 'goldmine';
+  const availableRole = (role: StructureRole) => {
+    const site = homeStructureForRole(w, p.id, role), spec = site && structureUpgradeSpec(w, site);
+    return spec && (spec.requiresTier === undefined || spec.requiresTier <= p.tier) && !site.construction;
+  };
+  for (const b of ['forest', 'quarry', 'crafting'] as const) if (!playerStructureLevel(w, p.id, b) && available(b)) return b;
+  if (p.keepUpgrade || w.structures.some(site => site.team === p.id && w.balance.territoryRules[w.territories[site.site].kind].playerAggregates.includes('structureLevels') && site.construction)) return;
+  const goldLevel = playerStructureIncomeLevel(w, p.id, 'gold');
+  if (goldLevel < Math.min(tuning.maxResourceTier, p.tier) && available(goldProducer)) return goldProducer;
   const income = resourceIncome(w, p);
-  for (const [building, resource] of [['forest', 'wood'], ['quarry', 'ore']] as const) {
-    if (available(building) && (wave[resource] * tuning.waveResourceFactor > income[resource] * 60 * tuning.productionSafetyFactor || p[building] < Math.min(p.tier, tuning.maxResourceTier))) return building;
+  for (const resource of ['wood', 'ore'] as const) {
+    const structure = structureForIncome(resource)!;
+    if (available(structure) && (wave[resource] * tuning.waveResourceFactor > income[resource] * 60 * tuning.productionSafetyFactor || playerStructureLevel(w, p.id, structure) < Math.min(p.tier, tuning.maxResourceTier))) return structure;
   }
   const unlockTiers = [...new Set(trainableTroopKinds().flatMap(kind => {
     const unlock = unitDefinition(kind).unlock;
     return unlock ? [Number(w.balance.tuning.economy[unlock])] : [];
   }))].sort((a, b) => a - b);
-  const nextUnlockTier = unlockTiers.find(tier => p.barracks < tier);
+  const barracks = playerStructureRoleLevel(w, p.id, 'producesTroops');
+  const nextUnlockTier = unlockTiers.find(tier => barracks < tier);
   const firstUnlockTier = unlockTiers[0];
-  if (nextUnlockTier !== undefined && available('barracks') && (nextUnlockTier === firstUnlockTier
+  if (nextUnlockTier !== undefined && availableRole('producesTroops') && (nextUnlockTier === firstUnlockTier
     ? elapsed > (p.id === tuning.earlyBarracksSeat ? tuning.earlyBarracksSeatDelay : tuning.earlyBarracksDefaultDelay)
-    : p.tier >= tuning.basePrerequisiteTier && elapsed > (p.id === tuning.lateBarracksSeat ? tuning.lateBarracksSeatDelay : tuning.lateBarracksDefaultDelay))) return 'barracks';
-  if (p.crafting < tuning.craftingTierTwo && p.tier >= tuning.basePrerequisiteTier && elapsed > tuning.craftingTierTwoDelay && available('crafting')) return 'crafting';
-  if (p.tier < tuning.maxBaseTier && elapsed > p.tier * tuning.baseTierDelay + p.id * tuning.seatUpgradeDelay && p.crafting && p.barracks >= p.tier && available('base')) return 'base';
+    : p.tier >= tuning.basePrerequisiteTier && elapsed > (p.id === tuning.lateBarracksSeat ? tuning.lateBarracksSeatDelay : tuning.lateBarracksDefaultDelay))) return troopProducer;
+  if (playerStructureRoleLevel(w, p.id, 'workshop') < tuning.craftingTierTwo && p.tier >= tuning.basePrerequisiteTier && elapsed > tuning.craftingTierTwoDelay && availableRole('workshop')) return workshop;
+  if (p.tier < tuning.maxBaseTier && elapsed > p.tier * tuning.baseTierDelay + p.id * tuning.seatUpgradeDelay && playerStructureRoleLevel(w, p.id, 'workshop') && barracks >= p.tier && available('base')) return 'base';
 }
 
 function planEconomy(w: World, p: Player, visible: Unit[]) {
   const tuning = w.balance.tuning.ai;
   p.production.counts = composition(w, p, visible);
-  const wave = cycleCost(p, w.balance), income = resourceIncome(w, p), building = nextBuilding(w, p, wave);
-  const saving = building ? w.balance.upgrades[building][buildingLevel(p, building) + 1].cost : undefined;
+  const wave = cycleCost(w, p), income = resourceIncome(w, p), structure = nextStructure(w, p, wave);
+  const current = structure === 'base' ? p.tier : structure ? homeStructure(w, p.id, structure)?.level ?? 0 : 0;
+  const saving = structure === 'base' ? w.balance.keepUpgrades[current + 1]?.cost
+    : structure ? homeStructure(w, p.id, structure) && structureUpgradeSpec(w, homeStructure(w, p.id, structure)!, current + 1)?.cost : undefined;
   p.production.reserve = Math.max(tuning.productionReserveFloor, saving?.gold ?? 0);
-  const sites = 1 + w.territories.filter(t => t.captured && t.owner === p.id && t.buildings.barracks).length;
-  p.production.interval = p.upgrades.some(j => j.building === 'base') || p.gold < tuning.lowGoldProductionThreshold ||
+  const sites = w.structures.filter(s => s.team === p.id && s.level > 0 && STRUCTURES[s.structure].producesTroops).length;
+  p.production.interval = !!p.keepUpgrade || p.gold < tuning.lowGoldProductionThreshold ||
     wave.gold * sites / w.balance.rules.spawnInterval > income.gold * tuning.productionIncomeSafetyFactor || wave.wood * sites / w.balance.rules.spawnInterval > income.wood || wave.ore * sites / w.balance.rules.spawnInterval > income.ore ? w.balance.tuning.ai.fallbackInterval : w.balance.rules.spawnInterval;
   // Save construction materials before repeating expensive troops; gold-only
   // infantry keeps reinforcements coming while the workshop/economy develops.
@@ -80,9 +95,10 @@ function planEconomy(w: World, p: Player, visible: Unit[]) {
         p.production.counts[fallback] += p.production.counts[kind]; p.production.counts[kind] = 0;
       }
     }
-    startUpgrade(w, p.id, building!);
+    if (structure === 'base') startKeepUpgrade(w, p.id);
+    else if (structure) { const site = homeStructure(w, p.id, structure); if (site) startStructureUpgrade(w, p.id, site.id); }
   }
-  if (!building && !p.craft && w.time > tuning.craftDelay && p.gold > tuning.craftGoldThreshold && p.wood > tuning.craftWoodThreshold && p.ore > tuning.craftOreThreshold) startCraft(w, p.id, p.id === 2 ? 'sword' : 'armor');
+  if (!structure && !p.craft && w.time > tuning.craftDelay && p.gold > tuning.craftGoldThreshold && p.wood > tuning.craftWoodThreshold && p.ore > tuning.craftOreThreshold) startCraft(w, p.id, p.id === 2 ? 'sword' : 'armor');
 }
 
 export function stepAI(w: World, dt: number) {
@@ -117,11 +133,16 @@ export function stepAI(w: World, dt: number) {
       if (!threat && u.garrison !== undefined) leaveTower(w, u);
       if (threat && hasUnitFlag(u.kind, 'aiGarrison')) garrisonUnit(w, p.id, u.id, p.id);
     }
-    for (const t of w.territories.filter(t => t.captured && t.owner === p.id)) {
-      if (!t.buildings.goldmine) buildOutpost(w, t.site, 'goldmine', p.id);
-      else if (!t.buildings.forest) buildOutpost(w, t.site, 'forest', p.id);
-      else if (!t.buildings.quarry) buildOutpost(w, t.site, 'quarry', p.id);
-      else if (!t.buildings.barracks && p.gold > tuning.outpostBarracksGoldThreshold) buildOutpost(w, t.site, 'barracks', p.id);
+    const capturedBuildOrder: StructureId[] = ['goldmine', 'forest', 'quarry', 'barracks'];
+    for (const t of w.territories.filter(t => hasTerritoryPanel(w, t.site) && t.owner === p.id)) {
+      const sites = w.structures.filter(s => s.site === t.site && s.team === p.id);
+      for (const structure of capturedBuildOrder) {
+        const site = sites.find(candidate => candidate.structure === structure);
+        if (site && !site.level && (!STRUCTURES[structure].producesTroops || p.gold > tuning.territoryBarracksGoldThreshold)) {
+          startStructureUpgrade(w, p.id, site.id);
+          break;
+        }
+      }
     }
     // Staging stays outside the neutral boss leash; automatic tracking does not
     // attack that boss without an explicit order.

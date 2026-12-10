@@ -1,8 +1,8 @@
-import { ITEMS, SKILLS, TEAMS, SHOP_TOMES, TARGET_PRIORITIES, isTroop, ranks, trainableTroopKinds, type Ability, type Building, type SkillId, type TroopKind, type ItemId, type ItemSlot, type OutpostBuilding, type Support } from '../game/config';
+import { ITEMS, SKILLS, TEAMS, SHOP_TOMES, TARGET_PRIORITIES, isTroop, ranks, trainableTroopKinds, type Ability, type SkillId, type TroopKind, type ItemId, type ItemSlot, type Support } from '../game/config';
 import { troopRoleDescription } from '../game/balance-text';
-import { buildingLevel, cycleCost, costText, productionBurn, resourceIncome, unlocked } from '../game/economy';
+import { cycleCost, costText, productionBurn, resourceIncome, unlocked } from '../game/economy';
 import { skillPoints, skillReason, activeSlots } from '../game/skills';
-import { buildingNames, selectedStructure } from '../game/structures';
+import { hasTerritoryPanel, playerStructureRoleLevel, selectedStructure } from '../game/structures';
 import { refreshStats, xpRequired } from '../game/hero';
 import { inSafeZone } from '../game/objectives';
 import { spawn } from '../game/world';
@@ -16,10 +16,12 @@ import type { Balance } from '../game/balance';
 import type { Input } from '../view/input';
 import type { Battlefield } from '../view/battlefield';
 import { heroProgressionPanel, equipmentPanel, merchantPanel, workshopPanel } from './hero-panels';
-import { gatePanel, territoriesPanel, outpostPanel, updateGatePanel, updateOutpostPanel } from './territory-panels';
+import { gatePanel, territoriesPanel, territoryPanel, updateGatePanel, updateTerritoryPanel } from './territory-panels';
 import { CommandCardView } from './command-card';
 import { Minimap } from './minimap';
 import { Tooltip, escapeHtml } from './tooltip';
+import { structureSelectionHudState } from './structure-display';
+import { STRUCTURES, type StructureId } from '../game/structure-registry';
 import { GameMenu, savedQuality } from './game-menu';
 import { hasUnitFlag, isArmyUnit, unitDefinition, unitHudInfo } from '../game/unit-registry';
 
@@ -28,24 +30,18 @@ const setBar = (id: string, value: number, max: number) => { const e = document.
 const pct = (value: number, max: number) => `${Math.max(0, Math.min(100, max ? value / max * 100 : 0)).toFixed(0)}%`;
 
 /** Symbols stand in for portraits until the graphics update brings real ones. */
-const GLYPH: Record<string, string> = {
-  barracks: '⚑', crafting: '⚒', goldmine: '◆', forest: '♣', quarry: '▲',
-};
+const GLYPH: Record<string, string> = Object.fromEntries(Object.values(STRUCTURES).map(definition => [definition.id, definition.quickSelectGlyph]));
 const unitName = (kind: string) => unitHudInfo(kind).name;
 const unitNoun = (kind: string) => unitDefinition(kind).hud.noun ?? kind;
 const unitPlural = (kind: string) => unitDefinition(kind).hud.plural ?? `${unitName(kind).toLowerCase()}s`;
 const PANEL_TITLES: Record<PanelId, string> = {
   hero: 'Hero · skills & training', items: 'Hero · equipment', merchant: 'Merchant', workshop: 'Workshop', production: 'Barracks · production',
-  regiment: 'Regiment settings', gate: 'Gate & tower', outpost: 'Captured territory', territories: 'Captured bases', objectives: 'Central objectives',
+  regiment: 'Regiment settings', gate: 'Gate & tower', territory: 'Captured territory', territories: 'Captured bases', objectives: 'Central objectives',
 };
 /** Quick-select buttons beside the command card. */
 const BASE_BUTTONS: { attr: string; glyph: string; tip: string }[] = [
-  { attr: 'data-select="base"', glyph: unitDefinition('base').hud.portrait, tip: 'Keep (K): upgrades and technology' },
-  { attr: 'data-select="barracks"', glyph: GLYPH.barracks, tip: 'Barracks (B): troop waves' },
-  { attr: 'data-select="crafting"', glyph: GLYPH.crafting, tip: 'Workshop: gear and army supplies' },
-  { attr: 'data-select="goldmine"', glyph: GLYPH.goldmine, tip: 'Gold mine' },
-  { attr: 'data-select="forest"', glyph: GLYPH.forest, tip: 'Forest' },
-  { attr: 'data-select="quarry"', glyph: GLYPH.quarry, tip: 'Quarry' },
+  { attr: 'data-select-keep', glyph: unitDefinition('base').hud.portrait, tip: 'Keep (K): upgrades and technology' },
+  ...Object.values(STRUCTURES).map(definition => ({ attr: `data-select="${definition.id}"`, glyph: definition.quickSelectGlyph, tip: definition.quickSelectTip })),
   { attr: 'data-action="gate"', glyph: unitDefinition('gate').hud.portrait, tip: 'Your gate and tower' },
   { attr: 'data-panel="territories"', glyph: '⚐', tip: 'Captured bases' },
   { attr: 'data-panel="merchant"', glyph: '⚖', tip: 'Merchant: buy, sell and tomes' },
@@ -94,7 +90,7 @@ export class HUD {
   speed = 1; editingRegiment = 0;
   readonly card: CommandCardView; readonly minimap: Minimap; readonly menu: GameMenu; readonly tooltip: Tooltip;
   private infoKey = ''; private panelKey = ''; private wasTrading = false;
-  private outpostSite: number | null = null;
+  private territorySite: number | null = null;
   private leave: () => void;
   private showcaseMode = false;
 
@@ -129,17 +125,17 @@ export class HUD {
     const w = this.w, input = this.input;
     if (b.hasAttribute('data-close-panel')) this.openPanel(null);
     if (b.dataset.unit) { const id = Number(b.dataset.unit); input.selectUnit(id, e.shiftKey); }
-    if (b.dataset.select) input.selectBuilding(b.dataset.select as Building);
+    if (b.hasAttribute('data-select-keep')) input.selectKeep();
+    if (b.dataset.select) input.selectStructure(b.dataset.select as StructureId);
     if (b.dataset.gateSite !== undefined) { input.selectGate(Number(b.dataset.gateSite)); this.openPanel('gate'); }
     if (b.dataset.gateToggle !== undefined) input.dispatch({ type: 'gate', action: 'toggle', site: Number(b.dataset.gateToggle) });
     if (b.dataset.gateRepair !== undefined) { input.dispatch({ type: 'gate', action: 'repair', site: Number(b.dataset.gateRepair) }); input.selectGate(Number(b.dataset.gateRepair)); }
     if (b.dataset.gateTower !== undefined) input.dispatch({ type: 'gate', action: 'tower', site: Number(b.dataset.gateTower) });
     if (b.dataset.mount) input.dispatch({ type: 'garrison', site: input.activeGateSite, unit: Number(b.dataset.mount) });
     if (b.dataset.dismount) input.dispatch({ type: 'dismount', unit: Number(b.dataset.dismount) });
-    if (b.dataset.territory !== undefined) { input.selectTerritory(Number(b.dataset.territory)); this.outpostSite = Number(b.dataset.territory); this.openPanel('outpost'); }
-    if (b.dataset.outpost) input.dispatch({ type: 'outpost', site: Number(b.dataset.site), building: b.dataset.outpost as OutpostBuilding });
+    if (b.dataset.territory !== undefined) { input.selectTerritory(Number(b.dataset.territory)); this.territorySite = Number(b.dataset.territory); this.openPanel('territory'); }
+    if (b.dataset.structureSite) input.dispatch({ type: 'upgradeStructure', id: Number(b.dataset.structureSite) });
     if (b.dataset.panel) { const panel = b.dataset.panel as PanelId; this.openPanel(input.panel === panel && b.closest('#base-buttons, #info-panel') ? null : panel); }
-    if (b.dataset.upgrade) input.dispatch({ type: 'upgrade', building: b.dataset.upgrade as Building });
     if (b.dataset.skill) input.dispatch({ type: 'skill', skill: b.dataset.skill as SkillId });
     if (b.dataset.training) input.dispatch({ type: 'training', training: b.dataset.training as Training });
     if (b.dataset.style) input.dispatch({ type: 'heroSetting', field: 'combatStyle', value: b.dataset.style });
@@ -173,13 +169,13 @@ export class HUD {
   }
   private change(field: HTMLInputElement) {
     if (!field.id) return;
-    const w = this.w, input = this.input, s = selectedStructure(w, input.selected);
+    const w = this.w, input = this.input, s = selectedStructure(w, input.selected, input.selectedTerritorySite);
     const r = w.regiments.find(r => r.team === this.team && r.index === this.editingRegiment)!;
     if (field.id === 'hero-priority') input.dispatch({ type: 'heroSetting', field: 'heroPriority', value: field.value });
     if (field.id === 'auto-tracking') input.dispatch({ type: 'heroSetting', field: 'autoTracking', value: field.checked });
     if (field.id === 'march-army') input.dispatch({ type: 'heroSetting', field: 'marchWithArmy', value: field.checked });
-    const site = this.outpostSite ?? s?.site;
-    if (field.id === 'outpost-regiment' && site !== undefined && w.territories[site]?.captured) input.dispatch({ type: 'outpostRegiment', site, index: Number(field.value) });
+    const site = this.territorySite ?? s?.site;
+    if (field.id === 'territory-regiment' && site !== undefined && hasTerritoryPanel(w, site)) input.dispatch({ type: 'territoryRegiment', site, index: Number(field.value) });
     if (field.id === 'interval') input.dispatch({ type: 'production', field: 'interval', value: Number(field.value) });
     if (field.id === 'reserve') input.dispatch({ type: 'production', field: 'reserve', value: Math.max(0, Math.min(w.balance.rules.maxProductionReserve, Number(field.value) || 0)) });
     if (field.id === 'spawn-regiment') input.dispatch({ type: 'production', field: 'regiment', value: Number(field.value) });
@@ -194,7 +190,7 @@ export class HUD {
   private debug(action: string) {
     const p = this.w.players[this.team]; if (this.w.networked || p.eliminated) return;
     if (action === 'resources') { p.gold += 1500; p.wood += 500; p.ore += 500; } if (action === 'xp') p.xp += 2000;
-    if (action === 'tier') { p.tier = Math.min(4, p.tier + 1); p.barracks = Math.min(3, p.tier + 1); p.crafting = 1; p.xp += p.bankedXP; p.bankedXP = 0; refreshStats(this.w, this.team); }
+    if (action === 'tier') { p.tier = Math.min(4, p.tier + 1); for (const s of this.w.structures.filter(s => s.site === this.team)) { const definition = STRUCTURES[s.structure]; if (definition.debugTierLevel) s.level = Math.min(definition.debugTierLevel.max, p.tier + definition.debugTierLevel.tierOffset); else if (definition.debugLevel !== undefined) s.level = definition.debugLevel; } p.xp += p.bankedXP; p.bankedXP = 0; refreshStats(this.w, this.team); }
     if (action === 'ai') this.w.aiEnabled = !this.w.aiEnabled; if (action === 'invulnerable') this.w.invulnerable = !this.w.invulnerable;
     if (action === 'roster') for (const [i, kind] of trainableTroopKinds().entries()) spawn(this.w, this.team, kind, { ...this.w.map.territories[this.team].debugSpawns[i] });
   }
@@ -202,14 +198,14 @@ export class HUD {
 
   // ── Info panel (center of the bottom bar) ────────────────────────────────
   private selection() {
-    const w = this.w, input = this.input, s = selectedStructure(w, input.selected);
-    const units = w.units.filter(u => input.selected.has(u.id) && u.hp > 0 && u.team === this.team && isArmyUnit(u.kind));
+    const w = this.w, input = this.input, s = selectedStructure(w, input.selected, input.selectedTerritorySite);
+    const units = w.units.filter(u => input.selected.has(u.id) && u.hp > 0 && u.team === this.team && (isArmyUnit(u.kind) || hasUnitFlag(u.kind, 'keep')));
     return { s, units };
   }
   private infoKeyFor() {
     const { s, units } = this.selection(), input = this.input;
     if (input.selectionView === 'gate') return `gate-${input.activeGateSite}`;
-    if (s) return `building-${s.id}-${this.w.territories[s.site].captured}`;
+    if (s) return `structure-${s.id}-${this.w.territories[s.site].kind}`;
     if (units.length === 1) return `unit-${units[0].id}`;
     if (units.length) return `group-${units.map(u => u.id).join(',')}`;
     if (input.activeRegiment !== null) return `empty-${input.activeRegiment}`;
@@ -223,18 +219,15 @@ export class HUD {
     let html = '';
     if (key.startsWith('gate-')) {
       html = `${portrait(unitDefinition('gate').hud.portrait, 'kind-gate')}<div class="info-main"><h2>Gate · ${TEAMS[this.input.activeGateSite].name} approach</h2>${bar('info-hp', 'hp')}<p id="info-stats"></p><p id="info-extra"></p><div class="info-actions"><button type="button" data-panel="gate">Garrison & tower</button><button type="button" data-action="travel-gate">Send hero here</button></div></div>`;
-    } else if (s && w.territories[s.site].captured) {
-      html = `${portrait(unitDefinition('base').hud.portrait, 'kind-outpost')}<div class="info-main"><h2>${TEAMS[s.site].name} territory · captured</h2><p id="info-stats"></p><p id="info-extra"></p><div class="info-actions"><button type="button" data-panel="outpost">Manage territory</button><button type="button" data-gate-site="${s.site}">Captured gate</button></div></div>`;
     } else if (s) {
-      const actions = s.building === 'barracks' ? '<button type="button" data-panel="production">Production settings</button>'
-        : s.building === 'crafting' ? '<button type="button" data-panel="workshop">Recipes & supplies</button><button type="button" data-panel="items">Hero equipment</button>'
-        : s.building === 'base' ? '<button type="button" data-panel="hero">Hero skills</button><button type="button" data-panel="territories">Captured bases</button>' : '';
-      html = `${portrait(s.building === 'base' ? unitDefinition('base').hud.portrait : GLYPH[s.building], `kind-${s.building}`)}<div class="info-main"><h2 id="info-name"></h2><div class="progress" id="info-progress-wrap" hidden><b id="info-progress-fill"></b><span id="info-progress"></span></div><p id="info-stats"></p><p id="info-extra"></p>${actions ? `<div class="info-actions">${actions}</div>` : ''}</div>`;
+      const display = structureSelectionHudState(w, s);
+      html = `${portrait(display.portrait, display.portraitClass)}<div class="info-main"><h2 id="info-name"></h2><div class="progress" id="info-progress-wrap" hidden><b id="info-progress-fill"></b><span id="info-progress"></span></div><p id="info-stats"></p><p id="info-extra"></p>${display.actions ? `<div class="info-actions">${display.actions}</div>` : ''}</div>`;
     } else if (units.length === 1) {
       const u = units[0], hero = hasUnitFlag(u.kind, 'hero');
-      html = `${portrait(unitDefinition(u.kind).hud.portrait, `kind-${u.kind}`)}<div class="info-main"><h2 id="info-name"></h2>${bar('info-hp', 'hp')}${hero ? bar('info-mana', 'mana') + bar('info-xp', 'xp') : ''}<p id="info-stats"></p><p id="info-extra"></p><div class="info-actions">${hero
+      const keep = hasUnitFlag(u.kind, 'keep');
+      html = `${portrait(unitDefinition(u.kind).hud.portrait, `kind-${u.kind}`)}<div class="info-main"><h2 id="info-name"></h2>${keep ? '<div class="progress" id="info-progress-wrap" hidden><b id="info-progress-fill"></b><span id="info-progress"></span></div>' : bar('info-hp', 'hp')}${hero ? bar('info-mana', 'mana') + bar('info-xp', 'xp') : ''}<p id="info-stats"></p><p id="info-extra"></p><div class="info-actions">${hero
         ? '<button type="button" data-panel="hero">Skills & training</button><button type="button" data-panel="items">Equipment</button><button type="button" data-panel="merchant">Merchant</button><button type="button" data-action="gather" data-tip="Every regiment escorts the hero">Gather army</button>'
-        : '<button type="button" data-panel="regiment">Regiment settings</button>'}</div></div>`;
+        : keep ? '<button type="button" data-panel="hero">Hero skills</button><button type="button" data-panel="territories">Captured bases</button>' : '<button type="button" data-panel="regiment">Regiment settings</button>'}</div></div>`;
     } else if (units.length) {
       html = `<div class="info-main group"><h2 id="info-name"></h2><p id="info-stats"></p><div class="troop-list">${units.slice(0, 40).map(u => `<button type="button" class="unit-tile kind-${u.kind}" data-unit="${u.id}" data-tip="${unitName(u.kind)} · regiment ${u.regiment + 1}${u.tactical ? ' (detached)' : ''} · click to select only this one, Shift-click to drop it"><span>${unitDefinition(u.kind).hud.portrait}</span><i><b data-hp="${u.id}"></b></i></button>`).join('')}${units.length > 40 ? `<span class="more">+${units.length - 40}</span>` : ''}</div><div class="info-actions"><button type="button" data-panel="regiment">Regiment settings</button><button type="button" data-action="gather" data-tip="Every regiment escorts the hero">Gather army</button></div></div>`;
     } else if (key.startsWith('empty-')) {
@@ -254,36 +247,27 @@ export class HUD {
       if (unit) hpBar(unit); else { setBar('info-hp-fill', 0, 1); setText('info-hp', 'Breached'); }
       setText('info-stats', !g ? 'No longer yours' : unit ? `${g.open ? 'Open' : 'Closed'} · closed gates stop ground troops` : 'Breached · the approach is open');
       setText('info-extra', !g ? '' : g.tower ? `Tower ready · ${g.garrison.length} / ${w.balance.gates.capacity} stationed` : g.towerRemaining > 0 ? `Tower construction · ${Math.ceil(g.towerRemaining)}s` : 'No tower yet');
-    } else if (s && w.territories[s.site].captured) {
-      const t = w.territories[s.site];
-      setText('info-stats', `Buildings: ${Object.entries(t.buildings).filter(([, level]) => level).map(([b]) => buildingNames[b as OutpostBuilding]).join(', ') || 'none yet'}${t.buildings.barracks ? ` · next local wave ${Math.ceil(t.spawnTimer)}s` : ''}`);
-      setText('info-extra', t.construction ? `Building ${buildingNames[t.construction.building]} · ${Math.ceil(t.construction.remaining)}s` : 'Use the command card to build here.');
     } else if (s) {
-      const level = buildingLevel(p, s.building);
-      setText('info-name', `${buildingNames[s.building]} · ${level ? `Level ${level}` : 'Undeveloped site'}`);
-      const job = p.upgrades.find(j => j.building === s.building), wrap = document.getElementById('info-progress-wrap');
-      if (wrap) { wrap.hidden = !job; if (job) { setBar('info-progress-fill', job.total - job.remaining, job.total); setText('info-progress', `Upgrading · ${Math.ceil(job.remaining)}s`); } }
-      if (s.building === 'base') { setText('info-stats', `${ranks[p.tier - 1]} · Tier ${p.tier} · hero level cap ${p.tier * w.balance.tuning.hero.levelsPerTier}`); setText('info-extra', `Each tier adds ${Math.round(w.balance.tuning.hero.unitStatsPerTier * 100)}% to troop stats and ${Math.round(w.balance.tuning.hero.baseHpPerTier * 100)}% to keep stats.`); }
-      else if (s.building === 'barracks') {
-        setText('info-stats', `Wave: ${trainableTroopKinds().filter(k => p.production.counts[k]).map(k => `${p.production.counts[k]} ${p.production.counts[k] === 1 ? unitName(k).toLowerCase() : unitPlural(k)}`).join(', ') || 'empty'} · ${costText(cycleCost(p, w.balance))}`);
-        setText('info-extra', p.production.interval ? `${p.production.status} · next wave in ${Math.ceil(p.production.timer)}s` : 'Production paused');
-      } else if (s.building === 'crafting') {
-        setText('info-stats', p.craft ? `Crafting ${ITEMS[p.craft.item].name} · ${Math.ceil(p.craft.remaining)}s` : 'Ready to craft');
-        setText('info-extra', p.siegeUntil > w.time ? `Siege ammunition active · ${Math.ceil(p.siegeUntil - w.time)}s left` : 'Army supplies are on the command card.');
-      } else {
-        const rate = w.balance.rules.incomeRates[s.building as 'forest' | 'quarry' | 'goldmine'][level];
-        setText('info-stats', `${rate} ${s.building === 'goldmine' ? 'gold' : s.building === 'forest' ? 'wood' : 'ore'} per second`);
-        setText('info-extra', 'Upgrades keep producing at the old rate until complete.');
-      }
+      const display = structureSelectionHudState(w, s), wrap = document.getElementById('info-progress-wrap');
+      setText('info-name', display.title); setText('info-stats', display.stats); setText('info-extra', display.extra);
+      if (wrap) { wrap.hidden = !display.progress; if (display.progress) { setBar('info-progress-fill', display.progress.total - display.progress.remaining, display.progress.total); setText('info-progress', `Upgrading · ${Math.ceil(display.progress.remaining)}s`); } }
     } else if (units.length === 1) {
-      const u = units[0]; hpBar(u);
-      if (hasUnitFlag(u.kind, 'hero')) {
+      const u = units[0];
+      if (hasUnitFlag(u.kind, 'keep')) {
+        const wrap = document.getElementById('info-progress-wrap');
+        if (wrap) { wrap.hidden = !p.keepUpgrade; if (p.keepUpgrade) { setBar('info-progress-fill', p.keepUpgrade.total - p.keepUpgrade.remaining, p.keepUpgrade.total); setText('info-progress', `Upgrading · ${Math.ceil(p.keepUpgrade.remaining)}s`); } }
+        setText('info-name', `Keep · Level ${p.tier}`);
+        setText('info-stats', `${ranks[p.tier - 1]} · Tier ${p.tier} · hero level cap ${p.tier * w.balance.tuning.hero.levelsPerTier}`);
+        setText('info-extra', `Each tier adds ${Math.round(w.balance.tuning.hero.unitStatsPerTier * 100)}% to troop stats and ${Math.round(w.balance.tuning.hero.baseHpPerTier * 100)}% to keep stats.`);
+      } else if (hasUnitFlag(u.kind, 'hero')) {
+        hpBar(u);
         setText('info-name', `${p.name} · ${ranks[p.tier - 1]} · Level ${p.level}`);
         setBar('info-mana-fill', p.mana, maxMana(p, w.balance)); setText('info-mana', `${Math.floor(p.mana)} / ${maxMana(p, w.balance)} mana`);
         const capped = p.level === p.tier * w.balance.tuning.hero.levelsPerTier; setBar('info-xp-fill', capped ? 1 : p.xp, capped ? 1 : xpRequired(p.level, w.balance)); setText('info-xp', capped ? `Level cap · upgrade the keep${p.bankedXP ? ` · ${Math.floor(p.bankedXP)} XP banked` : ''}` : `${Math.floor(p.xp)} / ${xpRequired(p.level, w.balance)} XP`);
         setText('info-stats', `Melee ${Math.round(u.meleeDamage)} · Ranged ${Math.round(u.damage)} · Range ${u.range} · Speed ${u.speed.toFixed(1)} · ${p.combatStyle === 'ranged' ? 'Bow' : 'Close combat'}`);
         const points = skillPoints(p); setText('info-extra', points ? `${points} unspent skill point${points === 1 ? '' : 's'} · open Skills & training` : 'Abilities are on the command card.');
       } else {
+        hpBar(u);
         const r = w.regiments.find(r => r.team === this.team && r.index === u.regiment);
         setText('info-name', `${unitName(u.kind)} · Regiment ${u.regiment + 1}${u.tactical ? ' (detached)' : ''}`);
         setText('info-stats', `Damage ${Math.round(u.damage)} · Range ${u.range} · Speed ${u.speed.toFixed(1)}${u.garrison !== undefined ? ' · on a gate tower' : ''}`);
@@ -301,7 +285,7 @@ export class HUD {
     } else if (key === 'none') {
       const hero = w.units.find(u => u.team === this.team && hasUnitFlag(u.kind, 'hero') && u.hp > 0);
       setText('info-name', `${p.name} · ${ranks[p.tier - 1]}`);
-      setText('info-stats', `Hero level ${p.level}${hero ? '' : ` · respawns in ${Math.ceil(p.respawn)}s`} · Barracks ${p.barracks} · Workshop ${p.crafting}`);
+      setText('info-stats', `Hero level ${p.level}${hero ? '' : ` · respawns in ${Math.ceil(p.respawn)}s`} · Barracks ${playerStructureRoleLevel(w, this.team, 'producesTroops')} · Workshop ${playerStructureRoleLevel(w, this.team, 'workshop')}`);
       setText('info-extra', p.production.interval ? `${p.production.status} · next wave in ${Math.ceil(p.production.timer)}s` : 'Troop production paused');
     }
   }
@@ -311,15 +295,15 @@ export class HUD {
     const w = this.w, p = w.players[this.team];
     if (panel === 'items' || panel === 'merchant') return `${panel}${JSON.stringify([p.items, p.equipment])}`;
     if (panel === 'gate') return `gate${this.input.activeGateSite}:${JSON.stringify(w.gates.map(g => [g.id, g.owner]))}`;
-    if (panel === 'territories') return `territories${JSON.stringify(w.territories.map(t => [t.owner, t.captured]))}`;
-    if (panel === 'outpost') return `outpost${this.outpostSiteNow()}`;
+    if (panel === 'territories') return `territories${JSON.stringify(w.territories.map(t => [t.owner, t.kind]))}`;
+    if (panel === 'territory') return `territory${this.territorySiteNow()}`;
     if (panel === 'regiment') return `regiment${this.editingRegiment}`;
     return panel;
   }
-  private outpostSiteNow() {
-    const s = selectedStructure(this.w, this.input.selected);
-    if (s && this.w.territories[s.site].captured) this.outpostSite = s.site;
-    return this.outpostSite;
+  private territorySiteNow() {
+    const s = selectedStructure(this.w, this.input.selected, this.input.selectedTerritorySite);
+    if (s && hasTerritoryPanel(this.w, s.site)) this.territorySite = s.site;
+    return this.territorySite;
   }
   private renderPanel(panel: PanelId) {
     const w = this.w, p = w.players[this.team];
@@ -337,7 +321,7 @@ export class HUD {
     }
     else if (panel === 'regiment') html = `<label>Regiment ${regimentOptions('edit-regiment')}</label><p id="regiment-status"></p><button data-action="assign">Move selected troops into this regiment</button><label>Movement <select id="movement"><option value="hold">Hold</option><option value="follow">Follow commander</option><option value="advance">Advance</option><option value="move">Move</option><option value="retreat">Retreat</option><option value="attack">Attack target</option></select></label><label>Engagement <select id="engagement"><option value="aggressive">Aggressive</option><option value="defensive">Defensive</option><option value="charge">Charge</option></select></label><label>Priority <select id="priority">${Object.entries(TARGET_PRIORITIES).map(([id, label]) => `<option value="${id}">${label}</option>`).join('')}</select></label><p>Formation, engagement and priority are also on the command card. Ctrl+1–9 moves the selection into a regiment.</p>`;
     else if (panel === 'gate') html = gatePanel(w, this.input.activeGateSite);
-    else if (panel === 'outpost') { const site = this.outpostSiteNow(); html = site === null ? territoriesPanel(w) : outpostPanel(w, site); }
+    else if (panel === 'territory') { const site = this.territorySiteNow(); html = site === null ? territoriesPanel(w) : territoryPanel(w, site); }
     else if (panel === 'territories') html = territoriesPanel(w);
     else if (panel === 'objectives') html = `<h2>Iron Golem</h2><p id="boss-status"></p><button data-action="boss">Attack the golem with the selection</button><p>The golem guards the central arena and pays gold and ore to whoever defeats it.</p><h2>Trader's Haven</h2><p id="merchant-status"></p><div class="buttons"><button data-trade="buy">Buy healing · ${w.balance.potion.buy} gold</button><button data-trade="sell-sword">Sell sword · ${w.balance.items.sword.sell} gold</button><button data-trade="sell-armor">Sell armor · ${w.balance.items.armor.sell} gold</button></div><button data-panel="merchant">Open the merchant</button>`;
     document.querySelector('#panel-title')!.textContent = panel === 'regiment' ? `Regiment ${this.editingRegiment + 1} settings` : PANEL_TITLES[panel];
@@ -351,7 +335,7 @@ export class HUD {
     const key = this.panelKeyFor(panel); if (key !== this.panelKey) { this.panelKey = key; this.renderPanel(panel); }
     const hero = w.units.find(u => u.team === this.team && hasUnitFlag(u.kind, 'hero') && u.hp > 0), trading = atMerchant(w);
     if (panel === 'gate') updateGatePanel(w, this.input.activeGateSite);
-    if (panel === 'outpost' && this.outpostSite !== null) updateOutpostPanel(w, this.outpostSite);
+    if (panel === 'territory' && this.territorySite !== null) updateTerritoryPanel(w, this.territorySite);
     if (panel === 'hero' || panel === 'items') {
       setText('hero-progress', `${ranks[p.tier - 1]} · Level ${p.level} / ${p.tier * w.balance.tuning.hero.levelsPerTier} · ${Math.floor(p.xp)} / ${xpRequired(p.level, w.balance)} XP${p.bankedXP ? ` · ${Math.floor(p.bankedXP)} banked` : ''}`);
       const bar = document.querySelector<HTMLProgressElement>('#xp-bar'); if (bar) { bar.max = xpRequired(p.level, w.balance); bar.value = p.level === p.tier * w.balance.tuning.hero.levelsPerTier ? bar.max : p.xp; }
@@ -368,7 +352,7 @@ export class HUD {
     }
     if (panel === 'production') {
       for (const kind of trainableTroopKinds()) {
-        const full = Object.values(p.production.counts).reduce((a, b) => a + b, 0) >= w.balance.rules.maxCycleUnits, locked = !unlocked(p, kind, w.balance);
+        const full = Object.values(p.production.counts).reduce((a, b) => a + b, 0) >= w.balance.rules.maxCycleUnits, locked = !unlocked(w, this.team, kind);
         const plus = document.querySelector<HTMLButtonElement>(`[data-troop="${kind}"]`); if (plus) plus.disabled = locked || full;
         const minus = document.querySelector<HTMLButtonElement>(`[data-minus="${kind}"]`); if (minus) minus.disabled = !p.production.counts[kind];
         setText(`count-${kind}`, `${p.production.counts[kind]} per wave`);
@@ -376,7 +360,7 @@ export class HUD {
         setText(`unlock-${kind}`, locked ? `Requires Barracks ${required}` : `${costText(w.balance.troopCosts[kind], true)} each`);
       }
       const burn = productionBurn(w, p), income = resourceIncome(w, p), perMinute = { gold: income.gold * 60, wood: income.wood * 60, ore: income.ore * 60 };
-      setText('production-cost', `Wave: ${costText(cycleCost(p, w.balance))} · Planned burn: ${costText(burn)}/min · Income: ${costText(perMinute)}/min (all bases)`);
+      setText('production-cost', `Wave: ${costText(cycleCost(w, p))} · Planned burn: ${costText(burn)}/min · Income: ${costText(perMinute)}/min (all bases)`);
       const deficits = (['gold', 'wood', 'ore'] as const).filter(resource => burn[resource] > perMinute[resource] + 0.01);
       setText('production-budget', deficits.length ? `Stockpile draining: ${deficits.join(', ')}. Slow waves, change composition or improve extraction.` : 'Income covers this roster. Extra resources can fund gear, supplies and construction.');
       setText('production-status', p.production.interval ? `${p.production.status} · next wave in ${Math.ceil(p.production.timer)}s` : 'Production paused');
@@ -390,7 +374,7 @@ export class HUD {
       const title = `Regiment ${r.index + 1} settings`; setText('panel-title', title);
     }
     setText('items-status', p.craft ? `Crafting ${ITEMS[p.craft.item].name} · ${Math.ceil(p.craft.remaining)}s` : 'Ready to craft. Equipment slots prevent duplicate bonuses.');
-    document.querySelectorAll<HTMLButtonElement>('#panel-body [data-craft]').forEach(b => { const id = b.dataset.craft as ItemId; b.disabled = !!craftReason(p, id, w.balance); setText(`craft-reason-${id}`, craftReason(p, id, w.balance) ?? 'Ready'); });
+    document.querySelectorAll<HTMLButtonElement>('#panel-body [data-craft]').forEach(b => { const id = b.dataset.craft as ItemId; b.disabled = !!craftReason(w, this.team, id); setText(`craft-reason-${id}`, craftReason(w, this.team, id) ?? 'Ready'); });
     document.querySelectorAll<HTMLButtonElement>('#panel-body [data-support]').forEach(b => { const id = b.dataset.support as Support; b.disabled = !!supportReason(w, this.team, id); setText(`support-reason-${id}`, supportReason(w, this.team, id) ?? 'Ready'); });
     setText('siege-status', p.siegeUntil > w.time ? `Siege ammunition active · ${Math.ceil(p.siegeUntil - w.time)}s left` : 'Siege ammunition inactive');
     document.querySelectorAll<HTMLButtonElement>('[data-buy-item]').forEach(b => { const id = b.dataset.buyItem as ItemId; b.disabled = !trading || !!p.items[id] || p.gold < w.balance.items[id].buy; });
@@ -442,8 +426,9 @@ export class HUD {
       b.classList.toggle('empty', !troops.length);
       b.classList.toggle('active', input.activeRegiment === index || troops.length > 0 && troops.every(u => input.selected.has(u.id)));
     });
-    const s = selectedStructure(w, input.selected);
-    document.querySelectorAll<HTMLButtonElement>('#base-buttons [data-select]').forEach(b => b.classList.toggle('active', s?.site === this.team && s.building === b.dataset.select));
+    const s = selectedStructure(w, input.selected, input.selectedTerritorySite), keepSelected = w.units.some(u => input.selected.has(u.id) && u.team === this.team && hasUnitFlag(u.kind, 'keep'));
+    document.querySelector<HTMLButtonElement>('#base-buttons [data-select-keep]')?.classList.toggle('active', keepSelected);
+    document.querySelectorAll<HTMLButtonElement>('#base-buttons [data-select]').forEach(b => b.classList.toggle('active', s?.site === this.team && s.structure === b.dataset.select));
     document.querySelectorAll<HTMLButtonElement>('#base-buttons [data-panel]').forEach(b => b.classList.toggle('active', input.panel === b.dataset.panel));
 
     this.updateInfo();

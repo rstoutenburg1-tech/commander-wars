@@ -1,9 +1,9 @@
-import type { Building } from './config';
+import type { StructureId } from './structure-registry';
 import type { Point } from './types';
 import { cloneDefinition, deepFreeze } from './definition-data';
 
 export interface MapLane { territory: number; from: Point; to: Point; width: number; waypoints: [Point, Point] }
-export interface MapStructureSite extends Point { building: Exclude<Building, 'base'>; barracksSpawns?: Point[] }
+export interface MapStructureSite extends Point { structure: StructureId; startingLevel?: number; barracksSpawns?: Point[] }
 export interface MapTerritory {
   site: number;
   base: Point & { half: number };
@@ -67,8 +67,8 @@ const defaultMap: MapDefinition = {
       debugSpawns: [{ x: -78.72, z: 78.72 }, { x: -76.72, z: 78.72 }, { x: -74.72, z: 78.72 }, { x: -72.72, z: 78.72 }],
       rally: { x: -76.8, z: 76.8 }, retreat: { x: -81.6, z: 81.6 }, facingDegrees: 135, wallSides: { x: -1, z: 1 }, flagPositions: [{ x: -115, z: 117 }, { x: -77, z: 117 }],
       structures: [
-        { building: 'barracks', x: -81, z: 96, barracksSpawns: [{ x: -81, z: 102 }, { x: -79.2, z: 102 }, { x: -77.4, z: 102 }, { x: -75.6, z: 102 }] },
-        { building: 'crafting', x: -96, z: 81 }, { building: 'goldmine', x: -109, z: 108 }, { building: 'forest', x: -110, z: 83 }, { building: 'quarry', x: -83, z: 110 },
+        { structure: 'barracks', x: -81, z: 96, barracksSpawns: [{ x: -81, z: 102 }, { x: -79.2, z: 102 }, { x: -77.4, z: 102 }, { x: -75.6, z: 102 }] },
+        { structure: 'crafting', x: -96, z: 81 }, { structure: 'goldmine', x: -109, z: 108 }, { structure: 'forest', x: -110, z: 83 }, { structure: 'quarry', x: -83, z: 110 },
       ] },
     { site: 1, base: { x: -96, z: -96, half: 26 }, regimentAnchor: { x: -78.72, z: -78.72 }, heroSpawn: { x: -88.32, z: -88.32 }, troopSpawn: { x: -78.72, z: -78.72 },
       startingTroops: [{ x: -81.22, z: -78.72 }, { x: -79.52, z: -78.72 }, { x: -77.82, z: -78.72 }, { x: -76.12, z: -78.72 }, { x: -81.22, z: -77.02 }, { x: -79.52, z: -77.02 }, { x: -77.82, z: -77.02 }, { x: -76.12, z: -77.02 }],
@@ -76,8 +76,8 @@ const defaultMap: MapDefinition = {
       debugSpawns: [{ x: -78.72, z: -78.72 }, { x: -76.72, z: -78.72 }, { x: -74.72, z: -78.72 }, { x: -72.72, z: -78.72 }],
       rally: { x: -76.8, z: -76.8 }, retreat: { x: -81.6, z: -81.6 }, facingDegrees: 45, wallSides: { x: -1, z: -1 }, flagPositions: [{ x: -115, z: -117 }, { x: -77, z: -117 }],
       structures: [
-        { building: 'barracks', x: -81, z: -96, barracksSpawns: [{ x: -81, z: -90 }, { x: -79.2, z: -90 }, { x: -77.4, z: -90 }, { x: -75.6, z: -90 }] },
-        { building: 'crafting', x: -96, z: -81 }, { building: 'goldmine', x: -109, z: -108 }, { building: 'forest', x: -110, z: -83 }, { building: 'quarry', x: -83, z: -110 },
+        { structure: 'barracks', x: -81, z: -96, barracksSpawns: [{ x: -81, z: -90 }, { x: -79.2, z: -90 }, { x: -77.4, z: -90 }, { x: -75.6, z: -90 }] },
+        { structure: 'crafting', x: -96, z: -81 }, { structure: 'goldmine', x: -109, z: -108 }, { structure: 'forest', x: -110, z: -83 }, { structure: 'quarry', x: -83, z: -110 },
       ] },
     { site: 2, base: { x: 96, z: -96, half: 26 }, regimentAnchor: { x: 78.72, z: -78.72 }, heroSpawn: { x: 88.32, z: -88.32 }, troopSpawn: { x: 78.72, z: -78.72 },
       startingTroops: [{ x: 76.22, z: -78.72 }, { x: 77.92, z: -78.72 }, { x: 79.62, z: -78.72 }, { x: 81.32, z: -78.72 }, { x: 76.22, z: -77.02 }, { x: 77.92, z: -77.02 }, { x: 79.62, z: -77.02 }, { x: 81.32, z: -77.02 }],
@@ -85,8 +85,8 @@ const defaultMap: MapDefinition = {
       debugSpawns: [{ x: 78.72, z: -78.72 }, { x: 80.72, z: -78.72 }, { x: 82.72, z: -78.72 }, { x: 84.72, z: -78.72 }],
       rally: { x: 76.8, z: -76.8 }, retreat: { x: 81.6, z: -81.6 }, facingDegrees: -45, wallSides: { x: 1, z: -1 }, flagPositions: [{ x: 77, z: -117 }, { x: 115, z: -117 }],
       structures: [
-        { building: 'barracks', x: 81, z: -96, barracksSpawns: [{ x: 81, z: -90 }, { x: 82.8, z: -90 }, { x: 84.6, z: -90 }, { x: 86.4, z: -90 }] },
-        { building: 'crafting', x: 96, z: -81 }, { building: 'goldmine', x: 109, z: -108 }, { building: 'forest', x: 110, z: -83 }, { building: 'quarry', x: 83, z: -110 },
+        { structure: 'barracks', x: 81, z: -96, barracksSpawns: [{ x: 81, z: -90 }, { x: 82.8, z: -90 }, { x: 84.6, z: -90 }, { x: 86.4, z: -90 }] },
+        { structure: 'crafting', x: 96, z: -81 }, { structure: 'goldmine', x: 109, z: -108 }, { structure: 'forest', x: 110, z: -83 }, { structure: 'quarry', x: 83, z: -110 },
       ] },
     { site: 3, base: { x: 96, z: 96, half: 26 }, regimentAnchor: { x: 78.72, z: 78.72 }, heroSpawn: { x: 88.32, z: 88.32 }, troopSpawn: { x: 78.72, z: 78.72 },
       startingTroops: [{ x: 76.22, z: 78.72 }, { x: 77.92, z: 78.72 }, { x: 79.62, z: 78.72 }, { x: 81.32, z: 78.72 }, { x: 76.22, z: 80.42 }, { x: 77.92, z: 80.42 }, { x: 79.62, z: 80.42 }, { x: 81.32, z: 80.42 }],
@@ -94,8 +94,8 @@ const defaultMap: MapDefinition = {
       debugSpawns: [{ x: 78.72, z: 78.72 }, { x: 80.72, z: 78.72 }, { x: 82.72, z: 78.72 }, { x: 84.72, z: 78.72 }],
       rally: { x: 76.8, z: 76.8 }, retreat: { x: 81.6, z: 81.6 }, facingDegrees: -135, wallSides: { x: 1, z: 1 }, flagPositions: [{ x: 77, z: 117 }, { x: 115, z: 117 }],
       structures: [
-        { building: 'barracks', x: 81, z: 96, barracksSpawns: [{ x: 81, z: 102 }, { x: 82.8, z: 102 }, { x: 84.6, z: 102 }, { x: 86.4, z: 102 }] },
-        { building: 'crafting', x: 96, z: 81 }, { building: 'goldmine', x: 109, z: 108 }, { building: 'forest', x: 110, z: 83 }, { building: 'quarry', x: 83, z: 110 },
+        { structure: 'barracks', x: 81, z: 96, barracksSpawns: [{ x: 81, z: 102 }, { x: 82.8, z: 102 }, { x: 84.6, z: 102 }, { x: 86.4, z: 102 }] },
+        { structure: 'crafting', x: 96, z: 81 }, { structure: 'goldmine', x: 109, z: 108 }, { structure: 'forest', x: 110, z: 83 }, { structure: 'quarry', x: 83, z: 110 },
       ] },
   ],
   merchant: { x: -34, z: -12, radius: 10 },
