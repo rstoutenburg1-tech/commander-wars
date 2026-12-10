@@ -1,10 +1,11 @@
 import * as THREE from 'three';
-import type { Effect } from '../game/types';
+import type { Effect } from '../game/core';
+import { abilityDefinition, hasAbilityDefinition } from '../game/abilities';
 import { CartoonArt } from './cartoon-art';
 
 interface Particle { mesh: THREE.Object3D; angle: number; distance: number; height: number; speed: number }
 export interface EffectView {
-  root: THREE.Group; kind: string; duration: number; rings: THREE.Mesh[]; particles: Particle[];
+  root: THREE.Group; kind: string; style: string; duration: number; rings: THREE.Mesh[]; particles: Particle[];
   projectile?: THREE.Group; impact?: THREE.Group; emblem?: THREE.Group; beam?: THREE.Mesh;
   materials: THREE.MeshBasicMaterial[]; geometries: THREE.BufferGeometry[];
 }
@@ -14,10 +15,63 @@ export class CartoonEffects {
   private particleBudget = 1;
   constructor(private art: CartoonArt) {}
   setParticleBudget(multiplier: number) { this.particleBudget = multiplier; }
+  private readonly styleBuilders: Record<string, (v: EffectView, e: Effect, emblem: THREE.Group) => void> = {
+    heal: (v, _e, emblem) => {
+      this.cross(emblem, '#b8ffb8', 1.3);
+      for (let i = 0; i < this.particleCount(8); i++) {
+        const p = this.art.group(v.root); this.cross(p, i % 2 ? '#dbffb4' : '#89edac', 0.34);
+        v.particles.push({ mesh: p, angle: i / 8 * Math.PI * 2, distance: 1.25 + i % 3, height: i % 3, speed: 1.9 });
+      }
+    },
+    sweep: (v, _e, emblem) => {
+      for (let i = 0; i < 3; i++) {
+        const arc = new THREE.Mesh(this.slash, this.glow(v, i % 2 ? '#fff1b0' : '#ffa44c', 0.8));
+        arc.rotation.x = -Math.PI / 2; arc.userData.baseRotation = i * 2.1;
+        arc.rotation.z = arc.userData.baseRotation; arc.position.y = 0.8 + i * 0.22; v.root.add(arc); v.rings.push(arc);
+      }
+      emblem.visible = false; this.burst(v, '#ffd578', 14);
+    },
+    offense: (v, _e, emblem) => {
+      // A rising red sun and radiating chevrons make the offensive buff unmistakable.
+      this.art.shape(emblem, this.art.rock, '#ffcf88', [0, 0.4, 0], [0.75, 0.9, 0.75]);
+      for (let i = 0; i < this.particleCount(12); i++) {
+        const ray = this.art.group(v.root);
+        this.art.shape(ray, this.art.cone, i % 2 ? '#ffb57c' : '#ed7157', [0, 0, 0], [0.3, 1.4, 0.28], [0, 0, -Math.PI / 2]);
+        v.particles.push({ mesh: ray, angle: i / 12 * Math.PI * 2, distance: 1.5, height: 0.5, speed: 0.9 });
+      }
+    },
+    defense: (v, e, emblem) => {
+      this.art.block(emblem, '#85cfee', [0, 0.1, 0], [1.6, 1.95, 0.3]);
+      this.art.block(emblem, '#d8f5ee', [0, 0.1, 0.2], [1.28, 1.58, 0.12]);
+      this.art.block(emblem, '#529cce', [0, 0.1, 0.31], [0.3, 1.28, 0.08]);
+      this.art.block(emblem, '#529cce', [0, 0.25, 0.31], [0.89, 0.27, 0.08]);
+      for (let i = 0; i < this.particleCount(10); i++) {
+        const shield = this.art.group(v.root); this.art.block(shield, '#8fcdee', [0, 0, 0], [0.48, 0.69, 0.11]);
+        v.particles.push({ mesh: shield, angle: i / 10 * Math.PI * 2, distance: Math.min(e.radius * 0.7, 7), height: 0.6, speed: 0.75 });
+      }
+    },
+    resolve: (v, _e, emblem) => {
+      this.art.shape(emblem, this.art.ring, '#ffd884', [0, 0.35, 0], [1.16, 1.16, 1.16]);
+      for (let i = 0; i < 5; i++) this.art.shape(emblem, this.art.cone, '#ffe9a8', [Math.sin(i * 1.26) * 0.87, 0.65, Math.cos(i * 1.26) * 0.87], [0.2, 0.79, 0.2]);
+      this.cross(emblem, '#fff4c2', 0.9);
+      const pillar = new THREE.Mesh(this.art.cylinder, this.glow(v, '#ffeaa5', 0.12));
+      pillar.position.y = 3; pillar.scale.set(1.25, 6, 1.25); v.root.add(pillar); v.beam = pillar;
+      this.burst(v, '#fff3b0', 20);
+    },
+    flag: (v, e, emblem) => {
+      this.art.flag(emblem, '#ffdf86', -0.35, -0.4, 0, 2.1);
+      for (let i = 0; i < this.particleCount(8); i++) {
+        const flag = this.art.group(v.root); this.art.flag(flag, i % 2 ? '#ffe5a0' : '#ffd36e', 0, 0, 0, 0.75);
+        v.particles.push({ mesh: flag, angle: i / 8 * Math.PI * 2, distance: Math.min(e.radius * 0.55, 9), height: 0.2, speed: 0.8 });
+      }
+    },
+  };
   create(e: Effect): EffectView {
-    const v: EffectView = { root: new THREE.Group(), kind: e.kind ?? (e.to ? 'arrow' : 'rally'), duration: e.duration ?? e.life,
+    const kind = e.kind ?? (e.to ? 'arrow' : 'rally');
+    const style = hasAbilityDefinition(kind) ? abilityDefinition(kind).effect.style : kind;
+    const v: EffectView = { root: new THREE.Group(), kind, style, duration: e.duration ?? e.life,
       rings: [], particles: [], materials: [], geometries: [] };
-    const root = v.root, kind = v.kind;
+    const root = v.root;
     if (e.to) {
       const start = new THREE.Vector3(e.x, (e.height ?? 0) + 1.75, e.z), end = new THREE.Vector3(e.to.x, (e.toHeight ?? 0) + 1.75, e.to.z);
       v.impact = this.art.group(root, end.x, end.y, end.z);
@@ -61,50 +115,9 @@ export class CartoonEffects {
     this.addRing(v, e.color, 1, 0.03);
     this.addRing(v, '#fff3bf', 1, 0.12);
     const emblem = this.art.group(root, 0, 1.6, 0); v.emblem = emblem;
-    if (kind === 'wind') {
-      this.cross(emblem, '#b8ffb8', 1.3);
-      for (let i = 0; i < this.particleCount(8); i++) {
-        const p = this.art.group(root); this.cross(p, i % 2 ? '#dbffb4' : '#89edac', 0.34);
-        v.particles.push({ mesh: p, angle: i / 8 * Math.PI * 2, distance: 1.25 + i % 3, height: i % 3, speed: 1.9 });
-      }
-    } else if (kind === 'cleave') {
-      for (let i = 0; i < 3; i++) {
-        const arc = new THREE.Mesh(this.slash, this.glow(v, i % 2 ? '#fff1b0' : '#ffa44c', 0.8));
-        arc.rotation.x = -Math.PI / 2; arc.userData.baseRotation = i * 2.1;
-        arc.rotation.z = arc.userData.baseRotation; arc.position.y = 0.8 + i * 0.22; root.add(arc); v.rings.push(arc);
-      }
-      emblem.visible = false; this.burst(v, '#ffd578', 14);
-    } else if (kind === 'warcry') {
-      // A rising red sun and radiating chevrons make the offensive buff unmistakable.
-      this.art.shape(emblem, this.art.rock, '#ffcf88', [0, 0.4, 0], [0.75, 0.9, 0.75]);
-      for (let i = 0; i < this.particleCount(12); i++) {
-        const ray = this.art.group(root);
-        this.art.shape(ray, this.art.cone, i % 2 ? '#ffb57c' : '#ed7157', [0, 0, 0], [0.3, 1.4, 0.28], [0, 0, -Math.PI / 2]);
-        v.particles.push({ mesh: ray, angle: i / 12 * Math.PI * 2, distance: 1.5, height: 0.5, speed: 0.9 });
-      }
-    } else if (kind === 'standfast') {
-      this.art.block(emblem, '#85cfee', [0, 0.1, 0], [1.6, 1.95, 0.3]);
-      this.art.block(emblem, '#d8f5ee', [0, 0.1, 0.2], [1.28, 1.58, 0.12]);
-      this.art.block(emblem, '#529cce', [0, 0.1, 0.31], [0.3, 1.28, 0.08]);
-      this.art.block(emblem, '#529cce', [0, 0.25, 0.31], [0.89, 0.27, 0.08]);
-      for (let i = 0; i < this.particleCount(10); i++) {
-        const shield = this.art.group(root); this.art.block(shield, '#8fcdee', [0, 0, 0], [0.48, 0.69, 0.11]);
-        v.particles.push({ mesh: shield, angle: i / 10 * Math.PI * 2, distance: Math.min(e.radius * 0.7, 7), height: 0.6, speed: 0.75 });
-      }
-    } else if (kind === 'ultimate') {
-      this.art.shape(emblem, this.art.ring, '#ffd884', [0, 0.35, 0], [1.16, 1.16, 1.16]);
-      for (let i = 0; i < 5; i++) this.art.shape(emblem, this.art.cone, '#ffe9a8', [Math.sin(i * 1.26) * 0.87, 0.65, Math.cos(i * 1.26) * 0.87], [0.2, 0.79, 0.2]);
-      this.cross(emblem, '#fff4c2', 0.9);
-      const pillar = new THREE.Mesh(this.art.cylinder, this.glow(v, '#ffeaa5', 0.12));
-      pillar.position.y = 3; pillar.scale.set(1.25, 6, 1.25); root.add(pillar); v.beam = pillar;
-      this.burst(v, '#fff3b0', 20);
-    } else if (kind === 'rally') {
-      this.art.flag(emblem, '#ffdf86', -0.35, -0.4, 0, 2.1);
-      for (let i = 0; i < this.particleCount(8); i++) {
-        const flag = this.art.group(root); this.art.flag(flag, i % 2 ? '#ffe5a0' : '#ffd36e', 0, 0, 0, 0.75);
-        v.particles.push({ mesh: flag, angle: i / 8 * Math.PI * 2, distance: Math.min(e.radius * 0.55, 9), height: 0.2, speed: 0.8 });
-      }
-    } else {
+    const buildStyle = this.styleBuilders[style];
+    if (buildStyle) buildStyle(v, e, emblem);
+    else {
       emblem.visible = false; this.burst(v, kind === 'boss-smash' ? '#d5a564' : '#ffe5a1', kind === 'boss-smash' ? 18 : 10);
     }
     for (const p of v.particles) this.art.bake(p.mesh as THREE.Group);
@@ -157,14 +170,14 @@ export class CartoonEffects {
     }
     const eased = 1 - Math.pow(1 - t, 3);
     for (let i = 0; i < v.rings.length; i++) {
-      const r = v.rings[i], radius = v.kind === 'cleave' && i > 1 ? e.radius * (0.35 + eased * 0.65) : e.radius * Math.max(0.15, eased - i * 0.07);
-      r.scale.setScalar(radius); if (v.kind === 'cleave' && i > 1) r.rotation.z = r.userData.baseRotation + t * 4.6;
+      const r = v.rings[i], radius = v.style === 'sweep' && i > 1 ? e.radius * (0.35 + eased * 0.65) : e.radius * Math.max(0.15, eased - i * 0.07);
+      r.scale.setScalar(radius); if (v.style === 'sweep' && i > 1) r.rotation.z = r.userData.baseRotation + t * 4.6;
     }
     if (v.emblem) { v.emblem.position.y = 1.6 + t * 1.25; v.emblem.scale.setScalar(Math.min(1.05, 0.35 + t * 4) * Math.min(1, (1 - t) * 3)); v.emblem.rotation.y = t * 0.45; }
     for (const p of v.particles) {
-      const burst = v.kind === 'boss-smash' || v.kind === 'charge' || v.kind === 'cleave' || v.kind === 'ultimate';
+      const burst = v.kind === 'boss-smash' || v.kind === 'charge' || v.style === 'sweep' || v.style === 'resolve';
       const radius = burst ? p.distance + t * Math.min(e.radius, 8) : p.distance * (0.65 + eased * 0.35);
-      const angle = p.angle + (v.kind === 'wind' ? t * 3 : t * 0.2);
+      const angle = p.angle + (v.style === 'heal' ? t * 3 : t * 0.2);
       p.mesh.position.set(Math.sin(angle) * radius, p.height + (burst ? Math.sin(t * Math.PI) * p.speed : t * p.speed), Math.cos(angle) * radius);
       p.mesh.rotation.set(t * p.speed, -angle, burst ? t * 3 : 0);
       p.mesh.scale.setScalar(fade * (burst ? 1 - t * 0.4 : 1));

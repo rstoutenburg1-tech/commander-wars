@@ -2,8 +2,12 @@ import { mkdir, rm, cp, writeFile, readdir, readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { register } from 'tsx/esm/api';
 import { NodeIO } from '@gltf-transform/core';
 import { dedup, joinPrimitives, prune, quantize, resample, weld, simplify } from '@gltf-transform/functions';
+
+register();
+const { UNIT_DEFINITION_DATA } = await import('../src/game/unit-registry.ts');
 
 const root = process.cwd();
 const cache = path.join(root, '.asset-cache');
@@ -45,7 +49,12 @@ const validateAnimationSamplers = async (file) => {
     if (!Number.isInteger(input) || output !== expected) throw new Error(`Invalid animation sampler in ${file}: ${animation.name ?? '<unnamed>'}, input=${input}, output=${output}, expected=${expected}`);
   }
 };
-const propSource = JSON.parse(await readFile(path.join(root, 'src', 'view', 'character-props.json'), 'utf8'));
+const propSource = {};
+for (const definition of Object.values(UNIT_DEFINITION_DATA)) {
+  if (definition.model.type !== 'character' || definition.category === 'boss') continue;
+  const byKind = propSource[definition.model.asset] ??= {};
+  byKind[definition.id] = definition.model.visibleProps ?? [];
+}
 const keptProps = {
   Knight: new Set([...propSource.character_knight.footman, ...propSource.character_knight.knight]),
   Barbarian: new Set(propSource.character_barbarian.hero),

@@ -1,0 +1,1070 @@
+{
+  "stats": {
+    "hero": {
+      "hp": 1800,
+      "damage": 45,
+      "range": 7,
+      "speed": 4.5,
+      "cooldown": 1.1,
+      "cost": 0,
+      "xp": 180,
+      "radius": 1
+    },
+    "footman": {
+      "hp": 240,
+      "damage": 13,
+      "range": 1.8,
+      "speed": 2.4,
+      "cooldown": 1.7,
+      "cost": 16,
+      "xp": 16,
+      "radius": 0.6
+    },
+    "archer": {
+      "hp": 145,
+      "damage": 18,
+      "range": 9,
+      "speed": 3.3,
+      "cooldown": 1.8,
+      "cost": 22,
+      "xp": 22,
+      "radius": 0.5
+    },
+    "musketeer": {
+      "hp": 110,
+      "damage": 32,
+      "range": 13,
+      "speed": 2.7,
+      "cooldown": 2.5,
+      "cost": 36,
+      "xp": 32,
+      "radius": 0.5
+    },
+    "knight": {
+      "hp": 420,
+      "damage": 37,
+      "range": 2.2,
+      "speed": 4.8,
+      "cooldown": 1.6,
+      "cost": 55,
+      "xp": 48,
+      "radius": 0.8
+    },
+    "base": {
+      "hp": 6500,
+      "damage": 32,
+      "range": 15,
+      "speed": 0,
+      "cooldown": 1.7,
+      "cost": 0,
+      "xp": 300,
+      "radius": 4
+    },
+    "boss": {
+      "hp": 9000,
+      "damage": 70,
+      "range": 3.4,
+      "speed": 2,
+      "cooldown": 1.8,
+      "cost": 0,
+      "xp": 1400,
+      "radius": 2.5
+    },
+    "gate": {
+      "hp": 12000,
+      "damage": 0,
+      "range": 0,
+      "speed": 0,
+      "cooldown": 1,
+      "cost": 0,
+      "xp": 150,
+      "radius": 2
+    }
+  },
+  "rules": {
+    "tick": 0.05,
+    "armyCap": 40,
+    "regimentCount": 9,
+    "startingFootmen": 4,
+    "startingGold": 360,
+    "startingWood": 40,
+    "startingOre": 30,
+    "income": 4,
+    "spawnInterval": 20,
+    "startingCycleUnits": 2,
+    "maxCycleUnits": 8,
+    "maxProductionReserve": 5000,
+    "killBounty": 0.5,
+    "incomeRates": {
+      "gold": [
+        0,
+        4,
+        6,
+        9
+      ],
+      "wood": [
+        0,
+        1.2,
+        2,
+        3
+      ],
+      "ore": [
+        0,
+        0.9,
+        1.5,
+        2.5
+      ]
+    },
+    "hero": {
+      "xpPerLevel": 30,
+      "respawn": [
+        16,
+        24,
+        32,
+        40
+      ],
+      "mana": 120,
+      "manaRegen": 3,
+      "hpRegen": 2,
+      "deathLevels": 2
+    },
+    "ai": {
+      "thinkInterval": 3,
+      "firstAttack": 150,
+      "baseAssault": 360,
+      "minAttackArmy": 12,
+      "retreatHp": 0.3,
+      "defendRadius": 32
+    }
+  },
+  "troopCosts": {
+    "footman": {
+      "gold": 16,
+      "wood": 0,
+      "ore": 0
+    },
+    "archer": {
+      "gold": 22,
+      "wood": 10,
+      "ore": 0
+    },
+    "musketeer": {
+      "gold": 36,
+      "wood": 0,
+      "ore": 12
+    },
+    "knight": {
+      "gold": 55,
+      "wood": 8,
+      "ore": 16
+    }
+  },
+  "support": {
+    "resupply": {
+      "cost": {
+        "gold": 60,
+        "wood": 50,
+        "ore": 35
+      },
+      "tier": 1,
+      "cooldown": 45,
+      "radius": 18,
+      "heal": 0.2,
+      "cohesion": 20
+    },
+    "siege": {
+      "cost": {
+        "gold": 100,
+        "wood": 60,
+        "ore": 60
+      },
+      "tier": 2,
+      "cooldown": 75,
+      "duration": 35
+    }
+  },
+  "gates": {
+    "toggleGold": 20,
+    "repair": {
+      "gold": 400,
+      "wood": 100,
+      "ore": 100
+    },
+    "tower": {
+      "gold": 900,
+      "wood": 150,
+      "ore": 120
+    },
+    "towerTime": 30,
+    "capacity": 3,
+    "rangeBonus": 6,
+    "damageBonus": 1.25,
+    "mitigation": 0.35
+  },
+  "formations": {
+    "line": {
+      "speed": 1,
+      "spacing": 1.9,
+      "frontalReduction": 0.1
+    },
+    "wall": {
+      "speed": 0.65,
+      "spacing": 1.55,
+      "frontalReduction": 0.48
+    },
+    "wedge": {
+      "speed": 1.12,
+      "spacing": 2.1,
+      "frontalReduction": 0
+    }
+  },
+  "doctrine": {
+    "aggressive": {
+      "aggro": 13,
+      "leash": 16
+    },
+    "defensive": {
+      "aggro": 7,
+      "leash": 8
+    },
+    "charge": {
+      "aggro": 18,
+      "leash": 22
+    }
+  },
+  "cohesion": {
+    "casualtyLoss": 8,
+    "heroDeathLoss": 35,
+    "chargeLoss": 22,
+    "recovery": 2.5,
+    "separationLoss": 2,
+    "separationDistance": 7
+  },
+  "abilities": {
+    "rally": {
+      "cost": 45,
+      "cooldown": 24,
+      "duration": 10,
+      "radius": 16,
+      "attackSpeed": 1.4,
+      "movement": 1.25,
+      "cohesion": 30
+    },
+    "wind": {
+      "cost": 40,
+      "cooldown": 22,
+      "heal": 0.3
+    },
+    "cleave": {
+      "cost": 35,
+      "cooldown": 18,
+      "radius": 6
+    },
+    "warcry": {
+      "cost": 45,
+      "cooldown": 32,
+      "duration": 12,
+      "radius": 16
+    },
+    "standfast": {
+      "cost": 45,
+      "cooldown": 32,
+      "duration": 12,
+      "radius": 16
+    },
+    "ultimate": {
+      "cost": 90,
+      "cooldown": 90,
+      "radius": 20
+    }
+  },
+  "skills": {
+    "rally": {
+      "max": 5,
+      "level": 1,
+      "tier": 1
+    },
+    "discipline": {
+      "max": 5,
+      "level": 5,
+      "tier": 1
+    },
+    "inspiration": {
+      "max": 3,
+      "level": 12,
+      "tier": 2,
+      "prerequisiteRank": 2
+    },
+    "cleave": {
+      "max": 5,
+      "level": 1,
+      "tier": 1
+    },
+    "martial": {
+      "max": 5,
+      "level": 5,
+      "tier": 1
+    },
+    "warcry": {
+      "max": 3,
+      "level": 12,
+      "tier": 2,
+      "prerequisiteRank": 2
+    },
+    "wind": {
+      "max": 5,
+      "level": 1,
+      "tier": 1
+    },
+    "resilience": {
+      "max": 5,
+      "level": 5,
+      "tier": 1
+    },
+    "standfast": {
+      "max": 3,
+      "level": 12,
+      "tier": 2,
+      "prerequisiteRank": 2
+    },
+    "ultimate": {
+      "max": 1,
+      "level": 20,
+      "tier": 2
+    }
+  },
+  "boss": {
+    "smashInterval": 8,
+    "smashRadius": 10,
+    "smashDamage": 90,
+    "gold": 650,
+    "ore": 100
+  },
+  "items": {
+    "sword": {
+      "buy": 220,
+      "sell": 100,
+      "bonuses": {
+        "melee": 40
+      },
+      "tier": 1,
+      "cost": {
+        "gold": 0,
+        "wood": 40,
+        "ore": 35
+      },
+      "craftTime": 5
+    },
+    "armor": {
+      "buy": 300,
+      "sell": 130,
+      "bonuses": {
+        "hp": 400,
+        "mitigation": 0.15
+      },
+      "tier": 1,
+      "cost": {
+        "gold": 90,
+        "wood": 0,
+        "ore": 50
+      },
+      "craftTime": 5
+    },
+    "bow": {
+      "buy": 300,
+      "sell": 140,
+      "bonuses": {
+        "ranged": 25,
+        "range": 2
+      },
+      "tier": 1,
+      "cost": {
+        "gold": 60,
+        "wood": 70,
+        "ore": 20
+      },
+      "craftTime": 8
+    },
+    "boots": {
+      "buy": 350,
+      "sell": 150,
+      "bonuses": {
+        "speed": 0.25
+      },
+      "tier": 1,
+      "cost": {
+        "gold": 100,
+        "wood": 35,
+        "ore": 25
+      },
+      "craftTime": 8
+    },
+    "amulet": {
+      "buy": 400,
+      "sell": 180,
+      "bonuses": {
+        "mana": 40,
+        "manaRegen": 1
+      },
+      "tier": 1,
+      "cost": {
+        "gold": 130,
+        "wood": 20,
+        "ore": 60
+      },
+      "craftTime": 10
+    },
+    "captainblade": {
+      "buy": 850,
+      "sell": 350,
+      "bonuses": {
+        "melee": 100
+      },
+      "tier": 2,
+      "cost": {
+        "gold": 300,
+        "wood": 80,
+        "ore": 140
+      },
+      "craftTime": 18
+    },
+    "runicarmor": {
+      "buy": 1100,
+      "sell": 500,
+      "bonuses": {
+        "hp": 800,
+        "mitigation": 0.25,
+        "hpRegen": 2
+      },
+      "tier": 2,
+      "cost": {
+        "gold": 380,
+        "wood": 80,
+        "ore": 160
+      },
+      "craftTime": 20
+    },
+    "kingsblade": {
+      "buy": 2400,
+      "sell": 1000,
+      "bonuses": {
+        "melee": 240,
+        "hp": 300
+      }
+    },
+    "dragonbow": {
+      "buy": 2600,
+      "sell": 1100,
+      "bonuses": {
+        "ranged": 130,
+        "range": 7
+      }
+    },
+    "bulwark": {
+      "buy": 2800,
+      "sell": 1200,
+      "bonuses": {
+        "hp": 1600,
+        "mitigation": 0.4
+      }
+    },
+    "archmage": {
+      "buy": 2100,
+      "sell": 900,
+      "bonuses": {
+        "mana": 140,
+        "manaRegen": 5,
+        "hpRegen": 5
+      }
+    }
+  },
+  "potion": {
+    "buy": 90,
+    "heal": 0.4
+  },
+  "shopTomes": {
+    "warcry": {
+      "buy": 1600
+    },
+    "standfast": {
+      "buy": 2000
+    }
+  },
+  "attackModifiers": {
+    "normal": {
+      "footman": {
+        "hero": 1,
+        "footman": 1,
+        "archer": 1,
+        "musketeer": 1,
+        "knight": 1.4,
+        "base": 1,
+        "boss": 1,
+        "gate": 1
+      },
+      "archer": {
+        "hero": 1,
+        "footman": 1.3,
+        "archer": 1,
+        "musketeer": 1,
+        "knight": 0.75,
+        "base": 0.55,
+        "boss": 1,
+        "gate": 0.55
+      },
+      "musketeer": {
+        "hero": 1.15,
+        "footman": 0.85,
+        "archer": 1,
+        "musketeer": 1,
+        "knight": 1.35,
+        "base": 0.8,
+        "boss": 1,
+        "gate": 0.8
+      },
+      "knight": {
+        "hero": 1,
+        "footman": 1,
+        "archer": 1.35,
+        "musketeer": 1.35,
+        "knight": 1,
+        "base": 1,
+        "boss": 1,
+        "gate": 1
+      },
+      "hero": {
+        "hero": 1,
+        "footman": 1,
+        "archer": 1,
+        "musketeer": 1,
+        "knight": 1,
+        "base": 0.75,
+        "boss": 1,
+        "gate": 0.75
+      },
+      "base": {
+        "hero": 1,
+        "footman": 1,
+        "archer": 1,
+        "musketeer": 1,
+        "knight": 1,
+        "base": 1,
+        "boss": 1,
+        "gate": 1
+      },
+      "boss": {
+        "hero": 1,
+        "footman": 1,
+        "archer": 1,
+        "musketeer": 1,
+        "knight": 1,
+        "base": 1,
+        "boss": 1,
+        "gate": 1
+      },
+      "gate": {
+        "hero": 1,
+        "footman": 1,
+        "archer": 1,
+        "musketeer": 1,
+        "knight": 1,
+        "base": 1,
+        "boss": 1,
+        "gate": 1
+      }
+    },
+    "melee": {
+      "footman": {
+        "hero": 1,
+        "footman": 1,
+        "archer": 1,
+        "musketeer": 1,
+        "knight": 1.4,
+        "base": 1,
+        "boss": 1,
+        "gate": 1
+      },
+      "archer": {
+        "hero": 1,
+        "footman": 1.3,
+        "archer": 1,
+        "musketeer": 1,
+        "knight": 0.75,
+        "base": 0.55,
+        "boss": 1,
+        "gate": 0.55
+      },
+      "musketeer": {
+        "hero": 1.15,
+        "footman": 0.85,
+        "archer": 1,
+        "musketeer": 1,
+        "knight": 1.35,
+        "base": 0.8,
+        "boss": 1,
+        "gate": 0.8
+      },
+      "knight": {
+        "hero": 1,
+        "footman": 1,
+        "archer": 1.35,
+        "musketeer": 1.35,
+        "knight": 1,
+        "base": 1,
+        "boss": 1,
+        "gate": 1
+      },
+      "hero": {
+        "hero": 1,
+        "footman": 1,
+        "archer": 1,
+        "musketeer": 1,
+        "knight": 1,
+        "base": 1,
+        "boss": 1,
+        "gate": 1
+      },
+      "base": {
+        "hero": 1,
+        "footman": 1,
+        "archer": 1,
+        "musketeer": 1,
+        "knight": 1,
+        "base": 1,
+        "boss": 1,
+        "gate": 1
+      },
+      "boss": {
+        "hero": 1,
+        "footman": 1,
+        "archer": 1,
+        "musketeer": 1,
+        "knight": 1,
+        "base": 1,
+        "boss": 1,
+        "gate": 1
+      },
+      "gate": {
+        "hero": 1,
+        "footman": 1,
+        "archer": 1,
+        "musketeer": 1,
+        "knight": 1,
+        "base": 1,
+        "boss": 1,
+        "gate": 1
+      }
+    },
+    "siege": 1.5
+  },
+  "aiDifficulties": {
+    "easy": {
+      "thinkInterval": 6,
+      "firstAttack": 240,
+      "baseAssault": 540,
+      "minAttackArmy": 16,
+      "retreatHp": 0.4,
+      "upgradeDelay": 1.4
+    },
+    "normal": {
+      "thinkInterval": 3,
+      "firstAttack": 150,
+      "baseAssault": 360,
+      "minAttackArmy": 12,
+      "retreatHp": 0.3,
+      "upgradeDelay": 1
+    },
+    "hard": {
+      "thinkInterval": 1.5,
+      "firstAttack": 100,
+      "baseAssault": 240,
+      "minAttackArmy": 10,
+      "retreatHp": 0.35,
+      "upgradeDelay": 0.7
+    }
+  },
+  "productionIntervals": [
+    0,
+    10,
+    15,
+    20,
+    30
+  ],
+  "tuning": {
+    "combat": {
+      "chargeWedgeMultiplier": 2.4,
+      "chargeOtherMultiplier": 1.8,
+      "warcryMultiplier": 1.2,
+      "warcryDamagePerRank": 0.1,
+      "rallyAttackSpeedPerRank": 0.08,
+      "standfastReduction": 0.2,
+      "standfastReductionPerRank": 0.05,
+      "retreatSpeedMultiplier": 1.15,
+      "nonFootmanFrontalFactor": 0.25,
+      "bossXpFraction": 0.025,
+      "shieldWallMinCohesion": 50,
+      "frontalCosThreshold": 0.45,
+      "bossAwareness": 11,
+      "defaultAwareness": 13,
+      "meleeReach": 2.5,
+      "commandAuraRadius": 18,
+      "commandAuraDamagePerRank": 0.05,
+      "chargeTravelMinimum": 8,
+      "targetRetentionMultiplier": 1.7,
+      "targetPriorityBias": 30,
+      "garrisonAwarenessBonus": 1,
+      "holdAwarenessBonus": 1,
+      "heroEscortRadius": 22,
+      "maxTravelDistance": 12
+    },
+    "hero": {
+      "baseHpPerTier": 0.25,
+      "heroStatsPerLevel": 0.025,
+      "unitStatsPerTier": 0.08,
+      "resilienceHpPerRank": 0.1,
+      "disciplineHpPerRank": 0.05,
+      "inspirationDamagePerRank": 0.05,
+      "martialDamagePerRank": 0.08,
+      "martialAttackSpeedPerRank": 0.05,
+      "resilienceRegenPerRank": 1,
+      "vitalityHpPerRank": 250,
+      "warfareRangedDamagePerRank": 5,
+      "warfareMeleeDamagePerRank": 15,
+      "baseRegenMultiplier": 8,
+      "baseRegenRadius": 12,
+      "meleeDamageMultiplier": 3,
+      "levelsPerTier": 10
+    },
+    "abilities": {
+      "windHealBase": 0.25,
+      "windHealPerRank": 0.05,
+      "windEffectRadius": 3,
+      "cleaveDamageBase": 1.6,
+      "cleaveDamagePerRank": 0.4,
+      "ultimateHeroHeal": 0.4,
+      "ultimateTroopHeal": 0.25,
+      "rallyCohesionPerRank": 5
+    },
+    "items": {
+      "manaPotionCost": 120,
+      "manaPotionRestoreFraction": 0.5,
+      "trainingGoldPerRank": 200,
+      "trainingOrePerRank": 30,
+      "maxTrainingRank": 3
+    },
+    "skills": {
+      "firstAbilitySlots": 1,
+      "secondAbilitySlots": 2,
+      "secondAbilityLevel": 5,
+      "thirdAbilityLevel": 12,
+      "levelPerRank": 3,
+      "maxActiveAbilities": 3
+    },
+    "formations": {
+      "disciplineRecoveryPerRank": 0.4,
+      "movingDestinationThreshold": 0.75,
+      "heroCohesionRadius": 16
+    },
+    "support": {
+      "enemyDistance": 22
+    },
+    "gates": {
+      "garrisonDistance": 14
+    },
+    "world": {
+      "merchantGold": 250,
+      "startingReserve": 50
+    },
+    "ai": {
+      "teamOneComposition": {
+        "footman": 3,
+        "archer": 1,
+        "musketeer": 0,
+        "knight": 0
+      },
+      "teamTwoComposition": {
+        "footman": 2,
+        "archer": 0,
+        "musketeer": 2,
+        "knight": 0
+      },
+      "otherComposition": {
+        "footman": 1,
+        "archer": 2,
+        "musketeer": 0,
+        "knight": 1
+      },
+      "cavalryAdaptThreshold": 2,
+      "cavalryAdaptComposition": {
+        "footman": 2,
+        "archer": 0,
+        "musketeer": 2,
+        "knight": 0
+      },
+      "rangedAdaptThreshold": 3,
+      "rangedAdaptComposition": {
+        "footman": 2,
+        "archer": 1,
+        "musketeer": 0,
+        "knight": 1
+      },
+      "infantryAdaptThreshold": 4,
+      "infantryAdaptComposition": {
+        "footman": 2,
+        "archer": 2,
+        "musketeer": 0,
+        "knight": 0
+      },
+      "fallbackInterval": 30,
+      "visionRadius": 35,
+      "defenseVisionRadius": 18,
+      "maxResourceTier": 3,
+      "waveResourceFactor": 3,
+      "productionSafetyFactor": 0.85,
+      "productionIncomeSafetyFactor": 0.9,
+      "earlyBarracksSeat": 2,
+      "earlyBarracksSeatDelay": 60,
+      "earlyBarracksDefaultDelay": 180,
+      "lateBarracksSeat": 3,
+      "lateBarracksSeatDelay": 300,
+      "lateBarracksDefaultDelay": 480,
+      "craftingTierTwo": 2,
+      "craftingTierTwoDelay": 360,
+      "maxBaseTier": 4,
+      "basePrerequisiteTier": 2,
+      "baseTierDelay": 180,
+      "seatUpgradeDelay": 15,
+      "productionReserveFloor": 90,
+      "lowGoldProductionThreshold": 120,
+      "craftDelay": 180,
+      "craftGoldThreshold": 350,
+      "craftWoodThreshold": 120,
+      "craftOreThreshold": 140,
+      "heroHealThreshold": 0.7,
+      "rallyTriggerRadius": 12,
+      "resupplyInjuryRadius": 18,
+      "resupplyHealthThreshold": 0.7,
+      "resupplyEnemyRadius": 22,
+      "siegeRangedMinimum": 2,
+      "siegeEnemyRadius": 18,
+      "towerPrerequisiteTier": 2,
+      "towerGoldThreshold": 1600,
+      "territoryBarracksGoldThreshold": 600,
+      "retreatBaseFactor": 0.9,
+      "regimentOffset": 8
+    },
+    "economy": {
+      "musketeerBarracksTier": 2,
+      "knightBarracksTier": 3
+    }
+  },
+  "keepUpgrades": {
+    "2": {
+      "cost": {
+        "gold": 240,
+        "wood": 80,
+        "ore": 60
+      },
+      "time": 45,
+      "requiresTier": 1
+    },
+    "3": {
+      "cost": {
+        "gold": 480,
+        "wood": 160,
+        "ore": 120
+      },
+      "time": 75,
+      "requiresTier": 2
+    },
+    "4": {
+      "cost": {
+        "gold": 900,
+        "wood": 260,
+        "ore": 220
+      },
+      "time": 90,
+      "requiresTier": 3
+    }
+  },
+  "territoryRules": {
+    "home": {
+      "structureCommands": [],
+      "playerAggregates": [],
+      "constructionTargets": [],
+      "rosterIndexStride": 1,
+      "constructionLocks": [],
+      "structureUpgrades": {
+        "barracks": {
+          "2": {
+            "cost": {
+              "gold": 180,
+              "wood": 40,
+              "ore": 30
+            },
+            "time": 15,
+            "requiresTier": 1
+          },
+          "3": {
+            "cost": {
+              "gold": 320,
+              "wood": 80,
+              "ore": 60
+            },
+            "time": 25,
+            "requiresTier": 2
+          }
+        },
+        "crafting": {
+          "1": {
+            "cost": {
+              "gold": 70,
+              "wood": 25,
+              "ore": 15
+            },
+            "time": 15,
+            "requiresTier": 1
+          },
+          "2": {
+            "cost": {
+              "gold": 400,
+              "wood": 80,
+              "ore": 100
+            },
+            "time": 25,
+            "requiresTier": 2
+          }
+        },
+        "goldmine": {
+          "2": {
+            "cost": {
+              "gold": 250,
+              "wood": 40,
+              "ore": 30
+            },
+            "time": 15,
+            "requiresTier": 2
+          },
+          "3": {
+            "cost": {
+              "gold": 400,
+              "wood": 80,
+              "ore": 60
+            },
+            "time": 25,
+            "requiresTier": 3
+          }
+        },
+        "forest": {
+          "1": {
+            "cost": {
+              "gold": 75,
+              "wood": 0,
+              "ore": 0
+            },
+            "time": 15,
+            "requiresTier": 1
+          },
+          "2": {
+            "cost": {
+              "gold": 150,
+              "wood": 40,
+              "ore": 20
+            },
+            "time": 15,
+            "requiresTier": 2
+          },
+          "3": {
+            "cost": {
+              "gold": 240,
+              "wood": 70,
+              "ore": 40
+            },
+            "time": 25,
+            "requiresTier": 3
+          }
+        },
+        "quarry": {
+          "1": {
+            "cost": {
+              "gold": 75,
+              "wood": 0,
+              "ore": 0
+            },
+            "time": 15,
+            "requiresTier": 1
+          },
+          "2": {
+            "cost": {
+              "gold": 150,
+              "wood": 30,
+              "ore": 25
+            },
+            "time": 15,
+            "requiresTier": 2
+          },
+          "3": {
+            "cost": {
+              "gold": 240,
+              "wood": 60,
+              "ore": 50
+            },
+            "time": 25,
+            "requiresTier": 3
+          }
+        }
+      },
+      "buildableStructures": []
+    },
+    "captured": {
+      "structureCommands": [],
+      "playerAggregates": [],
+      "constructionTargets": [],
+      "rosterIndexStride": 0,
+      "constructionLocks": [],
+      "structureUpgrades": {
+        "barracks": {
+          "1": {
+            "cost": {
+              "gold": 350,
+              "wood": 80,
+              "ore": 60
+            },
+            "time": 25
+          }
+        },
+        "goldmine": {
+          "1": {
+            "cost": {
+              "gold": 300,
+              "wood": 60,
+              "ore": 40
+            },
+            "time": 20
+          }
+        },
+        "forest": {
+          "1": {
+            "cost": {
+              "gold": 180,
+              "wood": 20,
+              "ore": 0
+            },
+            "time": 15
+          }
+        },
+        "quarry": {
+          "1": {
+            "cost": {
+              "gold": 200,
+              "wood": 20,
+              "ore": 30
+            },
+            "time": 15
+          }
+        }
+      },
+      "buildableStructures": []
+    }
+  }
+}

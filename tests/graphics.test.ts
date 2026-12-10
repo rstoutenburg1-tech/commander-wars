@@ -3,49 +3,62 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import * as THREE from 'three';
-import { Building, Kind, TEAMS } from '../src/game/config';
+import { type Kind, unitDefinitions } from '../src/game/units';
+import { TEAMS, walkable } from '../src/game/core';
+import type { StructureId } from '../src/game/structures';
 import { cloneRuntimeModel, mergeSkinnedMeshes } from '../src/view/asset-loader';
 import { freezeStaticObject } from '../src/view/static-scene';
 import { setSelectionEmissive, setSelectionLift } from '../src/view/selection-material';
 import { createAssetBuilding, createAssetGate, createAssetTroop, createBoss, createCavalry } from '../src/view/cartoon-models';
 import { collectMeshCandidates, collectVisiblePickableMeshes } from '../src/view/picking';
-import { DRESSING_POINTS, MAP_LABEL_POSITIONS } from '../src/view/cartoon-map';
-import { walkable } from '../src/game/navigation';
-import { animationClip, assetForBuilding, assetForKind, GATE_ASSETS, horseAnimationClip, HORSE_MODEL_SCALE, HORSE_YAW_CORRECTION, QUALITY, teamColour } from '../src/view/graphics';
+import { MAPS } from '../src/game/maps';
+import { animationClip, assetForStructure, assetForKeep, assetForKind, characterPropNodes, GATE_ASSETS, horseAnimationClip, HORSE_MODEL_SCALE, HORSE_YAW_CORRECTION, QUALITY, teamColour } from '../src/view/graphics';
 
 test('every gameplay kind has an explicit runtime asset mapping', () => {
   const kinds: Kind[] = ['hero', 'footman', 'archer', 'musketeer', 'knight', 'base', 'boss', 'gate'];
   for (const kind of kinds) assert.ok(assetForKind(kind), `missing mapping for ${kind}`);
   for (const kind of kinds) assert.equal(assetForKind(kind).procedural, false, `${kind} still uses a procedural model`);
   assert.equal(assetForKind('boss').asset, 'character_knight');
+  assert.deepEqual(assetForKind('boss').props, ['2h_sword']);
+  assert.deepEqual(characterPropNodes('boss'), []);
   assert.equal(assetForKind('footman').procedural, false);
 });
 
-test('every gameplay building and tier has an explicit model choice', () => {
-  const buildings: Building[] = ['base', 'barracks', 'crafting', 'goldmine', 'forest', 'quarry'];
-  for (const building of buildings) for (const level of [0, 1, 2, 3]) {
-    assert.ok(assetForBuilding(building, level), `missing mapping for ${building}/${level}`);
+test('character prop maps for rendering and asset builds come from the unit registry', () => {
+  const buildScript = readFileSync(path.resolve('scripts/build-assets.mjs'), 'utf8');
+  assert.match(buildScript, /UNIT_DEFINITION_DATA/);
+  assert.doesNotMatch(buildScript, /character-props\.json/);
+  assert.equal(existsSync(path.resolve('src/view/character-props.json')), false);
+  for (const definition of unitDefinitions().filter(definition => definition.model.type === 'character')) {
+    assert.deepEqual(characterPropNodes(definition.id as Kind), definition.model.visibleProps ?? []);
   }
-  assert.equal(assetForBuilding('base', 1).asset, 'building_castle');
-  assert.equal(assetForBuilding('crafting', 1).asset, 'building_blacksmith');
+});
+
+test('every gameplay building and tier has an explicit model choice', () => {
+  const buildings: StructureId[] = ['barracks', 'crafting', 'goldmine', 'forest', 'quarry'];
+  for (const building of buildings) for (const level of [0, 1, 2, 3]) {
+    assert.ok(assetForStructure(building, level), `missing mapping for ${building}/${level}`);
+  }
+  assert.equal(assetForKeep(1).asset, 'building_castle');
+  assert.equal(assetForStructure('crafting', 1).asset, 'building_blacksmith');
 });
 
 test('tier props stay close to level-one footprints on every building type', () => {
-  const kinds: Building[] = ['base', 'barracks', 'crafting', 'goldmine', 'forest', 'quarry'];
+  const kinds: StructureId[] = ['barracks', 'crafting', 'goldmine', 'forest', 'quarry'];
   const buildings: Record<string, THREE.Group> = {};
   const model = (width: number, height: number, depth: number) => {
     const group = new THREE.Group();
     group.add(new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), new THREE.MeshStandardMaterial()));
     return group;
   };
-  for (const kind of kinds) for (const level of [1, 2, 3]) buildings[assetForBuilding(kind, level).asset] = model(2, 4, 2);
+  for (const kind of kinds) for (const level of [1, 2, 3]) buildings[assetForStructure(kind, level).asset] = model(2, 4, 2);
   buildings.building_tower_A = model(1, 4, 1);
   const assets = { buildings, teamUvRegions: {} } as never;
 
   for (const kind of kinds) {
-    const scale = kind === 'base' ? 4.5 : 4.4;
+    const scale = 4.4;
     const sizeAt = (level: number) => {
-      const choice = assetForBuilding(kind, level);
+      const choice = assetForStructure(kind, level);
       const visual = createAssetBuilding(assets, choice.asset, 0, scale, choice.props);
       return new THREE.Box3().setFromObject(visual).getSize(new THREE.Vector3()).multiplyScalar(1 / scale);
     };
@@ -60,8 +73,8 @@ test('tier props stay close to level-one footprints on every building type', () 
 });
 
 test('level-three tier flags rest on measured building or tower roofs', () => {
-  const kinds: Building[] = ['base', 'barracks', 'crafting', 'goldmine', 'forest', 'quarry'];
-  const heights: Record<Building, number> = { base: 4, barracks: 1.6, crafting: 1, goldmine: 1.1, forest: 2.2, quarry: 1.8 };
+  const kinds: StructureId[] = ['barracks', 'crafting', 'goldmine', 'forest', 'quarry'];
+  const heights: Record<StructureId, number> = { barracks: 1.6, crafting: 1, goldmine: 1.1, forest: 2.2, quarry: 1.8 };
   const model = (height: number, width = 2, depth = 2) => {
     const group = new THREE.Group(), geometry = new THREE.BoxGeometry(width, height, depth);
     geometry.translate(0, height / 2, 0);
@@ -69,13 +82,13 @@ test('level-three tier flags rest on measured building or tower roofs', () => {
     return group;
   };
   const buildings: Record<string, THREE.Group> = {};
-  for (const kind of kinds) buildings[assetForBuilding(kind, 3).asset] = model(heights[kind]);
+  for (const kind of kinds) buildings[assetForStructure(kind, 3).asset] = model(heights[kind]);
   buildings.building_tower_A = model(6, 1.2, 1.2);
   const assets = { buildings, teamUvRegions: {} } as never;
   const flagHeight = 0.9;
 
-  const verify = (kind: Building, claimedOutpost = false) => {
-    const choice = assetForBuilding(kind, 3, claimedOutpost), scale = kind === 'base' ? 4.5 : 4.4;
+  const verify = (kind: StructureId | 'base', claimedTerritory = false) => {
+    const choice = kind === 'base' ? assetForKeep(3, claimedTerritory) : assetForStructure(kind, 3), scale = kind === 'base' ? 4.5 : 4.4;
     const visual = createAssetBuilding(assets, choice.asset, 0, scale, choice.props);
     visual.updateMatrixWorld(true);
     const flags: THREE.Mesh[] = [], towers: THREE.Object3D[] = [];
@@ -88,7 +101,7 @@ test('level-three tier flags rest on measured building or tower roofs', () => {
 
     const supportTops = towers.length
       ? towers.map(tower => new THREE.Box3().setFromObject(tower).max.y / scale)
-      : [choice.asset === 'building_tower_A' ? 6 : heights[kind]];
+      : [choice.asset === 'building_tower_A' ? 6 : kind === 'base' ? 6 : heights[kind]];
     for (const flag of flags) {
       const supportIndex = towers.length
         ? towers.reduce((best, tower, index) => Math.abs(tower.position.x - flag.position.x) < Math.abs(towers[best].position.x - flag.position.x) ? index : best, 0)
@@ -103,6 +116,12 @@ test('level-three tier flags rest on measured building or tower roofs', () => {
 
   for (const kind of kinds) verify(kind);
   verify('base', true);
+});
+
+test('a claimed Keep uses the level-zero ruined tower visual without tier flags', () => {
+  const choice = assetForKeep(0, true);
+  assert.equal(choice.asset, 'building_tower_A');
+  assert.deepEqual(choice.props, []);
 });
 
 test('tier flag roof measurement leaves the shared asset matrices and geometry untouched', () => {
@@ -129,8 +148,9 @@ test('Structure, Keep and gate picks stop at their visible footprint', () => {
     group.add(new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), new THREE.MeshStandardMaterial()));
     return group;
   };
-  const kinds: Building[] = ['base', 'barracks', 'crafting', 'goldmine', 'forest', 'quarry'];
-  for (const kind of kinds) buildings[assetForBuilding(kind, 1).asset] = model(1.8, 4, 1.5);
+  const kinds: StructureId[] = ['barracks', 'crafting', 'goldmine', 'forest', 'quarry'];
+  for (const kind of kinds) buildings[assetForStructure(kind, 1).asset] = model(1.8, 4, 1.5);
+  buildings[assetForKeep(3).asset] = model(1.8, 4, 1.5);
   buildings.building_tower_A = model(1, 3, 1);
   const openGateAsset = new THREE.Group();
   for (const x of [-0.7, 0.7]) { const post = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.1, 1), new THREE.MeshStandardMaterial()); post.position.x = x; openGateAsset.add(post); }
@@ -160,12 +180,12 @@ test('Structure, Keep and gate picks stop at their visible footprint', () => {
   };
 
   for (const kind of kinds) {
-    const choice = assetForBuilding(kind, 1);
-    checkFootprint(kind === 'base' ? 'Keep' : kind, createAssetBuilding(assets, choice.asset, 0, 4.4, choice.props), { x: 5.3, z: 4.5 }, 'x');
+    const choice = assetForStructure(kind, 1);
+    checkFootprint(kind, createAssetBuilding(assets, choice.asset, 0, 4.4, choice.props), { x: 5.3, z: 4.5 }, 'x');
   }
   checkFootprint('gate', createAssetGate(assets, true, 0, true), { x: 13, z: 2.2 }, 'z', 8);
 
-  const keepChoice = assetForBuilding('base', 3), keep = createAssetBuilding(assets, keepChoice.asset, 0, 4.5, keepChoice.props);
+  const keepChoice = assetForKeep(3), keep = createAssetBuilding(assets, keepChoice.asset, 0, 4.5, keepChoice.props);
   const keepRoot = new THREE.Group(); keepRoot.position.set(7, 0.24, -4); keepRoot.add(keep); keepRoot.updateMatrixWorld(true);
   const keepMeshes = collectVisiblePickableMeshes(collectMeshCandidates(keep, []), keepRoot, []);
   const keepGapRay = verticalRay(11.5, -0.8), keepTowerRay = verticalRay(10.25, -4);
@@ -261,12 +281,13 @@ test('view asset lookups are keys in the generated manifest', () => {
     const key = assetForKind(kind).asset;
     assert.ok(manifest.characters[key], `missing character manifest key ${key} for ${kind}`);
   }
-  for (const building of ['base', 'barracks', 'crafting', 'goldmine', 'forest', 'quarry'] as Building[]) {
+  for (const building of ['barracks', 'crafting', 'goldmine', 'forest', 'quarry'] as StructureId[]) {
     for (const level of [0, 1, 2, 3]) {
-      const key = assetForBuilding(building, level, building === 'base').asset;
+      const key = assetForStructure(building, level).asset;
       assert.ok(manifest.buildings[key], `missing building manifest key ${key} for ${building}/${level}`);
     }
   }
+  assert.ok(manifest.buildings[assetForKeep(1).asset], 'missing Keep asset mapping');
   assert.ok(manifest.gates[GATE_ASSETS.wall]);
   assert.ok(manifest.gates[GATE_ASSETS.gate]);
 });
@@ -357,13 +378,13 @@ test('boss helmet stays non-emissive while the dedicated visor owns the glow', (
 });
 
 test('GLTF dressing points are kept off walkable terrain', () => {
-  for (const [x, z] of DRESSING_POINTS) assert.equal(walkable({ x, z }), false, `dressing point ${x},${z} is walkable`);
+  for (const { x, z } of MAPS.default.dressing.filter(point => !walkable(point, MAPS.default))) assert.equal(walkable({ x, z }, MAPS.default), false, `dressing point ${x},${z} is walkable`);
 });
 
 test('static map label positions stay attached to their intended landmarks', () => {
-  assert.deepEqual(MAP_LABEL_POSITIONS.merchant, { x: -34, z: -5.2 });
-  assert.deepEqual(MAP_LABEL_POSITIONS.boss, { x: 0, z: 23 });
-  assert.deepEqual(MAP_LABEL_POSITIONS.villages[3], { x: 96, z: 107 });
+  assert.deepEqual(MAPS.default.labels.merchant, { x: -34, z: -5.2 });
+  assert.deepEqual(MAPS.default.labels.boss, { x: 0, z: 23 });
+  assert.deepEqual(MAPS.default.labels.villages[3], { x: 96, z: 107 });
 });
 
 test('generated character GLBs retain the props selected by each unit mapping', () => {

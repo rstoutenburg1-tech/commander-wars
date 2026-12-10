@@ -5,4 +5,4 @@ Units, structures, abilities, maps and balance are written as plain, serializabl
 ## Consequences
 
 - Every gameplay number lives in a named **Balance** definition. The server chooses which balance a match uses, so online players always agree.
-- Maps place **Structure Sites**, grouped into **Territories**. A home base is simply a player's starting territory, which merges the old separate code paths for base structures and captured-outpost buildings. Sites are fixed-type for now; the shape allows open, player-chosen building later as a deliberate rules change.
+- Maps place **Structure Sites**, grouped into **Territories**. A home base is simply a player's starting territory, which merges the old separate code paths for home and captured-territory Structures. Sites are fixed-type for now; the shape allows player-chosen Structures later as a deliberate rules change.

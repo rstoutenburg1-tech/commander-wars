@@ -1,7 +1,5 @@
-import type { MatchSettings } from '../game/match';
-import type { Effect, World } from '../game/types';
-import type { ClientMessage, GameAction, LobbyState, ServerMessage } from './protocol';
-import { applyAction } from '../game/actions';
+import { applyAction, type MatchSettings, type Effect, type World, type GameAction } from '../game/core';
+import type { ClientMessage, LobbyState, ServerMessage } from './protocol';
 import { effectIdentity, SnapshotPlayback } from './playback';
 import { SnapshotDecoder } from './delta';
 import { MovementPredictor } from './prediction';
@@ -18,7 +16,7 @@ interface ClientOptions {
 interface ConnectOptions { mode: 'host' | 'join' | 'resume'; name: string; code?: string; settings?: MatchSettings; url?: string; token?: string }
 const sessionKey = 'commander-wars-session';
 /** Actions whose effect on unit control is replayed locally until the server confirms them. */
-const PREDICTED: GameAction['type'][] = ['order', 'formation', 'assign', 'escort', 'stopEscorts', 'rejoin', 'heroSetting', 'regimentSetting', 'production', 'roster', 'outpostRegiment'];
+const PREDICTED: GameAction['type'][] = ['order', 'formation', 'assign', 'escort', 'stopEscorts', 'rejoin', 'heroSetting', 'regimentSetting', 'production', 'roster', 'territoryRegiment'];
 /** Rebuild the movement prediction from server state at most this often (ms). */
 const REBASE_INTERVAL = 100;
 

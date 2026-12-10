@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { TEAMS } from '../game/config';
-import type { Unit } from '../game/types';
+import { TEAMS, type Unit } from '../game/core';
 import { cloneRuntimeModel, mergeSkinnedMeshes, type RuntimeAssets } from './asset-loader';
 import { assetForKind, characterPropNodes, GATE_ASSETS, HORSE_MODEL_SCALE, HORSE_YAW_CORRECTION } from './graphics';
+import { unitDefinition, unitDefinitionWithFlag } from '../game/units';
 
 export interface UnitRig {
   root: THREE.Group; body: THREE.Group; head: THREE.Group; leftArm: THREE.Group; rightArm: THREE.Group;
@@ -13,7 +13,9 @@ export interface UnitRig {
 }
 
 export function createAssetTroop(assets: RuntimeAssets, u: Unit): UnitRig {
-  const key = assetForKind(u.kind).asset;
+  const definition = unitDefinition(u.kind);
+  if (definition.model.type !== 'character') throw new Error(`Unit kind "${u.kind}" does not use a character model`);
+  const key = definition.model.asset;
   const source = assets.characters[key];
   if (!source) throw new Error(`Missing character runtime asset "${key}" for unit kind "${u.kind}"`);
   const choice = assetForKind(u.kind);
@@ -25,7 +27,7 @@ export function createAssetTroop(assets: RuntimeAssets, u: Unit): UnitRig {
     const visible = characterPropNodes(u.kind).includes(object.name);
     object.visible = visible;
   });
-  if (u.kind === 'musketeer') {
+  if (definition.model.weapon === 'musket') {
     const hand = root.getObjectByName('handslotr') ?? root.getObjectByName('handr');
     if (!hand) throw new Error('Missing sanitized musket hand bone (expected handslotr or handr)');
     const musket = new THREE.Group(); musket.name = 'procedural_musket'; musket.position.set(0.15, -0.15, 0.28); musket.rotation.set(0, 0, -0.18);
@@ -131,7 +133,8 @@ export function createAssetBuilding(assets: RuntimeAssets, asset: string, team: 
 }
 
 export function createAssetGate(assets: RuntimeAssets, open: boolean, team: number, tower = false) {
-  const key = open ? GATE_ASSETS.gate : GATE_ASSETS.wall, source = assets.gates[key];
+  const gateModel = unitDefinitionWithFlag('gate').model;
+  const key = gateModel.variantAssets?.[open ? 'open' : 'closed'] ?? (open ? GATE_ASSETS.gate : GATE_ASSETS.wall), source = assets.gates[key];
   if (!source) throw new Error(`Missing gate runtime asset "${key}"`);
   const color = TEAMS[team]?.color ?? TEAMS[0].color;
   const wall = cloneRuntimeModel(source, color, 1);
@@ -151,7 +154,9 @@ export function createAssetGate(assets: RuntimeAssets, open: boolean, team: numb
 
 /** The boss uses the oversized Knight presentation until a dedicated golem pack is added. */
 export function createBoss(assets: RuntimeAssets, u: Unit): UnitRig {
-  const choice = assetForKind('boss');
+  const definition = unitDefinition(u.kind);
+  if (!definition.flags.boss) throw new Error(`Unit kind "${u.kind}" is not configured as a boss`);
+  const choice = assetForKind(u.kind);
   const source = assets.characters[choice.asset];
   if (!source) throw new Error(`Missing character runtime asset "${choice.asset}" for boss`);
   const root = cloneRuntimeModel(source, '#7f8990', choice.scale ?? 3, undefined, assets.characterTeamMeshes[choice.asset]);

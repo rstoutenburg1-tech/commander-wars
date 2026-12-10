@@ -1,13 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, spawn } from '../src/game/world';
-import { command, commandRegiment } from '../src/game/commands';
-import { stepRegiments, setSelectionFormation } from '../src/game/formations';
-import { stepCombat } from '../src/game/combat';
-import { FORMATIONS, STATS, isRangedTroop, type TroopKind } from '../src/game/config';
-import { distance } from '../src/game/math';
-import { gatePosition, gateSide } from '../src/game/gates';
-import type { Formation, Point } from '../src/game/types';
+import { createWorld, spawn, command, commandRegiment, distance, type Point } from '../src/game/core';
+import { stepRegiments, setSelectionFormation, stepCombat, type Formation } from '../src/game/combat';
+import { isRangedTroopDefinition, type TroopKind } from '../src/game/units';
+import { gatePosition, gateSide } from '../src/game/structures';
+import { MAPS } from '../src/game/maps';
 
 function setup() {
   const w = createWorld(); w.units = []; w.gates = []; w.aiEnabled = false;
@@ -25,8 +22,8 @@ for (const formation of ['line', 'wall', 'wedge'] as Formation[]) {
       for (let i = 0; i < rangedCount; i++) spawn(w, 0, i % 2 ? 'archer' : 'musketeer', { x: i * 2, z: -15 });
       for (let i = 0; i < meleeCount; i++) spawn(w, 0, i % 2 ? 'footman' : 'knight', { x: i * 2, z: -10 });
       commandRegiment(w, 0, 0, 'move', { x: 15, z: 25 }); r.facing = facing; stepRegiments(w, .05);
-      const front = w.units.filter(u => !isRangedTroop(u.kind)), rear = w.units.filter(u => isRangedTroop(u.kind));
-      assert.ok(Math.min(...front.map(u => forward(u.goal, facing))) - Math.max(...rear.map(u => forward(u.goal, facing))) >= FORMATIONS[formation].spacing - 1e-6);
+      const front = w.units.filter(u => !isRangedTroopDefinition(u.kind)), rear = w.units.filter(u => isRangedTroopDefinition(u.kind));
+      assert.ok(Math.min(...front.map(u => forward(u.goal, facing))) - Math.max(...rear.map(u => forward(u.goal, facing))) >= w.balance.formations[formation].spacing - 1e-6);
       assert.equal(new Set(w.units.map(u => `${u.goal.x}:${u.goal.z}`)).size, w.units.length, 'all troops have distinct slots');
     }
   });
@@ -74,9 +71,9 @@ for (const kind of ['archer', 'musketeer'] as const) {
     commandRegiment(w, 0, 0, 'attack', enemy, enemy.id);
     for (let i = 0; i < 300; i++) {
       stepRegiments(w, .05); stepCombat(w, .05);
-      assert.ok(distance(ranged, enemy) - STATS[enemy.kind].radius >= ranged.range - 1e-6, 'movement must never overshoot weapon reach');
+      assert.ok(distance(ranged, enemy) - w.balance.stats[enemy.kind].radius >= ranged.range - 1e-6, 'movement must never overshoot weapon reach');
     }
-    assert.ok(enemy.hp < enemy.maxHp); assert.ok(Math.abs(distance(ranged, enemy) - STATS[enemy.kind].radius - ranged.range) < 1e-6);
+    assert.ok(enemy.hp < enemy.maxHp); assert.ok(Math.abs(distance(ranged, enemy) - w.balance.stats[enemy.kind].radius - ranged.range) < 1e-6);
     const stopped = { x: ranged.x, z: ranged.z }; ranged.attackTimer = 100;
     for (let i = 0; i < 20; i++) { stepRegiments(w, .05); stepCombat(w, .05); }
     assert.deepEqual({ x: ranged.x, z: ranged.z }, stopped);
@@ -85,7 +82,7 @@ for (const kind of ['archer', 'musketeer'] as const) {
     assert.ok(w.regiments[0].cohesion >= 99.9, 'firing from range is not a formation separation penalty');
   });
   test(`${kind} under defensive doctrine engages an in-range enemy before reaching an attack-move destination`, () => {
-    const { w, ranged, enemy } = firingSetup(kind); enemy.z = ranged.range + STATS[enemy.kind].radius - .1; enemy.goal = { ...enemy };
+    const { w, ranged, enemy } = firingSetup(kind); enemy.z = ranged.range + w.balance.stats[enemy.kind].radius - .1; enemy.goal = { ...enemy };
     w.players[0].autoTracking = true; w.regiments[0].engagement = 'defensive';
     commandRegiment(w, 0, 0, 'advance', { x: 0, z: 35 }); stepCombat(w, .05);
     assert.equal(ranged.autoTarget, enemy.id); assert.ok(enemy.hp < enemy.maxHp);
@@ -96,7 +93,7 @@ for (const kind of ['archer', 'musketeer'] as const) {
 test('a large movement tick stops a ranged soldier at reach rather than walking into its target', () => {
   const { w, ranged, enemy } = firingSetup('archer');
   commandRegiment(w, 0, 0, 'attack', enemy, enemy.id); stepCombat(w, 30);
-  assert.ok(Math.abs(distance(ranged, enemy) - STATS[enemy.kind].radius - ranged.range) < 1e-6);
+  assert.ok(Math.abs(distance(ranged, enemy) - w.balance.stats[enemy.kind].radius - ranged.range) < 1e-6);
   stepCombat(w, .05); assert.ok(enemy.hp < enemy.maxHp);
 });
 
@@ -104,7 +101,7 @@ test('a hero using a bow also stops at firing reach without changing melee comba
   const w = setup(), hero = spawn(w, 0, 'hero', { x: 0, z: 0 }), enemy = spawn(w, 1, 'footman', { x: 0, z: 25 });
   w.players[0].combatStyle = 'ranged'; Object.assign(enemy, { hp: 1e6, maxHp: 1e6, speed: 0, attackTimer: 1000 });
   command(w, new Set([hero.id]), 'attack', enemy, enemy.id);
-  for (let i = 0; i < 200; i++) { stepCombat(w, .05); assert.ok(distance(hero, enemy) - STATS[enemy.kind].radius >= hero.range - 1e-6); }
+  for (let i = 0; i < 200; i++) { stepCombat(w, .05); assert.ok(distance(hero, enemy) - w.balance.stats[enemy.kind].radius >= hero.range - 1e-6); }
   assert.ok(enemy.hp < enemy.maxHp);
   const stopped = hero.z; w.players[0].combatStyle = 'melee'; stepCombat(w, .05); assert.ok(hero.z > stopped);
 });
@@ -120,12 +117,12 @@ test('plain move interrupts ranged combat and reaches the clicked ground point',
 });
 
 test('an allied closed gate blocks ranged attacks until the owner opens it', () => {
-  const w = setup(), point = gatePosition(0), gate = spawn(w, 0, 'gate', point);
+  const w = setup(), point = gatePosition(0, MAPS.default), gate = spawn(w, 0, 'gate', point);
   w.gates.push({ id: gate.id, site: 0, owner: 0, open: false, tower: false, towerRemaining: 0, garrison: [] });
   const ranged = spawn(w, 0, 'musketeer', { x: point.x - 4, z: point.z + 4 }), enemy = spawn(w, 1, 'footman', { x: point.x + 4, z: point.z - 4 });
   Object.assign(enemy, { speed: 0, attackTimer: 1000 }); const hp = enemy.hp;
   commandRegiment(w, 0, 0, 'attack', enemy, enemy.id);
   for (let i = 0; i < 20; i++) stepCombat(w, .05);
-  assert.equal(enemy.hp, hp); assert.ok(gateSide(0, ranged) > 0);
+  assert.equal(enemy.hp, hp); assert.ok(gateSide(0, ranged, MAPS.default) > 0);
   w.gates[0].open = true; stepCombat(w, .05); assert.ok(enemy.hp < hp);
 });

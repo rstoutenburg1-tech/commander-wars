@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, spawn } from '../src/game/world';
-import { applyAction } from '../src/game/actions';
-import { groupDestinations, orderGroups, planOrderRequest, unitsInRect } from '../src/game/selection';
-import { cardKind, commandCard, GRID_KEYS, nextEngagement, nextPriority } from '../src/game/command-card';
-import { grantLevelPoints, trainSkill } from '../src/game/skills';
+import { createWorld, spawn, applyAction, groupDestinations, orderGroups, planOrderRequest, unitsInRect, cardKind, commandCard, GRID_KEYS, nextEngagement, nextPriority } from '../src/game/core';
+import { selectedStructure, captureTerritory, type StructureId } from '../src/game/structures';
+import { grantLevelPoints, trainSkill } from '../src/game/abilities';
+import { structureHudState, structureSelectionHudState, territoryHudState } from '../src/ui/structure-display';
+import { territoryPanel } from '../src/ui/territory-panels';
 
 const footmen = (w: ReturnType<typeof createWorld>) => w.units.filter(u => u.team === 0 && u.kind === 'footman');
 
@@ -114,24 +114,48 @@ test('hero card fills ability slots in learned order with the ultimate on C', ()
   assert.equal(cardKind(w, 0, { ids: new Set([hero.id, footmen(w)[0].id]) }), 'troops');
 });
 
-test('building, outpost and gate cards expose their actions', () => {
+test('home Structures, captured Territories and gates expose their actions', () => {
   const w = createWorld(), p = w.players[0];
-  const barracks = w.structures.find(s => s.team === 0 && s.building === 'barracks')!;
+  const barracks = w.structures.find(s => s.team === 0 && s.structure === 'barracks')!;
   const card = commandCard(w, 0, { ids: new Set([barracks.id]) });
-  assert.equal(card[0].command.type, 'upgrade');
+  assert.equal(card[0].command.type, 'upgradeStructure');
+  assert.equal(card[0].label, 'Upgrade Barracks');
+  assert.equal(card[0].detail, '180g / 40w / 30o · 15s');
+  const homeMine = w.structures.find(s => s.site === 0 && s.structure === 'goldmine')!;
+  assert.deepEqual(structureHudState(w, homeMine), {
+    title: 'Gold Mine · Level 1', stats: '4 gold per second',
+    extra: 'Upgrades keep producing at the old rate until complete.', progress: '',
+  });
+  assert.equal(commandCard(w, 0, { ids: new Set([homeMine.id]) })[0].detail, '250g / 40w / 30o · 15s');
   const knight = card.find(s => s.command.type === 'troop' && s.command.kind === 'knight')!;
   assert.equal(knight.key, 'f'); assert.match(knight.reason!, /Barracks 3/);
   assert.equal(card.find(s => s.key === 'a')!.reason, undefined, 'footmen are always available');
-  const keep = w.structures.find(s => s.team === 0 && s.building === 'base')!;
-  assert.equal(cardKind(w, 0, { ids: new Set([keep.id]) }), 'building');
+  const keep = w.units.find(u => u.team === 0 && u.kind === 'base')!;
+  assert.equal(cardKind(w, 0, { ids: new Set([keep.id]) }), 'keep');
+  assert.equal(commandCard(w, 0, { ids: new Set([keep.id]) })[0].label, 'Upgrade Keep');
   const gate = commandCard(w, 0, { ids: new Set(), gateSite: 0 });
   assert.deepEqual(gate.map(s => s.key), ['q', 'w', 'e', 'v']);
   assert.deepEqual(gate[3].command, { type: 'panel', panel: 'gate' });
   assert.equal(gate[1].reason, 'Gate is standing');
   p.gold = 0; assert.match(commandCard(w, 0, { ids: new Set(), gateSite: 0 })[0].reason!, /gold/);
   // Enemy structures never produce a card.
-  const enemyKeep = w.structures.find(s => s.team === 1 && s.building === 'base')!;
+  const enemyKeep = w.units.find(u => u.team === 1 && u.kind === 'base')!;
   assert.equal(cardKind(w, 0, { ids: new Set([enemyKeep.id]) }), 'none');
+  captureTerritory(w, 1, 0);
+  assert.deepEqual(territoryHudState(w, 1), { stats: 'Buildings: none yet', extra: 'Use the command card to build here.' });
+  assert.ok(territoryPanel(w, 1).includes('<p>Gold mine: +4 gold/s · Forest: +1.2 wood/s · Quarry: +0.9 ore/s. Barracks raises additional paid waves using the home barracks roster, interval, unlocks, reserve and shared 40-troop cap.</p>'));
+  const capturedBarracks = w.structures.find(s => s.site === 1 && s.structure === 'barracks')!;
+  assert.deepEqual(
+    (({ title, stats, extra, portraitClass }: ReturnType<typeof structureSelectionHudState>) => ({ title, stats, extra, portraitClass }))(structureSelectionHudState(w, capturedBarracks)),
+    { title: `${w.players[1].name} territory · captured`, stats: 'Buildings: none yet', extra: 'Use the command card to build here.', portraitClass: 'kind-outpost' },
+  );
+  const capturedCard = commandCard(w, 0, { ids: new Set([capturedBarracks.id]) });
+  assert.equal(cardKind(w, 0, { ids: new Set([capturedBarracks.id]) }), 'structure');
+  assert.deepEqual(capturedCard.map(slot => slot.label), ['Build Barracks', 'Build Gold Mine', 'Build Forest', 'Build Quarry', 'Territory']);
+  assert.equal(capturedCard[0].detail, '350g / 80w / 60o');
+  assert.deepEqual(capturedCard.at(-1)!.command, { type: 'panel', panel: 'territory' });
+  assert.equal(selectedStructure(w, new Set(), 1)?.site, 1);
+  assert.deepEqual(commandCard(w, 0, { ids: new Set(), territorySite: 1 }).map(slot => slot.label), ['Build Barracks', 'Build Gold Mine', 'Build Forest', 'Build Quarry', 'Territory']);
 });
 
 test('screen-rectangle selection picks own soldiers and filters by type', () => {
@@ -148,11 +172,11 @@ test('screen-rectangle selection picks own soldiers and filters by type', () => 
 
 test('every command card button has a tooltip description', () => {
   const w = createWorld(), hero = w.units.find(u => u.team === 0 && u.kind === 'hero')!;
-  const ids = (kind: 'base' | 'barracks' | 'crafting' | 'goldmine') => new Set([w.structures.find(s => s.team === 0 && s.building === kind)!.id]);
+  const ids = (kind: StructureId) => new Set([w.structures.find(s => s.team === 0 && s.structure === kind)!.id]);
   const cards = [
     commandCard(w, 0, { ids: new Set(footmen(w).map(u => u.id)) }),
     commandCard(w, 0, { ids: new Set([hero.id]) }),
-    commandCard(w, 0, { ids: ids('base') }), commandCard(w, 0, { ids: ids('barracks') }),
+    commandCard(w, 0, { ids: new Set([w.units.find(u => u.team === 0 && u.kind === 'base')!.id]) }), commandCard(w, 0, { ids: ids('barracks') }),
     commandCard(w, 0, { ids: ids('crafting') }), commandCard(w, 0, { ids: ids('goldmine') }),
     commandCard(w, 0, { ids: new Set(), gateSite: 0 }),
   ];

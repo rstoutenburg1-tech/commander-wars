@@ -1,13 +1,10 @@
 import './style.css';
-import { createWorld, spawn } from './game/world';
-import { step } from './game/simulation';
-import { isTroop, MAP, RULES } from './game/config';
-import { localPlayer, type MatchSettings } from './game/match';
-import type { World } from './game/types';
-import { Battlefield } from './view/battlefield';
+import { createWorld, localPlayer, spawn, step, type MatchSettings, type World } from './game/core';
+import { hasUnitFlag, isStructureUnit, isTroopDefinition, trainableTroopKinds, unitDefinitions, type Kind } from './game/units';
+import { Battlefield } from './view/cartoon-battlefield';
 import { preloadAssets } from './view/asset-loader';
 import { Input } from './view/input';
-import { HUD, hudMarkup } from './ui/hud';
+import { HUD, hudMarkup } from './ui/bottom-hud';
 import { SetupScreen } from './ui/setup';
 import { savedQuality } from './ui/game-menu';
 import type { NetworkClient } from './network/client';
@@ -17,7 +14,7 @@ const query = new URLSearchParams(location.search);
 let setup: SetupScreen | undefined;
 declare global { interface Window { __bench?: { fps: number; frameMs: { p50: number; p95: number }; quality: string; drawCalls: number; triangles: number; units: number; unitsOnScreen: number } } }
 
-function benchTroops(w: World) { return w.units.filter(unit => unit.hp > 0 && isTroop(unit.kind)); }
+function benchTroops(w: World) { return w.units.filter(unit => unit.hp > 0 && isTroopDefinition(unit.kind)); }
 function benchCluster(w: World) {
   const cells = new Map<string, World['units']>();
   for (const unit of benchTroops(w)) {
@@ -31,11 +28,11 @@ function benchCluster(w: World) {
 
 function createShowcaseWorld() {
   const w = createWorld();
-  w.units = w.units.filter(unit => unit.kind === 'base' || unit.kind === 'gate' || unit.kind === 'boss');
-  const boss = w.units.find(unit => unit.kind === 'boss'); if (boss) { boss.x = 16; boss.z = 8; }
-  const kinds = ['footman', 'archer', 'musketeer', 'knight', 'hero'] as const;
+  w.units = w.units.filter(unit => isStructureUnit(unit.kind) || hasUnitFlag(unit.kind, 'boss'));
+  const boss = w.units.find(unit => hasUnitFlag(unit.kind, 'boss')); if (boss) { boss.x = 16; boss.z = 8; }
+  const kinds = [...trainableTroopKinds(), ...unitDefinitions().filter(definition => definition.category === 'hero').map(definition => definition.id)];
   for (let team = 0; team < 4; team++) for (let column = 0; column < kinds.length; column++) {
-    const unit = spawn(w, team, kinds[column], { x: (column - 2) * 4, z: -4 + team * 4 });
+    const unit = spawn(w, team, kinds[column] as Kind, { x: (column - 2) * 4, z: -4 + team * 4 });
     unit.facing = Math.PI;
   }
   w.paused = true; w.aiEnabled = false; w.localPlayer = 0; w.winner = null;
@@ -55,13 +52,13 @@ async function startGame(w: World, client?: NetworkClient) {
     document.querySelector<HTMLButtonElement>('#asset-retry')?.addEventListener('click', () => location.assign(location.pathname + '?setup=1'));
     return;
   }
-  app.innerHTML = hudMarkup(!!client);
-  const view = new Battlefield(document.querySelector('#battlefield')!, assets);
+  app.innerHTML = hudMarkup(!!client, w.balance);
+  const view = new Battlefield(document.querySelector('#battlefield')!, assets, w.map);
   const requestedQuality = query.get('quality');
   const benchQuality = requestedQuality === 'low' || requestedQuality === 'medium' || requestedQuality === 'high' ? requestedQuality : savedQuality();
   if (query.has('bench')) view.setQuality(benchQuality);
   if (query.has('showcase')) { view.setShowcase(true); view.setZoom(30); view.center({ x: 4, z: 4 }); }
-  else view.center(query.has('bench') ? benchCluster(w) : MAP.bases[localPlayer(w)]);
+  else view.center(query.has('bench') ? benchCluster(w) : w.map.territories[localPlayer(w)].base);
   const input = new Input(w, view, client ? action => client.sendAction(action) : undefined);
   const leave = () => { client?.disconnect(); location.assign(location.pathname + '?setup=1'); };
   const hud = new HUD(w, input, view, { online: !!client, leave, showcase: query.has('showcase') });
@@ -102,11 +99,11 @@ async function startGame(w: World, client?: NetworkClient) {
     if (!client) {
       if (query.has('showcase')) w.time += elapsed;
       if (!w.paused && w.winner === null) accumulator += elapsed * hud.speed;
-      while (accumulator >= RULES.tick) { step(w, RULES.tick); accumulator -= RULES.tick; }
+      while (accumulator >= w.balance.rules.tick) { step(w, w.balance.rules.tick); accumulator -= w.balance.rules.tick; }
       if (query.has('bench')) w.winner = null;
     }
     if (query.has('bench') && (benchFollowTimer += elapsed) >= 0.5) { benchFollowTimer = 0; view.center(benchCluster(w)); }
-    input.update(); view.pan(elapsed); view.render(client?.renderWorld(now) ?? w, input.selected, input.hoverTarget);
+    input.update(); view.pan(elapsed); view.render(client?.renderWorld(now) ?? w, input.selected, input.hoverTarget, input.selectedTerritorySite);
     if (query.has('bench')) {
       benchFrames.push(now - last + elapsed * 1000);
       if (now - benchStart >= 20000) {
@@ -133,7 +130,7 @@ if (query.has('bench')) {
   const maxBenchTime = 25 * 60;
   let bestTroops = 0;
   while (benchWorld.time < maxBenchTime && benchWorld.players.every(player => !player.eliminated)) {
-    step(benchWorld, RULES.tick);
+    step(benchWorld, benchWorld.balance.rules.tick);
     bestTroops = Math.max(bestTroops, benchTroops(benchWorld).length);
     if (benchTroops(benchWorld).length >= 120) break;
   }

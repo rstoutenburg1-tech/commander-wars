@@ -1,9 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld } from '../src/game/world';
-import { defaultSettings } from '../src/game/match';
-import { applyAction } from '../src/game/actions';
-import { MAP } from '../src/game/config';
+import { createWorld, defaultSettings, applyAction } from '../src/game/core';
+import { MAPS } from '../src/game/maps';
+const MAP = MAPS.default;
 
 function match() {
   const settings = defaultSettings();
@@ -35,13 +34,13 @@ test('network inputs reject malformed coordinates, identifiers and prototype enu
   for (const a of [null, [], {}, { type: 'order', ids: [hero.id], order: 'move', point: { x: NaN, z: 1 } },
     { type: 'order', ids: [hero.id], order: 'move', point: { x: 1, z: '3' } },
     { type: 'order', ids: 'all', order: 'hold' }, { type: 'formation', ids: [hero.id], formation: '__proto__' },
-    { type: 'upgrade', building: 'constructor' }, { type: 'craft', item: 'toString' },
+    { type: 'upgradeStructure', id: -1 }, { type: 'craft', item: 'toString' },
     { type: 'production', field: 'regiment', value: -1 }, { type: 'production', field: 'interval', value: .01 },
     { type: 'heroSetting', field: '__proto__', value: 'bad' }, { type: 'regimentSetting', indices: [999], field: 'priority', value: 'hero' }]) assert.equal(applyAction(w, 1, a), false);
   assert.equal(JSON.stringify(w), before);
   assert.equal(applyAction(w, 1, { type: 'order', ids: [hero.id], order: 'move', point: { x: 1e9, z: -1e9 } }), true);
   assert.ok(Number.isFinite(hero.goal.x) && Number.isFinite(hero.goal.z));
-  assert.ok(hero.goal.x > 0 && hero.goal.x <= MAP.half && hero.goal.z < 0 && hero.goal.z >= -MAP.half);
+  assert.ok(hero.goal.x > 0 && hero.goal.x <= MAP.size.half && hero.goal.z < 0 && hero.goal.z >= -MAP.size.half);
 });
 
 test('an attack whose target died in transit becomes attack-move without allowing allied targets', () => {
@@ -72,13 +71,22 @@ test('production, hero settings and formations use the connection seat', () => {
 test('gate and captured-base actions cannot spend money on a teammate territory', () => {
   const w = match(), before = w.players[1].gold;
   assert.equal(applyAction(w, 1, { type: 'gate', site: 0, action: 'toggle' }), false);
-  assert.equal(applyAction(w, 1, { type: 'outpostRegiment', site: 0, index: 1 }), false);
-  assert.equal(applyAction(w, 1, { type: 'outpost', site: 0, building: 'goldmine' }), false);
+  assert.equal(applyAction(w, 1, { type: 'territoryRegiment', site: 0, index: 1 }), false);
+  const teammateSite = w.structures.find(site => site.site === 0 && site.structure === 'goldmine')!;
+  assert.equal(applyAction(w, 1, { type: 'upgradeStructure', id: teammateSite.id }), false);
   assert.equal(w.players[1].gold, before);
   const wasOpen = w.gates.find(g => g.site === 1)!.open;
   assert.equal(applyAction(w, 1, { type: 'gate', site: 1, action: 'toggle' }), true);
   assert.equal(w.gates.find(g => g.site === 1)!.open, !wasOpen);
   assert.equal(w.players[1].gold, before - 20);
+});
+
+test('upgradeStructure rejects unknown and foreign home Structure IDs without notifications', () => {
+  const w = match(), beforeEvents = [...w.events];
+  const foreignSite = w.structures.find(site => site.team === 1 && site.structure === 'goldmine')!;
+  assert.equal(applyAction(w, 0, { type: 'upgradeStructure', id: 999_999 }), false);
+  assert.equal(applyAction(w, 0, { type: 'upgradeStructure', id: foreignSite.id }), false);
+  assert.deepEqual(w.events, beforeEvents);
 });
 
 test('shared merchant purchases and paid hero training apply to the buyer only', () => {

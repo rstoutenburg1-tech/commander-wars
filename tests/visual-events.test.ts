@@ -1,13 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ABILITIES, BOSS, MAP, type Ability, type Kind } from '../src/game/config';
-import { cast } from '../src/game/abilities';
+import { abilityDefinitions, type Ability, cast } from '../src/game/abilities';
+import { type Kind } from '../src/game/units';
+import { MAPS } from '../src/game/maps';
+const MAP = MAPS.default;
 import { stepCombat } from '../src/game/combat';
-import { gatePosition, garrisonUnit } from '../src/game/gates';
-import { distance } from '../src/game/math';
-import { stepObjectives } from '../src/game/objectives';
-import { step } from '../src/game/simulation';
-import { createWorld, spawn } from '../src/game/world';
+import { gatePosition, garrisonUnit } from '../src/game/structures';
+import { distance, stepObjectives, step, createWorld, spawn } from '../src/game/core';
 
 function isolatedWorld() {
   const w = createWorld();
@@ -20,12 +19,12 @@ function isolatedWorld() {
 test('boss spawns at the arena center, equally distant from all four gated approaches', () => {
   const w = createWorld(), boss = w.units.find(u => u.kind === 'boss')!;
   assert.equal(boss.x, 0); assert.equal(boss.z, 0);
-  const approachDistances = MAP.bases.map((_, site) => distance(boss, gatePosition(site)));
+  const approachDistances = MAP.territories.map((_, site) => distance(boss, gatePosition(site, MAP)));
   assert.ok(Math.max(...approachDistances) - Math.min(...approachDistances) < 1e-6);
   assert.ok(approachDistances.every(d => d > MAP.boss.radius));
 });
 
-for (const ability of Object.keys(ABILITIES) as Ability[]) {
+for (const { id: ability } of abilityDefinitions()) {
   test(`${ability} cast emits its own effect at the caster, matches its gameplay area and expires on schedule`, () => {
     const w = isolatedWorld(), p = w.players[0];
     const hero = spawn(w, 0, 'hero', { x: 15, z: 15 });
@@ -42,17 +41,17 @@ for (const ability of Object.keys(ABILITIES) as Ability[]) {
     const effect = effects[0];
     assert.equal(effect.source, hero.id); assert.equal(effect.height, 0);
     assert.deepEqual({ x: effect.x, z: effect.z }, { x: hero.x, z: hero.z });
-    if (ability === 'wind') assert.ok(effect.radius > 0 && effect.radius < ABILITIES.cleave.radius);
-    else assert.equal(effect.radius, ABILITIES[ability].radius);
+    if (ability === 'wind') assert.ok(effect.radius > 0 && effect.radius < w.balance.abilities.cleave.radius);
+    else assert.equal(effect.radius, ability === 'wind' ? 3 : w.balance.abilities[ability].radius);
     assert.ok(effect.duration! > 0 && effect.duration! < 2);
     assert.equal(effect.life, effect.duration);
-    assert.equal(p.cooldowns[ability], ABILITIES[ability].cooldown);
-    assert.equal(p.mana, 120 - ABILITIES[ability].cost);
-    if (ability === 'rally') { assert.ok(p.rallyUntil > w.time); assert.ok(w.regiments[0].cohesion > 25); }
+    assert.equal(p.cooldowns[ability], w.balance.abilities[ability].cooldown);
+    assert.equal(p.mana, 120 - w.balance.abilities[ability].cost);
+    if (ability === 'rally') { assert.ok(p.auraTimers.rally > w.time); assert.ok(w.regiments[0].cohesion > 25); }
     if (ability === 'wind') assert.ok(hero.hp > hp);
     if (ability === 'cleave') assert.ok(enemy.hp < enemyHp);
-    if (ability === 'warcry') assert.ok(p.warcryUntil > w.time);
-    if (ability === 'standfast') assert.ok(p.standfastUntil > w.time);
+    if (ability === 'warcry') assert.ok(p.auraTimers.warcry > w.time);
+    if (ability === 'standfast') assert.ok(p.auraTimers.standfast > w.time);
     if (ability === 'ultimate') { assert.ok(hero.hp > hp); assert.ok(ally.hp > allyHp); assert.equal(w.regiments[0].cohesion, 100); }
 
     step(w, effect.duration! - .001);
@@ -116,7 +115,7 @@ test('tower projectiles preserve elevated origin and destination heights', () =>
     const site = elevatedShooter ? 0 : 1, gate = w.gates[site], gateUnit = w.units.find(u => u.id === gate.id)!;
     gate.tower = true; gate.open = true;
     w.units = [gateUnit];
-    const towerUnit = spawn(w, site, elevatedShooter ? 'hero' : 'archer', gatePosition(site));
+    const towerUnit = spawn(w, site, elevatedShooter ? 'hero' : 'archer', gatePosition(site, MAP));
     assert.equal(garrisonUnit(w, site, towerUnit.id, site), true);
     const groundUnit = spawn(w, elevatedShooter ? 1 : 0, 'musketeer', { x: towerUnit.x + 8, z: towerUnit.z });
     const attacker = elevatedShooter ? towerUnit : groundUnit, target = elevatedShooter ? groundUnit : towerUnit;
@@ -133,7 +132,7 @@ test('tower projectiles preserve elevated origin and destination heights', () =>
 
 test('a tower hero casts an elevated special-ability effect', () => {
   const w = createWorld(), gate = w.gates[0], hero = w.units.find(u => u.team === 0 && u.kind === 'hero')!;
-  gate.tower = true; Object.assign(hero, gatePosition(0));
+  gate.tower = true; Object.assign(hero, gatePosition(0, MAP));
   assert.equal(garrisonUnit(w, 0, hero.id), true);
   w.players[0].skills.standfast = 1;
   assert.equal(cast(w, 0, 'standfast'), true);
@@ -144,20 +143,20 @@ test('a tower hero casts an elevated special-ability effect', () => {
 test('boss warning precedes a bounded smash and uses the actual damage radius', () => {
   const w = isolatedWorld(), boss = spawn(w, 4, 'boss', MAP.boss);
   const nearby = spawn(w, 0, 'hero', { x: 4, z: 0 });
-  const outside = spawn(w, 1, 'hero', { x: BOSS.smashRadius + 1, z: 0 });
+  const outside = spawn(w, 1, 'hero', { x: w.balance.boss.smashRadius + 1, z: 0 });
   const hp = nearby.hp, outsideHp = outside.hp;
-  w.bossTimer = BOSS.smashInterval - 1 - .05;
+  w.bossTimer = w.balance.boss.smashInterval - 1 - .05;
   stepObjectives(w, .1);
   const warning = w.effects.find(e => e.kind === 'boss-warning')!;
-  assert.ok(warning); assert.equal(warning.source, boss.id); assert.equal(warning.radius, BOSS.smashRadius);
+  assert.ok(warning); assert.equal(warning.source, boss.id); assert.equal(warning.radius, w.balance.boss.smashRadius);
   assert.equal(warning.life, 1); assert.equal(warning.duration, 1);
   assert.equal(nearby.hp, hp); assert.ok(!w.effects.some(e => e.kind === 'boss-smash'));
   stepObjectives(w, .9);
   assert.equal(nearby.hp, hp);
   stepObjectives(w, .1);
-  assert.equal(nearby.hp, hp - BOSS.smashDamage); assert.equal(outside.hp, outsideHp);
+  assert.equal(nearby.hp, hp - w.balance.boss.smashDamage); assert.equal(outside.hp, outsideHp);
   const smash = w.effects.find(e => e.kind === 'boss-smash')!;
-  assert.ok(smash); assert.equal(smash.source, boss.id); assert.equal(smash.radius, BOSS.smashRadius);
+  assert.ok(smash); assert.equal(smash.source, boss.id); assert.equal(smash.radius, w.balance.boss.smashRadius);
   assert.equal(smash.life, smash.duration); assert.ok(smash.duration! > 0);
   assert.equal(w.bossTimer, 0);
 });

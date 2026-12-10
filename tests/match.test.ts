@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, spawn } from '../src/game/world.ts';
-import { allied, enemies, defaultSettings, validateSettings, AI_DIFFICULTIES, localPlayer } from '../src/game/match.ts';
-import { damageUnit, kill, stepCombat } from '../src/game/combat.ts';
-import { cast } from '../src/game/abilities.ts';
-import { stepAI } from '../src/game/ai.ts';
-import { useSupport, supportReason } from '../src/game/support.ts';
-import { step } from '../src/game/simulation.ts';
+import { createWorld, spawn, allied, enemies, defaultSettings, validateSettings, localPlayer, step } from '../src/game/core';
+import { homeStructure } from '../src/game/structures';
+import { BALANCES } from '../src/game/balance';
+import { damageUnit, kill, stepCombat } from '../src/game/combat';
+import { cast } from '../src/game/abilities';
+import { stepAI } from '../src/game/ai';
+import { useSupport, supportReason } from '../src/game/economy';
 
 function teams() {
   const settings = defaultSettings();
@@ -36,7 +36,7 @@ test('closed sections contain no attackable units, buildings or capturable terri
   assert.ok(w.units.every(u => u.team !== 2 && u.team !== 3));
   assert.ok(w.structures.every(s => s.team !== 2 && s.team !== 3));
   assert.ok(w.gates.every(g => g.site !== 2 && g.site !== 3));
-  assert.equal(w.territories[2].owner, null); assert.equal(w.territories[2].captured, false);
+  assert.equal(w.territories[2].owner, null); assert.equal(w.territories[2].kind, 'home');
   assert.equal(enemies(w, 0, 2), false); assert.equal(enemies(w, 0, 4), true);
   const gold = w.players[2].gold; step(w, .05); assert.equal(w.players[2].gold, gold);
 });
@@ -61,7 +61,7 @@ test('cleave excludes allied seats while ultimate and supplies heal nearby teamm
   w.units = [hero, ally]; ally.hp = ally.maxHp / 2;
   w.players[0].skills.ultimate = 1; w.players[0].mana = 120;
   assert.equal(cast(w, 0, 'ultimate'), true); assert.equal(ally.hp, ally.maxHp * .75);
-  w.players[0].crafting = 1; w.players[0].wood = 200; w.players[0].ore = 200;
+  homeStructure(w, 0, 'crafting')!.level = 1; w.players[0].wood = 200; w.players[0].ore = 200;
   const r = w.regiments.find(r => r.team === 1 && r.index === ally.regiment)!; r.cohesion = 20;
   assert.equal(supportReason(w, 0, 'resupply'), null); assert.equal(useSupport(w, 0, 'resupply'), true);
   assert.equal(ally.hp, ally.maxHp * .95); assert.ok(r.cohesion > 20);
@@ -72,11 +72,11 @@ test('allied timed combat auras work across seats and do not stack', () => {
   w.units = [hero0, hero1, ally, attacker];
   for (const [index, u] of w.units.entries()) Object.assign(u, { x: index * 2, z: 25 });
   ally.regiment = 8; w.regiments.find(r => r.team === 1 && r.index === 8)!.cohesion = 0;
-  w.players[0].skills.standfast = 1; w.players[0].standfastUntil = 10;
-  w.players[1].skills.standfast = 1; w.players[1].standfastUntil = 10;
+  w.players[0].skills.standfast = 1; w.players[0].auraTimers.standfast = 10;
+  w.players[1].skills.standfast = 1; w.players[1].auraTimers.standfast = 10;
   const hp = ally.hp; damageUnit(w, ally, attacker, 100); assert.equal(hp - ally.hp, 75);
-  w.players[0].skills.rally = 1; w.players[0].rallyUntil = 10; w.players[1].rallyUntil = 0;
-  w.players[0].skills.warcry = 1; w.players[0].warcryUntil = 10;
+  w.players[0].skills.rally = 1; w.players[0].auraTimers.rally = 10; w.players[1].auraTimers.rally = 0;
+  w.players[0].skills.warcry = 1; w.players[0].auraTimers.warcry = 10;
   ally.target = attacker.id; attacker.attackTimer = 100; hero0.attackTimer = hero1.attackTimer = 100;
   ally.x = attacker.x - 1; const targetHp = attacker.hp; stepCombat(w, .05);
   assert.ok(attacker.hp < targetHp - ally.damage); assert.ok(ally.attackTimer < ally.cooldown);
@@ -110,7 +110,7 @@ test('AI difficulty changes reaction and attack timing without changing starting
     assert.equal(w.units.find(u => u.team === 1 && u.kind === 'hero')!.damage, createWorld().units.find(u => u.team === 1 && u.kind === 'hero')!.damage);
     for (let i = 0; i < 12; i++) spawn(w, 1, 'footman', { x: -78, z: -78 });
     w.time = 120; stepAI(w, .05); states.push(p.aiState);
-    assert.equal(p.aiTimer, AI_DIFFICULTIES[difficulty].thinkInterval);
+    assert.equal(p.aiTimer, BALANCES.default.aiDifficulties[difficulty].thinkInterval);
   }
   assert.deepEqual(states, ['Muster', 'Muster', 'Attack']);
 });

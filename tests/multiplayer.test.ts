@@ -8,9 +8,10 @@ import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { WebSocket } from 'ws';
 import { createGameServer, type GameServerOptions } from '../server/index.ts';
-import { defaultSettings } from '../src/game/match.ts';
+import { defaultSettings } from '../src/game/core';
 import type { ClientMessage, ServerMessage } from '../src/network/protocol.ts';
 import { SnapshotDecoder, quantize } from '../src/network/delta.ts';
+import { BALANCES, registerBalance, type Balance } from '../src/game/balance';
 
 class Peer {
   readonly messages: ServerMessage[] = [];
@@ -54,6 +55,33 @@ function twoHumans() {
   settings.slots[2].difficulty = 'hard'; settings.slots[3].difficulty = 'easy'; return settings;
 }
 
+test('server room settings select one Balance for both worlds without sending its tables', async t => {
+  const balance = structuredClone(BALANCES.default) as Balance;
+  balance.stats.footman.damage = 27;
+  const unregister = registerBalance('online-fixture', balance);
+  t.after(unregister);
+  const { server, open } = await fixture(t), host = await open(), guest = await open();
+  const settings = twoHumans(); settings.balance = 'online-fixture';
+  host.send({ type: 'create', name: 'Host', settings }); const welcome = await host.wait('welcome');
+  assert.equal(welcome.lobby.settings.balance, 'online-fixture');
+  guest.send({ type: 'join', name: 'Guest', code: welcome.lobby.code }); await guest.wait('welcome');
+  guest.send({ type: 'ready', ready: true }); await host.wait('lobby', value => value.lobby.members.some(member => member.seat === 1 && member.ready));
+  host.send({ type: 'start' });
+  const start = await host.wait('start'), guestStart = await guest.wait('start');
+  const clientWorld = host.decoder.world!;
+  const room = server.rooms.rooms.get(welcome.lobby.code)!;
+  assert.equal(start.world.settings?.balance, 'online-fixture');
+  assert.equal(guestStart.world.settings?.balance, 'online-fixture');
+  assert.equal(room.world?.balance.stats.footman.damage, 27);
+  assert.equal(Object.hasOwn(start.world, 'balance'), false);
+  assert.equal(Object.hasOwn(guestStart.world, 'balance'), false);
+  assert.equal(clientWorld.balance.stats.footman.damage, 27);
+  assert.equal(guest.decoder.world!.balance.stats.footman.damage, 27);
+  assert.deepEqual(clientWorld.balance, room.world?.balance, 'both peers and the server resolve the same unquantized values');
+  assert.notEqual(clientWorld.balance, BALANCES['online-fixture']);
+  assert.equal(JSON.stringify(start.world).includes('"stats"'), false);
+});
+
 test('actual WebSocket lobby supports human/AI 2v2 setup, teams, readiness and authoritative seat ownership', async t => {
   const { server, open } = await fixture(t), host = await open(), guest = await open();
   host.send({ type: 'create', name: '<Host>\n', settings: twoHumans() });
@@ -75,9 +103,11 @@ test('actual WebSocket lobby supports human/AI 2v2 setup, teams, readiness and a
   assert.equal(snap.world.players[0].combatStyle, 'melee'); assert.equal(snap.world.winner, null); // Snapshots carry positions rounded to 3 decimals.
   assert.deepEqual(snap.world.units.find(u => u.id === hostHero.id)!.goal, quantize(hostHero.goal));
   guest.send({ type: 'action', sequence: 2, action: { type: 'production', field: 'reserve', value: 2000 } }); assert.match((await guest.wait('error')).message, /sequence/);
-  guest.send({ type: 'action', sequence: 3, action: { type: 'upgrade', building: 'forest' } });
-  const upgrade = await guest.wait('snapshot', message => message.world.players[1].upgrades.some(job => job.building === 'forest'));
-  assert.equal(upgrade.world.players[0].upgrades.some(job => job.building === 'forest'), false);
+  const forestId = start.world.structures.find(s => s.team === 1 && s.structure === 'forest')!.id;
+  guest.send({ type: 'action', sequence: 3, action: { type: 'upgradeStructure', id: forestId } });
+  const upgrade = await guest.wait('snapshot', message => message.world.structures.find(s => s.id === forestId)?.construction !== undefined);
+  assert.equal(upgrade.world.structures.find(s => s.id === forestId)?.construction !== undefined, true);
+  assert.equal(upgrade.world.structures.find(s => s.team === 0 && s.structure === 'forest')?.construction, undefined);
   guest.send({ type: 'action', sequence: 4, action: { type: 'pause' } }); assert.match((await guest.wait('error')).message, /unavailable/);
   assert.equal(server.rooms.rooms.get(welcome.lobby.code)!.phase, 'playing');
 });

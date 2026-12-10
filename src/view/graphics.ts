@@ -1,37 +1,26 @@
-import { TEAMS, type Building, type Kind } from '../game/config';
-import characterProps from './character-props.json';
+import { TEAMS } from '../game/core';
+import { type Kind, type UnitModelType, unitDefinition, unitDefinitionWithFlag } from '../game/units';
+import { type StructureId, STRUCTURES } from '../game/structures';
+import { hasAbilityDefinition } from '../game/abilities';
 
-export type AssetChoice = { asset: string; procedural: boolean; scale?: number; props?: string[] };
+export type AssetChoice = { asset: string; procedural: boolean; scale?: number; props?: string[]; type?: UnitModelType };
 
 export const GATE_ASSETS = { wall: 'wall', gate: 'gate' } as const;
 export function characterPropNodes(kind: Kind): string[] {
-  const asset = CHARACTER[kind]?.asset;
-  const nodes = (characterProps as Record<string, Record<string, string[]>>)[asset]?.[kind];
-  return nodes ? [...nodes] : [];
+  return [...(unitDefinition(kind).model.visibleProps ?? [])];
 }
 
-const CHARACTER: Record<string, AssetChoice> = {
-  footman: { asset: 'character_knight', procedural: false, props: ['sword', 'round_shield'] },
-  archer: { asset: 'character_rogue_hooded', procedural: false, props: ['crossbow'] },
-  musketeer: { asset: 'character_rogue', procedural: false, props: ['procedural_musket'] },
-  hero: { asset: 'character_barbarian', procedural: false, scale: 1.35, props: ['axe', 'cape', 'crown_trim'] },
-  knight: { asset: 'character_knight', procedural: false, props: ['2h_sword', 'cape'], scale: 1.08 },
-  boss: { asset: 'character_knight', procedural: false, scale: 3, props: ['2h_sword'] },
-  base: { asset: 'building_castle', procedural: false },
-  gate: { asset: 'wall_straight_gate', procedural: false },
-};
-
-const BUILDINGS: Record<Building, string> = {
-  base: 'building_castle', barracks: 'building_barracks', crafting: 'building_blacksmith',
-  goldmine: 'building_mine', forest: 'building_lumbermill', quarry: 'building_tower_base',
-};
-
-export function assetForKind(kind: Kind): AssetChoice { return CHARACTER[kind]; }
-export function assetForBuilding(building: Building, level: number, claimedOutpost = false): AssetChoice {
-  if (building === 'base' && claimedOutpost) return { asset: 'building_tower_A', procedural: false, props: level > 1 ? ['tier_flags'] : [] };
-  if (level === 0 && building !== 'base') return { asset: 'building_scaffolding', procedural: false };
-  if (building === 'base' && level === 0) return { asset: 'building_tower_A', procedural: false };
-  return { asset: BUILDINGS[building], procedural: false, props: level > 1 ? ['tier_flags', 'tier_towers'] : [] };
+export function assetForKind(kind: Kind): AssetChoice {
+  const model = unitDefinition(kind).model;
+  return { asset: model.asset, procedural: false, scale: model.scale, props: [...(model.props ?? [])], type: model.type };
+}
+export function assetForStructure(structure: StructureId, level: number): AssetChoice {
+  if (level === 0) return { asset: 'building_scaffolding', procedural: false };
+  return { asset: STRUCTURES[structure].asset, procedural: false, props: level > 1 ? ['tier_flags', 'tier_towers'] : [] };
+}
+export function assetForKeep(level: number, claimedTerritory = false): AssetChoice {
+  if (claimedTerritory) return { asset: 'building_tower_A', procedural: false, props: level > 1 ? ['tier_flags'] : [] };
+  return { asset: unitDefinitionWithFlag('keep').model.asset, procedural: false, props: level > 1 ? ['tier_flags', 'tier_towers'] : [] };
 }
 
 export type AnimationInput = { moving: boolean; attacking: boolean; attackKind?: string; hit: boolean; dead: boolean; combatStyle: 'melee' | 'ranged'; twoHanded?: boolean };
@@ -41,7 +30,7 @@ export function animationClip(state: AnimationInput): string {
   if (state.attacking) {
     if (state.attackKind === 'boss-warning') return 'Idle';
     if (state.attackKind === 'boss-smash' || state.twoHanded) return '2H_Melee_Attack_Slice';
-    if (state.attackKind === 'spell' || ['rally', 'wind', 'cleave', 'warcry', 'standfast', 'ultimate'].includes(state.attackKind ?? '')) return 'Spellcast_Shoot';
+    if (state.attackKind === 'spell' || hasAbilityDefinition(state.attackKind ?? '')) return 'Spellcast_Shoot';
     return ['ranged', 'arrow', 'shot'].includes(state.attackKind ?? '') || state.combatStyle === 'ranged' ? '1H_Ranged_Shoot' : '1H_Melee_Attack_Chop';
   }
   return state.moving ? 'Running_A' : 'Idle';

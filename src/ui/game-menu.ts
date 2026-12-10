@@ -1,5 +1,6 @@
-import { TROOP_ROLES, troopKinds } from '../game/config';
-import type { Quality } from '../view/battlefield';
+import { trainableTroopKinds } from '../game/units';
+import { troopRoleDescription, type Balance } from '../game/balance';
+import type { Quality } from '../view/cartoon-battlefield';
 
 export type MenuTab = 'controls' | 'tips' | 'graphics' | 'match';
 const TABS: [MenuTab, string][] = [['controls', 'Controls'], ['tips', 'Tips'], ['graphics', 'Graphics'], ['match', 'Match']];
@@ -34,22 +35,23 @@ const CONTROLS: [string, string][] = [
   ['F10', 'Open or close this menu'],
 ];
 
-function tips() {
+function tips(balance: Balance) {
   return [
     'Win by destroying every opposing keep with your team. Destroying a keep also captures its territory.',
     'Ordered soldiers leave their regiment formation until you give the whole regiment an order or press Rejoin (V).',
     'The barracks raises a wave of troops on a timer. Choose the wave on its command card and watch the budget in Production (V).',
     'Develop the gold mine, forest and quarry early: everything else is paid for from their income.',
     'Keep ranged troops behind infantry. Shield walls block frontal charges, so send knights around the flank.',
-    ...troopKinds.map(k => `${k[0].toUpperCase()}${k.slice(1)}: ${TROOP_ROLES[k]}`),
-    'Archers deal 55% and musketeers 80% damage to keeps and gates. Siege ammunition from the workshop raises that to 150% for 35 seconds.',
-    'Closed gates stop ground troops. A gate tower holds three archers, musketeers or the hero with bonus range and protection.',
+    ...trainableTroopKinds().map(k => `${k[0].toUpperCase()}${k.slice(1)}: ${troopRoleDescription(k, balance)}`),
+    `Archers deal ${Math.round(balance.attackModifiers.normal.archer.base * 100)}% and musketeers ${Math.round(balance.attackModifiers.normal.musketeer.base * 100)}% damage to keeps and gates. Siege ammunition from the workshop raises that to ${Math.round(balance.attackModifiers.siege * 100)}% for ${balance.support.siege.duration} seconds.`,
+    `Closed gates stop ground troops. A gate tower holds ${balance.gates.capacity} archers, musketeers or the hero with +${balance.gates.rangeBonus} range and ${Math.round(balance.gates.mitigation * 100)}% protection.`,
     'The merchant in the center trades only while your living hero stands in its circle. The Iron Golem in the arena drops gold and ore.',
     'Escorting regiments follow the hero. Holding the hero (E) also stops its escorts.',
   ];
 }
 
 export interface GameMenuHooks {
+  balance: Balance;
   /** Practice matches only. */
   canPause: boolean;
   isPaused(): boolean;
@@ -115,7 +117,7 @@ export class GameMenu {
     this.root.querySelectorAll<HTMLElement>('[data-menu-tab]').forEach(b => b.classList.toggle('active', b.dataset.menuTab === this.tab));
     const quality = savedQuality();
     this.body.innerHTML = this.tab === 'controls' ? `<table class="controls-table">${CONTROLS.map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join('')}</table>`
-      : this.tab === 'tips' ? `<ul class="tips">${tips().map(t => `<li>${t}</li>`).join('')}</ul>`
+      : this.tab === 'tips' ? `<ul class="tips">${tips(this.hooks.balance).map(t => `<li>${t}</li>`).join('')}</ul>`
       : this.tab === 'graphics' ? `<h2>Graphics quality</h2><div class="quality-options">${(['low', 'medium', 'high'] as const).map(q => `<button type="button" data-quality="${q}" class="${q === quality ? 'active' : ''}" aria-pressed="${q === quality}"><strong>${q[0].toUpperCase()}${q.slice(1)}</strong><small>${q === 'low' ? '0.75× resolution, blob shadows and fewer particles' : q === 'medium' ? '1× resolution, 1024px sun shadows' : 'Up to 1.5× resolution, 2048px shadows and full detail'}</small></button>`).join('')}</div><p>Saved on this computer.</p><p>Credits: <a href="/models/asset-credits.md" target="_blank" rel="noreferrer">KayKit + Quaternius CC0 asset credits</a></p>`
       : '<div id="menu-match"></div>';
     if (this.tab === 'match') this.hooks.renderMatch(this.body.querySelector('#menu-match')!);

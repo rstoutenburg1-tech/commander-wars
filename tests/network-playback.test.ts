@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SnapshotPlayback } from '../src/network/playback';
-import { createWorld } from '../src/game/world';
+import { createWorld } from '../src/game/core';
 
 test('10Hz snapshots produce continuous movement/shortest-angle turns without changing game state', () => {
   const playback = new SnapshotPlayback(), world = createWorld();

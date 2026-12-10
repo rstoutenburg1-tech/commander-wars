@@ -1,0 +1,19 @@
+import type { World } from './types';
+import { stepCombat, stepRegiments } from '../combat';
+import { stepEconomy } from '../economy';
+import { stepAI } from '../ai';
+import { progressHero } from '../units';
+import { stepObjectives } from './objectives';
+import { stepGates } from '../structures';
+export function step(w: World, dt: number) {
+  if (w.paused || w.winner !== null) return;
+  w.time += dt;
+  stepEconomy(w, dt);
+  stepGates(w, dt);
+  stepAI(w, dt);
+  stepRegiments(w, dt);
+  stepCombat(w, dt);
+  progressHero(w, dt);
+  stepObjectives(w, dt);
+  w.effects = w.effects.filter(e => (e.life -= dt) > 0);
+}
