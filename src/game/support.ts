@@ -5,6 +5,7 @@ import type { World } from './types';
 import { notify } from './world';
 import { allied, enemies, localPlayer } from './match';
 import { hasUnitFlag, isArmyUnit } from './unit-registry';
+import { playerStructureRoleLevel } from './structures';
 const commander = (w: World, team: number) => w.units.find(u => u.team === team && hasUnitFlag(u.kind, 'hero') && u.hp > 0);
 const nearby = (w: World, team: number) => {
   const hero = commander(w, team);
@@ -13,7 +14,7 @@ const nearby = (w: World, team: number) => {
 export function supportReason(w: World, team: number, action: Support): string | null {
   const p = w.players[team], spec = w.balance.support[action], hero = commander(w, team);
   if (p.eliminated || w.winner !== null) return 'Match ended';
-  if (p.crafting < spec.tier) return `Requires Workshop ${spec.tier}`;
+  if (playerStructureRoleLevel(w, team, 'workshop') < spec.tier) return `Requires Workshop ${spec.tier}`;
   if (!hero) return 'Requires living hero';
   if (w.time < p.supportReady[action]) return `Ready in ${Math.ceil(p.supportReady[action] - w.time)}s`;
   if (!afford(p, spec.cost)) return 'Insufficient resources';

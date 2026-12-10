@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld } from '../src/game/world';
+import { homeStructure } from '../src/game/structures';
 import { MAPS } from '../src/game/maps';
 const MAP = MAPS.default;
 import { equipItem, grantItem, unequipItem, buyItem, buyConsumable, sellItem, maxMana, startCraft, trainHero, abilityRank } from '../src/game/items';
@@ -22,8 +23,8 @@ test('equipment slots apply real bonuses, replace gear without stacking, and une
   grantItem(w, 0, 'bulwark'); const hp = h.hp; damageUnit(w, h, w.units.find(u => u.team === 1 && u.kind === 'hero')!, 100); assert.ok(Math.abs(h.hp - hp + 60) < 0.01);
 });
 test('workshop recipes enforce tiers, costs and completion, and hero training is paid', () => {
-  const w = createWorld(), p = w.players[0]; p.gold = 3000; p.wood = 1000; p.ore = 1000; p.crafting = 1;
-  assert.equal(startCraft(w, 0, 'captainblade'), false); p.crafting = 2;
+  const w = createWorld(), p = w.players[0]; p.gold = 3000; p.wood = 1000; p.ore = 1000; homeStructure(w, 0, 'crafting')!.level = 1;
+  assert.equal(startCraft(w, 0, 'captainblade'), false); homeStructure(w, 0, 'crafting')!.level = 2;
   assert.equal(startCraft(w, 0, 'captainblade'), true); assert.equal(p.gold, 3000 - w.balance.items.captainblade.cost!.gold);
   assert.equal(startCraft(w, 0, 'bow'), false); stepObjectives(w, 18.1); assert.equal(p.equipment.melee, 'captainblade');
   const h = w.units.find(u => u.team === 0 && u.kind === 'hero')!, before = h.meleeDamage;

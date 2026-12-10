@@ -6,6 +6,7 @@ import { gatePosition } from '../../src/game/gates.ts';
 import { defaultSettings } from '../../src/game/match.ts';
 import { step } from '../../src/game/simulation.ts';
 import { createWorld, spawn } from '../../src/game/world.ts';
+import { homeStructure } from '../../src/game/structures.ts';
 import type { World } from '../../src/game/types.ts';
 
 const STEP = 0.05;
@@ -26,7 +27,6 @@ function replaySnapshot(world: World) {
   }
   return snapshot;
 }
-
 function makeWorld(multiplayer: boolean) {
   const settings = defaultSettings();
   settings.slots[0].controller = 'human';
@@ -116,8 +116,11 @@ function makeScript(world: World, seats: number[], targets: Map<number, number>,
     add(1, seat, { type: 'gate', site: ownSite, action: 'toggle' });
     add(2, seat, { type: 'gate', site: ownSite, action: 'tower' });
 
-    for (const building of ['forest', 'quarry', 'crafting', 'barracks'] as const) add(0, seat, { type: 'upgrade', building });
-    add(16, seat, { type: 'upgrade', building: 'base' });
+    for (const structure of ['forest', 'quarry', 'crafting', 'barracks'] as const) {
+      const site = homeStructure(world, seat, structure)!;
+      add(0, seat, { type: 'upgradeStructure', id: site.id });
+    }
+    add(16, seat, { type: 'upgradeKeep' });
     add(18, seat, { type: 'craft', item: 'sword' });
     add(24, seat, { type: 'equip', item: 'sword' });
     add(25, seat, { type: 'craft', item: 'armor' });
@@ -141,7 +144,10 @@ function makeScript(world: World, seats: number[], targets: Map<number, number>,
 
     // Construct only for seat 0 so the multi-human scenario retains an AI
     // opponent for the full replay after the first keep is captured.
-    if (seat === 0) add(2, seat, { type: 'outpost', site: keep.team, building: 'goldmine' });
+    if (seat === 0) {
+      const mine = world.structures.find(s => s.site === keep.team && s.structure === 'goldmine')!;
+      add(2, seat, { type: 'upgradeStructure', id: mine.id });
+    }
   }
 
   return actions.sort((a, b) => a.at - b.at || a.seat - b.seat);
@@ -217,7 +223,7 @@ export function runReplay(multiplayer: boolean) {
         }
         if (seconds === 30 && seat === 0) {
           assert.equal(world.territories[targetSite].owner, seat, `seat ${seat} captured territory ${targetSite} by t=30s`);
-          assert.equal(world.territories[targetSite].buildings.goldmine, 1, `seat ${seat} completed a captured gold mine by t=30s`);
+          assert.equal(world.structures.find(s => s.site === targetSite && s.structure === 'goldmine')?.level, 1, `seat ${seat} completed a captured gold mine by t=30s`);
         }
       }
       if (seconds === 150) assert.ok(!world.units.some(unit => unit.kind === 'boss'), 'the scripted armies defeated the boss by t=150s');
@@ -241,7 +247,8 @@ export function runCombatReplay() {
 
   for (const seat of [0, 1]) {
     const p = world.players[seat];
-    Object.assign(p, { gold: 20_000, wood: 10_000, ore: 10_000, tier: 2, crafting: 2, level: 20, highestLevel: 20, xp: 0, autoTracking: false });
+    Object.assign(p, { gold: 20_000, wood: 10_000, ore: 10_000, tier: 2, level: 20, highestLevel: 20, xp: 0, autoTracking: false });
+    homeStructure(world, seat, 'crafting')!.level = 2;
     p.production.interval = 0;
     const hero = world.units.find(unit => unit.team === seat && unit.kind === 'hero')!;
     Object.assign(hero, { x: MAP.merchant.x, z: MAP.merchant.z, hp: seat === 0 ? 450 : 1_800, order: 'hold', goal: { x: MAP.merchant.x, z: MAP.merchant.z } });

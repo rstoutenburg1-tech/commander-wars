@@ -2,6 +2,7 @@ import { TEAMS } from '../game/config';
 import type { Point, World } from '../game/types';
 import type { Battlefield } from '../view/battlefield';
 import { hasUnitFlag } from '../game/unit-registry';
+import { hasTerritoryPanel } from '../game/structures';
 export class Minimap {
   readonly canvas = document.createElement('canvas');
   private c: CanvasRenderingContext2D;
@@ -56,7 +57,7 @@ export class Minimap {
     c.beginPath(); c.arc(map(definition.boss.x), map(definition.boss.z), definition.boss.radius / (half * 2) * 160, 0, Math.PI * 2); c.fill(); c.stroke();
     c.fillStyle = '#75cebf'; c.strokeStyle = '#327466'; c.lineWidth = 1;
     c.beginPath(); c.arc(map(definition.merchant.x), map(definition.merchant.z), definition.merchant.radius / (half * 2) * 160, 0, Math.PI * 2); c.fill(); c.stroke();
-    for (const t of this.w.territories.filter(t => t.captured && t.owner !== null)) { const b = definition.territories.find(entry => entry.site === t.site)!.base, half = definition.minimap.capturedTerritoryHalf; c.strokeStyle = TEAMS[t.owner!].color; c.strokeRect(map(b.x) - half, map(b.z) - half, half * 2, half * 2); }
+    for (const t of this.w.territories.filter(t => hasTerritoryPanel(this.w, t.site) && t.owner !== null)) { const b = definition.territories.find(entry => entry.site === t.site)!.base, half = definition.minimap.capturedTerritoryHalf; c.strokeStyle = TEAMS[t.owner!].color; c.strokeRect(map(b.x) - half, map(b.z) - half, half * 2, half * 2); }
     for (const u of this.w.units) {
       c.fillStyle = TEAMS[u.team]?.color ?? '#e5a155';
       const r = hasUnitFlag(u.kind, 'keep') ? 4 : hasUnitFlag(u.kind, 'hero') || hasUnitFlag(u.kind, 'boss') ? 3 : hasUnitFlag(u.kind, 'gate') ? 2.5 : 1.5;

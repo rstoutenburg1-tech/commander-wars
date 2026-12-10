@@ -22,7 +22,7 @@ function renderProductionPanel(world: ReturnType<typeof createWorld>) {
   Object.defineProperty(globalThis, 'document', { configurable: true, value: { querySelector: (selector: string) => selector === '#panel-title' ? title : selector === '#panel-body' ? body : null } });
   try {
     const hud = Object.create(HUD.prototype) as HUD;
-    Object.assign(hud, { w: world, input: { activeGateSite: 0 }, outpostSite: null });
+    Object.assign(hud, { w: world, input: { activeGateSite: 0 }, territorySite: null });
     (hud as unknown as { renderPanel(panel: string): void }).renderPanel('production');
     return body.innerHTML;
   } finally {
@@ -101,7 +101,7 @@ test('a registered troop can be trained, ordered, fight, render, and appear in u
     });
     assert.ok(battlefield.createUnit(trained, world).root instanceof THREE.Group, 'battlefield dispatch accepts the added definition');
 
-    const barracks = world.structures.find(structure => structure.building === 'barracks' && structure.team === 0)!;
+    const barracks = world.structures.find(structure => structure.structure === 'barracks' && structure.team === 0)!;
     const slots = commandCard(world, 0, { ids: new Set([barracks.id]) });
     const troopSlot = slots.find(slot => slot.command.type === 'troop' && slot.command.kind === kind);
     assert.ok(troopSlot, 'the barracks card should offer the registered troop');

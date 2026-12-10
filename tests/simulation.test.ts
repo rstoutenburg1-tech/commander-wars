@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, spawn } from '../src/game/world.ts';
 import { step } from '../src/game/simulation.ts';
-import { stepEconomy, startUpgrade } from '../src/game/economy.ts';
+import { stepEconomy, startKeepUpgrade, startStructureUpgrade } from '../src/game/economy.ts';
 import { kill, damageUnit, stepCombat } from '../src/game/combat.ts';
 import { progressHero } from '../src/game/hero.ts';
 import { command, commandRegiment } from '../src/game/commands.ts';
@@ -13,7 +13,7 @@ import { MAPS } from '../src/game/maps.ts';
 const MAP = MAPS.default;
 import { route, walkable, moveOnMap } from '../src/game/navigation.ts';
 import { trainSkill, skillPoints, skillReason, grantLevelPoints } from '../src/game/skills.ts';
-import { selectedStructure } from '../src/game/structures.ts';
+import { homeStructure, selectedStructure } from '../src/game/structures.ts';
 
 test('automatic spawning pays for each unit, respects reserve, never creates debt', () => {
   const w = createWorld(), p = w.players[0];
@@ -24,23 +24,24 @@ test('automatic spawning pays for each unit, respects reserve, never creates deb
 });
 test('upgrades charge once, remain at previous level until timer expires', () => {
   const w = createWorld(), p = w.players[0]; const before = p.gold;
-  assert.equal(startUpgrade(w, 0, 'forest'), true); assert.equal(p.gold, before - 75);
-  assert.equal(startUpgrade(w, 0, 'forest'), false);
-  stepEconomy(w, 14); assert.equal(p.forest, 0); stepEconomy(w, 1.1); assert.equal(p.forest, 1);
+  const forest = homeStructure(w, 0, 'forest')!;
+  assert.equal(startStructureUpgrade(w, 0, forest.id), true); assert.equal(p.gold, before - 75);
+  assert.equal(startStructureUpgrade(w, 0, forest.id), false);
+  stepEconomy(w, 14); assert.equal(forest.level, 0); stepEconomy(w, 1.1); assert.equal(forest.level, 1);
 });
 test('roster changes affect only future units and require barracks unlock', () => {
   const w = createWorld(), p = w.players[0];
   p.production.counts = { footman: 0, archer: 0, musketeer: 2, knight: 0 };
   p.production.timer = 0; stepEconomy(w, 0.05); assert.equal(w.units.some(u => u.team === 0 && u.kind === 'musketeer'), false);
-  p.tier = 2; p.barracks = 2; p.production.timer = 0; stepEconomy(w, 0.05);
+  p.tier = 2; homeStructure(w, 0, 'barracks')!.level = 2; p.production.timer = 0; stepEconomy(w, 0.05);
   assert.equal(w.units.filter(u => u.team === 0 && u.kind === 'musketeer').length, 2);
   assert.equal(w.units.filter(u => u.team === 0 && u.kind === 'footman').length, w.balance.rules.startingFootmen);
 });
 test('XP banks at cap and commander death loses earned levels after promotion', () => {
   const w = createWorld(), p = w.players[0]; p.level = 10; p.xp = 5000; progressHero(w, 0.05);
   assert.equal(p.level, 10); assert.equal(p.bankedXP, 5000);
-  p.crafting = 1; p.gold = 1000; p.wood = 200; p.ore = 200;
-  assert.equal(startUpgrade(w, 0, 'base'), true); stepEconomy(w, 45.1);
+  homeStructure(w, 0, 'crafting')!.level = 1; p.gold = 1000; p.wood = 200; p.ore = 200;
+  assert.equal(startKeepUpgrade(w, 0), true); stepEconomy(w, 45.1);
   progressHero(w, 0.05); assert.ok(p.level > 11); p.level = 11;
   const hero = w.units.find(u => u.team === 0 && u.kind === 'hero')!, enemy = w.units.find(u => u.team === 1 && u.kind === 'hero')!;
   kill(w, hero, enemy); assert.equal(p.level, 9); assert.equal(p.respawn, w.balance.rules.hero.respawn[1]);
@@ -104,7 +105,7 @@ test('merchant blocks combat, allows trade, and heroes can leave the safe zone',
 });
 test('crafting requires workshop, charges once, equips after five seconds', () => {
   const w = createWorld(), p = w.players[0]; p.wood = 100; p.ore = 100;
-  assert.equal(startCraft(w, 0, 'sword'), false); p.crafting = 1;
+  assert.equal(startCraft(w, 0, 'sword'), false); homeStructure(w, 0, 'crafting')!.level = 1;
   assert.equal(startCraft(w, 0, 'sword'), true); assert.equal(startCraft(w, 0, 'armor'), false);
   stepObjectives(w, 4); assert.equal(!!p.items.sword, false); stepObjectives(w, 1.1); assert.equal(p.items.sword, true);
   assert.equal(p.equipment.melee, 'sword'); assert.ok(w.units.find(u => u.team === 0 && u.kind === 'hero')!.meleeDamage > w.balance.stats.hero.damage * 3);
@@ -142,15 +143,15 @@ test('death and regaining levels do not duplicate skill points or remove skills'
   p.level = 8; grantLevelPoints(p); assert.equal(skillPoints(p), points);
 });
 test('each infrastructure site is separately selectable and belongs to its player', () => {
-  const w = createWorld(), barracks = w.structures.find(s => s.team === 0 && s.building === 'barracks')!;
-  assert.equal(selectedStructure(w, new Set([barracks.id]))?.building, 'barracks');
-  assert.equal(selectedStructure(w, new Set([w.structures.find(s => s.team === 1 && s.building === 'barracks')!.id])), undefined);
-  assert.equal(new Set(w.structures.map(s => s.id)).size, 24);
+  const w = createWorld(), barracks = w.structures.find(s => s.team === 0 && s.structure === 'barracks')!;
+  assert.equal(selectedStructure(w, new Set([barracks.id]))?.structure, 'barracks');
+  assert.equal(selectedStructure(w, new Set([w.structures.find(s => s.team === 1 && s.structure === 'barracks')!.id])), undefined);
+  assert.equal(new Set(w.structures.map(s => s.id)).size, 20);
 });
 test('Tier IV promotes to Marshal and opens the level 40 cap without free levels', () => {
-  const w = createWorld(), p = w.players[0]; p.tier = 3; p.level = 30; p.barracks = 3; p.crafting = 1;
+  const w = createWorld(), p = w.players[0]; p.tier = 3; p.level = 30; homeStructure(w, 0, 'barracks')!.level = 3; homeStructure(w, 0, 'crafting')!.level = 1;
   p.gold = 2000; p.wood = 1000; p.ore = 1000;
-  assert.equal(startUpgrade(w, 0, 'base'), true); stepEconomy(w, 90.1);
+  assert.equal(startKeepUpgrade(w, 0), true); stepEconomy(w, 90.1);
   assert.equal(p.tier, 4); assert.equal(p.level, 30); p.xp = 100000; progressHero(w, 0.05);
   assert.equal(p.level, 40); assert.equal(p.highestLevel, 40); assert.ok(p.bankedXP > 0);
 });

@@ -1,18 +1,18 @@
-import { ABILITIES, BUILDINGS, FORMATIONS, ITEMS, OUTPOSTS, SKILLS, SUPPORT, TARGET_PRIORITIES, isShopTomeId, isTroop, type Ability, type Building, type ConsumableId, type ItemId, type ItemSlot, type OutpostBuilding, type ShopTomeId, type SkillId, type Support, type TroopKind } from './config';
+import { ABILITIES, FORMATIONS, ITEMS, SKILLS, SUPPORT, TARGET_PRIORITIES, isShopTomeId, isTroop, type Ability, type ConsumableId, type ItemId, type ItemSlot, type ShopTomeId, type SkillId, type Support, type TroopKind } from './config';
 import type { Engagement, Formation, Order, Point, Priority, World } from './types';
 import { buyConsumable, buyItem, equipItem, sellItem, startCraft, trainHero, unequipItem, type Training } from './items';
 import { command, commandRegiment, rejoinRegiment } from './commands';
 import { gatherArmy, selectedRegiments } from './formations';
 import { updateRegimentGoals } from './regiment-movement';
-import { startUpgrade, unlocked } from './economy';
+import { startKeepUpgrade, startStructureUpgrade, unlocked } from './economy';
 import { trainSkill } from './skills';
 import { cast } from './abilities';
 import { buildTower, garrisonUnit, leaveTower, repairGate, toggleGate } from './gates';
-import { buildOutpost } from './outposts';
 import { useSupport } from './support';
 import { hasUnitFlag } from './unit-registry';
 import { enemies } from './match';
 import { clamp } from './math';
+import { hasTerritoryPanel } from './structures';
 export type GameAction =
   | { type: 'order'; ids: number[]; regiments?: number[]; order: Order; point?: Point; target?: number }
   | { type: 'formation'; ids: number[]; regiments?: number[]; formation: Formation }
@@ -21,7 +21,8 @@ export type GameAction =
   | { type: 'stopEscorts' }
   | { type: 'rejoin'; ids: number[] }
   | { type: 'ability'; ability: Ability }
-  | { type: 'upgrade'; building: Building }
+  | { type: 'upgradeStructure'; id: number }
+  | { type: 'upgradeKeep' }
   | { type: 'production'; field: 'interval' | 'reserve' | 'regiment'; value: number }
   | { type: 'roster'; kind: string; delta: -1 | 1 }
   | { type: 'heroSetting'; field: 'combatStyle' | 'escortLayout' | 'heroPriority' | 'autoTracking' | 'marchWithArmy'; value: string | boolean }
@@ -38,8 +39,7 @@ export type GameAction =
   | { type: 'gate'; action: 'toggle' | 'repair' | 'tower'; site: number }
   | { type: 'garrison'; unit: number; site: number }
   | { type: 'dismount'; unit: number }
-  | { type: 'outpost'; site: number; building: OutpostBuilding }
-  | { type: 'outpostRegiment'; site: number; index: number }
+  | { type: 'territoryRegiment'; site: number; index: number }
   | { type: 'pause' };
 
 // All UI and network commands enter through this player-scoped dispatcher.
@@ -101,7 +101,13 @@ export function applyAction(w: World, seat: number, input: unknown): boolean {
     }
     case 'rejoin': return selection(a.ids) && rejoinRegiment(w, seat, new Set(a.ids));
     case 'ability': return ownKey(ABILITIES, a.ability) && cast(w, seat, a.ability);
-    case 'upgrade': return ownKey(BUILDINGS, a.building) && startUpgrade(w, seat, a.building);
+    case 'upgradeStructure': {
+      if (!Number.isSafeInteger(a.id) || a.id <= 0) return false;
+      const site = w.structures.find(candidate => candidate.id === a.id);
+      if (!site || site.team !== seat || w.territories[site.site]?.owner !== seat) return false;
+      return startStructureUpgrade(w, seat, a.id);
+    }
+    case 'upgradeKeep': return startKeepUpgrade(w, seat);
     case 'production': {
       if (!Number.isFinite(a.value)) return false;
       if (a.field === 'interval' && w.balance.productionIntervals.includes(a.value)) { p.production.interval = a.value; p.production.timer = a.value; return true; }
@@ -109,7 +115,7 @@ export function applyAction(w: World, seat: number, input: unknown): boolean {
       if (a.field === 'regiment' && index(a.value)) { p.production.regiment = a.value; return true; } return false;
     }
     case 'roster': {
-      if (!isTroop(a.kind) || ![-1, 1].includes(a.delta) || !unlocked(p, a.kind, w.balance)) return false;
+      if (!isTroop(a.kind) || ![-1, 1].includes(a.delta) || !unlocked(w, seat, a.kind)) return false;
       if (a.delta > 0 && Object.values(p.production.counts).reduce((s, n) => s + n, 0) >= w.balance.rules.maxCycleUnits) return false;
       p.production.counts[a.kind] = Math.max(0, (p.production.counts[a.kind] ?? 0) + a.delta); return true;
     }
@@ -142,10 +148,9 @@ export function applyAction(w: World, seat: number, input: unknown): boolean {
     }
     case 'garrison': return index(a.site, 4) && Number.isSafeInteger(a.unit) && garrisonUnit(w, a.site, a.unit, seat);
     case 'dismount': { const u = w.units.find(u => u.id === a.unit && u.team === seat && u.hp > 0); if (!u) return false; leaveTower(w, u); return true; }
-    case 'outpost': return index(a.site, 4) && ownKey(OUTPOSTS, a.building) && buildOutpost(w, a.site, a.building, seat);
-    case 'outpostRegiment': {
+    case 'territoryRegiment': {
       if (!index(a.site, 4) || !index(a.index)) return false; const t = w.territories[a.site];
-      if (!t.captured || t.owner !== seat) return false; t.regiment = a.index; return true;
+      if (!hasTerritoryPanel(w, a.site) || t.owner !== seat) return false; t.regiment = a.index; return true;
     }
     case 'pause': if (w.networked) return false; w.paused = !w.paused; return true;
     default: return false;

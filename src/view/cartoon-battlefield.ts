@@ -2,27 +2,28 @@ import * as THREE from 'three';
 import { TEAMS } from '../game/config';
 import type { MapDefinition } from '../game/maps';
 import type { Effect, Point, Unit, World, Structure, Gate } from '../game/types';
-import { buildingNames, structureLevel } from '../game/structures';
 import { clamp } from '../game/math';
 import { CartoonArt } from './cartoon-art';
 import { createAssetBuilding, createAssetGate, createAssetTroop, createBoss, createCavalry, poseCavalryRider, syncCavalryMount, type UnitRig } from './cartoon-models';
 import { type RuntimeAssets } from './asset-loader';
-import { animationClip, assetForBuilding, assetForKind, horseAnimationClip, QUALITY } from './graphics';
+import { animationClip, assetForStructure, assetForKeep, assetForKind, horseAnimationClip, QUALITY } from './graphics';
 import { createCartoonMap } from './cartoon-map';
 import { CartoonEffects, type EffectView } from './cartoon-effects';
 import { freezeStaticObject } from './static-scene';
 import { setSelectionLift } from './selection-material';
 import { collectMeshCandidates, collectVisiblePickableMeshes } from './picking';
+import { STRUCTURES } from '../game/structure-registry';
 import { hasUnitFlag, unitDefinition } from '../game/unit-registry';
 import { auraRingData } from '../game/aura';
 import type { AuraRingData } from '../game/aura';
+import { hasTerritoryPanel } from '../game/structures';
 
 interface UnitView {
-  root: THREE.Group; pickCandidates: THREE.Mesh[]; ring: THREE.Mesh; bar: THREE.Group; fill: THREE.Mesh; rig?: UnitRig; state: string;
+  root: THREE.Group; pickCandidates: THREE.Mesh[]; ring: THREE.Mesh; bar: THREE.Group; fill: THREE.Mesh; rig?: UnitRig; state: string; label?: THREE.Sprite;
   lastX: number; lastZ: number; lastTimer: number; lastHp: number; lastAnimTime: number; walkPhase: number; movingUntil: number; attackUntil: number; hitUntil: number; attackKind?: string;
   aura?: THREE.Group; buffAuras?: { id: string; ring: THREE.Mesh; emblem: THREE.Group }[];
 }
-interface BuildingView { root: THREE.Group; model: THREE.Group; pickCandidates: THREE.Mesh[]; ring: THREE.Mesh; level: number; team: number; label: THREE.Sprite; smoke?: THREE.Group }
+interface StructureView { root: THREE.Group; model: THREE.Group; pickCandidates: THREE.Mesh[]; ring: THREE.Mesh; level: number; team: number; label: THREE.Sprite; smoke?: THREE.Group }
 type AuraEmblemStyle = AuraRingData['emblem']['style'];
 const AURA_EMBLEM_BUILDERS: Record<AuraEmblemStyle, (art: CartoonArt, group: THREE.Group, color: string) => void> = {
   flag: (art, group, color) => art.flag(group, color, -0.2, 0, 0, 0.8),
@@ -35,6 +36,13 @@ const AURA_EMBLEM_BUILDERS: Record<AuraEmblemStyle, (art: CartoonArt, group: THR
   },
 };
 const AURA_EMBLEM_OFFSETS = [{ x: -1.2, y: 3.8 }, { x: 0, y: 4.3 }, { x: 1.2, y: 3.9 }];
+export type PickTarget = { id?: number; territorySite?: number };
+
+export function claimedKeepOwners(w: World) {
+  return new Map(w.territories
+    .filter(t => hasTerritoryPanel(w, t.site) && t.owner !== null && !w.players[t.owner].eliminated)
+    .map(t => [t.site, t.owner!]));
+}
 
 export type Quality = 'low' | 'medium' | 'high';
 export class Battlefield {
@@ -56,7 +64,8 @@ export class Battlefield {
   private rayNdc = new THREE.Vector2();
   private plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   private views = new Map<number, UnitView>();
-  private buildings = new Map<number, BuildingView>();
+  private structures = new Map<number, StructureView>();
+  private claimedKeeps = new Map<number, StructureView>();
   private pickScratch: THREE.Mesh[] = [];
   private pickHits: THREE.Intersection[] = [];
   private effects = new Map<Effect, EffectView>();
@@ -197,16 +206,22 @@ export class Battlefield {
     this.rayNdc.set((x - r.left) / r.width * 2 - 1, -(y - r.top) / r.height * 2 + 1);
     this.ray.setFromCamera(this.rayNdc, this.camera);
   }
-  pick(x: number, y: number): number | undefined {
+  pick(x: number, y: number): number | undefined { return this.pickTarget(x, y).id; }
+  pickTarget(x: number, y: number): PickTarget {
     this.setRay(x, y);
-    let picked: number | undefined, nearest = Infinity;
+    const picked: PickTarget = {};
+    let nearest = Infinity;
     for (const [id, v] of this.views) {
       const distance = this.pickDistance(v.root, v.pickCandidates);
-      if (distance !== undefined && distance < nearest) { picked = id; nearest = distance; }
+      if (distance !== undefined && distance < nearest) { picked.id = id; delete picked.territorySite; nearest = distance; }
     }
-    for (const [id, v] of this.buildings) {
+    for (const [id, v] of this.structures) {
       const distance = this.pickDistance(v.root, v.pickCandidates);
-      if (distance !== undefined && distance < nearest) { picked = id; nearest = distance; }
+      if (distance !== undefined && distance < nearest) { picked.id = id; delete picked.territorySite; nearest = distance; }
+    }
+    for (const [site, v] of this.claimedKeeps) {
+      const distance = this.pickDistance(v.root, v.pickCandidates);
+      if (distance !== undefined && distance < nearest) { picked.territorySite = site; delete picked.id; nearest = distance; }
     }
     return picked;
   }
@@ -239,7 +254,7 @@ export class Battlefield {
     const definition = unitDefinition(u.kind), modelSpec = definition.model;
     const root = new THREE.Group(); root.userData.id = u.id;
     let model: THREE.Group, rig: UnitRig | undefined;
-    if (modelSpec.type === 'keep') { const choice = assetForBuilding('base', w.players[u.team].tier); model = createAssetBuilding(this.assets!, choice.asset, u.team, 4.5, choice.props); }
+    if (modelSpec.type === 'keep') { const choice = assetForKeep(w.players[u.team].tier); model = createAssetBuilding(this.assets!, choice.asset, u.team, 4.5, choice.props); }
     else if (modelSpec.type === 'gate') model = createAssetGate(this.assets!, gate!.open, u.team, gate!.tower);
     else { rig = definition.flags.boss ? createBoss(this.assets!, u) : definition.flags.mounted ? createCavalry(this.assets!, u) : createAssetTroop(this.assets!, u); model = rig.root; }
     root.add(model); model.updateMatrixWorld(true); root.userData.shadowClass = modelSpec.type === 'character' ? 'unit' : 'building';
@@ -256,6 +271,7 @@ export class Battlefield {
     const back = new THREE.Mesh(this.art.box, this.art.basic('#2d3b42')); back.scale.set(width + 0.13, 0.27, 0.04); bar.add(back);
     const fill = new THREE.Mesh(this.art.box, new THREE.MeshBasicMaterial({ color: '#9bdc58' }));
     fill.scale.set(width, 0.17, 0.05); fill.position.z = 0.035; fill.userData.width = width; bar.add(fill); root.add(bar);
+    const label = undefined;
     let aura: THREE.Group | undefined, buffAuras: UnitView['buffAuras'];
     if (definition.flags.hero) {
       aura = this.art.group(root);
@@ -272,25 +288,40 @@ export class Battlefield {
     this.scene.add(root);
     const pickCandidates = collectMeshCandidates(root, []);
     return { root, pickCandidates, ring, bar, fill, rig, state: this.unitState(u, w, gate), lastX: u.x, lastZ: u.z, lastTimer: u.attackTimer, lastHp: u.hp,
-      lastAnimTime: w.time, walkPhase: u.id * 1.6, movingUntil: 0, attackUntil: 0, hitUntil: 0, aura, buffAuras };
+      lastAnimTime: w.time, walkPhase: u.id * 1.6, movingUntil: 0, attackUntil: 0, hitUntil: 0, aura, buffAuras, label };
   }
-  private createBuilding(s: Structure, level: number, claimedOutpost = false): BuildingView {
+  private createStructure(s: Structure, level: number): StructureView {
     const root = new THREE.Group(); root.userData.id = s.id; root.userData.shadowClass = 'building'; root.position.set(s.x, 0.24, s.z);
     this.art.shadow(root, 5.3, 4.5);
-    const choice = assetForBuilding(s.building, level, claimedOutpost), model = createAssetBuilding(this.assets!, choice.asset, s.team, 4.4, choice.props); root.add(model);
+    const choice = assetForStructure(s.structure, level), model = createAssetBuilding(this.assets!, choice.asset, s.team, 4.4, choice.props); root.add(model);
     root.traverse(object => { if (object instanceof THREE.Mesh) { object.castShadow = true; object.receiveShadow = true; } });
     root.traverse(object => { if (object instanceof THREE.Mesh) object.frustumCulled = true; });
     const ring = this.selectionRing(5.3); root.add(ring);
-    const label = this.makeLabel(s.building === 'base' ? 'CLAIMED OUTPOST' : `${buildingNames[s.building]}${level ? ` ${'I'.repeat(level)}` : ' · BUILD'}`, 7.5);
-    label.position.set(0, s.building === 'crafting' ? 6.6 : 5.85, 0); root.add(label);
+    const definition = STRUCTURES[s.structure];
+    const label = this.makeLabel(`${definition.label}${level ? ` ${'I'.repeat(level)}` : ' · BUILD'}`, 7.5);
+    label.position.set(0, definition.labelHeight, 0); root.add(label);
     let smoke: THREE.Group | undefined;
-    if (s.building === 'crafting' && level) {
+    if (definition.presentation?.smoke && level) {
       smoke = this.art.group(root, 1.4, 5.9, -0.95); smoke.userData.dynamic = true;
       for (let i = 0; i < 3; i++) this.art.shape(smoke, this.art.ball, i % 2 ? '#d2cbc0' : '#bbbcb3', [0.13 * i, i * 0.6, 0], [0.35, 0.34, 0.35]);
     }
     this.scene.add(root); this.freezeStatic(root);
     const pickCandidates = collectMeshCandidates(model, []);
     return { root, model, pickCandidates, ring, level, team: s.team, label, smoke };
+  }
+  private createClaimedKeep(site: number, team: number): StructureView {
+    const root = new THREE.Group(), position = this.mapDefinition.territories[site].base;
+    root.userData.shadowClass = 'building'; root.position.set(position.x, 0.24, position.z);
+    this.art.shadow(root, 5.3, 4.5);
+    const choice = assetForKeep(0, true), model = createAssetBuilding(this.assets!, choice.asset, team, 4.4, choice.props); root.add(model);
+    root.traverse(object => { if (object instanceof THREE.Mesh) { object.castShadow = true; object.receiveShadow = true; } });
+    root.traverse(object => { if (object instanceof THREE.Mesh) object.frustumCulled = true; });
+    const ring = this.selectionRing(5.3); root.add(ring);
+    const hud = unitDefinition('base').hud;
+    const label = this.makeLabel(hud.claimedTerritoryLabel ?? 'CLAIMED OUTPOST', 7.5);
+    label.position.set(0, hud.claimedTerritoryLabelHeight ?? 5.85, 0); root.add(label);
+    this.scene.add(root); this.freezeStatic(root);
+    return { root, model, pickCandidates: collectMeshCandidates(model, []), ring, level: 0, team, label };
   }
   private animateUnit(v: UnitView, u: Unit, w: World) {
     const definition = unitDefinition(u.kind), modelSpec = definition.model;
@@ -364,26 +395,37 @@ export class Battlefield {
       v.aura!.rotation.y = -u.facing;
     }
   }
-  render(w: World, selected: ReadonlySet<number>, cursorTarget?: number) {
+  render(w: World, selected: ReadonlySet<number>, cursorTarget?: number, selectedTerritorySite?: number | null) {
     this.camera.updateMatrixWorld();
     this.frustumMatrix.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse); this.frustum.setFromProjectionMatrix(this.frustumMatrix);
     if (++this.decorFrame % 8 === 0) {
       if (this.gltfDecor) for (const child of this.gltfDecor.children) child.visible = child.position.distanceTo(this.focus) <= QUALITY[this.quality].decorDistance;
     }
     const structures = new Map(w.structures.map(s => [s.id, s]));
-    for (const [id, b] of this.buildings) {
+    for (const [id, b] of this.structures) {
       const s = structures.get(id);
-      if (!s || w.players[s.team].eliminated || b.team !== s.team || b.level !== structureLevel(w, s)) {
-        this.scene.remove(b.root); this.art.disposeObject(b.root); (b.ring.material as THREE.Material).dispose(); this.buildings.delete(id);
+      if (!s || w.players[s.team].eliminated || b.team !== s.team || b.level !== s.level) {
+        this.scene.remove(b.root); this.art.disposeObject(b.root); (b.ring.material as THREE.Material).dispose(); this.structures.delete(id);
       }
     }
     for (const s of w.structures) {
-      if (s.building === 'base' && !w.territories[s.site].captured || w.players[s.team].eliminated) continue;
-      let b = this.buildings.get(s.id); if (!b) { b = this.createBuilding(s, structureLevel(w, s), w.territories[s.site].captured); this.buildings.set(s.id, b); }
+      if (w.players[s.team].eliminated) continue;
+      let b = this.structures.get(s.id); if (!b) { b = this.createStructure(s, s.level); this.structures.set(s.id, b); }
       b.ring.visible = selected.has(s.id) || s.id === cursorTarget;
       this.setSelectionLift(b.root, selected.has(s.id));
       b.label.visible = this.zoom < 100 || b.ring.visible;
       if (b.smoke) { b.smoke.children.forEach((p, i) => { const t = (w.time * 0.55 + i / 3) % 1; p.position.set(t * 0.6, t * 2.3, 0); p.scale.setScalar(0.17 + Math.sin(t * Math.PI) * 0.45); }); b.smoke.updateMatrixWorld(true); }
+    }
+    const claimed = claimedKeepOwners(w);
+    for (const [site, view] of this.claimedKeeps) if (!claimed.has(site) || claimed.get(site) !== view.team) {
+      this.scene.remove(view.root); this.art.disposeObject(view.root); (view.ring.material as THREE.Material).dispose(); this.claimedKeeps.delete(site);
+    }
+    for (const [site, team] of claimed) {
+      let view = this.claimedKeeps.get(site);
+      if (!view) { view = this.createClaimedKeep(site, team); this.claimedKeeps.set(site, view); }
+      view.ring.visible = selectedTerritorySite === site;
+      this.setSelectionLift(view.root, selectedTerritorySite === site);
+      view.label.visible = this.zoom < 100 || view.ring.visible;
     }
     const living = w.units.filter(u => u.hp > 0);
     const ids = new Set(living.map(u => u.id));

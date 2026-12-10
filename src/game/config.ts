@@ -16,15 +16,6 @@ export const SUPPORT = {
   siege: { name: 'Siege ammunition' },
 };
 export type Support = keyof typeof SUPPORT;
-export type OutpostBuilding = 'barracks' | 'goldmine' | 'forest' | 'quarry';
-export const OUTPOSTS: Record<OutpostBuilding, { name: string }> = {
-  barracks: { name: 'Barracks' }, goldmine: { name: 'Gold mine' }, forest: { name: 'Forest' }, quarry: { name: 'Quarry' },
-};
-export type Building = 'base' | 'barracks' | 'crafting' | 'goldmine' | 'forest' | 'quarry';
-export const BUILDINGS: Record<Building, { name: string }> = {
-  base: { name: 'Keep' }, barracks: { name: 'Barracks' }, crafting: { name: 'Workshop' },
-  goldmine: { name: 'Gold mine' }, forest: { name: 'Forest' }, quarry: { name: 'Quarry' },
-};
 export const ranks = ['Captain', 'Commander', 'General', 'Marshal'];
 export const FORMATIONS = {
   line: { name: 'Battle line' },

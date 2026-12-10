@@ -1,4 +1,5 @@
-import type { Kind, Building, TroopKind, SkillId, Ability, ItemId, ItemSlot, OutpostBuilding } from './config';
+import type { Kind, TroopKind, SkillId, Ability, ItemId, ItemSlot } from './config';
+import type { StructureId } from './structure-registry';
 import type { Balance } from './balance';
 import type { MapDefinition } from './maps';
 import type { MatchController, AIDifficulty, MatchSettings } from './match';
@@ -9,6 +10,7 @@ export interface Unit extends Point {
   damage: number; meleeDamage: number; speed: number; range: number; cooldown: number; attackTimer: number;
   order: Order; goal: Point; target?: number; autoTarget?: number; facing: number; regiment: number; travel: number; tactical: boolean; garrison?: number;
 }
+export interface ConstructionJob { to: number; remaining: number; total: number }
 export interface Effect extends Point {
   to?: Point; color: string; life: number; radius: number; duration?: number;
   kind?: 'melee' | 'arrow' | 'shot' | 'charge' | 'boss-warning' | 'boss-smash' | Ability;
@@ -17,8 +19,8 @@ export interface Effect extends Point {
 export interface Player {
   controller: MatchController; alliance: number; difficulty: AIDifficulty; name: string;
   id: number; gold: number; wood: number; ore: number; level: number; xp: number; respawn: number; eliminated: boolean;
-  tier: number; barracks: number; crafting: number; goldmine: number; forest: number; quarry: number;
-  upgrades: { building: Building; to: number; remaining: number; total: number }[];
+  tier: number;
+  keepUpgrade?: ConstructionJob;
   production: { interval: number; counts: Record<string, number>; reserve: number; timer: number; regiment: number; status: string };
   mana: number; auraTimers: Record<SkillId, number>; cooldowns: Record<Ability, number>; aiTimer: number; aiState: string;
   highestLevel: number; skills: Record<SkillId, number>; abilityOrder: Ability[];
@@ -42,6 +44,7 @@ export interface World {
   aiEnabled: boolean; invulnerable: boolean; bossTimer: number; merchantGold: number;
   structures: Structure[]; gates: Gate[]; territories: Territory[];
 }
-export interface Structure extends Point { id: number; team: number; site: number; building: Building }
+export interface Structure extends Point { id: number; team: number; site: number; siteIndex: number; structure: StructureId; level: number; construction?: ConstructionJob; spawnTimer?: number }
 export interface Gate { id: number; site: number; owner: number; open: boolean; tower: boolean; towerRemaining: number; garrison: number[] }
-export interface Territory { site: number; owner: number | null; captured: boolean; buildings: Record<OutpostBuilding, number>; construction?: { building: OutpostBuilding; remaining: number; total: number }; spawnTimer: number; regiment: number }
+export type TerritoryKind = 'home' | 'captured';
+export interface Territory { site: number; owner: number | null; kind: TerritoryKind; regiment: number }

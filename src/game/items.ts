@@ -6,6 +6,7 @@ import { refreshStats } from './hero';
 import { distance } from './math';
 import { localPlayer } from './match';
 import { hasUnitFlag } from './unit-registry';
+import { playerStructureRoleLevel } from './structures';
 export function equipmentBonuses(p: Player, balance: Balance): Required<ItemBonuses> {
   const b: Required<ItemBonuses> = { melee: 0, ranged: 0, hp: 0, mitigation: 0, speed: 0, range: 0, mana: 0, manaRegen: 0, hpRegen: 0 };
   const keys: (keyof ItemBonuses)[] = ['melee', 'ranged', 'hp', 'mitigation', 'speed', 'range', 'mana', 'manaRegen', 'hpRegen'];
@@ -28,12 +29,13 @@ export function grantItem(w: World, team: number, id: ItemId) {
   const p = w.players[team]; p.items[id] = true;
   if (!p.equipment[ITEMS[id].slot]) equipItem(w, team, id);
 }
-export function craftReason(p: Player, id: ItemId, balance: Balance) {
+export function craftReason(w: World, team: number, id: ItemId) {
+  const p = w.players[team], balance = w.balance;
   const recipe = balance.items[id];
-  return p.eliminated ? 'Keep destroyed' : !recipe.cost ? 'Merchant exclusive' : p.crafting < (recipe.tier ?? 1) ? `Requires Workshop ${recipe.tier}` : p.craft ? 'Crafting in progress' : p.items[id] ? 'Already owned' : !afford(p, recipe.cost) ? 'Insufficient resources' : null;
+  return p.eliminated ? 'Keep destroyed' : !recipe.cost ? 'Merchant exclusive' : playerStructureRoleLevel(w, team, 'workshop') < (recipe.tier ?? 1) ? `Requires Workshop ${recipe.tier}` : p.craft ? 'Crafting in progress' : p.items[id] ? 'Already owned' : !afford(p, recipe.cost) ? 'Insufficient resources' : null;
 }
 export function startCraft(w: World, team: number, id: ItemId) {
-  const p = w.players[team], recipe = w.balance.items[id]; if (craftReason(p, id, w.balance) || !recipe.cost) return false;
+  const p = w.players[team], recipe = w.balance.items[id]; if (craftReason(w, team, id) || !recipe.cost) return false;
   pay(p, recipe.cost); p.craft = { item: id, remaining: recipe.craftTime! }; return true;
 }
 export function atMerchant(w: World, team = localPlayer(w)) { const hero = w.units.find(u => u.team === team && hasUnitFlag(u.kind, 'hero') && u.hp > 0); return !!hero && distance(hero, w.map.merchant) < w.map.merchant.radius; }

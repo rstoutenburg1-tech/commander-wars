@@ -107,7 +107,7 @@ async function startGame(w: World, client?: NetworkClient) {
       if (query.has('bench')) w.winner = null;
     }
     if (query.has('bench') && (benchFollowTimer += elapsed) >= 0.5) { benchFollowTimer = 0; view.center(benchCluster(w)); }
-    input.update(); view.pan(elapsed); view.render(client?.renderWorld(now) ?? w, input.selected, input.hoverTarget);
+    input.update(); view.pan(elapsed); view.render(client?.renderWorld(now) ?? w, input.selected, input.hoverTarget, input.selectedTerritorySite);
     if (query.has('bench')) {
       benchFrames.push(now - last + elapsed * 1000);
       if (now - benchStart >= 20000) {

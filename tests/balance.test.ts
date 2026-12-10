@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { BALANCES, registerBalance, type Balance } from '../src/game/balance';
+import { homeStructure } from '../src/game/structures';
 import { ordinaryAttackModifier } from '../src/game/combat';
 import { defaultSettings, validateSettings } from '../src/game/match';
 import { createWorld, spawn } from '../src/game/world';
@@ -15,7 +16,7 @@ const defaultSnapshot = JSON.parse(await readFile(join(dirname(fileURLToPath(imp
 
 function numericValues(value: unknown): unknown {
   if (typeof value === 'number') return value;
-  if (Array.isArray(value)) return value.map(numericValues);
+  if (Array.isArray(value)) return value.map(numericValues).filter(numeric => numeric !== undefined);
   if (!value || typeof value !== 'object') return undefined;
   return Object.fromEntries(Object.entries(value).flatMap(([key, child]) => {
     const numeric = numericValues(child);
@@ -39,7 +40,7 @@ test('a short match applies fixture cost, damage modifiers and income against de
   fixture.troopCosts.footman.gold = 50;
   fixture.attackModifiers.normal.footman.knight = 2;
   fixture.attackModifiers.melee.footman.knight = 2;
-  fixture.rules.incomeRates.goldmine[1] = 20;
+  fixture.rules.incomeRates.gold[1] = 20;
   const unregister = registerBalance('fixture', fixture);
   t.after(unregister);
   assert.equal(Object.isFrozen(BALANCES.fixture.stats.footman), true, 'registered entries are frozen deeply');
@@ -48,7 +49,7 @@ test('a short match applies fixture cost, damage modifiers and income against de
   const worlds = [createWorld(), createWorld(settings)];
   for (const world of worlds) {
     world.aiEnabled = false; world.regiments = []; world.units = [];
-    for (const player of world.players) { player.goldmine = player.id === 1 ? 1 : 0; player.gold = player.id === 0 ? 33 : 0; player.production.interval = player.id === 0 ? 1 : 0; player.production.timer = 1; player.production.counts = { footman: 1, archer: 0, musketeer: 0, knight: 0 }; player.production.reserve = 0; }
+    for (const player of world.players) { homeStructure(world, player.id, 'goldmine')!.level = player.id === 1 ? 1 : 0; player.gold = player.id === 0 ? 33 : 0; player.production.interval = player.id === 0 ? 1 : 0; player.production.timer = 1; player.production.counts = { footman: 1, archer: 0, musketeer: 0, knight: 0 }; player.production.reserve = 0; }
     const attacker = spawn(world, 0, 'footman', { x: 20, z: 20 });
     const defender = spawn(world, 1, 'knight', { x: 21.5, z: 20 });
     world.units = [attacker, defender];

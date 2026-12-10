@@ -5,12 +5,14 @@ import { isTroop } from '../src/game/config';
 import { MAPS } from '../src/game/maps';
 const MAP = MAPS.default;
 import { gatePosition, gateSide, toggleGate, moveWithGates, blockingGate, buildTower, stepGates, garrisonUnit, repairGate } from '../src/game/gates';
-import { buildOutpost, stepOutposts } from '../src/game/outposts';
+import { captureTerritory } from '../src/game/territories';
+import { startStructureUpgrade, stepEconomy, stepTerritory, resourceIncome } from '../src/game/economy';
 import { damageUnit, kill, stepCombat } from '../src/game/combat';
 import { command } from '../src/game/commands';
 import { refreshStats } from '../src/game/hero';
-import { selectedStructure, structureLevel } from '../src/game/structures';
+import { selectedStructure } from '../src/game/structures';
 import { gatherArmy } from '../src/game/formations';
+import { Input } from '../src/view/input';
 const point = (site: number, side: number, lateral = 0) => {
   const c = gatePosition(site, MAP), b = MAP.territories[site].base, n = Math.hypot(b.x, b.z);
   return { x: c.x + b.x / n * side + b.z / n * lateral, z: c.z + b.z / n * side - b.x / n * lateral };
@@ -56,23 +58,42 @@ test('tower range, damage and protection work in combat; losing a gate dismounts
 });
 test('destroying a keep transfers its ruined sites and allows paid local construction without altering the home base', () => {
   const w = createWorld(), p = w.players[0], h = w.units.find(u => u.team === 0 && u.kind === 'hero')!, base = w.units.find(u => u.team === 1 && u.kind === 'base')!;
-  Object.assign(p, { gold: 3000, wood: 1000, ore: 1000 }); assert.equal(buildOutpost(w, 1, 'goldmine'), false);
-  kill(w, base, h); const t = w.territories[1]; assert.equal(t.owner, 0); assert.equal(t.captured, true); assert.equal(w.winner, null);
-  assert.equal(selectedStructure(w, new Set([base.id]))?.site, 1); assert.equal(w.structures.filter(s => s.site === 1 && s.team === 0).length, 6);
-  const homeMine = p.goldmine, before = p.gold; assert.equal(buildOutpost(w, 1, 'goldmine'), true); assert.equal(p.gold, before - w.balance.outposts.goldmine.cost.gold); assert.equal(buildOutpost(w, 1, 'forest'), false);
-  stepOutposts(w, 19); assert.equal(t.buildings.goldmine, 0); stepOutposts(w, 1.1); assert.equal(t.buildings.goldmine, 1); assert.equal(p.goldmine, homeMine);
-  const gold = p.gold; stepOutposts(w, 5); assert.equal(p.gold, gold + 20);
-  assert.equal(structureLevel(w, w.structures.find(s => s.site === 1 && s.building === 'goldmine')!), 1);
-  assert.equal(buildOutpost(w, 1, 'goldmine'), false); assert.equal(buildOutpost(w, 2, 'quarry'), false);
+  Object.assign(p, { gold: 3000, wood: 1000, ore: 1000 }); assert.equal(startStructureUpgrade(w, 0, w.structures.find(s => s.site === 1 && s.structure === 'goldmine')!.id), false);
+  kill(w, base, h); stepCombat(w, 0); const t = w.territories[1]; assert.equal(t.owner, 0); assert.equal(t.kind, 'captured'); assert.equal(w.winner, null);
+  assert.equal(w.units.some(unit => unit.id === base.id), false); assert.equal(selectedStructure(w, new Set(), 1)?.site, 1); assert.equal(w.structures.filter(s => s.site === 1 && s.team === 0).length, 5);
+  const homeMine = w.structures.find(s => s.site === 0 && s.structure === 'goldmine')!, before = p.gold;
+  const capturedMine = w.structures.find(s => s.site === 1 && s.structure === 'goldmine')!;
+  assert.equal(startStructureUpgrade(w, 0, capturedMine.id), true); assert.equal(p.gold, before - w.balance.territoryRules.captured.structureUpgrades.goldmine[1].cost.gold);
+  assert.equal(startStructureUpgrade(w, 0, w.structures.find(s => s.site === 1 && s.structure === 'forest')!.id), false);
+  stepTerritory(w, 1, 19); assert.equal(capturedMine.level, 0); stepTerritory(w, 1, 1.1); assert.equal(capturedMine.level, 1); assert.equal(homeMine.level, 1);
+  assert.deepEqual(resourceIncome(w, p), { gold: 8, wood: 0, ore: 0 });
+  const gold = p.gold; stepTerritory(w, 1, 5); assert.equal(p.gold, gold + 20); assert.equal(homeMine.level, 1);
+  assert.equal(capturedMine.level, 1);
+  assert.equal(startStructureUpgrade(w, 0, capturedMine.id), false); assert.equal(startStructureUpgrade(w, 0, w.structures.find(s => s.site === 2 && s.structure === 'quarry')!.id), false);
   assert.equal(repairGate(w, 1), true); assert.equal(w.units.find(u => u.id === w.gates[1].id)!.team, 0);
   const gateHP = w.units.find(u => u.id === w.gates[1].id)!.hp; p.tier = 4; refreshStats(w, 0); assert.equal(w.units.find(u => u.id === w.gates[1].id)!.hp, gateHP);
 });
+test('selecting a captured Territory targets its ruined Keep site and opens the territory card context', () => {
+  const w = createWorld(), hero = w.units.find(u => u.team === 0 && u.kind === 'hero')!;
+  kill(w, w.units.find(u => u.team === 1 && u.kind === 'base')!, hero);
+  const centers: { x: number; z: number }[] = [];
+  const input = Object.create(Input.prototype) as Input;
+  Object.assign(input, {
+    w, selected: new Set<number>(), regiments: new Set<number>(), activeRegiment: null, selectionView: 'selection',
+    view: { canvas: { parentElement: { classList: { toggle() {} } } }, setZoom() {}, center(point: { x: number; z: number }) { centers.push(point); } },
+    onChange() {},
+  });
+  input.selectTerritory(1);
+  assert.equal(input.selectedTerritorySite, 1);
+  assert.deepEqual(centers.at(-1), MAP.territories[1].base);
+  assert.deepEqual(input.card().map(slot => slot.label), ['Build Barracks', 'Build Gold Mine', 'Build Forest', 'Build Quarry', 'Territory']);
+});
 test('captured barracks spawns paid local waves to its own regiment while respecting reserves and shared cap', () => {
   const w = createWorld(), p = w.players[0], h = w.units.find(u => u.team === 0 && u.kind === 'hero')!; kill(w, w.units.find(u => u.team === 1 && u.kind === 'base')!, h);
-  Object.assign(p, { gold: 3000, wood: 1000, ore: 1000 }); assert.equal(buildOutpost(w, 1, 'barracks'), true); stepOutposts(w, 25.1);
-  const t = w.territories[1]; t.regiment = 8; p.gold = 90; t.spawnTimer = 0; const before = w.units.filter(u => u.team === 0 && isTroop(u.kind)).length;
-  stepOutposts(w, .05); const local = w.units.filter(u => u.team === 0 && u.regiment === 8 && isTroop(u.kind)); assert.equal(local.length, 2); assert.ok(local.every(u => Math.hypot(u.x - MAP.territories[1].base.x, u.z - MAP.territories[1].base.z) < 26)); assert.equal(p.gold, 58);
-  t.spawnTimer = 0; p.gold = 60; stepOutposts(w, .05); assert.equal(w.units.filter(u => u.team === 0 && isTroop(u.kind)).length, before + 2);
-  for (let i = before + 2; i < w.balance.rules.armyCap; i++) spawn(w, 0, 'footman', MAP.territories[0].base); p.gold = 1000; t.spawnTimer = 0; stepOutposts(w, .05); assert.equal(w.units.filter(u => u.team === 0 && isTroop(u.kind)).length, w.balance.rules.armyCap);
-  p.production.interval = 0; t.spawnTimer = 0; stepOutposts(w, 25); assert.equal(t.spawnTimer, 0);
+  Object.assign(p, { gold: 3000, wood: 1000, ore: 1000 }); const barracks = w.structures.find(s => s.site === 1 && s.structure === 'barracks')!; assert.equal(startStructureUpgrade(w, 0, barracks.id), true); stepTerritory(w, 1, 25.1);
+  const t = w.territories[1]; t.regiment = 8; p.gold = 90; barracks.spawnTimer = 0; const before = w.units.filter(u => u.team === 0 && isTroop(u.kind)).length;
+  stepTerritory(w, 1, .05); const local = w.units.filter(u => u.team === 0 && u.regiment === 8 && isTroop(u.kind)); assert.equal(local.length, 2); assert.ok(local.every(u => Math.hypot(u.x - MAP.territories[1].base.x, u.z - MAP.territories[1].base.z) < 26)); assert.equal(p.gold, 58);
+  barracks.spawnTimer = 0; p.gold = 60; stepTerritory(w, 1, .05); assert.equal(w.units.filter(u => u.team === 0 && isTroop(u.kind)).length, before + 2);
+  for (let i = before + 2; i < w.balance.rules.armyCap; i++) spawn(w, 0, 'footman', MAP.territories[0].base); p.gold = 1000; barracks.spawnTimer = 0; stepTerritory(w, 1, .05); assert.equal(w.units.filter(u => u.team === 0 && isTroop(u.kind)).length, w.balance.rules.armyCap);
+  p.production.interval = 0; barracks.spawnTimer = 0; stepTerritory(w, 1, 25); assert.equal(barracks.spawnTimer, 0);
 });

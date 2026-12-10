@@ -103,9 +103,11 @@ test('actual WebSocket lobby supports human/AI 2v2 setup, teams, readiness and a
   assert.equal(snap.world.players[0].combatStyle, 'melee'); assert.equal(snap.world.winner, null); // Snapshots carry positions rounded to 3 decimals.
   assert.deepEqual(snap.world.units.find(u => u.id === hostHero.id)!.goal, quantize(hostHero.goal));
   guest.send({ type: 'action', sequence: 2, action: { type: 'production', field: 'reserve', value: 2000 } }); assert.match((await guest.wait('error')).message, /sequence/);
-  guest.send({ type: 'action', sequence: 3, action: { type: 'upgrade', building: 'forest' } });
-  const upgrade = await guest.wait('snapshot', message => message.world.players[1].upgrades.some(job => job.building === 'forest'));
-  assert.equal(upgrade.world.players[0].upgrades.some(job => job.building === 'forest'), false);
+  const forestId = start.world.structures.find(s => s.team === 1 && s.structure === 'forest')!.id;
+  guest.send({ type: 'action', sequence: 3, action: { type: 'upgradeStructure', id: forestId } });
+  const upgrade = await guest.wait('snapshot', message => message.world.structures.find(s => s.id === forestId)?.construction !== undefined);
+  assert.equal(upgrade.world.structures.find(s => s.id === forestId)?.construction !== undefined, true);
+  assert.equal(upgrade.world.structures.find(s => s.team === 0 && s.structure === 'forest')?.construction, undefined);
   guest.send({ type: 'action', sequence: 4, action: { type: 'pause' } }); assert.match((await guest.wait('error')).message, /unavailable/);
   assert.equal(server.rooms.rooms.get(welcome.lobby.code)!.phase, 'playing');
 });

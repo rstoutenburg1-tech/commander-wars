@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createWorld, spawn } from '../src/game/world';
 import { stepAI } from '../src/game/ai';
 import { stepEconomy } from '../src/game/economy';
-import { stepOutposts } from '../src/game/outposts';
+import { homeStructure, playerStructureLevel } from '../src/game/structures';
 import { stepGates } from '../src/game/gates';
 import { stepObjectives } from '../src/game/objectives';
 import { progressHero } from '../src/game/hero';
@@ -13,7 +13,9 @@ const MAP = MAPS.default;
 
 function developed(w: ReturnType<typeof createWorld>, team: number, tier = 1) {
   const p = w.players[team];
-  Object.assign(p, { tier, barracks: tier === 1 ? 2 : 3, forest: Math.min(3, tier), quarry: Math.min(3, tier), goldmine: Math.min(3, tier), crafting: tier === 1 ? 1 : 2, gold: 3000, wood: 2000, ore: 2000, aiTimer: 0 });
+  Object.assign(p, { tier, gold: 3000, wood: 2000, ore: 2000, aiTimer: 0 });
+  const levels = { barracks: tier === 1 ? 2 : 3, forest: Math.min(3, tier), quarry: Math.min(3, tier), goldmine: Math.min(3, tier), crafting: tier === 1 ? 1 : 2 };
+  for (const [kind, level] of Object.entries(levels) as [keyof typeof levels, number][]) homeStructure(w, team, kind)!.level = level;
   return p;
 }
 
@@ -47,10 +49,10 @@ test('bots save upgrade materials while retaining gold-only reinforcements', () 
   stepAI(w, .05);
   assert.equal(p.production.reserve, 240);
   assert.deepEqual(p.production.counts, { footman: 4, archer: 0, musketeer: 0, knight: 0 });
-  assert.equal(p.upgrades.length, 0);
+  assert.equal(p.keepUpgrade, undefined);
   w.time += 30; stepEconomy(w, 30); stepAI(w, 30);
   w.time += 8; stepEconomy(w, 8); stepAI(w, 8);
-  assert.ok(p.upgrades.some(j => j.building === 'base'));
+  assert.ok(p.keepUpgrade, 'AI starts a Keep upgrade after retaining its reinforcement reserve');
   assert.ok(p.gold >= 0 && p.wood >= 0 && p.ore >= 0);
 });
 
@@ -116,7 +118,7 @@ test('AI buys siege ammunition near an enemy structure with a ranged assault for
   stepAI(w, .05);
   assert.ok(p.siegeUntil > w.time);
   const until = p.siegeUntil;
-  p.crafting = 1; p.aiTimer = 0; p.supportReady.siege = 0; w.time = 500;
+  homeStructure(w, 1, 'crafting')!.level = 1; p.aiTimer = 0; p.supportReady.siege = 0; w.time = 500;
   stepAI(w, .05);
   assert.equal(p.siegeUntil, until);
 });
@@ -133,12 +135,12 @@ test('twenty-minute bot economy sustains replacements and advances material prod
         w.units = w.units.filter(u => !lost.has(u.id));
       }
     }
-    stepEconomy(w, 1); stepOutposts(w, 1); stepGates(w, 1); stepAI(w, 1); progressHero(w, 1); stepObjectives(w, 1);
+    stepEconomy(w, 1); stepGates(w, 1); stepAI(w, 1); progressHero(w, 1); stepObjectives(w, 1);
     for (const p of w.players) assert.ok(p.gold >= 0 && p.wood >= 0 && p.ore >= 0);
   }
   for (const p of w.players.slice(1)) {
     assert.ok(p.tier >= 3, `team ${p.id} stalled at keep ${p.tier}`);
-    assert.ok(p.forest >= 2 && p.quarry >= 2 && p.goldmine >= 2);
+    assert.ok(playerStructureLevel(w, p.id, 'forest') >= 2 && playerStructureLevel(w, p.id, 'quarry') >= 2 && playerStructureLevel(w, p.id, 'goldmine') >= 2);
     assert.equal(p.level, 1); assert.equal(p.highestLevel, 1);
     const army = w.units.filter(u => u.team === p.id && isTroop(u.kind));
     assert.ok(army.length >= w.balance.rules.ai.minAttackArmy && army.length <= w.balance.rules.armyCap);

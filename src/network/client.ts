@@ -18,7 +18,7 @@ interface ClientOptions {
 interface ConnectOptions { mode: 'host' | 'join' | 'resume'; name: string; code?: string; settings?: MatchSettings; url?: string; token?: string }
 const sessionKey = 'commander-wars-session';
 /** Actions whose effect on unit control is replayed locally until the server confirms them. */
-const PREDICTED: GameAction['type'][] = ['order', 'formation', 'assign', 'escort', 'stopEscorts', 'rejoin', 'heroSetting', 'regimentSetting', 'production', 'roster', 'outpostRegiment'];
+const PREDICTED: GameAction['type'][] = ['order', 'formation', 'assign', 'escort', 'stopEscorts', 'rejoin', 'heroSetting', 'regimentSetting', 'production', 'roster', 'territoryRegiment'];
 /** Rebuild the movement prediction from server state at most this often (ms). */
 const REBASE_INTERVAL = 100;
 

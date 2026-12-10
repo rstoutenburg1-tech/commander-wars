@@ -1,11 +1,11 @@
-import { FORMATIONS, OUTPOSTS, SUPPORT, TARGET_PRIORITIES, isTroop, trainableTroopKinds, type Ability, type Building, type OutpostBuilding, type Support } from './config';
+import { FORMATIONS, SUPPORT, TARGET_PRIORITIES, isTroop, trainableTroopKinds, type Ability, type Support } from './config';
 import { abilityDefinition } from './ability-registry';
 import { skillDescription, troopRoleDescription } from './balance-text';
 import type { Engagement, Formation, Priority, World } from './types';
-import { buildingLevel, unlocked, upgradeReason } from './economy';
-import { buildingNames } from './structures';
+import { keepUpgradeReason, structureUpgradeReason, structureUpgradeSpec, unlocked } from './economy';
+import { hasTerritoryPanel, structureName, territoryStructures } from './structures';
+import { STRUCTURES, type StructureId } from './structure-registry';
 import { towerReason } from './gates';
-import { outpostReason } from './outposts';
 import { supportReason } from './support';
 import { learnedAbilities } from './hotkeys';
 import { selectedRegiments } from './formations';
@@ -16,16 +16,16 @@ export const GRID_KEYS = ['q', 'w', 'e', 'r', 'a', 's', 'd', 'f', 'z', 'x', 'c',
 export type GridKey = typeof GRID_KEYS[number];
 
 /** Pop-up windows the HUD can open; the command card opens some of them. */
-export type PanelId = 'hero' | 'items' | 'merchant' | 'workshop' | 'production' | 'regiment' | 'gate' | 'outpost' | 'territories' | 'objectives';
+export type PanelId = 'hero' | 'items' | 'merchant' | 'workshop' | 'production' | 'regiment' | 'gate' | 'territory' | 'territories' | 'objectives';
 
 export type Command =
   | { type: 'move' } | { type: 'stop' } | { type: 'hold' } | { type: 'attackMove' }
   | { type: 'formation'; formation: Formation } | { type: 'retreat' }
   | { type: 'escort' } | { type: 'engagement'; value: Engagement } | { type: 'priority'; value: Priority } | { type: 'rejoin' }
   | { type: 'ability'; ability: Ability } | { type: 'panel'; panel: PanelId }
-  | { type: 'upgrade'; building: Building } | { type: 'troop'; kind: string } | { type: 'support'; support: Support }
+  | { type: 'upgradeStructure'; id: number } | { type: 'upgradeKeep' } | { type: 'troop'; kind: string } | { type: 'support'; support: Support }
   | { type: 'gate'; action: 'toggle' | 'repair' | 'tower'; site: number }
-  | { type: 'outpost'; building: OutpostBuilding; site: number };
+  | { type: 'territoryRegiment'; site: number; index: number };
 
 export interface CommandSlot {
   key: GridKey; command: Command; label: string;
@@ -38,8 +38,8 @@ export interface CommandSlot {
   active?: boolean;
 }
 
-export type CardKind = 'none' | 'troops' | 'hero' | 'building' | 'outpost' | 'gate';
-export interface CardContext { ids: ReadonlySet<number>; regiments?: readonly number[]; gateSite?: number }
+export type CardKind = 'none' | 'troops' | 'hero' | 'structure' | 'keep' | 'gate';
+export interface CardContext { ids: ReadonlySet<number>; regiments?: readonly number[]; gateSite?: number; territorySite?: number }
 
 const ENGAGEMENTS: Engagement[] = ['aggressive', 'defensive', 'charge'];
 const ENGAGEMENT_NAMES: Record<Engagement, string> = { aggressive: 'Aggressive', defensive: 'Defensive', charge: 'Charge' };
@@ -49,33 +49,30 @@ export const nextPriority = (p: Priority) => { const all = Object.keys(TARGET_PR
 const formationTip = (formation: Formation, balance: World['balance']) => formation === 'wall'
   ? `Slow, tight shield wall that blocks ${Math.round(balance.formations.wall.frontalReduction * 100)}% of frontal damage.`
   : formation === 'line' ? 'Balanced formation at full speed.' : 'Fast, loose wedge for charging and flanking.';
-function upgradeTip(building: Building, balance: World['balance']) {
-  if (building === 'base') return `Advance the keep: opens technology, raises the hero level cap by ${balance.tuning.hero.levelsPerTier} and adds ${Math.round(balance.tuning.hero.unitStatsPerTier * 100)}% to troop stats.`;
-  if (building === 'barracks') return `Barracks ${balance.tuning.economy.musketeerBarracksTier} unlocks archers and musketeers; Barracks ${balance.tuning.economy.knightBarracksTier} unlocks knights.`;
-  if (building === 'crafting') return 'Higher workshop levels unlock better recipes and siege ammunition.';
-  if (building === 'goldmine') return 'Develop the mine for more gold per second.';
-  if (building === 'forest') return 'Develop the forest for more wood per second.';
-  return 'Develop the quarry for more ore per second.';
+function upgradeTip(structure: StructureId, balance: World['balance']) {
+  return (STRUCTURES[structure].upgradeTip ?? '').replace('{musketeerBarracksTier}', String(balance.tuning.economy.musketeerBarracksTier))
+    .replace('{knightBarracksTier}', String(balance.tuning.economy.knightBarracksTier));
 }
 function supportTip(support: Support, balance: World['balance']) {
   if (support === 'resupply') return `With the hero at least ${balance.tuning.support.enemyDistance} units from enemies, heal the hero and troops within ${balance.support.resupply.radius} units by ${Math.round(balance.support.resupply.heal * 100)}% and restore ${balance.support.resupply.cohesion} cohesion.`;
   return `Archers and musketeers deal ${Math.round(balance.attackModifiers.siege * 100)}% damage to gates and keeps for ${balance.support.siege.duration} seconds.`;
 }
-function outpostTip(building: OutpostBuilding, balance: World['balance']) {
-  if (building === 'barracks') return 'Raises extra paid waves here using your home barracks roster.';
-  const resource = building === 'goldmine' ? 'goldmine' : building;
-  const label = building === 'goldmine' ? 'gold' : building === 'forest' ? 'wood' : 'ore';
-  return `+${balance.rules.incomeRates[resource][1]} ${label} per second.`;
+function territoryStructureTip(structure: StructureId, balance: World['balance']) {
+  const definition = STRUCTURES[structure];
+  if (!definition.income) return definition.capturedTerritoryTip ?? '';
+  return `+${balance.rules.incomeRates[definition.income][1]} ${definition.income} per second.`;
 }
 
 export function cardKind(w: World, team: number, ctx: CardContext): CardKind {
   if (ctx.gateSite !== undefined) return 'gate';
+  if (ctx.territorySite !== undefined && hasTerritoryPanel(w, ctx.territorySite) && w.territories[ctx.territorySite].owner === team && !w.players[team].eliminated) return 'structure';
   const units = w.units.filter(u => ctx.ids.has(u.id) && u.team === team && u.hp > 0);
   if (units.some(u => isTroop(u.kind)) || !units.length && ctx.regiments?.length) return 'troops';
   if (units.some(u => hasUnitFlag(u.kind, 'hero'))) return 'hero';
+  if (units.some(u => hasUnitFlag(u.kind, 'keep'))) return 'keep';
   if (ctx.ids.size === 1) {
     const s = w.structures.find(s => ctx.ids.has(s.id) && s.team === team);
-    if (s && !w.players[team].eliminated) return w.territories[s.site].captured ? 'outpost' : 'building';
+    if (s && !w.players[team].eliminated) return 'structure';
   }
   return 'none';
 }
@@ -126,32 +123,59 @@ export function commandCard(w: World, team: number, ctx: CardContext): CommandSl
     slots.push(slot('v', { type: 'panel', panel: 'hero' }, 'Hero menu', { detail: 'Skills & items', description: 'Open skills, training, combat style and escort settings.' }));
     return slots;
   }
-  if (kind === 'building') {
-    const s = w.structures.find(s => ctx.ids.has(s.id))!, level = buildingLevel(p, s.building), next = w.balance.upgrades[s.building][level + 1];
-    const slots = [slot('q', { type: 'upgrade', building: s.building }, next ? `${level ? 'Upgrade' : 'Develop'} ${buildingNames[s.building]}` : 'Maximum level', { detail: next ? `${priceText(next.cost)} · ${next.time}s` : undefined, reason: upgradeReason(p, s.building, w.balance) ?? undefined, description: upgradeTip(s.building, w.balance) })];
-    if (s.building === 'barracks') {
+  if (kind === 'keep') {
+    const next = w.balance.keepUpgrades[p.tier + 1];
+    return [slot('q', { type: 'upgradeKeep' }, next ? 'Upgrade Keep' : 'Maximum level', { detail: next ? `${priceText(next.cost)} · ${next.time}s` : undefined, reason: keepUpgradeReason(w, team) ?? undefined, description: `Advance the keep: opens technology, raises the hero level cap by ${w.balance.tuning.hero.levelsPerTier} and adds ${Math.round(w.balance.tuning.hero.unitStatsPerTier * 100)}% to troop stats.` })];
+  }
+  if (kind === 'structure') {
+    const s = (ctx.territorySite === undefined ? undefined : territoryStructures(w, ctx.territorySite)[0])
+      ?? w.structures.find(s => ctx.ids.has(s.id) && s.team === team);
+    if (!s) return [];
+    const rules = w.balance.territoryRules[w.territories[s.site].kind];
+    const sites = territoryStructures(w, s.site);
+    const targets = Object.entries(rules.structureCardRows).flatMap(([key, target]) => {
+      const selected = target === 'selected';
+      const site = selected ? s : sites.find(candidate => candidate.structure === target);
+      return site ? [{ key: key as GridKey, operation: selected ? 'upgrade' as const : 'build' as const, site }] : [];
+    });
+    const slots = targets.map(({ key, operation, site }) => {
+      const definition = STRUCTURES[site.structure], spec = structureUpgradeSpec(w, site);
+      const label = operation === 'build' ? `Build ${structureName(site.structure)}`
+        : spec ? `${site.level ? 'Upgrade' : 'Develop'} ${structureName(site.structure)}` : 'Maximum level';
+      const detail = operation === 'build' ? site.level ? 'Built' : spec ? priceText(spec.cost) : undefined
+        : spec ? `${priceText(spec.cost)} · ${spec.time}s` : undefined;
+      const description = operation === 'build'
+        ? `${territoryStructureTip(site.structure, w.balance)} Takes ${spec?.time ?? 0}s.`
+        : upgradeTip(site.structure, w.balance);
+      return slot(key, { type: 'upgradeStructure', id: site.id }, label, {
+        detail, reason: structureUpgradeReason(w, site, team) ?? undefined, description,
+      });
+    });
+    if (rules.territoryPanel) {
+      slots.push(slot('v', { type: 'panel', panel: 'territory' }, rules.territoryPanel.label, {
+        detail: rules.territoryPanel.detail, description: rules.territoryPanel.description,
+      }));
+    }
+    const definition = STRUCTURES[s.structure];
+    if (rules.structureCommands.includes('production') && definition.producesTroops) {
       const full = Object.values(p.production.counts).reduce((a, b) => a + b, 0) >= w.balance.rules.maxCycleUnits;
       const troopKeys: GridKey[] = ['a', 's', 'd', 'f', 'z', 'x', 'c'];
       trainableTroopKinds().forEach((k, i) => {
         const definition = unitDefinition(k), required = definition.unlock ? w.balance.tuning.economy[definition.unlock] : undefined;
         slots.push(slot(troopKeys[i] ?? 'v', { type: 'troop', kind: k }, definition.hud.name, {
-          detail: `${p.production.counts[k] ?? 0} per wave`, reason: !unlocked(p, k, w.balance) ? `Requires Barracks ${required}` : full ? 'Wave is full' : undefined,
+          detail: `${p.production.counts[k] ?? 0} per wave`, reason: !unlocked(w, team, k) ? `Requires Barracks ${required}` : full ? 'Wave is full' : undefined,
           description: `Add one ${definition.hud.noun ?? k} to every wave (${priceText(w.balance.troopCosts[k])} each). ${troopRoleDescription(k, w.balance)} Shift or right-click removes one.`,
         }));
       });
-      slots.push(slot('v', { type: 'panel', panel: 'production' }, 'Production', { detail: 'Waves & budget', description: 'Set the wave interval, gold reserve and which regiment new troops join.' }));
+      if (definition.command?.productionPanel) slots.push(slot('v', { type: 'panel', panel: definition.command.productionPanel }, 'Production', { detail: 'Waves & budget', description: 'Set the wave interval, gold reserve and which regiment new troops join.' }));
     }
-    if (s.building === 'crafting') {
+    if (rules.structureCommands.includes('support') && definition.command?.supplies) {
       (Object.keys(SUPPORT) as Support[]).forEach((id, i) => slots.push(slot((['a', 's'] as const)[i], { type: 'support', support: id }, SUPPORT[id].name, { detail: priceText(w.balance.support[id].cost), reason: supportReason(w, team, id) ?? undefined, description: `${supportTip(id, w.balance)} ${w.balance.support[id].cooldown}s cooldown.` })));
+    }
+    if (rules.structureCommands.includes('workshop') && definition.command?.workshopPanel) {
       slots.push(slot('v', { type: 'panel', panel: 'workshop' }, 'Recipes', { detail: 'Craft gear', description: 'Open workshop recipes and army supplies.' }));
     }
     return slots;
-  }
-  if (kind === 'outpost') {
-    const s = w.structures.find(s => ctx.ids.has(s.id))!, t = w.territories[s.site];
-    return [...(Object.keys(OUTPOSTS) as OutpostBuilding[]).slice(0, 4).map((b, i) => slot((['a', 's', 'd', 'f'] as const)[i], { type: 'outpost', building: b, site: s.site }, `Build ${buildingNames[b]}`, {
-      detail: t.buildings[b] ? 'Built' : priceText(w.balance.outposts[b].cost), reason: outpostReason(w, s.site, b, team) ?? undefined, description: `${outpostTip(b, w.balance)} Takes ${w.balance.outposts[b].time}s.`,
-    })), slot('v', { type: 'panel', panel: 'outpost' }, 'Territory', { detail: 'Manage', description: 'See construction and choose the regiment for local waves.' })];
   }
   if (kind === 'gate') {
     const site = ctx.gateSite!, g = w.gates.find(g => g.site === site && g.owner === team);

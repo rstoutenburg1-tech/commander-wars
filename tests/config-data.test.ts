@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import * as config from '../src/game/config';
 import { MAPS } from '../src/game/maps';
+import { STRUCTURES, structureDefinition } from '../src/game/structure-registry';
 
 function containsNumber(value: unknown): boolean {
   if (typeof value === 'number') return true;
@@ -24,6 +25,21 @@ test('gameplay configuration contains no map layout numbers', () => {
   const numericExports = Object.entries(config).filter(([, value]) => containsNumber(value)).map(([name]) => name);
   assert.deepEqual(numericExports, []);
   assert.ok(containsNumber(MAPS.default), 'the registered default Map owns numeric layout data');
+});
+
+test('Structure names and gameplay roles live in the Structure registry', async () => {
+  assert.deepEqual(Object.values(STRUCTURES).map(({ id, name }) => [id, name]), [
+    ['barracks', 'Barracks'], ['crafting', 'Workshop'], ['goldmine', 'Gold Mine'], ['forest', 'Forest'], ['quarry', 'Quarry'],
+  ]);
+  assert.ok(Object.values(STRUCTURES).some(definition => definition.income === 'gold'));
+  assert.ok(Object.values(STRUCTURES).some(definition => definition.producesTroops));
+  assert.ok(Object.values(STRUCTURES).some(definition => definition.command?.workshopPanel));
+  assert.ok(Object.isFrozen(STRUCTURES) && Object.isFrozen(STRUCTURES.barracks.command));
+  assert.throws(() => structureDefinition('unknown'), /Unknown Structure/);
+  const configSource = await readFile('src/game/config.ts', 'utf8');
+  assert.doesNotMatch(configSource, /\b(?:Barracks|Workshop|Gold Mine|Forest|Quarry)\b/);
+  assert.equal('BUILDINGS' in config, false);
+  assert.equal('OUTPOSTS' in config, false);
 });
 
 test('game, view, HUD and server code do not read the removed global MAP constant', async () => {
