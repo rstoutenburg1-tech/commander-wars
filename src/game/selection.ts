@@ -1,5 +1,6 @@
 import { isTroop } from './config';
 import type { Order, Point, Unit, World } from './types';
+import { hasUnitFlag, isArmyUnit } from './unit-registry';
 
 /** A unit of a group order: a whole regiment, or the loose individuals of a selection. */
 export interface OrderGroup { regiment?: number; ids: number[]; center: Point }
@@ -20,7 +21,7 @@ export function regimentMembers(w: World, team: number, index: number): Unit[] {
  * or when every one of its living soldiers is selected.
  */
 export function orderGroups(w: World, team: number, ids: ReadonlySet<number>, regiments: Iterable<number> = []): OrderGroup[] {
-  const selected = w.units.filter(u => ids.has(u.id) && u.team === team && u.hp > 0 && (isTroop(u.kind) || u.kind === 'hero'));
+  const selected = w.units.filter(u => ids.has(u.id) && u.team === team && u.hp > 0 && isArmyUnit(u.kind));
   const whole = new Set(regiments);
   for (const index of new Set(selected.filter(u => isTroop(u.kind) && u.garrison === undefined).map(u => u.regiment))) {
     if (regimentMembers(w, team, index).every(u => ids.has(u.id))) whole.add(index);
@@ -31,7 +32,7 @@ export function orderGroups(w: World, team: number, ids: ReadonlySet<number>, re
     if (!members.length && !r) continue;
     groups.push({ regiment: index, ids: members.map(u => u.id), center: members.length ? mean(members) : { ...r!.anchor } });
   }
-  const loose = selected.filter(u => u.kind === 'hero' || u.garrison !== undefined || !whole.has(u.regiment));
+  const loose = selected.filter(u => hasUnitFlag(u.kind, 'hero') || u.garrison !== undefined || !whole.has(u.regiment));
   if (loose.length) groups.push({ ids: loose.map(u => u.id), center: mean(loose) });
   return groups;
 }
@@ -87,7 +88,7 @@ export function planOrderRequest(request: OrderRequest): OrderPlan {
 /** Units of `kind` belonging to `team` whose screen position lies inside `rect`. */
 export function unitsInRect(units: readonly Unit[], team: number, rect: { left: number; top: number; right: number; bottom: number }, screen: (u: Unit) => { x: number; y: number }, kind?: Unit['kind']) {
   return units.filter(u => {
-    if (u.team !== team || u.hp <= 0 || !(isTroop(u.kind) || u.kind === 'hero') || kind && u.kind !== kind) return false;
+    if (u.team !== team || u.hp <= 0 || !isArmyUnit(u.kind) || kind && u.kind !== kind) return false;
     const p = screen(u);
     return p.x >= rect.left && p.x <= rect.right && p.y >= rect.top && p.y <= rect.bottom;
   });

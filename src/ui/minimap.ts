@@ -1,6 +1,7 @@
 import { MAP, TEAMS } from '../game/config';
 import type { Point, World } from '../game/types';
 import type { Battlefield } from '../view/battlefield';
+import { hasUnitFlag } from '../game/unit-registry';
 export class Minimap {
   readonly canvas = document.createElement('canvas');
   private c: CanvasRenderingContext2D;
@@ -38,7 +39,7 @@ export class Minimap {
     for (const t of this.w.territories.filter(t => t.captured && t.owner !== null)) { const b = MAP.bases[t.site]; c.strokeStyle = TEAMS[t.owner!].color; c.strokeRect(map(b.x) - 15, map(b.z) - 15, 30, 30); }
     for (const u of this.w.units) {
       c.fillStyle = TEAMS[u.team]?.color ?? '#e5a155';
-      const r = u.kind === 'base' ? 4 : u.kind === 'hero' || u.kind === 'boss' ? 3 : u.kind === 'gate' ? 2.5 : 1.5;
+      const r = hasUnitFlag(u.kind, 'keep') ? 4 : hasUnitFlag(u.kind, 'hero') || hasUnitFlag(u.kind, 'boss') ? 3 : hasUnitFlag(u.kind, 'gate') ? 2.5 : 1.5;
       c.fillRect(map(u.x) - r, map(u.z) - r, r * 2, r * 2);
     }
     c.strokeStyle = '#fff6d0'; c.lineWidth = 1.5;

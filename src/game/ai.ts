@@ -1,4 +1,4 @@
-import { MAP, isTroop, type Building, type TroopKind } from './config';
+import { MAP, isTroop, trainableTroopKinds, type Building } from './config';
 import type { Player, Unit, World } from './types';
 import { distance } from './math';
 import { buildingLevel, cycleCost, resourceIncome, startUpgrade, unlocked } from './economy';
@@ -10,24 +10,27 @@ import { buildOutpost } from './outposts';
 import { startCraft } from './items';
 import { useSupport } from './support';
 import { enemies } from './match';
+import { hasUnitFlag, isArmyUnit, isStructureUnit, unitDefinition } from './unit-registry';
 
 function composition(w: World, p: Player, visible: Unit[]) {
   const tuning = w.balance.tuning.ai;
-  const counts: Record<TroopKind, number> = p.id === 1
+  const preset = p.id === 1
     ? { ...tuning.teamOneComposition }
     : p.id === 2
       ? { ...tuning.teamTwoComposition }
       : { ...tuning.otherComposition };
-  const ranged = visible.filter(u => u.kind === 'archer' || u.kind === 'musketeer').length;
-  const cavalry = visible.filter(u => u.kind === 'knight').length;
-  const infantry = visible.filter(u => u.kind === 'footman').length;
+  const counts: Record<string, number> = Object.fromEntries(trainableTroopKinds().map(kind => [kind, preset[kind as keyof typeof preset] ?? 0]));
+  const ranged = visible.filter(u => hasUnitFlag(u.kind, 'rangedTroop')).length;
+  const cavalry = visible.filter(u => hasUnitFlag(u.kind, 'cavalry')).length;
+  const infantry = visible.filter(u => hasUnitFlag(u.kind, 'frontline')).length;
   if (w.balance.aiDifficulties[p.difficulty].adapt) {
     if (cavalry >= tuning.cavalryAdaptThreshold && unlocked(p, 'musketeer', w.balance)) Object.assign(counts, tuning.cavalryAdaptComposition);
     else if (ranged >= tuning.rangedAdaptThreshold && unlocked(p, 'knight', w.balance)) Object.assign(counts, tuning.rangedAdaptComposition);
     else if (infantry >= tuning.infantryAdaptThreshold && infantry > ranged + cavalry) Object.assign(counts, tuning.infantryAdaptComposition);
   }
-  for (const kind of ['musketeer', 'knight'] as const) if (!unlocked(p, kind, w.balance)) {
-    counts.footman += counts[kind]; counts[kind] = 0;
+  const fallback = trainableTroopKinds().find(kind => hasUnitFlag(kind, 'frontline')) ?? trainableTroopKinds()[0];
+  for (const kind of trainableTroopKinds()) if (!unlocked(p, kind, w.balance)) {
+    counts[fallback] += counts[kind] ?? 0; counts[kind] = 0;
   }
   return counts;
 }
@@ -45,8 +48,15 @@ function nextBuilding(w: World, p: Player, wave: ReturnType<typeof cycleCost>): 
   for (const [building, resource] of [['forest', 'wood'], ['quarry', 'ore']] as const) {
     if (available(building) && (wave[resource] * tuning.waveResourceFactor > income[resource] * 60 * tuning.productionSafetyFactor || p[building] < Math.min(p.tier, tuning.maxResourceTier))) return building;
   }
-  if (p.barracks < w.balance.tuning.economy.musketeerBarracksTier && elapsed > (p.id === tuning.earlyBarracksSeat ? tuning.earlyBarracksSeatDelay : tuning.earlyBarracksDefaultDelay) && available('barracks')) return 'barracks';
-  if (p.barracks < w.balance.tuning.economy.knightBarracksTier && p.tier >= tuning.basePrerequisiteTier && elapsed > (p.id === tuning.lateBarracksSeat ? tuning.lateBarracksSeatDelay : tuning.lateBarracksDefaultDelay) && available('barracks')) return 'barracks';
+  const unlockTiers = [...new Set(trainableTroopKinds().flatMap(kind => {
+    const unlock = unitDefinition(kind).unlock;
+    return unlock ? [Number(w.balance.tuning.economy[unlock])] : [];
+  }))].sort((a, b) => a - b);
+  const nextUnlockTier = unlockTiers.find(tier => p.barracks < tier);
+  const firstUnlockTier = unlockTiers[0];
+  if (nextUnlockTier !== undefined && available('barracks') && (nextUnlockTier === firstUnlockTier
+    ? elapsed > (p.id === tuning.earlyBarracksSeat ? tuning.earlyBarracksSeatDelay : tuning.earlyBarracksDefaultDelay)
+    : p.tier >= tuning.basePrerequisiteTier && elapsed > (p.id === tuning.lateBarracksSeat ? tuning.lateBarracksSeatDelay : tuning.lateBarracksDefaultDelay))) return 'barracks';
   if (p.crafting < tuning.craftingTierTwo && p.tier >= tuning.basePrerequisiteTier && elapsed > tuning.craftingTierTwoDelay && available('crafting')) return 'crafting';
   if (p.tier < tuning.maxBaseTier && elapsed > p.tier * tuning.baseTierDelay + p.id * tuning.seatUpgradeDelay && p.crafting && p.barracks >= p.tier && available('base')) return 'base';
 }
@@ -63,8 +73,12 @@ function planEconomy(w: World, p: Player, visible: Unit[]) {
   // Save construction materials before repeating expensive troops; gold-only
   // infantry keeps reinforcements coming while the workshop/economy develops.
   if (saving) {
-    if (p.wood < saving.wood + wave.wood) { p.production.counts.footman += p.production.counts.archer + p.production.counts.knight; p.production.counts.archer = p.production.counts.knight = 0; }
-    if (p.ore < saving.ore + wave.ore) { p.production.counts.footman += p.production.counts.musketeer + p.production.counts.knight; p.production.counts.musketeer = p.production.counts.knight = 0; }
+    const fallback = trainableTroopKinds().find(kind => hasUnitFlag(kind, 'frontline')) ?? trainableTroopKinds()[0];
+    for (const resource of ['wood', 'ore'] as const) if (p[resource] < saving[resource] + wave[resource]) {
+      for (const kind of trainableTroopKinds()) if (kind !== fallback && w.balance.troopCosts[kind][resource] > 0) {
+        p.production.counts[fallback] += p.production.counts[kind]; p.production.counts[kind] = 0;
+      }
+    }
     startUpgrade(w, p.id, building!);
   }
   if (!building && !p.craft && w.time > tuning.craftDelay && p.gold > tuning.craftGoldThreshold && p.wood > tuning.craftWoodThreshold && p.ore > tuning.craftOreThreshold) startCraft(w, p.id, p.id === 2 ? 'sword' : 'armor');
@@ -78,21 +92,21 @@ export function stepAI(w: World, dt: number) {
     p.aiTimer = numbers.thinkInterval;
     const skills = p.id === 2 ? ['cleave', 'martial', 'wind', 'rally', 'resilience', 'discipline', 'inspiration', 'ultimate'] as const : ['rally', 'wind', 'discipline', 'resilience', 'cleave', 'inspiration', 'martial', 'ultimate'] as const;
     for (const id of skills) trainSkill(w, p.id, id);
-    const hero = w.units.find(u => u.team === p.id && u.kind === 'hero' && u.hp > 0);
-    const army = w.units.filter(u => u.hp > 0 && u.team === p.id && (u.kind === 'hero' || isTroop(u.kind)));
+    const hero = w.units.find(u => u.team === p.id && hasUnitFlag(u.kind, 'hero') && u.hp > 0);
+    const army = w.units.filter(u => u.hp > 0 && u.team === p.id && isArmyUnit(u.kind));
     const b = MAP.bases[p.id];
-    const visible = w.units.filter(u => u.hp > 0 && enemies(w, p.id, u.team) && u.team < 4 && (u.kind === 'hero' || isTroop(u.kind)) && (distance(u, hero ?? b) < w.balance.tuning.ai.visionRadius || distance(u, b) < w.balance.tuning.ai.defenseVisionRadius));
+    const visible = w.units.filter(u => u.hp > 0 && enemies(w, p.id, u.team) && u.team < 4 && isArmyUnit(u.kind) && (distance(u, hero ?? b) < w.balance.tuning.ai.visionRadius || distance(u, b) < w.balance.tuning.ai.defenseVisionRadius));
     planEconomy(w, p, visible);
-    const threat = w.units.find(u => u.hp > 0 && enemies(w, p.id, u.team) && u.team < 4 && (u.kind === 'hero' || isTroop(u.kind)) && (distance(u, b) < w.balance.rules.ai.defendRadius || distance(u, gatePosition(p.id)) < w.balance.tuning.ai.defenseVisionRadius));
-    const bases = w.units.filter(u => u.hp > 0 && u.kind === 'base' && enemies(w, p.id, u.team));
+    const threat = w.units.find(u => u.hp > 0 && enemies(w, p.id, u.team) && u.team < 4 && isArmyUnit(u.kind) && (distance(u, b) < w.balance.rules.ai.defendRadius || distance(u, gatePosition(p.id)) < w.balance.tuning.ai.defenseVisionRadius));
+    const bases = w.units.filter(u => u.hp > 0 && hasUnitFlag(u.kind, 'keep') && enemies(w, p.id, u.team));
     bases.sort((a, c) => distance(a, hero ?? b) - distance(c, hero ?? b));
     // Stable team tie-break prevents all three AIs opening on the human.
     const target = threat ?? bases.find(base => base.team === (p.id + 1) % 4) ?? bases[0];
     const retreat = hero && hero.hp < hero.maxHp * numbers.retreatHp;
     if (hero && hero.hp < hero.maxHp * tuning.heroHealThreshold) cast(w, p.id, 'wind');
     if (hero && visible.some(u => distance(u, hero) < tuning.rallyTriggerRadius)) { cast(w, p.id, 'rally'); if (difficulty.tactics) cast(w, p.id, 'cleave'); }
-    if (difficulty.tactics && hero && army.some(u => distance(u, hero) < tuning.resupplyInjuryRadius && u.hp < u.maxHp * tuning.resupplyHealthThreshold) && !w.units.some(u => u.hp > 0 && enemies(w, p.id, u.team) && (u.kind === 'hero' || isTroop(u.kind) || u.kind === 'boss' || u.kind === 'base') && distance(u, hero) < tuning.resupplyEnemyRadius)) useSupport(w, p.id, 'resupply');
-    if (difficulty.tactics && hero && army.filter(u => u.kind === 'archer' || u.kind === 'musketeer').length >= tuning.siegeRangedMinimum && w.units.some(u => u.hp > 0 && enemies(w, p.id, u.team) && (u.kind === 'base' || u.kind === 'gate' && !w.gates.find(g => g.id === u.id)?.open) && distance(u, hero) < tuning.siegeEnemyRadius)) useSupport(w, p.id, 'siege');
+    if (difficulty.tactics && hero && army.some(u => distance(u, hero) < tuning.resupplyInjuryRadius && u.hp < u.maxHp * tuning.resupplyHealthThreshold) && !w.units.some(u => u.hp > 0 && enemies(w, p.id, u.team) && (isArmyUnit(u.kind) || hasUnitFlag(u.kind, 'boss') || hasUnitFlag(u.kind, 'keep')) && distance(u, hero) < tuning.resupplyEnemyRadius)) useSupport(w, p.id, 'resupply');
+    if (difficulty.tactics && hero && army.filter(u => hasUnitFlag(u.kind, 'rangedTroop')).length >= tuning.siegeRangedMinimum && w.units.some(u => u.hp > 0 && enemies(w, p.id, u.team) && isStructureUnit(u.kind) && (!hasUnitFlag(u.kind, 'gate') || !w.gates.find(g => g.id === u.id)?.open) && distance(u, hero) < tuning.siegeEnemyRadius)) useSupport(w, p.id, 'siege');
     const ready = w.time >= numbers.firstAttack && army.length >= numbers.minAttackArmy;
     const gate = w.gates.find(g => g.site === p.id)!;
     if (gate.owner === p.id && threat && gate.open && !retreat) toggleGate(w, p.id, p.id);
@@ -100,7 +114,7 @@ export function stepAI(w: World, dt: number) {
     if (p.tier >= tuning.towerPrerequisiteTier && p.gold > tuning.towerGoldThreshold) buildTower(w, p.id, p.id);
     for (const u of army) {
       if (!threat && u.garrison !== undefined) leaveTower(w, u);
-      if (threat && (u.kind === 'archer' || u.kind === 'musketeer')) garrisonUnit(w, p.id, u.id, p.id);
+      if (threat && hasUnitFlag(u.kind, 'aiGarrison')) garrisonUnit(w, p.id, u.id, p.id);
     }
     for (const t of w.territories.filter(t => t.captured && t.owner === p.id)) {
       if (!t.buildings.goldmine) buildOutpost(w, t.site, 'goldmine', p.id);
@@ -116,7 +130,7 @@ export function stepAI(w: World, dt: number) {
     if (!goal) continue;
     if (hero) { hero.order = retreat ? 'retreat' : 'advance'; hero.target = undefined; hero.goal = { x: goal.x, z: goal.z }; }
     const origin = hero ?? b, heading = Math.atan2(goal.x - origin.x, goal.z - origin.z);
-    for (const u of army) if (isTroop(u.kind)) u.regiment = u.kind === 'knight' ? 2 : u.kind === 'footman' ? 0 : 1;
+    for (const u of army) if (isTroop(u.kind)) u.regiment = hasUnitFlag(u.kind, 'cavalry') ? 2 : hasUnitFlag(u.kind, 'frontline') ? 0 : 1;
     for (const r of w.regiments.filter(r => r.team === p.id)) {
       r.formation = r.index === 2 ? 'wedge' : threat && r.index === 0 ? 'wall' : 'line';
       r.engagement = r.index === 2 ? 'charge' : threat ? 'defensive' : 'aggressive';

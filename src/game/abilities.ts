@@ -1,4 +1,5 @@
 import { ABILITIES, MAP, isTroop } from './config';
+import { hasUnitFlag } from './unit-registry';
 import { distance, clamp } from './math';
 import type { World } from './types';
 import { notify } from './world';
@@ -7,7 +8,7 @@ import { abilityRank, maxMana } from './items';
 import { allied, enemies, localPlayer } from './match';
 export function cast(w: World, team: number, ability: keyof typeof ABILITIES) {
   const p = w.players[team], spec = w.balance.abilities[ability];
-  const hero = w.units.find(u => u.team === team && u.kind === 'hero' && u.hp > 0);
+  const hero = w.units.find(u => u.team === team && hasUnitFlag(u.kind, 'hero') && u.hp > 0);
   const rank = abilityRank(p, ability);
   if (w.paused || w.winner !== null || !hero || !rank || p.mana < spec.cost || p.cooldowns[ability] > 0) return false;
   if (ability === 'cleave' && distance(hero, MAP.merchant) < MAP.merchant.radius) return false;
@@ -17,7 +18,7 @@ export function cast(w: World, team: number, ability: keyof typeof ABILITIES) {
     for (const r of w.regiments) if (allied(w, r.team, team) && distance(r.anchor, hero) < w.balance.abilities.rally.radius) r.cohesion = clamp(r.cohesion + w.balance.abilities.rally.cohesion + (rank - 1) * w.balance.tuning.abilities.rallyCohesionPerRank, 0, 100);
   } else if (ability === 'wind') hero.hp = Math.min(hero.maxHp, hero.hp + hero.maxHp * (w.balance.tuning.abilities.windHealBase + (rank - 1) * w.balance.tuning.abilities.windHealPerRank));
   else if (ability === 'cleave') {
-    for (const u of w.units) if (enemies(w, team, u.team) && u.kind !== 'base' && distance(u, hero) < w.balance.abilities.cleave.radius) damageUnit(w, u, hero, hero.meleeDamage * (w.balance.tuning.abilities.cleaveDamageBase + rank * w.balance.tuning.abilities.cleaveDamagePerRank));
+    for (const u of w.units) if (enemies(w, team, u.team) && !hasUnitFlag(u.kind, 'keep') && distance(u, hero) < w.balance.abilities.cleave.radius) damageUnit(w, u, hero, hero.meleeDamage * (w.balance.tuning.abilities.cleaveDamageBase + rank * w.balance.tuning.abilities.cleaveDamagePerRank));
   } else if (ability === 'warcry') p.warcryUntil = w.time + w.balance.abilities.warcry.duration;
   else if (ability === 'standfast') p.standfastUntil = w.time + w.balance.abilities.standfast.duration;
   else if (ability === 'ultimate') {

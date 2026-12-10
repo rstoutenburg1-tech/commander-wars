@@ -1,4 +1,4 @@
-import { ABILITIES, BUILDINGS, FORMATIONS, ITEMS, MAP, OUTPOSTS, SKILLS, SUPPORT, TARGET_PRIORITIES, isTroop, type Ability, type Building, type ItemId, type ItemSlot, type OutpostBuilding, type SkillId, type Support, type TroopKind } from './config';
+import { ABILITIES, BUILDINGS, FORMATIONS, ITEMS, MAP, OUTPOSTS, SKILLS, SUPPORT, TARGET_PRIORITIES, isTroop, type Ability, type Building, type ItemId, type ItemSlot, type OutpostBuilding, type SkillId, type Support } from './config';
 import type { Engagement, Formation, Order, Point, Priority, World } from './types';
 import { buyConsumable, buyItem, equipItem, sellItem, startCraft, trainHero, unequipItem, type Training } from './items';
 import { command, commandRegiment, rejoinRegiment } from './commands';
@@ -10,6 +10,7 @@ import { cast } from './abilities';
 import { buildTower, garrisonUnit, leaveTower, repairGate, toggleGate } from './gates';
 import { buildOutpost } from './outposts';
 import { useSupport } from './support';
+import { hasUnitFlag } from './unit-registry';
 import { enemies } from './match';
 import { clamp } from './math';
 export type GameAction =
@@ -22,7 +23,7 @@ export type GameAction =
   | { type: 'ability'; ability: Ability }
   | { type: 'upgrade'; building: Building }
   | { type: 'production'; field: 'interval' | 'reserve' | 'regiment'; value: number }
-  | { type: 'roster'; kind: TroopKind; delta: -1 | 1 }
+  | { type: 'roster'; kind: string; delta: -1 | 1 }
   | { type: 'heroSetting'; field: 'combatStyle' | 'escortLayout' | 'heroPriority' | 'autoTracking' | 'marchWithArmy'; value: string | boolean }
   | { type: 'regimentSetting'; indices: number[]; field: 'engagement' | 'priority'; value: Engagement | Priority }
   | { type: 'skill'; skill: SkillId }
@@ -88,13 +89,13 @@ export function applyAction(w: World, seat: number, input: unknown): boolean {
     }
     case 'escort': {
       if (!selection(a.ids) || !groups(a.regiments) || a.all !== undefined && typeof a.all !== 'boolean') return false;
-      if (!w.units.some(u => u.team === seat && u.kind === 'hero' && u.hp > 0)) return false;
+      if (!w.units.some(u => u.team === seat && hasUnitFlag(u.kind, 'hero') && u.hp > 0)) return false;
       if (a.all) gatherArmy(w, seat);
       else { const indices = new Set([...(a.regiments ?? []), ...w.units.filter(u => a.ids.includes(u.id) && u.team === seat && isTroop(u.kind)).map(u => u.regiment)]); for (const n of indices) commandRegiment(w, seat, n, 'follow'); }
       return true;
     }
     case 'stopEscorts': {
-      const hero = w.units.find(u => u.team === seat && u.kind === 'hero' && u.hp > 0);
+      const hero = w.units.find(u => u.team === seat && hasUnitFlag(u.kind, 'hero') && u.hp > 0);
       if (hero) command(w, new Set([hero.id]), 'hold', undefined, undefined, [], seat);
       for (const r of w.regiments.filter(r => r.team === seat && r.movement === 'follow')) commandRegiment(w, seat, r.index, 'hold'); return true;
     }
@@ -108,9 +109,9 @@ export function applyAction(w: World, seat: number, input: unknown): boolean {
       if (a.field === 'regiment' && index(a.value)) { p.production.regiment = a.value; return true; } return false;
     }
     case 'roster': {
-      if (!['footman', 'archer', 'musketeer', 'knight'].includes(a.kind) || ![-1, 1].includes(a.delta) || !unlocked(p, a.kind, w.balance)) return false;
+      if (!isTroop(a.kind) || ![-1, 1].includes(a.delta) || !unlocked(p, a.kind, w.balance)) return false;
       if (a.delta > 0 && Object.values(p.production.counts).reduce((s, n) => s + n, 0) >= w.balance.rules.maxCycleUnits) return false;
-      p.production.counts[a.kind] = Math.max(0, p.production.counts[a.kind] + a.delta); return true;
+      p.production.counts[a.kind] = Math.max(0, (p.production.counts[a.kind] ?? 0) + a.delta); return true;
     }
     case 'heroSetting': {
       if (a.field === 'autoTracking' || a.field === 'marchWithArmy') { if (typeof a.value !== 'boolean') return false; p[a.field] = a.value; }
@@ -118,7 +119,7 @@ export function applyAction(w: World, seat: number, input: unknown): boolean {
       else if (a.field === 'escortLayout' && ['ring', 'vanguard', 'rearguard'].includes(a.value as string)) p.escortLayout = a.value as typeof p.escortLayout;
       else if (a.field === 'heroPriority' && ownKey(TARGET_PRIORITIES, a.value)) p.heroPriority = a.value as Priority;
       else return false;
-      for (const u of w.units.filter(u => u.team === seat && u.kind === 'hero')) u.autoTarget = undefined; return true;
+      for (const u of w.units.filter(u => u.team === seat && hasUnitFlag(u.kind, 'hero'))) u.autoTarget = undefined; return true;
     }
     case 'regimentSetting': {
       if (!groups(a.indices) || !Array.isArray(a.indices)) return false;

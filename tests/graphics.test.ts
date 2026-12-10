@@ -11,14 +11,27 @@ import { createAssetBuilding, createAssetGate, createAssetTroop, createBoss, cre
 import { collectMeshCandidates, collectVisiblePickableMeshes } from '../src/view/picking';
 import { DRESSING_POINTS, MAP_LABEL_POSITIONS } from '../src/view/cartoon-map';
 import { walkable } from '../src/game/navigation';
-import { animationClip, assetForBuilding, assetForKind, GATE_ASSETS, horseAnimationClip, HORSE_MODEL_SCALE, HORSE_YAW_CORRECTION, QUALITY, teamColour } from '../src/view/graphics';
+import { animationClip, assetForBuilding, assetForKind, characterPropNodes, GATE_ASSETS, horseAnimationClip, HORSE_MODEL_SCALE, HORSE_YAW_CORRECTION, QUALITY, teamColour } from '../src/view/graphics';
+import { unitDefinitions } from '../src/game/unit-registry';
 
 test('every gameplay kind has an explicit runtime asset mapping', () => {
   const kinds: Kind[] = ['hero', 'footman', 'archer', 'musketeer', 'knight', 'base', 'boss', 'gate'];
   for (const kind of kinds) assert.ok(assetForKind(kind), `missing mapping for ${kind}`);
   for (const kind of kinds) assert.equal(assetForKind(kind).procedural, false, `${kind} still uses a procedural model`);
   assert.equal(assetForKind('boss').asset, 'character_knight');
+  assert.deepEqual(assetForKind('boss').props, ['2h_sword']);
+  assert.deepEqual(characterPropNodes('boss'), []);
   assert.equal(assetForKind('footman').procedural, false);
+});
+
+test('character prop maps for rendering and asset builds come from the unit registry', () => {
+  const buildScript = readFileSync(path.resolve('scripts/build-assets.mjs'), 'utf8');
+  assert.match(buildScript, /UNIT_DEFINITION_DATA/);
+  assert.doesNotMatch(buildScript, /character-props\.json/);
+  assert.equal(existsSync(path.resolve('src/view/character-props.json')), false);
+  for (const definition of unitDefinitions().filter(definition => definition.model.type === 'character')) {
+    assert.deepEqual(characterPropNodes(definition.id as Kind), definition.model.visibleProps ?? []);
+  }
 });
 
 test('every gameplay building and tier has an explicit model choice', () => {

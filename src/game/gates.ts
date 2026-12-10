@@ -5,6 +5,7 @@ import { localPlayer } from './match';
 import { moveOnMap, projectWalkable } from './navigation';
 import { afford, pay } from './economy';
 import { notify, spawn } from './world';
+import { hasUnitFlag } from './unit-registry';
 export const gatePosition = (site: number): Point => ({ x: MAP.bases[site].x * 0.64, z: MAP.bases[site].z * 0.64 });
 export function gateSide(site: number, p: Point) {
   const center = gatePosition(site), base = MAP.bases[site], length = Math.hypot(base.x, base.z);
@@ -50,7 +51,7 @@ export function repairGate(w: World, site: number, team = localPlayer(w)) {
   const u = spawn(w, team, 'gate', gatePosition(site)); u.facing = Math.atan2(MAP.bases[site].x, MAP.bases[site].z);
   g.id = u.id; g.open = true; g.tower = false; g.towerRemaining = 0; return true;
 }
-export const canGarrison = (u: Unit) => u.kind === 'hero' || u.kind === 'archer' || u.kind === 'musketeer';
+export const canGarrison = (u: Unit) => hasUnitFlag(u.kind, 'canGarrison');
 export function leaveTower(w: World, u: Unit) {
   if (u.garrison === undefined) return;
   const g = w.gates.find(g => g.id === u.garrison);

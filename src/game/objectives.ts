@@ -6,9 +6,10 @@ import { damageUnit } from './combat';
 import { notify } from './world';
 import type { Unit, World } from './types';
 import { localPlayer } from './match';
+import { hasUnitFlag, isStructureUnit } from './unit-registry';
 export const inSafeZone = (u: Unit) => distance(u, MAP.merchant) < MAP.merchant.radius;
 export function merchant(w: World, action: 'buy' | 'sell-sword' | 'sell-armor', team = localPlayer(w)) {
-  const hero = w.units.find(u => u.team === team && u.kind === 'hero');
+  const hero = w.units.find(u => u.team === team && hasUnitFlag(u.kind, 'hero'));
   if (!hero || !inSafeZone(hero)) { notify(w, 'Move your commander into the merchant safe zone.'); return false; }
   return action === 'buy' ? buyConsumable(w, 'healing', team) : sellItem(w, action === 'sell-sword' ? 'sword' : 'armor', team);
 }
@@ -23,9 +24,9 @@ export function stepObjectives(w: World, dt: number) {
       p.craft = undefined;
     }
   }
-  const boss = w.units.find(u => u.kind === 'boss');
+  const boss = w.units.find(u => hasUnitFlag(u.kind, 'boss'));
   if (!boss) return;
-  const nearby = w.units.filter(u => u.hp > 0 && u.team < 4 && u.kind !== 'base' && u.kind !== 'gate' && !inSafeZone(u) && distance(u, MAP.boss) <= MAP.boss.radius && distance(u, boss) < w.balance.boss.smashRadius);
+  const nearby = w.units.filter(u => u.hp > 0 && u.team < 4 && !isStructureUnit(u.kind) && !inSafeZone(u) && distance(u, MAP.boss) <= MAP.boss.radius && distance(u, boss) < w.balance.boss.smashRadius);
   if (!nearby.length) { w.bossTimer = Math.max(0, w.bossTimer - dt); return; }
   w.bossTimer += dt;
   // One-second visible warning gives the commander time to leave the smash radius.

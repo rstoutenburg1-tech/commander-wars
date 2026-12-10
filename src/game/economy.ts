@@ -1,8 +1,9 @@
 import type { Balance, Cost } from './balance';
-import { MAP, troopKinds, isTroop, type Building, type TroopKind } from './config';
+import { MAP, trainableTroopKinds, isTroop, type Building, type TroopKind } from './config';
 import type { Player, World } from './types';
 import { notify, spawn } from './world';
 import { refreshStats } from './hero';
+import { unitDefinition } from './unit-registry';
 export const afford = (p: Player, c: Cost) => p.gold >= c.gold && p.wood >= c.wood && p.ore >= c.ore;
 export function pay(p: Player, c: Cost) { p.gold -= c.gold; p.wood -= c.wood; p.ore -= c.ore; }
 export const buildingLevel = (p: Player, b: Building) => b === 'base' ? p.tier : p[b];
@@ -23,22 +24,27 @@ export function startUpgrade(w: World, team: number, building: Building) {
   const to = buildingLevel(p, building) + 1; const spec = w.balance.upgrades[building][to]; pay(p, spec.cost);
   p.upgrades.push({ building, to, remaining: spec.time, total: spec.time }); return true;
 }
-export const unlocked = (p: Player, kind: string, balance: Balance) => kind === 'footman' || kind === 'archer' || kind === 'musketeer' && p.barracks >= balance.tuning.economy.musketeerBarracksTier || kind === 'knight' && p.barracks >= balance.tuning.economy.knightBarracksTier;
+export const unlocked = (p: Player, kind: string, balance: Balance) => {
+  const definition = unitDefinition(kind);
+  if (definition.category !== 'troop' || !definition.trainable) return false;
+  const requiredBarracks = definition.unlock ? balance.tuning.economy[definition.unlock] : undefined;
+  return requiredBarracks === undefined || p.barracks >= requiredBarracks;
+};
 export const costText = (c: Cost, compact = false) => compact
   ? [`${Math.round(c.gold)}g`, ...(c.wood ? [`${Math.round(c.wood)}w`] : []), ...(c.ore ? [`${Math.round(c.ore)}o`] : [])].join(' / ')
   : `${Math.round(c.gold)}g / ${Math.round(c.wood)}w / ${Math.round(c.ore)}o`;
-export const cycleCost = (p: Player, balance: Balance): Cost => troopKinds.reduce((sum, kind) => {
+export const cycleCost = (p: Player, balance: Balance): Cost => trainableTroopKinds().reduce((sum, kind) => {
   if (unlocked(p, kind, balance)) for (const resource of ['gold', 'wood', 'ore'] as const) sum[resource] += p.production.counts[kind] * balance.troopCosts[kind][resource];
   return sum;
 }, { gold: 0, wood: 0, ore: 0 });
-export function recruitmentReason(p: Player, kind: TroopKind, balance: Balance): string | null {
+export function recruitmentReason(p: Player, kind: TroopKind | string, balance: Balance): string | null {
   const c = balance.troopCosts[kind];
   if (p.gold - c.gold < p.production.reserve) return 'gold reserve';
   if (p.wood < c.wood) return 'wood';
   if (p.ore < c.ore) return 'ore';
   return null;
 }
-export function recruit(p: Player, kind: TroopKind, balance: Balance) {
+export function recruit(p: Player, kind: TroopKind | string, balance: Balance) {
   if (!unlocked(p, kind, balance) || recruitmentReason(p, kind, balance)) return false;
   pay(p, balance.troopCosts[kind]); return true;
 }
@@ -76,7 +82,7 @@ export function stepEconomy(w: World, dt: number) {
     prod.timer += prod.interval;
     let count = w.units.filter(u => u.team === p.id && u.hp > 0 && isTroop(u.kind)).length;
     let spawned = 0, skipped = 0; const shortages = new Set<string>();
-    for (const kind of troopKinds) {
+    for (const kind of trainableTroopKinds()) {
       if (!unlocked(p, kind, w.balance)) continue;
       for (let i = 0; i < prod.counts[kind]; i++) {
         if (count >= w.balance.rules.armyCap) { skipped++; continue; }

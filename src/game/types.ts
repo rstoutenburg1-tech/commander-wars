@@ -18,7 +18,7 @@ export interface Player {
   id: number; gold: number; wood: number; ore: number; level: number; xp: number; respawn: number; eliminated: boolean;
   tier: number; barracks: number; crafting: number; goldmine: number; forest: number; quarry: number;
   upgrades: { building: Building; to: number; remaining: number; total: number }[];
-  production: { interval: number; counts: Record<TroopKind, number>; reserve: number; timer: number; regiment: number; status: string };
+  production: { interval: number; counts: Record<string, number>; reserve: number; timer: number; regiment: number; status: string };
   mana: number; rallyUntil: number; warcryUntil: number; standfastUntil: number; cooldowns: Record<Ability, number>; aiTimer: number; aiState: string;
   highestLevel: number; skills: Record<SkillId, number>; abilityOrder: Ability[];
   bankedXP: number; items: Partial<Record<ItemId, boolean>>; equipment: Partial<Record<ItemSlot, ItemId>>; itemAbilities: Ability[];

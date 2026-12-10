@@ -5,7 +5,9 @@ export interface ItemBonuses { melee?: number; ranged?: number; hp?: number; mit
 type DeepMutable<T> = T extends readonly (infer U)[] ? DeepMutable<U>[] : T extends object ? { -readonly [K in keyof T]: DeepMutable<T[K]> } : T;
 
 /** JSON-compatible numeric rules selected once when a match is created. */
-export type Balance = DeepMutable<Omit<typeof defaultBalance, 'upgrades' | 'skills' | 'items' | 'productionIntervals'> & {
+export type Balance = DeepMutable<Omit<typeof defaultBalance, 'stats' | 'troopCosts' | 'upgrades' | 'skills' | 'items' | 'productionIntervals'> & {
+  stats: Record<string, { hp: number; damage: number; range: number; speed: number; cooldown: number; cost: number; xp: number; radius: number }>;
+  troopCosts: Record<string, Cost>;
   upgrades: Record<string, Record<number, { cost: Cost; time: number; requiresTier: number }>>;
   skills: Record<string, { max: number; level: number; tier: number; prerequisiteRank?: number }>;
   items: Record<string, { buy: number; sell: number; bonuses: ItemBonuses; tier?: number; cost?: Cost; craftTime?: number }>;

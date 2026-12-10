@@ -1,7 +1,8 @@
-export type Kind = 'hero' | 'footman' | 'archer' | 'musketeer' | 'knight' | 'base' | 'boss' | 'gate';
-export type TroopKind = 'footman' | 'archer' | 'musketeer' | 'knight';
-export const isTroop = (kind: Kind): kind is TroopKind => kind === 'footman' || kind === 'archer' || kind === 'musketeer' || kind === 'knight';
-export const isRangedTroop = (kind: Kind): kind is 'archer' | 'musketeer' => kind === 'archer' || kind === 'musketeer';
+import { isRangedTroopDefinition, isTroopDefinition, trainableTroopKinds, troopKinds, type Kind, type TroopKind } from './unit-registry';
+export { trainableTroopKinds, troopKinds };
+export type { Kind, TroopKind };
+export const isTroop = (kind: Kind | string): kind is TroopKind => isTroopDefinition(kind);
+export const isRangedTroop = (kind: Kind | string): kind is TroopKind => isRangedTroopDefinition(kind);
 
 // Map coordinates and dimensions are owned by the Map definition in the next content move.
 export const MAP = {
@@ -15,12 +16,6 @@ export const TEAMS = [
   { name: 'Amber', color: '#e9b75e' }, { name: 'Violet', color: '#b596eb' },
 ];
 
-export const TROOP_ROLES: Record<TroopKind, string> = {
-  footman: 'Shield wall blocks frontal cavalry charges. Strong against knights.',
-  archer: 'Strong against footmen; weak against knights and structures.',
-  musketeer: 'Strong against knights and heroes; vulnerable to cavalry.',
-  knight: 'Strong against ranged troops. Flank shield walls to land charges.',
-};
 export const SUPPORT = {
   resupply: { name: 'Field resupply' },
   siege: { name: 'Siege ammunition' },
@@ -86,4 +81,3 @@ export const SHOP_TOMES = {
   warcry: { name: 'War Cry tome' },
   standfast: { name: 'Stand Fast tome' },
 };
-export const troopKinds: TroopKind[] = ['footman', 'archer', 'musketeer', 'knight'];

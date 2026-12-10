@@ -2,6 +2,7 @@ import type { Balance } from './balance';
 import { MAP, isTroop, isRangedTroop } from './config';
 import { projectWalkable } from './navigation';
 import type { Formation, Point, Regiment, Unit, World } from './types';
+import { hasUnitFlag, statsFor } from './unit-registry';
 
 interface EscortFootprint { width: number; depth: number; center: number }
 
@@ -84,7 +85,7 @@ function escortFacing(hero: Unit) {
 function escortFootprint(r: Regiment, troops: Unit[], balance: Balance): EscortFootprint {
   const slots = [...troopFormationSlots(r.formation, troops, 0, balance).values()];
   const min = Math.min(...slots.map(slot => slot.x)), max = Math.max(...slots.map(slot => slot.x));
-  const radius = Math.max(...troops.map(u => balance.stats[u.kind].radius));
+  const radius = Math.max(...troops.map(u => statsFor(balance, u.kind).radius));
   return { width: max - min + radius * 2, depth: -Math.min(...slots.map(slot => slot.z)), center: (min + max) / 2 };
 }
 
@@ -93,7 +94,7 @@ function escortFootprint(r: Regiment, troops: Unit[], balance: Balance): EscortF
 export function updateRegimentGoals(w: World, r: Regiment, options: { reform?: boolean; newMember?: Unit } = {}) {
   const troops = regimentTroops(w, r);
   if (troops.length) r.anchor = centroid(troops);
-  const hero = w.units.find(u => u.team === r.team && u.kind === 'hero' && u.hp > 0);
+  const hero = w.units.find(u => u.team === r.team && hasUnitFlag(u.kind, 'hero') && u.hp > 0);
   if (r.movement === 'follow' && hero) {
     const escorts = w.regiments.filter(group => group.team === r.team && group.movement === 'follow' && regimentTroops(w, group).length);
     const facing = escortFacing(hero), footprints = escorts.map(group => escortFootprint(group, regimentTroops(w, group), w.balance));
