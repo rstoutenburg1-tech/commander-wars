@@ -6,6 +6,7 @@ import { updateRegimentGoals } from './regiment-movement';
 import { localPlayer, enemies } from './match';
 import { blockingGate } from './gates';
 import { inSafeZone } from './objectives';
+import { hasUnitFlag, statsFor } from './unit-registry';
 export { escortOffset, formationSlot } from './regiment-movement';
 export function gatherArmy(w: World, team = localPlayer(w)) {
   for (const r of w.regiments.filter(r => r.team === team)) {
@@ -27,17 +28,17 @@ export function stepRegiments(w: World, dt: number) {
   for (const r of w.regiments) {
     const troops = updateRegimentGoals(w, r);
     if (!troops.length) continue;
-    const hero = w.units.find(u => u.team === r.team && u.kind === 'hero' && u.hp > 0);
+    const hero = w.units.find(u => u.team === r.team && hasUnitFlag(u.kind, 'hero') && u.hp > 0);
     const firing = new Set(troops.filter(u => {
       if (!isRangedTroop(u.kind) || u.order === 'move' || u.order === 'retreat' || inSafeZone(u)) return false;
       const valid = (t: typeof u) => t.hp > 0 && enemies(w, u.team, t.team) && !inSafeZone(t);
       const exact = byId.get(u.target ?? -1), tracked = byId.get(u.autoTarget ?? -1);
       let target = exact && valid(exact) ? exact : tracked && valid(tracked) ? tracked : undefined;
       if (target) {
-        const barrier = blockingGate(w, u, target, [target.garrison ?? -1, target.kind === 'gate' ? target.id : -1]);
+        const barrier = blockingGate(w, u, target, [target.garrison ?? -1, hasUnitFlag(target.kind, 'gate') ? target.id : -1]);
         if (barrier) target = enemies(w, u.team, barrier.team) ? barrier : undefined;
       }
-      return target && distance(u, target) - w.balance.stats[target.kind].radius <= u.range + 1e-6;
+      return target && distance(u, target) - statsFor(w, target.kind).radius <= u.range + 1e-6;
     }).map(u => u.id));
     // A soldier firing from its weapon reach is in position, not a straggler.
     const moving = troops.some(u => !firing.has(u.id) && distance(u, u.goal) > w.balance.tuning.formations.movingDestinationThreshold);

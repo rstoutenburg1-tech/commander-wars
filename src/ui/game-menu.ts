@@ -1,4 +1,4 @@
-import { troopKinds } from '../game/config';
+import { trainableTroopKinds } from '../game/config';
 import { troopRoleDescription } from '../game/balance-text';
 import type { Balance } from '../game/balance';
 import type { Quality } from '../view/battlefield';
@@ -43,7 +43,7 @@ function tips(balance: Balance) {
     'The barracks raises a wave of troops on a timer. Choose the wave on its command card and watch the budget in Production (V).',
     'Develop the gold mine, forest and quarry early: everything else is paid for from their income.',
     'Keep ranged troops behind infantry. Shield walls block frontal charges, so send knights around the flank.',
-    ...troopKinds.map(k => `${k[0].toUpperCase()}${k.slice(1)}: ${troopRoleDescription(k, balance)}`),
+    ...trainableTroopKinds().map(k => `${k[0].toUpperCase()}${k.slice(1)}: ${troopRoleDescription(k, balance)}`),
     `Archers deal ${Math.round(balance.attackModifiers.normal.archer.base * 100)}% and musketeers ${Math.round(balance.attackModifiers.normal.musketeer.base * 100)}% damage to keeps and gates. Siege ammunition from the workshop raises that to ${Math.round(balance.attackModifiers.siege * 100)}% for ${balance.support.siege.duration} seconds.`,
     `Closed gates stop ground troops. A gate tower holds ${balance.gates.capacity} archers, musketeers or the hero with +${balance.gates.rangeBonus} range and ${Math.round(balance.gates.mitigation * 100)}% protection.`,
     'The merchant in the center trades only while your living hero stands in its circle. The Iron Golem in the arena drops gold and ore.',

@@ -6,8 +6,9 @@ import { createStructures } from './structures';
 import { gatePosition } from './gates';
 import { updateRegimentGoals } from './regiment-movement';
 import { defaultSettings, validateSettings, type MatchSettings } from './match';
+import { hasUnitFlag, statsFor, trainableTroopKinds } from './unit-registry';
 export function spawn(w: World, team: number, kind: Kind, pos: Point, regiment = 0): Unit {
-  const s = w.balance.stats[kind];
+  const s = statsFor(w, kind);
   const unit: Unit = { ...pos, id: w.nextId++, team, kind, hp: s.hp, maxHp: s.hp, damage: s.damage, meleeDamage: s.damage,
     speed: s.speed, range: s.range, cooldown: s.cooldown, attackTimer: 0,
     order: 'hold', goal: { ...pos }, facing: 0, regiment, travel: 0, tactical: false };
@@ -25,7 +26,7 @@ export function createWorld(settings?: MatchSettings): World {
     const slot = match.slots[team];
     w.players.push({ id: team, ...slot, gold: balance.rules.startingGold, wood: balance.rules.startingWood, ore: balance.rules.startingOre,
       level: 1, xp: 0, respawn: 0, eliminated: slot.controller === 'closed', tier: 1, barracks: 1, crafting: 0, goldmine: 1, forest: 0, quarry: 0,
-      upgrades: [], production: { interval: balance.rules.spawnInterval, counts: { footman: balance.rules.startingCycleUnits, archer: 0, musketeer: 0, knight: 0 }, reserve: balance.tuning.world.startingReserve, timer: balance.rules.spawnInterval, regiment: 0, status: 'Ready' },
+      upgrades: [], production: { interval: balance.rules.spawnInterval, counts: Object.fromEntries(trainableTroopKinds().map(kind => [kind, hasUnitFlag(kind, 'initialRecruit') ? balance.rules.startingCycleUnits : 0])), reserve: balance.tuning.world.startingReserve, timer: balance.rules.spawnInterval, regiment: 0, status: 'Ready' },
       mana: balance.rules.hero.mana, rallyUntil: 0, warcryUntil: 0, standfastUntil: 0,
       cooldowns: { rally: 0, wind: 0, cleave: 0, warcry: 0, standfast: 0, ultimate: 0 },
       highestLevel: 1, skills: Object.fromEntries(Object.keys(balance.skills).map(id => [id, 0])) as Record<SkillId, number>, abilityOrder: [],

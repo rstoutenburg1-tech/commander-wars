@@ -1,4 +1,4 @@
-import { ABILITIES, FORMATIONS, OUTPOSTS, SKILLS, SUPPORT, TARGET_PRIORITIES, isTroop, troopKinds, type Ability, type Building, type OutpostBuilding, type Support, type TroopKind } from './config';
+import { ABILITIES, FORMATIONS, OUTPOSTS, SKILLS, SUPPORT, TARGET_PRIORITIES, isTroop, trainableTroopKinds, type Ability, type Building, type OutpostBuilding, type Support } from './config';
 import { skillDescription, troopRoleDescription } from './balance-text';
 import type { Engagement, Formation, Priority, World } from './types';
 import { buildingLevel, unlocked, upgradeReason } from './economy';
@@ -8,6 +8,7 @@ import { outpostReason } from './outposts';
 import { supportReason } from './support';
 import { learnedAbilities } from './hotkeys';
 import { selectedRegiments } from './formations';
+import { hasUnitFlag, unitDefinition } from './unit-registry';
 
 /** The 4×3 command grid, addressed by key position: QWER / ASDF / ZXCV. */
 export const GRID_KEYS = ['q', 'w', 'e', 'r', 'a', 's', 'd', 'f', 'z', 'x', 'c', 'v'] as const;
@@ -21,7 +22,7 @@ export type Command =
   | { type: 'formation'; formation: Formation } | { type: 'retreat' }
   | { type: 'escort' } | { type: 'engagement'; value: Engagement } | { type: 'priority'; value: Priority } | { type: 'rejoin' }
   | { type: 'ability'; ability: Ability } | { type: 'panel'; panel: PanelId }
-  | { type: 'upgrade'; building: Building } | { type: 'troop'; kind: TroopKind } | { type: 'support'; support: Support }
+  | { type: 'upgrade'; building: Building } | { type: 'troop'; kind: string } | { type: 'support'; support: Support }
   | { type: 'gate'; action: 'toggle' | 'repair' | 'tower'; site: number }
   | { type: 'outpost'; building: OutpostBuilding; site: number };
 
@@ -70,7 +71,7 @@ export function cardKind(w: World, team: number, ctx: CardContext): CardKind {
   if (ctx.gateSite !== undefined) return 'gate';
   const units = w.units.filter(u => ctx.ids.has(u.id) && u.team === team && u.hp > 0);
   if (units.some(u => isTroop(u.kind)) || !units.length && ctx.regiments?.length) return 'troops';
-  if (units.some(u => u.kind === 'hero')) return 'hero';
+  if (units.some(u => hasUnitFlag(u.kind, 'hero'))) return 'hero';
   if (ctx.ids.size === 1) {
     const s = w.structures.find(s => ctx.ids.has(s.id) && s.team === team);
     if (s && !w.players[team].eliminated) return w.territories[s.site].captured ? 'outpost' : 'building';
@@ -94,7 +95,7 @@ function orderRow(): CommandSlot[] {
 /** Commands for the current selection; at most one per grid key. */
 export function commandCard(w: World, team: number, ctx: CardContext): CommandSlot[] {
   const p = w.players[team], kind = cardKind(w, team, ctx);
-  const hero = w.units.find(u => u.team === team && u.kind === 'hero' && u.hp > 0);
+  const hero = w.units.find(u => u.team === team && hasUnitFlag(u.kind, 'hero') && u.hp > 0);
   if (kind === 'troops') {
     const groups = selectedRegiments(w, new Set(ctx.ids), ctx.regiments?.length === 1 ? ctx.regiments[0] : null, team);
     const indices = new Set([...groups.map(r => r.index), ...ctx.regiments ?? []]);
@@ -128,10 +129,14 @@ export function commandCard(w: World, team: number, ctx: CardContext): CommandSl
     const slots = [slot('q', { type: 'upgrade', building: s.building }, next ? `${level ? 'Upgrade' : 'Develop'} ${buildingNames[s.building]}` : 'Maximum level', { detail: next ? `${priceText(next.cost)} · ${next.time}s` : undefined, reason: upgradeReason(p, s.building, w.balance) ?? undefined, description: upgradeTip(s.building, w.balance) })];
     if (s.building === 'barracks') {
       const full = Object.values(p.production.counts).reduce((a, b) => a + b, 0) >= w.balance.rules.maxCycleUnits;
-      troopKinds.forEach((k, i) => slots.push(slot((['a', 's', 'd', 'f'] as const)[i], { type: 'troop', kind: k }, `${k[0].toUpperCase()}${k.slice(1)}`, {
-        detail: `${p.production.counts[k]} per wave`, reason: !unlocked(p, k, w.balance) ? `Requires Barracks ${k === 'knight' ? w.balance.tuning.economy.knightBarracksTier : w.balance.tuning.economy.musketeerBarracksTier}` : full ? 'Wave is full' : undefined,
-        description: `Add one ${k} to every wave (${priceText(w.balance.troopCosts[k])} each). ${troopRoleDescription(k, w.balance)} Shift or right-click removes one.`,
-      })));
+      const troopKeys: GridKey[] = ['a', 's', 'd', 'f', 'z', 'x', 'c'];
+      trainableTroopKinds().forEach((k, i) => {
+        const definition = unitDefinition(k), required = definition.unlock ? w.balance.tuning.economy[definition.unlock] : undefined;
+        slots.push(slot(troopKeys[i] ?? 'v', { type: 'troop', kind: k }, definition.hud.name, {
+          detail: `${p.production.counts[k] ?? 0} per wave`, reason: !unlocked(p, k, w.balance) ? `Requires Barracks ${required}` : full ? 'Wave is full' : undefined,
+          description: `Add one ${definition.hud.noun ?? k} to every wave (${priceText(w.balance.troopCosts[k])} each). ${troopRoleDescription(k, w.balance)} Shift or right-click removes one.`,
+        }));
+      });
       slots.push(slot('v', { type: 'panel', panel: 'production' }, 'Production', { detail: 'Waves & budget', description: 'Set the wave interval, gold reserve and which regiment new troops join.' }));
     }
     if (s.building === 'crafting') {

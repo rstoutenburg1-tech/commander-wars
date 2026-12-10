@@ -52,6 +52,25 @@ test('bots save upgrade materials while retaining gold-only reinforcements', () 
   assert.ok(p.gold >= 0 && p.wood >= 0 && p.ore >= 0);
 });
 
+test('AI does not station the hero in a tower under threat', () => {
+  const w = createWorld(), p = developed(w, 1, 2), hero = w.units.find(u => u.team === p.id && u.kind === 'hero')!;
+  const gate = w.gates.find(g => g.site === p.id)!;
+  const gateUnit = w.units.find(u => u.id === gate.id)!;
+  Object.assign(hero, { x: gateUnit.x, z: gateUnit.z });
+  gate.tower = true;
+  spawn(w, 0, 'footman', { x: gateUnit.x + 2, z: gateUnit.z });
+  p.aiTimer = 0;
+  stepAI(w, .05);
+  assert.equal(hero.garrison, undefined);
+});
+
+test('default material fallback lists match the pre-registry AI lists', () => {
+  const w = createWorld();
+  const troopKinds = Object.keys(w.balance.troopCosts);
+  assert.deepEqual(troopKinds.filter(kind => w.balance.troopCosts[kind].wood > 0), ['archer', 'knight']);
+  assert.deepEqual(troopKinds.filter(kind => w.balance.troopCosts[kind].ore > 0), ['musketeer', 'knight']);
+});
+
 test('attacking bots place ranged regiments behind infantry and cavalry on a flank', () => {
   const w = createWorld(); developed(w, 3, 2); w.time = 250;
   const hero = w.units.find(u => u.team === 3 && u.kind === 'hero')!;

@@ -8,6 +8,7 @@ import { selectedRegiments } from '../game/formations';
 import { canGarrison, gatePosition } from '../game/gates';
 import { distance } from '../game/math';
 import type { Battlefield } from './battlefield';
+import { hasUnitFlag, isArmyUnit } from '../game/unit-registry';
 
 /** A command waiting for a left-click on the battlefield. */
 export type Targeting = 'move' | 'attackMove';
@@ -57,7 +58,7 @@ export class Input {
     this.activeGateSite = this.team;
     this.box.className = 'selection-box'; document.body.append(this.box);
     this.orderMarker.className = 'order-feedback'; this.orderMarker.hidden = true; view.canvas.parentElement!.append(this.orderMarker);
-    const hero = w.units.find(u => u.team === this.team && u.kind === 'hero'); if (hero) this.selected.add(hero.id);
+    const hero = w.units.find(u => u.team === this.team && hasUnitFlag(u.kind, 'hero')); if (hero) this.selected.add(hero.id);
     const canvas = view.canvas;
     canvas.addEventListener('contextmenu', e => e.preventDefault());
     canvas.addEventListener('pointerdown', e => {
@@ -212,7 +213,7 @@ export class Input {
     this.onChange();
   }
   private hasCommandableUnits() {
-    return this.regiments.size > 0 || this.w.units.some(u => this.selected.has(u.id) && u.team === this.team && u.hp > 0 && (isTroop(u.kind) || u.kind === 'hero'));
+    return this.regiments.size > 0 || this.w.units.some(u => this.selected.has(u.id) && u.team === this.team && u.hp > 0 && isArmyUnit(u.kind));
   }
   private fireTargeting(x: number, y: number, keep: boolean) {
     const point = this.view.ground(x, y); if (!point) return;
@@ -264,12 +265,12 @@ export class Input {
   }
   /** Hold: stand ground, engaging only within weapon range. Holding the hero also halts its escorts. */
   holdSelection() {
-    const heroSelected = this.w.units.some(u => this.selected.has(u.id) && u.team === this.team && u.kind === 'hero');
+    const heroSelected = this.w.units.some(u => this.selected.has(u.id) && u.team === this.team && hasUnitFlag(u.kind, 'hero'));
     this.orderSelection('hold');
     if (heroSelected) this.dispatch({ type: 'stopEscorts' });
   }
   escortHero(all = false) {
-    if (!this.w.units.some(u => u.team === this.team && u.kind === 'hero' && u.hp > 0)) return;
+    if (!this.w.units.some(u => u.team === this.team && hasUnitFlag(u.kind, 'hero') && u.hp > 0)) return;
     this.refreshSelection();
     const troops = this.w.units.filter(u => this.selected.has(u.id) && u.team === this.team && isTroop(u.kind) && u.garrison === undefined);
     if (all || !troops.length && !this.regiments.size) { this.dispatch({ type: 'escort', ids: [...this.selected], all: true }); return; }
@@ -291,7 +292,7 @@ export class Input {
     const unit = w.units.find(u => u.id === id && u.hp > 0 && u.team === this.team);
     const structure = w.structures.find(s => s.id === id && s.team === this.team);
     const gate = w.gates.find(g => g.id === id && g.owner === this.team);
-    const soldier = unit && (isTroop(unit.kind) || unit.kind === 'hero') ? unit : undefined;
+    const soldier = unit && isArmyUnit(unit.kind) ? unit : undefined;
     const now = performance.now(), doubled = !!soldier && this.lastClick?.id === soldier.id && now - this.lastClick.time < DOUBLE_CLICK_MS;
     this.lastClick = soldier ? { id: soldier.id, time: now } : undefined;
     if (soldier && ctrl) {
@@ -344,7 +345,7 @@ export class Input {
   }
   selectHero() {
     this.resetSelection(); this.setTargeting(null); this.selectionView = 'selection';
-    const u = this.w.units.find(u => u.team === this.team && u.kind === 'hero' && u.hp > 0); if (u) this.selected.add(u.id);
+    const u = this.w.units.find(u => u.team === this.team && hasUnitFlag(u.kind, 'hero') && u.hp > 0); if (u) this.selected.add(u.id);
   }
   selectBuilding(building: Building) {
     this.resetSelection(); this.setTargeting(null); this.selectionView = 'selection';
@@ -387,7 +388,7 @@ export class Input {
   focusSelection() {
     const units = this.w.units.filter(u => this.selected.has(u.id) && u.hp > 0);
     const site = this.w.structures.find(s => this.selected.has(s.id));
-    const point = units.length ? { x: units.reduce((sum, u) => sum + u.x, 0) / units.length, z: units.reduce((sum, u) => sum + u.z, 0) / units.length } : site ?? this.w.units.find(u => u.team === this.team && u.kind === 'hero');
+    const point = units.length ? { x: units.reduce((sum, u) => sum + u.x, 0) / units.length, z: units.reduce((sum, u) => sum + u.z, 0) / units.length } : site ?? this.w.units.find(u => u.team === this.team && hasUnitFlag(u.kind, 'hero'));
     if (point) this.view.center(point);
   }
   private endPan() {

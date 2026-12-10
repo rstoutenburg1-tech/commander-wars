@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, spawn } from '../src/game/world';
-import { damageUnit, stepCombat } from '../src/game/combat';
+import { damageUnit, ordinaryAttackModifier, stepCombat } from '../src/game/combat';
 import { refreshStats } from '../src/game/hero';
 import { type Kind } from '../src/game/config';
 import { BALANCES } from '../src/game/balance';
@@ -33,6 +33,30 @@ test('ranged siege penalties and paid ammunition change actual keep and gate dam
     assert.ok(Math.abs(attack('archer', target, true) - BALANCES.default.stats.archer.damage * 1.5) < .001);
     assert.ok(Math.abs(attack('musketeer', target, true) - BALANCES.default.stats.musketeer.damage * 1.5) < .001);
   }
+});
+
+test('siege ammunition does not improve a ranged hero attack against a gate', () => {
+  const w = createWorld(), hero = spawn(w, 0, 'hero', { x: 40, z: 0 }), gate = spawn(w, 1, 'gate', { x: 45, z: 0 });
+  w.units = [hero, gate]; w.gates = [];
+  w.balance.stats.gate.radius = 0;
+  w.players[0].combatStyle = 'ranged'; w.players[0].autoTracking = false;
+  w.players[0].siegeUntil = 35;
+  hero.target = gate.id; hero.order = 'attack'; gate.attackTimer = 100;
+  const before = gate.hp;
+  stepCombat(w, .05);
+  assert.equal(before - gate.hp, hero.damage * w.balance.attackModifiers.normal.hero.gate);
+  assert.notEqual(before - gate.hp, hero.damage * w.balance.attackModifiers.siege);
+  assert.equal(ordinaryAttackModifier(w, hero, gate, false), w.balance.attackModifiers.normal.hero.gate);
+});
+
+test('the boss can target a garrisoned archer because its attack range exceeds melee reach', () => {
+  const w = createWorld(), boss = w.units.find(unit => unit.kind === 'boss')!, archer = spawn(w, 0, 'archer', { x: 2, z: 0 });
+  archer.garrison = 999;
+  w.units = [boss, archer];
+  boss.target = archer.id; boss.order = 'attack'; archer.attackTimer = 100;
+  stepCombat(w, .05);
+  assert.equal(boss.target, archer.id);
+  assert.ok(archer.hp < archer.maxHp);
 });
 
 test('siege ammunition expires and does not alter ordinary unit or spell damage', () => {

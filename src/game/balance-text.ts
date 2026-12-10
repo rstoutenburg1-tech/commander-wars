@@ -1,18 +1,18 @@
-import { ITEMS, SKILLS, type ItemId, type SkillId, type TroopKind } from './config';
+import { ITEMS, SKILLS, type ItemId, type SkillId } from './config';
 import type { Balance } from './balance';
+import { unitDefinition } from './unit-registry';
 
 const percent = (value: number) => `${Math.round(value * 100)}%`;
 const amount = (value: number) => Number.isInteger(value) ? `${value}` : `${Number(value.toFixed(2))}`;
 
 /** Gameplay descriptions whose figures come from the selected Balance. */
-export function troopRoleDescription(kind: TroopKind, balance: Balance) {
-  const table = balance.attackModifiers.normal;
-  switch (kind) {
-    case 'footman': return `Shield wall blocks frontal cavalry charges. +${percent(table.footman.knight - 1)} damage to knights.`;
-    case 'archer': return `+${percent(table.archer.footman - 1)} damage to footmen; weak against knights and structures.`;
-    case 'musketeer': return `+${percent(table.musketeer.knight - 1)} damage to knights, +${percent(table.musketeer.hero - 1)} to heroes; vulnerable to cavalry.`;
-    case 'knight': return `+${percent(table.knight.archer - 1)} damage to archers and +${percent(table.knight.musketeer - 1)} to musketeers. Flank shield walls to land charges.`;
-  }
+export function troopRoleDescription(kind: string, balance: Balance) {
+  const role = unitDefinition(kind).hud.role;
+  return role.replace(/\{bonus:([^}]+)\}/g, (_match, victim: string) => {
+    const normal = balance.attackModifiers.normal as Record<string, Record<string, number>>;
+    const modifier = normal[kind]?.[victim] ?? 1;
+    return percent(modifier - 1);
+  });
 }
 
 export function itemDescription(id: ItemId, balance: Balance) {

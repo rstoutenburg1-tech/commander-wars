@@ -1,7 +1,8 @@
 import './style.css';
 import { createWorld, spawn } from './game/world';
 import { step } from './game/simulation';
-import { isTroop, MAP } from './game/config';
+import { isTroop, MAP, type Kind } from './game/config';
+import { hasUnitFlag, isStructureUnit, trainableTroopKinds, unitDefinitions } from './game/unit-registry';
 import { localPlayer, type MatchSettings } from './game/match';
 import type { World } from './game/types';
 import { Battlefield } from './view/battlefield';
@@ -31,11 +32,11 @@ function benchCluster(w: World) {
 
 function createShowcaseWorld() {
   const w = createWorld();
-  w.units = w.units.filter(unit => unit.kind === 'base' || unit.kind === 'gate' || unit.kind === 'boss');
-  const boss = w.units.find(unit => unit.kind === 'boss'); if (boss) { boss.x = 16; boss.z = 8; }
-  const kinds = ['footman', 'archer', 'musketeer', 'knight', 'hero'] as const;
+  w.units = w.units.filter(unit => isStructureUnit(unit.kind) || hasUnitFlag(unit.kind, 'boss'));
+  const boss = w.units.find(unit => hasUnitFlag(unit.kind, 'boss')); if (boss) { boss.x = 16; boss.z = 8; }
+  const kinds = [...trainableTroopKinds(), ...unitDefinitions().filter(definition => definition.category === 'hero').map(definition => definition.id)];
   for (let team = 0; team < 4; team++) for (let column = 0; column < kinds.length; column++) {
-    const unit = spawn(w, team, kinds[column], { x: (column - 2) * 4, z: -4 + team * 4 });
+    const unit = spawn(w, team, kinds[column] as Kind, { x: (column - 2) * 4, z: -4 + team * 4 });
     unit.facing = Math.PI;
   }
   w.paused = true; w.aiEnabled = false; w.localPlayer = 0; w.winner = null;

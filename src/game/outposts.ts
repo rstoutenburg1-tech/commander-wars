@@ -1,4 +1,4 @@
-import { MAP, isTroop, troopKinds, type OutpostBuilding } from './config';
+import { MAP, isTroop, trainableTroopKinds, type OutpostBuilding } from './config';
 import type { World } from './types';
 import { afford, pay, unlocked, recruit } from './economy';
 import { spawn, notify } from './world';
@@ -30,7 +30,7 @@ export function stepOutposts(w: World, dt: number) {
     if (!t.buildings.barracks || p.production.interval === 0) continue;
     t.spawnTimer -= dt; if (t.spawnTimer > 0) continue; t.spawnTimer = p.production.interval;
     let count = w.units.filter(u => u.team === p.id && u.hp > 0 && isTroop(u.kind)).length;
-    for (const kind of troopKinds) for (let i = 0; unlocked(p, kind, w.balance) && i < p.production.counts[kind]; i++) {
+    for (const kind of trainableTroopKinds()) for (let i = 0; unlocked(p, kind, w.balance) && i < p.production.counts[kind]; i++) {
       if (count >= w.balance.rules.armyCap || !recruit(p, kind, w.balance)) continue;
       const pos = buildingPosition(t.site, 'barracks'); pos.x += (count % 4) * 1.8; pos.z += 6;
       spawn(w, p.id, kind, pos, t.regiment); count++;

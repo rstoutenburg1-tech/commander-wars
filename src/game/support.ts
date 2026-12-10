@@ -4,10 +4,11 @@ import { distance, clamp } from './math';
 import type { World } from './types';
 import { notify } from './world';
 import { allied, enemies, localPlayer } from './match';
-const commander = (w: World, team: number) => w.units.find(u => u.team === team && u.kind === 'hero' && u.hp > 0);
+import { hasUnitFlag, isArmyUnit } from './unit-registry';
+const commander = (w: World, team: number) => w.units.find(u => u.team === team && hasUnitFlag(u.kind, 'hero') && u.hp > 0);
 const nearby = (w: World, team: number) => {
   const hero = commander(w, team);
-  return hero ? w.units.filter(u => allied(w, u.team, team) && u.hp > 0 && (u.kind === 'hero' || isTroop(u.kind)) && distance(u, hero) <= w.balance.support.resupply.radius) : [];
+  return hero ? w.units.filter(u => allied(w, u.team, team) && u.hp > 0 && isArmyUnit(u.kind) && distance(u, hero) <= w.balance.support.resupply.radius) : [];
 };
 export function supportReason(w: World, team: number, action: Support): string | null {
   const p = w.players[team], spec = w.balance.support[action], hero = commander(w, team);
@@ -17,7 +18,7 @@ export function supportReason(w: World, team: number, action: Support): string |
   if (w.time < p.supportReady[action]) return `Ready in ${Math.ceil(p.supportReady[action] - w.time)}s`;
   if (!afford(p, spec.cost)) return 'Insufficient resources';
   if (action === 'resupply') {
-    if (w.units.some(u => u.hp > 0 && enemies(w, team, u.team) && (u.kind === 'hero' || isTroop(u.kind) || u.kind === 'boss' || u.kind === 'base') && distance(u, hero) < w.balance.tuning.support.enemyDistance)) return 'Withdraw hero from enemies to resupply';
+    if (w.units.some(u => u.hp > 0 && enemies(w, team, u.team) && (isArmyUnit(u.kind) || hasUnitFlag(u.kind, 'boss') || hasUnitFlag(u.kind, 'keep')) && distance(u, hero) < w.balance.tuning.support.enemyDistance)) return 'Withdraw hero from enemies to resupply';
     const allies = nearby(w, team), groups = w.regiments.filter(r => allied(w, r.team, team) && allies.some(u => isTroop(u.kind) && u.team === r.team && u.regiment === r.index));
     if (!allies.some(u => u.hp < u.maxHp) && !groups.some(r => r.cohesion < 100)) return 'Nearby army is fully supplied';
   }

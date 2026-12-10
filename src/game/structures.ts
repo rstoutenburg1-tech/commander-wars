@@ -2,6 +2,7 @@ import { MAP, type Building } from './config';
 import type { Point, Structure, World } from './types';
 import { buildingLevel } from './economy';
 import { localPlayer } from './match';
+import { hasUnitFlag } from './unit-registry';
 export const buildingNames: Record<Building, string> = { base: 'Keep', barracks: 'Barracks', crafting: 'Workshop', goldmine: 'Gold Mine', forest: 'Forest', quarry: 'Quarry' };
 export function buildingPosition(team: number, building: Building): Point {
   const b = MAP.bases[team], sx = Math.sign(b.x), sz = Math.sign(b.z);
@@ -13,7 +14,7 @@ export function buildingPosition(team: number, building: Building): Point {
 }
 export function createStructures(w: World, team: number) {
   for (const building of Object.keys(buildingNames) as Building[]) {
-    const id = building === 'base' ? w.units.find(u => u.team === team && u.kind === 'base')!.id : w.nextId++;
+    const id = building === 'base' ? w.units.find(u => u.team === team && hasUnitFlag(u.kind, 'keep'))!.id : w.nextId++;
     w.structures.push({ id, team, site: team, building, ...buildingPosition(team, building) });
   }
 }
