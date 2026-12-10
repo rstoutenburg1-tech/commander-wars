@@ -1,14 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, spawn } from '../src/game/world.ts';
-import { homeStructure } from '../src/game/structures.ts';
-import { allied, enemies, defaultSettings, validateSettings, localPlayer } from '../src/game/match.ts';
-import { BALANCES } from '../src/game/balance.ts';
-import { damageUnit, kill, stepCombat } from '../src/game/combat.ts';
-import { cast } from '../src/game/abilities.ts';
-import { stepAI } from '../src/game/ai.ts';
-import { useSupport, supportReason } from '../src/game/support.ts';
-import { step } from '../src/game/simulation.ts';
+import { createWorld, spawn, allied, enemies, defaultSettings, validateSettings, localPlayer, step } from '../src/game/core';
+import { homeStructure } from '../src/game/structures';
+import { BALANCES } from '../src/game/balance';
+import { damageUnit, kill, stepCombat } from '../src/game/combat';
+import { cast } from '../src/game/abilities';
+import { stepAI } from '../src/game/ai';
+import { useSupport, supportReason } from '../src/game/economy';
 
 function teams() {
   const settings = defaultSettings();

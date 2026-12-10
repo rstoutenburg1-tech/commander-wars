@@ -1,4 +1,4 @@
-import type { Effect, Unit, World } from '../game/types';
+import type { Effect, Unit, World } from '../game/core';
 
 export const effectIdentity = (effect: Effect, time: number) => JSON.stringify([
   effect.kind, effect.source, effect.target, effect.x, effect.z, effect.to?.x, effect.to?.z, effect.radius, effect.color,

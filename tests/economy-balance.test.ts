@@ -1,15 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, spawn } from '../src/game/world';
-import { cycleCost, productionBurn, resourceIncome, recruit, startKeepUpgrade, startStructureUpgrade, stepEconomy, stepTerritory, unlocked } from '../src/game/economy';
-import { progressHero, refreshStats } from '../src/game/hero';
-import { captureTerritory } from '../src/game/territories';
-import { homeStructure } from '../src/game/structures';
+import { createWorld, spawn, step } from '../src/game/core';
+import { cycleCost, productionBurn, resourceIncome, recruit, startKeepUpgrade, startStructureUpgrade, stepEconomy, stepTerritory, unlocked, supportReason, useSupport } from '../src/game/economy';
+import { progressHero, refreshStats, isTroopDefinition } from '../src/game/units';
+import { captureTerritory, homeStructure } from '../src/game/structures';
 
 const home = (w: ReturnType<typeof createWorld>, kind: 'barracks' | 'crafting' | 'goldmine' | 'forest' | 'quarry') => homeStructure(w, 0, kind)!;
-import { supportReason, useSupport } from '../src/game/support';
-import { isTroop } from '../src/game/config';
-import { step } from '../src/game/simulation';
 
 test('home Structure Sites preserve their current starting levels, upgrade costs and unlock gates', () => {
   const w = createWorld(), p = w.players[0];
@@ -45,7 +41,7 @@ test('mixed waves pay all three resources once and expose their full ongoing bur
   Object.assign(p, { gold: 1000, wood: 100, ore: 100 }); p.production.timer = 0;
   stepEconomy(w, 0);
   assert.deepEqual([p.gold, p.wood, p.ore], [871, 82, 72]);
-  assert.equal(w.units.filter(u => u.team === 0 && isTroop(u.kind)).length, w.balance.rules.startingFootmen + 4);
+  assert.equal(w.units.filter(u => u.team === 0 && isTroopDefinition(u.kind)).length, w.balance.rules.startingFootmen + 4);
 });
 
 test('resource shortages skip only unaffordable recruits without partial charges or debt', () => {
@@ -80,7 +76,7 @@ test('sustained heavy waves strain ore while a stronger quarry supports the same
     p.production.counts = { footman: 1, archer: 1, musketeer: 1, knight: 1 };
     let raised = 0;
     for (let i = 0; i < 18; i++) {
-      w.units = w.units.filter(u => u.team !== 0 || !isTroop(u.kind));
+      w.units = w.units.filter(u => u.team !== 0 || !isTroopDefinition(u.kind));
       p.production.timer = 0; stepEconomy(w, 20);
       raised += w.units.filter(u => u.team === 0 && (u.kind === 'knight' || u.kind === 'musketeer')).length;
       assert.ok(p.gold >= p.production.reserve && p.wood >= 0 && p.ore >= 0);

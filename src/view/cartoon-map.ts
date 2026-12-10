@@ -1,11 +1,8 @@
 import * as THREE from 'three';
-import { TEAMS } from '../game/config';
+import { TEAMS, projectSegment, walkable, distance, type Point } from '../game/core';
 import type { MapDefinition } from '../game/maps';
-import { projectSegment, walkable } from '../game/navigation';
-import { distance } from '../game/math';
 import { CartoonArt, PALETTE as C } from './cartoon-art';
 import type { RuntimeAssets } from './asset-loader';
-import type { Point } from '../game/types';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 
 const noise = (i: number) => { const a = Math.sin(i * 127.1 + 311.7) * 43758.5453; return a - Math.floor(a); };

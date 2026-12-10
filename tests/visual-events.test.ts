@@ -1,15 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ABILITIES, type Ability, type Kind } from '../src/game/config';
+import { abilityDefinitions, type Ability, cast } from '../src/game/abilities';
+import { type Kind } from '../src/game/units';
 import { MAPS } from '../src/game/maps';
 const MAP = MAPS.default;
-import { cast } from '../src/game/abilities';
 import { stepCombat } from '../src/game/combat';
-import { gatePosition, garrisonUnit } from '../src/game/gates';
-import { distance } from '../src/game/math';
-import { stepObjectives } from '../src/game/objectives';
-import { step } from '../src/game/simulation';
-import { createWorld, spawn } from '../src/game/world';
+import { gatePosition, garrisonUnit } from '../src/game/structures';
+import { distance, stepObjectives, step, createWorld, spawn } from '../src/game/core';
 
 function isolatedWorld() {
   const w = createWorld();
@@ -27,7 +24,7 @@ test('boss spawns at the arena center, equally distant from all four gated appro
   assert.ok(approachDistances.every(d => d > MAP.boss.radius));
 });
 
-for (const ability of Object.keys(ABILITIES) as Ability[]) {
+for (const { id: ability } of abilityDefinitions()) {
   test(`${ability} cast emits its own effect at the caster, matches its gameplay area and expires on schedule`, () => {
     const w = isolatedWorld(), p = w.players[0];
     const hero = spawn(w, 0, 'hero', { x: 15, z: 15 });

@@ -1,20 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { registerAbilityDefinition } from '../src/game/ability-registry';
-import { registerAbilityHook } from '../src/game/ability-hooks';
-import { cast } from '../src/game/abilities';
+import { abilityDefinitions, cast, hasAbilityDefinition, hasSkillDefinition, isShopTomeId, registerAbilityDefinition, registerAbilityHook, shopTomeDefinition, skillDefinition, activeAura, auraRingData, skillReason, trainSkill } from '../src/game/abilities';
 import { registerBalance, BALANCES } from '../src/game/balance';
-import { activeAura, auraRingData } from '../src/game/aura';
-import { ABILITIES, SHOP_TOMES, SKILLS } from '../src/game/config';
-import { commandCard } from '../src/game/command-card';
-import { skillReason, trainSkill } from '../src/game/skills';
+import { commandCard, defaultSettings, createWorld, spawn, applyAction } from '../src/game/core';
 import { damageUnit, stepCombat } from '../src/game/combat';
-import { defaultSettings } from '../src/game/match';
-import { createWorld, spawn } from '../src/game/world';
-import { refreshStats } from '../src/game/hero';
-import { applyAction } from '../src/game/actions';
+import { refreshStats } from '../src/game/units';
 
-function castFixture(id: keyof typeof ABILITIES, rank: number) {
+function castFixture(id: string, rank: number) {
   const w = createWorld();
   w.aiEnabled = false;
   w.units = [];
@@ -72,7 +64,7 @@ test('rank-one and maximum-rank ability casts preserve exact outcomes', () => {
       max: { heroHp: 1220, allyHp: 160, cohesion: 100, damage: 0, mana: 30, cooldown: 90, rallyUntil: 0, warcryUntil: 0, standfastUntil: 0, effect: { x: 10, z: 10, life: 1.3, duration: 1.3, radius: 20, color: '#cc9eff', kind: 'ultimate', source: 1, height: 0 } },
     },
   };
-  for (const id of Object.keys(ABILITIES) as (keyof typeof ABILITIES)[]) {
+  for (const { id } of abilityDefinitions()) {
     const maximum = createWorld().balance.skills[id].max;
     assert.deepEqual(castFixture(id, 1).result, expected[id].rank1, `${id} rank 1`);
     assert.deepEqual(castFixture(id, maximum).result, expected[id].max, `${id} rank ${maximum}`);
@@ -187,7 +179,8 @@ test('a registered ability definition, hook and fixture Balance need no per-abil
     w.players[0].alliance = w.players[1].alliance = 0;
     w.players[2].alliance = w.players[3].alliance = 1;
     p.highestLevel = 1;
-    assert.equal(Object.hasOwn(SKILLS.fixture, 'description'), false);
+    assert.equal(hasSkillDefinition('fixture'), true);
+    assert.equal(skillDefinition('fixture').description, 'Restores {amount:balance.abilities.fixture.heal} health.');
     hero.hp = hero.maxHp - 20;
     assert.equal(trainSkill(w, 0, 'fixture'), true);
     p.skills.resilience = 1;
@@ -205,7 +198,8 @@ test('a registered ability definition, hook and fixture Balance need no per-abil
     assert.deepEqual(w.effects[0], { x: hero.x, z: hero.z, life: 0.7, duration: 0.7, radius: 9, color: '#abcdef', kind: 'fixture', source: hero.id, height: 0 });
 
     hero.x = w.map.merchant.x; hero.z = w.map.merchant.z; p.gold = 100;
-    assert.equal(SHOP_TOMES['fixture-aura']?.name, 'Fixture Ward tome');
+    assert.equal(shopTomeDefinition('fixture-aura').name, 'Fixture Ward tome');
+    assert.equal(isShopTomeId('fixture-aura'), true);
     assert.equal(applyAction(w, 0, { type: 'consumable', item: 'fixture-aura' }), true);
     assert.deepEqual(commandCard(w, 0, { ids: new Set([hero.id]) }).find(slot => slot.command.type === 'ability' && slot.command.ability === 'fixture-aura')?.label, 'Fixture Ward');
     hero.x = 20; hero.z = 20;
@@ -231,7 +225,7 @@ test('a registered ability definition, hook and fixture Balance need no per-abil
     unregisterDefinition();
     unregisterBalance();
   }
-  assert.equal(ABILITIES.fixture, undefined);
-  assert.equal(ABILITIES['fixture-aura'], undefined);
-  assert.equal(SHOP_TOMES['fixture-aura'], undefined);
+  assert.equal(hasAbilityDefinition('fixture'), false);
+  assert.equal(hasSkillDefinition('fixture'), false);
+  assert.equal(isShopTomeId('fixture-aura'), false);
 });

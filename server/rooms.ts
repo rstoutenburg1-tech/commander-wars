@@ -1,10 +1,6 @@
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { WebSocket } from 'ws';
-import { applyAction } from '../src/game/actions';
-import { defaultSettings, validateSettings, type MatchSettings } from '../src/game/match';
-import { createWorld, notify } from '../src/game/world';
-import { step } from '../src/game/simulation';
-import type { World } from '../src/game/types';
+import { applyAction, defaultSettings, validateSettings, createWorld, notify, step, type MatchSettings, type World } from '../src/game/core';
 import type { LobbyMember, LobbyState, ServerMessage } from '../src/network/protocol';
 import { SnapshotEncoder, worldSnapshot } from '../src/network/delta';
 

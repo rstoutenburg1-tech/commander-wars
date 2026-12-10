@@ -1,5 +1,4 @@
-import type { MatchSettings, MatchSlot } from '../game/match';
-import type { World } from '../game/types';
+import type { MatchSettings, MatchSlot, World } from '../game/core';
 import { NetworkClient, type LobbyView } from '../network/client';
 
 interface SetupOptions {

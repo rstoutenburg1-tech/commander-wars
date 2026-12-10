@@ -1,8 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld } from '../src/game/world';
-import { defaultSettings } from '../src/game/match';
-import { applyAction } from '../src/game/actions';
+import { createWorld, defaultSettings, applyAction } from '../src/game/core';
 import { MAPS } from '../src/game/maps';
 const MAP = MAPS.default;
 

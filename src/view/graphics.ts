@@ -1,10 +1,9 @@
-import { TEAMS, type Kind } from '../game/config';
-import type { StructureId } from '../game/structure-registry';
-import { unitDefinition } from '../game/unit-registry';
-import { hasAbilityDefinition } from '../game/ability-registry';
-import { STRUCTURES } from '../game/structure-registry';
+import { TEAMS } from '../game/core';
+import { type Kind, type UnitModelType, unitDefinition, unitDefinitionWithFlag } from '../game/units';
+import { type StructureId, STRUCTURES } from '../game/structures';
+import { hasAbilityDefinition } from '../game/abilities';
 
-export type AssetChoice = { asset: string; procedural: boolean; scale?: number; props?: string[]; type?: 'character' | 'keep' | 'gate' };
+export type AssetChoice = { asset: string; procedural: boolean; scale?: number; props?: string[]; type?: UnitModelType };
 
 export const GATE_ASSETS = { wall: 'wall', gate: 'gate' } as const;
 export function characterPropNodes(kind: Kind): string[] {
@@ -21,7 +20,7 @@ export function assetForStructure(structure: StructureId, level: number): AssetC
 }
 export function assetForKeep(level: number, claimedTerritory = false): AssetChoice {
   if (claimedTerritory) return { asset: 'building_tower_A', procedural: false, props: level > 1 ? ['tier_flags'] : [] };
-  return { asset: unitDefinition('base').model.asset, procedural: false, props: level > 1 ? ['tier_flags', 'tier_towers'] : [] };
+  return { asset: unitDefinitionWithFlag('keep').model.asset, procedural: false, props: level > 1 ? ['tier_flags', 'tier_towers'] : [] };
 }
 
 export type AnimationInput = { moving: boolean; attacking: boolean; attackKind?: string; hit: boolean; dead: boolean; combatStyle: 'melee' | 'ranged'; twoHanded?: boolean };

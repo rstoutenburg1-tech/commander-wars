@@ -1,11 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { cloneMap, MAPS, mapTerritory, registerMap } from '../src/game/maps';
-import { defaultSettings } from '../src/game/match';
-import { navigationWaypoints, projectWalkable, walkable } from '../src/game/navigation';
-import { createWorld, spawn } from '../src/game/world';
-import { command } from '../src/game/commands';
-import { step } from '../src/game/simulation';
+import { defaultSettings, navigationWaypoints, projectWalkable, walkable, createWorld, spawn, command, step } from '../src/game/core';
 import { SnapshotDecoder, worldSnapshot } from '../src/network/delta';
 
 test('default Map and derived battlefield positions match the original values', () => {

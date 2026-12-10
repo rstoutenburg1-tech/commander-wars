@@ -1,14 +1,10 @@
 import './style.css';
-import { createWorld, spawn } from './game/world';
-import { step } from './game/simulation';
-import { isTroop, type Kind } from './game/config';
-import { hasUnitFlag, isStructureUnit, trainableTroopKinds, unitDefinitions } from './game/unit-registry';
-import { localPlayer, type MatchSettings } from './game/match';
-import type { World } from './game/types';
-import { Battlefield } from './view/battlefield';
+import { createWorld, localPlayer, spawn, step, type MatchSettings, type World } from './game/core';
+import { hasUnitFlag, isStructureUnit, isTroopDefinition, trainableTroopKinds, unitDefinitions, type Kind } from './game/units';
+import { Battlefield } from './view/cartoon-battlefield';
 import { preloadAssets } from './view/asset-loader';
 import { Input } from './view/input';
-import { HUD, hudMarkup } from './ui/hud';
+import { HUD, hudMarkup } from './ui/bottom-hud';
 import { SetupScreen } from './ui/setup';
 import { savedQuality } from './ui/game-menu';
 import type { NetworkClient } from './network/client';
@@ -18,7 +14,7 @@ const query = new URLSearchParams(location.search);
 let setup: SetupScreen | undefined;
 declare global { interface Window { __bench?: { fps: number; frameMs: { p50: number; p95: number }; quality: string; drawCalls: number; triangles: number; units: number; unitsOnScreen: number } } }
 
-function benchTroops(w: World) { return w.units.filter(unit => unit.hp > 0 && isTroop(unit.kind)); }
+function benchTroops(w: World) { return w.units.filter(unit => unit.hp > 0 && isTroopDefinition(unit.kind)); }
 function benchCluster(w: World) {
   const cells = new Map<string, World['units']>();
   for (const unit of benchTroops(w)) {

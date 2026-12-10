@@ -1,9 +1,8 @@
-import type { World, Structure } from '../game/types';
-import { structureName, territoryStructures } from '../game/structures';
-import { STRUCTURES } from '../game/structure-registry';
+import { TEAMS, type World, type Structure } from '../game/core';
+import { structureName, territoryStructures, STRUCTURES } from '../game/structures';
 import { costText, cycleCost } from '../game/economy';
-import { unitDefinition, trainableTroopKinds } from '../game/unit-registry';
-import { ITEMS, TEAMS } from '../game/config';
+import { unitDefinition, unitDefinitionWithFlag, trainableTroopKinds } from '../game/units';
+import { ITEMS } from '../game/items';
 
 const troopName = (kind: string) => unitDefinition(kind).hud.name;
 const troopPlural = (kind: string) => unitDefinition(kind).hud.plural ?? `${troopName(kind).toLowerCase()}s`;
@@ -51,7 +50,7 @@ export function structureSelectionHudState(w: World, s: Structure) {
   return {
     title: panel ? panel.selection.title.replace('{team}', TEAMS[s.site].name) : display.title,
     stats: territory?.stats ?? display.stats, extra: territory?.extra ?? display.extra,
-    portrait: panel ? unitDefinition('base').hud.portrait : definition.quickSelectGlyph,
+    portrait: panel ? unitDefinitionWithFlag('keep').hud.portrait : definition.quickSelectGlyph,
     portraitClass: panel?.selection.portraitClass ?? `kind-${s.structure}`,
     progress: panel ? undefined : s.construction,
     actions: panel

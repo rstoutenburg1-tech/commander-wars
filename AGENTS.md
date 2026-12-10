@@ -13,3 +13,60 @@ Uses the five default labels: `needs-triage`, `needs-info`, `ready-for-agent`, `
 ### Domain docs
 
 Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+
+## Architecture
+
+`src/game` is organized by feature. Each folder's `index.ts` is its public import surface; imports between features must target the folder, never a deep file. Files within one feature may import that feature's local modules directly. Do not do module-scope work that reads another feature's registry; defer it to a function or lazy accessor so import order cannot observe a partially initialized registry.
+
+### Folders
+
+- `units/`: unit definitions, kind/role lookups and hero stat refresh.
+- `structures/`: Structure definitions, Structure Sites, Territories and gate rules.
+- `abilities/`: skill/ability definitions, hooks, skills, auras, hotkeys and ability progression.
+- `items/`: item catalog, consumables, crafting, equipment and trading.
+- `maps/`: named Map definitions, Map registry and layout lookups.
+- `balance/`: Balance registry/defaults and Balance-backed text.
+- `combat/`: damage, targeting, formations, regiment movement and priority data.
+- `economy/`: income, recruitment, upgrades and support operations.
+- `ai/`: AI decisions and tactics.
+- `core/`: World, Match, actions, commands, objectives, command-card, teams, definition-data, simulation, shared types, math, selection and navigation.
+
+Keep `src/view`, `src/ui` and `src/network` in place. They consume game data through feature indexes. `server/` also consumes game features through their indexes. View/UI presentation uses unit definitions and role flags; do not add branches keyed to unit IDs.
+
+### Registries and match data
+
+- Units: `units/unit-registry.ts` (`UNIT_DEFINITION_DATA`, `unitDefinition`, `unitDefinitions`, role flags).
+- Structures: `structures/structure-registry.ts` (`STRUCTURES`, `structureDefinition`). A Structure Site belongs to a Map, not this registry.
+- Abilities and skills: `abilities/ability-registry.ts` (`SKILL_DEFINITION_DATA`, `skillDefinition`, `abilityDefinition`). Hook wiring lives in `abilities/ability-hooks.ts`; built-in behavior lives in `abilities/ability-default-hooks.ts`.
+- Items: `items/catalog.ts` (`ITEMS`).
+- Maps: `maps/maps.ts` (`MAPS`, `registerMap`).
+- Balances: `balance/balance.ts` (`BALANCES`, `registerBalance`); default values live in `balance/balance-default.ts`.
+
+`core/match.ts` validates the selected Balance and Map names in `MatchSettings`. `core/world.ts` resolves those names through `BALANCES` and `MAPS` when creating a World. `defaultSettings()` selects `default` for both; online lobbies exchange the names, not the definition tables. Names are selected only through `MatchSettings`; there is no setup-UI picker.
+
+### Ability hooks
+
+Register a named hook with `registerAbilityHook(name, abilityId, fn)`. A name/ability pair can have one hook; return the cleanup function in tests.
+
+- `canCast`: before mana/cooldown are charged; return `false` to reject the cast.
+- `onCast`: after an accepted cast charges mana and starts cooldown.
+- `auraTick`: per unit while combat resolves active aura channels.
+- `damageModifier`: while a hit's damage is calculated, before HP is reduced.
+- `statRefresh`: when `refreshStats()` recalculates a hero or troop.
+- `cohesionRecovery`: during each regiment's cohesion recovery update.
+- `onHeroDeath`: after the death penalty and respawn state are applied.
+- `aiUse`: during an AI decision, in its configured ability-use order.
+
+### Adding content
+
+- **Unit:** Add its plain-data entry to `units/unit-registry.ts`; add stats, costs, modifiers and rows/columns for the new kind in each per-kind counter matrix in `balance/balance-default.ts` (the attack modifier tables, around lines 682–790). If it unlocks at a Keep tier, set its `unlock` key in the definition and add the matching tier value under `tuning.economy`. Add its counts to the default and adaptation AI composition entries under `tuning.ai`. Test registration and runtime data in `tests/unit-registry.test.ts`, combat interactions in `tests/combat-balance.test.ts`, and AI composition in `tests/ai-balance.test.ts` when affected.
+- **Structure:** Add a `StructureDefinition` in `structures/structure-registry.ts`; add upgrade, income or territory-rule numbers in `balance/balance-default.ts`. Add registry/site behavior coverage in `tests/structure-sites.test.ts` and the relevant economy test.
+- **Structure Site:** Add the site entry to the desired territory's `structures` array in `maps/maps.ts`; the Map owns its position and starting level. Cover its layout in `tests/map.test.ts` and build/selection behavior in `tests/structure-sites.test.ts`.
+- **Ability without a hook:** Add a skill/ability entry to `abilities/ability-registry.ts` and its skill/ability numbers to `balance/balance-default.ts`. Cover learning, casting and text in `tests/ability-registry.test.ts`.
+- **Ability with a hook:** Make the same definition and Balance changes, then register behavior in `abilities/ability-default-hooks.ts` under the appropriate hook name. Add a focused assertion to `tests/ability-registry.test.ts`; use `tests/ai-balance.test.ts` or `tests/visual-events.test.ts` when the AI or visuals are affected.
+- **Map:** Add a named `MapDefinition` and registry entry in `maps/maps.ts`. It can be selected only through `MatchSettings`; the setup UI has no Map picker. Cover its layout, lanes, sites and spawns in `tests/map.test.ts`; add a `tests/structure-sites.test.ts` case if its sites affect building behavior.
+- **Balance:** Add a named definition to `BALANCES` in `balance/balance.ts` (or extend the default in `balance/balance-default.ts`). It can be selected only through `MatchSettings`; the setup UI has no Balance picker. Change `balance/balance.ts` only when the schema/normalization changes. Cover selection and changed rules in `tests/balance.test.ts` and, if Match validation is involved, `tests/match.test.ts`.
+
+### Regression rule
+
+Keep `tests/replay.test.ts` and `tests/replay/baseline.json` byte-identical for refactors. The replay pins stable solo, multiplayer and combat scenarios; add focused tests that pin behavior the replay cannot see. Update the baseline only for an intentional rules change, never to make a structural move pass.

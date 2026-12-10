@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld } from '../src/game/world';
+import { createWorld } from '../src/game/core';
 import { MAPS } from '../src/game/maps';
 const MAP = MAPS.default;
-import { supportReason, useSupport } from '../src/game/support';
+import { supportReason, useSupport } from '../src/game/economy';
 import { homeStructure } from '../src/game/structures';
 test('an enemy keep prevents field resupply even without defending troops', () => {
   const w = createWorld(), p = w.players[0], h = w.units.find(u => u.team === 0 && u.kind === 'hero')!, keep = w.units.find(u => u.team === 1 && u.kind === 'base')!;

@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createWorld } from '../src/game/world';
-import { TEAMS } from '../src/game/config';
+import { createWorld, TEAMS } from '../src/game/core';
 import { Minimap } from '../src/ui/minimap';
 
 function drawMinimap(world: ReturnType<typeof createWorld>) {

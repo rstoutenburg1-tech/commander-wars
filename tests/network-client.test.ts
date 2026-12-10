@@ -1,12 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { NetworkClient, reconcileEffects, websocketUrl } from '../src/network/client';
-import { createWorld } from '../src/game/world';
-import { defaultSettings } from '../src/game/match';
-import { applyAction } from '../src/game/actions';
+import { createWorld, defaultSettings, applyAction, type World, step } from '../src/game/core';
 import type { LobbyState, ServerMessage } from '../src/network/protocol';
-import type { World } from '../src/game/types';
-import { step } from '../src/game/simulation';
 
 test('public lobby endpoints use secure sockets and preserve custom server paths', () => {
   assert.equal(websocketUrl(undefined, 'https://game.example/play?room=ABC'), 'wss://game.example/ws');

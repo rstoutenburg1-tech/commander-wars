@@ -1,8 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld } from '../src/game/world';
-import { command } from '../src/game/commands';
-import { setSelectionFormation, selectedRegiments } from '../src/game/formations';
+import { createWorld, command } from '../src/game/core';
+import { setSelectionFormation, selectedRegiments } from '../src/game/combat';
 
 test('quick formation change preserves an existing attack order and target', () => {
   const w = createWorld(), troops = w.units.filter(u => u.team === 0 && u.kind === 'footman'), ids = new Set(troops.map(u => u.id));

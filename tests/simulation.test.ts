@@ -1,19 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, spawn } from '../src/game/world.ts';
-import { step } from '../src/game/simulation.ts';
-import { stepEconomy, startKeepUpgrade, startStructureUpgrade } from '../src/game/economy.ts';
-import { kill, damageUnit, stepCombat } from '../src/game/combat.ts';
-import { progressHero } from '../src/game/hero.ts';
-import { command, commandRegiment } from '../src/game/commands.ts';
-import { formationSlot, stepRegiments } from '../src/game/formations.ts';
-import { cast } from '../src/game/abilities.ts';
-import { merchant, startCraft, stepObjectives, inSafeZone } from '../src/game/objectives.ts';
-import { MAPS } from '../src/game/maps.ts';
+import { createWorld, spawn, step, command, commandRegiment, stepObjectives, route, walkable, moveOnMap } from '../src/game/core';
+import { stepEconomy, startKeepUpgrade, startStructureUpgrade } from '../src/game/economy';
+import { kill, damageUnit, stepCombat, formationSlot, stepRegiments } from '../src/game/combat';
+import { progressHero } from '../src/game/units';
+import { cast, trainSkill, skillPoints, skillReason, grantLevelPoints } from '../src/game/abilities';
+import { merchant, startCraft, inMerchantZone } from '../src/game/items';
+import { MAPS } from '../src/game/maps';
 const MAP = MAPS.default;
-import { route, walkable, moveOnMap } from '../src/game/navigation.ts';
-import { trainSkill, skillPoints, skillReason, grantLevelPoints } from '../src/game/skills.ts';
-import { homeStructure, selectedStructure } from '../src/game/structures.ts';
+import { homeStructure, selectedStructure } from '../src/game/structures';
 
 test('automatic spawning pays for each unit, respects reserve, never creates debt', () => {
   const w = createWorld(), p = w.players[0];
@@ -101,7 +96,7 @@ test('merchant blocks combat, allows trade, and heroes can leave the safe zone',
   hero.hp = 300; enemy.x = 2; enemy.z = MAP.merchant.z;
   damageUnit(w, hero, enemy, 100); assert.equal(hero.hp, 300);
   const gold = w.players[0].gold; assert.equal(merchant(w, 'buy'), true); assert.equal(w.players[0].gold, gold - 90);
-  stepCombat(w, 3); assert.equal(inSafeZone(hero, MAP), false);
+  stepCombat(w, 3); assert.equal(inMerchantZone(hero, MAP), false);
 });
 test('crafting requires workshop, charges once, equips after five seconds', () => {
   const w = createWorld(), p = w.players[0]; p.wood = 100; p.ore = 100;

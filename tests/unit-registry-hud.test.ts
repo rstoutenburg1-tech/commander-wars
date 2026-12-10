@@ -1,8 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld } from '../src/game/world';
-import { commandCard } from '../src/game/command-card';
-import { troopRoleDescription } from '../src/game/balance-text';
+import { createWorld, commandCard } from '../src/game/core';
+import { troopRoleDescription } from '../src/game/balance';
 import { HUD } from '../src/ui/bottom-hud';
 
 function productionMarkup(world: ReturnType<typeof createWorld>) {

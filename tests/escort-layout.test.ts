@@ -1,11 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, spawn } from '../src/game/world';
-import { command, commandRegiment } from '../src/game/commands';
-import { stepRegiments } from '../src/game/formations';
-import { stepCombat } from '../src/game/combat';
-import { escortOffset } from '../src/game/regiment-movement';
-import type { Formation } from '../src/game/types';
+import { createWorld, spawn, command, commandRegiment } from '../src/game/core';
+import { stepRegiments, stepCombat, escortOffset, type Formation } from '../src/game/combat';
 
 function setup(counts: number[], formation: Formation = 'line') {
   const w = createWorld();

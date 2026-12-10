@@ -2,15 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import { BALANCES, registerBalance } from '../src/game/balance';
-import { commandCard } from '../src/game/command-card';
+import { commandCard, createWorld, spawn, defaultSettings, command, applyAction } from '../src/game/core';
 import { stepCombat } from '../src/game/combat';
-import { isRangedTroop, isTroop, trainableTroopKinds, troopKinds, type TroopKind } from '../src/game/config';
+import { isRangedTroopDefinition, isTroopDefinition, trainableTroopKinds, troopKinds, type TroopKind, registerUnitDefinition, unitDefinition, unitHudInfo } from '../src/game/units';
 import { stepEconomy } from '../src/game/economy';
-import { registerUnitDefinition, unitDefinition, unitHudInfo } from '../src/game/unit-registry';
-import { createWorld, spawn } from '../src/game/world';
-import { defaultSettings } from '../src/game/match';
-import { command } from '../src/game/commands';
-import { applyAction } from '../src/game/actions';
 import { createAssetTroop } from '../src/view/cartoon-models';
 import { assetForKind } from '../src/view/graphics';
 import { Battlefield } from '../src/view/cartoon-battlefield';
@@ -73,8 +68,8 @@ test('a registered troop can be trained, ordered, fight, render, and appear in u
     const trained = world.units.find(unit => unit.team === 0 && unit.kind === kind);
     assert.equal(world.units.filter(unit => unit.team === 0 && unit.kind === kind).length, before + 1);
     assert.ok(trained);
-    assert.equal(isTroop(kind), true);
-    assert.equal(isRangedTroop(kind), false);
+    assert.equal(isTroopDefinition(kind), true);
+    assert.equal(isRangedTroopDefinition(kind), false);
 
     const enemy = spawn(world, 1, 'footman', { x: trained.x, z: trained.z + 1 });
     command(world, new Set([trained.id]), 'attack', undefined, enemy.id, [], 0);

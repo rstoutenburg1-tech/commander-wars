@@ -1,9 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, spawn } from '../src/game/world';
+import { createWorld, spawn } from '../src/game/core';
 import { damageUnit, ordinaryAttackModifier, stepCombat } from '../src/game/combat';
-import { refreshStats } from '../src/game/hero';
-import { type Kind } from '../src/game/config';
+import { refreshStats, type Kind } from '../src/game/units';
 import { BALANCES } from '../src/game/balance';
 
 function attack(kind: Kind, target: Kind, siege = false) {

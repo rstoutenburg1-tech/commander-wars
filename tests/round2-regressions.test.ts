@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld } from '../src/game/world';
+import { createWorld } from '../src/game/core';
 import { kill } from '../src/game/combat';
 import { resourceIncome, startStructureUpgrade, stepEconomy, stepTerritory } from '../src/game/economy';
 import { stepAI } from '../src/game/ai';

@@ -1,7 +1,5 @@
-import type { MatchSettings } from '../game/match';
-import type { Effect, World } from '../game/types';
-import type { ClientMessage, GameAction, LobbyState, ServerMessage } from './protocol';
-import { applyAction } from '../game/actions';
+import { applyAction, type MatchSettings, type Effect, type World, type GameAction } from '../game/core';
+import type { ClientMessage, LobbyState, ServerMessage } from './protocol';
 import { effectIdentity, SnapshotPlayback } from './playback';
 import { SnapshotDecoder } from './delta';
 import { MovementPredictor } from './prediction';

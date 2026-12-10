@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import type { Effect } from '../game/types';
-import { abilityDefinition, hasAbilityDefinition } from '../game/ability-registry';
+import type { Effect } from '../game/core';
+import { abilityDefinition, hasAbilityDefinition } from '../game/abilities';
 import { CartoonArt } from './cartoon-art';
 
 interface Particle { mesh: THREE.Object3D; angle: number; distance: number; height: number; speed: number }

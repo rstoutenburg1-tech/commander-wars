@@ -1,13 +1,8 @@
 import assert from 'node:assert/strict';
-import { applyAction, type GameAction } from '../../src/game/actions.ts';
-import { MAPS } from '../../src/game/maps.ts';
+import { applyAction, type GameAction, defaultSettings, step, createWorld, spawn, type World } from '../../src/game/core';
+import { MAPS } from '../../src/game/maps';
 const MAP = MAPS.default;
-import { gatePosition } from '../../src/game/gates.ts';
-import { defaultSettings } from '../../src/game/match.ts';
-import { step } from '../../src/game/simulation.ts';
-import { createWorld, spawn } from '../../src/game/world.ts';
-import { homeStructure } from '../../src/game/structures.ts';
-import type { World } from '../../src/game/types.ts';
+import { gatePosition, homeStructure } from '../../src/game/structures';
 
 const STEP = 0.05;
 const DURATION = 170;

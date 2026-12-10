@@ -1,13 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, spawn } from '../src/game/world';
+import { createWorld, spawn, stepObjectives } from '../src/game/core';
 import { stepAI } from '../src/game/ai';
 import { stepEconomy } from '../src/game/economy';
-import { homeStructure, playerStructureLevel } from '../src/game/structures';
-import { stepGates } from '../src/game/gates';
-import { stepObjectives } from '../src/game/objectives';
-import { progressHero } from '../src/game/hero';
-import { isTroop } from '../src/game/config';
+import { homeStructure, playerStructureLevel, stepGates } from '../src/game/structures';
+import { progressHero, isTroopDefinition } from '../src/game/units';
 import { MAPS } from '../src/game/maps';
 const MAP = MAPS.default;
 
@@ -97,7 +94,7 @@ test('attacking bots place ranged regiments behind infantry and cavalry on a fla
 test('AI resupply heals a withdrawn army and waits when an enemy remains nearby', () => {
   const w = createWorld(), p = developed(w, 2); w.time = 100;
   const hero = w.units.find(u => u.team === 2 && u.kind === 'hero')!;
-  const troops = w.units.filter(u => u.team === 2 && isTroop(u.kind));
+  const troops = w.units.filter(u => u.team === 2 && isTroopDefinition(u.kind));
   for (const u of troops) u.hp = u.maxHp * .5;
   stepAI(w, .05);
   assert.ok(troops.every(u => u.hp > u.maxHp * .5));
@@ -131,7 +128,7 @@ test('twenty-minute bot economy sustains replacements and advances material prod
     w.time = second;
     if (second >= 240 && second % 30 === 0) {
       for (const team of [1, 2, 3]) {
-        const lost = new Set(w.units.filter(u => u.team === team && isTroop(u.kind)).slice(0, 4).map(u => u.id));
+        const lost = new Set(w.units.filter(u => u.team === team && isTroopDefinition(u.kind)).slice(0, 4).map(u => u.id));
         w.units = w.units.filter(u => !lost.has(u.id));
       }
     }
@@ -142,7 +139,7 @@ test('twenty-minute bot economy sustains replacements and advances material prod
     assert.ok(p.tier >= 3, `team ${p.id} stalled at keep ${p.tier}`);
     assert.ok(playerStructureLevel(w, p.id, 'forest') >= 2 && playerStructureLevel(w, p.id, 'quarry') >= 2 && playerStructureLevel(w, p.id, 'goldmine') >= 2);
     assert.equal(p.level, 1); assert.equal(p.highestLevel, 1);
-    const army = w.units.filter(u => u.team === p.id && isTroop(u.kind));
+    const army = w.units.filter(u => u.team === p.id && isTroopDefinition(u.kind));
     assert.ok(army.length >= w.balance.rules.ai.minAttackArmy && army.length <= w.balance.rules.armyCap);
     assert.ok(new Set(army.map(u => u.kind)).size >= 2);
   }

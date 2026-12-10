@@ -1,6 +1,4 @@
-import { applyAction, type GameAction } from '../game/actions';
-import { step } from '../game/simulation';
-import type { Unit, World } from '../game/types';
+import { applyAction, step, type GameAction, type Unit, type World } from '../game/core';
 
 interface Pose { x: number; z: number; facing: number; garrison?: number }
 const MAX_LEAD_TICKS = 8;

@@ -1,13 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, spawn } from '../src/game/world';
-import { command, commandRegiment } from '../src/game/commands';
-import { stepRegiments, setSelectionFormation, gatherArmy } from '../src/game/formations';
-import { stepCombat } from '../src/game/combat';
-import { stepEconomy } from '../src/game/economy';
-import { captureTerritory } from '../src/game/territories';
-import { stepTerritory } from '../src/game/economy';
-import { distance } from '../src/game/math';
+import { createWorld, spawn, command, commandRegiment, distance } from '../src/game/core';
+import { stepRegiments, setSelectionFormation, gatherArmy, stepCombat } from '../src/game/combat';
+import { stepEconomy, stepTerritory } from '../src/game/economy';
+import { captureTerritory } from '../src/game/structures';
 
 function setup() {
   const w = createWorld();

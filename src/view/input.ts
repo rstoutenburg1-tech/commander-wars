@@ -1,16 +1,8 @@
-import type { World, Unit, Formation, Order, Point } from '../game/types';
-import { isTroop } from '../game/config';
-import { applyAction, type GameAction } from '../game/actions';
-import { localPlayer, enemies } from '../game/match';
-import { commandCard, GRID_KEYS, type Command, type CommandSlot, type GridKey, type PanelId } from '../game/command-card';
-import { orderGroups, planOrderRequest, regimentMembers, unitsInRect } from '../game/selection';
-import { selectedRegiments } from '../game/formations';
-import { canGarrison, gatePosition } from '../game/gates';
-import { distance } from '../game/math';
-import type { Battlefield } from './battlefield';
-import { hasUnitFlag, isArmyUnit } from '../game/unit-registry';
-import { structureIdsForRole, type StructureId } from '../game/structure-registry';
-import { hasTerritoryPanel } from '../game/structures';
+import { applyAction, commandCard, distance, enemies, GRID_KEYS, localPlayer, orderGroups, planOrderRequest, regimentMembers, unitsInRect, type Command, type CommandSlot, type GameAction, type GridKey, type Order, type PanelId, type Point, type Unit, type World } from '../game/core';
+import { selectedRegiments, type Formation } from '../game/combat';
+import { isTroopDefinition, hasUnitFlag, isArmyUnit } from '../game/units';
+import { canGarrison, gatePosition, structureIdsForRole, hasTerritoryPanel, type StructureId } from '../game/structures';
+import type { Battlefield } from './cartoon-battlefield';
 
 /** A command waiting for a left-click on the battlefield. */
 export type Targeting = 'move' | 'attackMove';
@@ -276,7 +268,7 @@ export class Input {
   escortHero(all = false) {
     if (!this.w.units.some(u => u.team === this.team && hasUnitFlag(u.kind, 'hero') && u.hp > 0)) return;
     this.refreshSelection();
-    const troops = this.w.units.filter(u => this.selected.has(u.id) && u.team === this.team && isTroop(u.kind) && u.garrison === undefined);
+    const troops = this.w.units.filter(u => this.selected.has(u.id) && u.team === this.team && isTroopDefinition(u.kind) && u.garrison === undefined);
     if (all || !troops.length && !this.regiments.size) { this.dispatch({ type: 'escort', ids: [...this.selected], all: true }); return; }
     const indices = new Set([...this.regiments, ...troops.map(u => u.regiment)]);
     this.dispatch({ type: 'escort', ids: [...this.selected], regiments: [...indices] });
@@ -314,7 +306,7 @@ export class Input {
       for (const u of unitsInRect(w.units, this.team, r, u => this.view.screen(u), soldier.kind)) this.selected.add(u.id);
       this.selectionView = 'selection'; return;
     }
-    if (soldier && doubled && isTroop(soldier.kind)) { this.selectRegiment(soldier.regiment, shift); return; }
+    if (soldier && doubled && isTroopDefinition(soldier.kind)) { this.selectRegiment(soldier.regiment, shift); return; }
     if (shift && soldier) {
       // Shift+click toggles soldiers in and out of the current group.
       this.regiments.clear(); this.activeRegiment = null;
@@ -401,7 +393,7 @@ export class Input {
   }
   assignRegiment(index: number) {
     if (index < 0 || index >= this.w.balance.rules.regimentCount) return;
-    const troops = this.w.units.filter(u => this.selected.has(u.id) && u.team === this.team && isTroop(u.kind) && u.garrison === undefined);
+    const troops = this.w.units.filter(u => this.selected.has(u.id) && u.team === this.team && isTroopDefinition(u.kind) && u.garrison === undefined);
     if (!troops.length) return;
     this.dispatch({ type: 'assign', ids: troops.map(u => u.id), index });
     this.regiments.clear(); this.regiments.add(index); this.activeRegiment = index;

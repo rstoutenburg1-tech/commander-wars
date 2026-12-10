@@ -3,17 +3,16 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import * as THREE from 'three';
-import { Kind, TEAMS } from '../src/game/config';
-import type { StructureId } from '../src/game/structure-registry';
+import { type Kind, unitDefinitions } from '../src/game/units';
+import { TEAMS, walkable } from '../src/game/core';
+import type { StructureId } from '../src/game/structures';
 import { cloneRuntimeModel, mergeSkinnedMeshes } from '../src/view/asset-loader';
 import { freezeStaticObject } from '../src/view/static-scene';
 import { setSelectionEmissive, setSelectionLift } from '../src/view/selection-material';
 import { createAssetBuilding, createAssetGate, createAssetTroop, createBoss, createCavalry } from '../src/view/cartoon-models';
 import { collectMeshCandidates, collectVisiblePickableMeshes } from '../src/view/picking';
 import { MAPS } from '../src/game/maps';
-import { walkable } from '../src/game/navigation';
 import { animationClip, assetForStructure, assetForKeep, assetForKind, characterPropNodes, GATE_ASSETS, horseAnimationClip, HORSE_MODEL_SCALE, HORSE_YAW_CORRECTION, QUALITY, teamColour } from '../src/view/graphics';
-import { unitDefinitions } from '../src/game/unit-registry';
 
 test('every gameplay kind has an explicit runtime asset mapping', () => {
   const kinds: Kind[] = ['hero', 'footman', 'archer', 'musketeer', 'knight', 'base', 'boss', 'gate'];

@@ -1,4 +1,4 @@
-import type { Effect, World } from '../game/types';
+import type { Effect, World } from '../game/core';
 import { BALANCES } from '../game/balance';
 import { cloneMap, MAPS } from '../game/maps';
 

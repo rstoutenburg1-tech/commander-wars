@@ -1,7 +1,6 @@
-import { trainableTroopKinds } from '../game/config';
-import { troopRoleDescription } from '../game/balance-text';
-import type { Balance } from '../game/balance';
-import type { Quality } from '../view/battlefield';
+import { trainableTroopKinds } from '../game/units';
+import { troopRoleDescription, type Balance } from '../game/balance';
+import type { Quality } from '../view/cartoon-battlefield';
 
 export type MenuTab = 'controls' | 'tips' | 'graphics' | 'match';
 const TABS: [MenuTab, string][] = [['controls', 'Controls'], ['tips', 'Tips'], ['graphics', 'Graphics'], ['match', 'Match']];

@@ -1,18 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld } from '../src/game/world';
+import { createWorld, stepObjectives, spawn, command } from '../src/game/core';
 import { homeStructure } from '../src/game/structures';
 import { MAPS } from '../src/game/maps';
 const MAP = MAPS.default;
-import { equipItem, grantItem, unequipItem, buyItem, buyConsumable, sellItem, maxMana, startCraft, trainHero, abilityRank } from '../src/game/items';
-import { stepObjectives } from '../src/game/objectives';
-import { cast } from '../src/game/abilities';
-import { damageUnit, stepCombat } from '../src/game/combat';
-import { learnedAbilities } from '../src/game/hotkeys';
-import { spawn } from '../src/game/world';
-import { gatherArmy, stepRegiments } from '../src/game/formations';
-import { command } from '../src/game/commands';
-import { trainSkill, skillPoints, grantLevelPoints } from '../src/game/skills';
+import { equipItem, grantItem, unequipItem, buyItem, buyConsumable, sellItem, startCraft, trainHero } from '../src/game/items';
+import { abilityRank, cast, learnedAbilities, trainSkill, skillPoints, grantLevelPoints } from '../src/game/abilities';
+import { maxMana } from '../src/game/units';
+import { damageUnit, stepCombat, gatherArmy, stepRegiments } from '../src/game/combat';
 test('equipment slots apply real bonuses, replace gear without stacking, and unequip cleanly', () => {
   const w = createWorld(), p = w.players[0], h = w.units.find(u => u.team === 0 && u.kind === 'hero')!;
   const base = h.meleeDamage; grantItem(w, 0, 'sword'); assert.equal(h.meleeDamage, base + 40);

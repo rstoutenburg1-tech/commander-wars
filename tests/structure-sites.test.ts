@@ -1,11 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld } from '../src/game/world';
-import { defaultSettings } from '../src/game/match';
+import { createWorld, defaultSettings, commandCard } from '../src/game/core';
 import { cloneMap, MAPS, registerMap } from '../src/game/maps';
 import { selectedStructure } from '../src/game/structures';
 import { startStructureUpgrade, resourceIncome, stepEconomy } from '../src/game/economy';
-import { commandCard } from '../src/game/command-card';
 import { structureHudState } from '../src/ui/structure-display';
 
 test('one additional map Structure Site can be built, upgraded, shown in the HUD and counted in income', t => {

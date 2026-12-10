@@ -8,10 +8,10 @@ import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { WebSocket } from 'ws';
 import { createGameServer, type GameServerOptions } from '../server/index.ts';
-import { defaultSettings } from '../src/game/match.ts';
+import { defaultSettings } from '../src/game/core';
 import type { ClientMessage, ServerMessage } from '../src/network/protocol.ts';
 import { SnapshotDecoder, quantize } from '../src/network/delta.ts';
-import { BALANCES, registerBalance, type Balance } from '../src/game/balance.ts';
+import { BALANCES, registerBalance, type Balance } from '../src/game/balance';
 
 class Peer {
   readonly messages: ServerMessage[] = [];

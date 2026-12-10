@@ -1,10 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld } from '../src/game/world';
-import { step } from '../src/game/simulation';
-import { defaultSettings } from '../src/game/match';
+import { createWorld, step, defaultSettings, type World } from '../src/game/core';
 import { applyPatch, diff, quantize, SnapshotDecoder, SnapshotEncoder, type Json } from '../src/network/delta';
-import type { World } from '../src/game/types';
 
 function aiMatch() {
   const settings = defaultSettings(); settings.slots.forEach(slot => { if (slot.controller !== 'closed') slot.controller = 'ai'; });

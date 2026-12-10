@@ -1,13 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, spawn } from '../src/game/world';
-import { command, commandRegiment } from '../src/game/commands';
-import { stepRegiments, setSelectionFormation } from '../src/game/formations';
-import { stepCombat } from '../src/game/combat';
-import { isRangedTroop, type TroopKind } from '../src/game/config';
-import { distance } from '../src/game/math';
-import { gatePosition, gateSide } from '../src/game/gates';
-import type { Formation, Point } from '../src/game/types';
+import { createWorld, spawn, command, commandRegiment, distance, type Point } from '../src/game/core';
+import { stepRegiments, setSelectionFormation, stepCombat, type Formation } from '../src/game/combat';
+import { isRangedTroopDefinition, type TroopKind } from '../src/game/units';
+import { gatePosition, gateSide } from '../src/game/structures';
 import { MAPS } from '../src/game/maps';
 
 function setup() {
@@ -26,7 +22,7 @@ for (const formation of ['line', 'wall', 'wedge'] as Formation[]) {
       for (let i = 0; i < rangedCount; i++) spawn(w, 0, i % 2 ? 'archer' : 'musketeer', { x: i * 2, z: -15 });
       for (let i = 0; i < meleeCount; i++) spawn(w, 0, i % 2 ? 'footman' : 'knight', { x: i * 2, z: -10 });
       commandRegiment(w, 0, 0, 'move', { x: 15, z: 25 }); r.facing = facing; stepRegiments(w, .05);
-      const front = w.units.filter(u => !isRangedTroop(u.kind)), rear = w.units.filter(u => isRangedTroop(u.kind));
+      const front = w.units.filter(u => !isRangedTroopDefinition(u.kind)), rear = w.units.filter(u => isRangedTroopDefinition(u.kind));
       assert.ok(Math.min(...front.map(u => forward(u.goal, facing))) - Math.max(...rear.map(u => forward(u.goal, facing))) >= w.balance.formations[formation].spacing - 1e-6);
       assert.equal(new Set(w.units.map(u => `${u.goal.x}:${u.goal.z}`)).size, w.units.length, 'all troops have distinct slots');
     }

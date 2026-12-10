@@ -1,8 +1,6 @@
 import * as THREE from 'three';
-import { TEAMS } from '../game/config';
+import { TEAMS, clamp, type Effect, type Point, type Unit, type World, type Structure, type Gate } from '../game/core';
 import type { MapDefinition } from '../game/maps';
-import type { Effect, Point, Unit, World, Structure, Gate } from '../game/types';
-import { clamp } from '../game/math';
 import { CartoonArt } from './cartoon-art';
 import { createAssetBuilding, createAssetGate, createAssetTroop, createBoss, createCavalry, poseCavalryRider, syncCavalryMount, type UnitRig } from './cartoon-models';
 import { type RuntimeAssets } from './asset-loader';
@@ -12,11 +10,9 @@ import { CartoonEffects, type EffectView } from './cartoon-effects';
 import { freezeStaticObject } from './static-scene';
 import { setSelectionLift } from './selection-material';
 import { collectMeshCandidates, collectVisiblePickableMeshes } from './picking';
-import { STRUCTURES } from '../game/structure-registry';
-import { hasUnitFlag, unitDefinition } from '../game/unit-registry';
-import { auraRingData } from '../game/aura';
-import type { AuraRingData } from '../game/aura';
-import { hasTerritoryPanel } from '../game/structures';
+import { hasUnitFlag, unitDefinition, unitDefinitionWithFlag, type UnitModelType } from '../game/units';
+import { auraRingData, type AuraRingData } from '../game/abilities';
+import { STRUCTURES, hasTerritoryPanel } from '../game/structures';
 
 interface UnitView {
   root: THREE.Group; pickCandidates: THREE.Mesh[]; ring: THREE.Mesh; bar: THREE.Group; fill: THREE.Mesh; rig?: UnitRig; state: string; label?: THREE.Sprite;
@@ -253,17 +249,24 @@ export class Battlefield {
   private createUnit(u: Unit, w: World, gate?: Gate): UnitView {
     const definition = unitDefinition(u.kind), modelSpec = definition.model;
     const root = new THREE.Group(); root.userData.id = u.id;
-    let model: THREE.Group, rig: UnitRig | undefined;
-    if (modelSpec.type === 'keep') { const choice = assetForKeep(w.players[u.team].tier); model = createAssetBuilding(this.assets!, choice.asset, u.team, 4.5, choice.props); }
-    else if (modelSpec.type === 'gate') model = createAssetGate(this.assets!, gate!.open, u.team, gate!.tower);
-    else { rig = definition.flags.boss ? createBoss(this.assets!, u) : definition.flags.mounted ? createCavalry(this.assets!, u) : createAssetTroop(this.assets!, u); model = rig.root; }
-    root.add(model); model.updateMatrixWorld(true); root.userData.shadowClass = modelSpec.type === 'character' ? 'unit' : 'building';
+    const modelBuilders: Record<UnitModelType, () => { model: THREE.Group; rig?: UnitRig }> = {
+      character: () => { const rig = definition.flags.boss ? createBoss(this.assets!, u) : definition.flags.mounted ? createCavalry(this.assets!, u) : createAssetTroop(this.assets!, u); return { model: rig.root, rig }; },
+      keep: () => { const choice = assetForKeep(w.players[u.team].tier); return { model: createAssetBuilding(this.assets!, choice.asset, u.team, 4.5, choice.props) }; },
+      gate: () => ({ model: createAssetGate(this.assets!, gate!.open, u.team, gate!.tower) }),
+    };
+    const { model, rig } = modelBuilders[modelSpec.type]();
+    root.add(model); model.updateMatrixWorld(true); root.userData.shadowClass = ({ character: 'unit', keep: 'building', gate: 'building' } satisfies Record<UnitModelType, 'unit' | 'building'>)[modelSpec.type];
     root.traverse(object => { if (object instanceof THREE.Mesh) { object.castShadow = root.userData.shadowClass === 'building' || this.quality === 'high'; object.receiveShadow = true; } });
     root.traverse(object => { if (object instanceof THREE.Mesh) object.frustumCulled = true; });
-    if (modelSpec.type === 'gate') this.art.shadow(root, modelSpec.shadowRadius ?? 13, 2.2);
-    else if (modelSpec.type === 'keep') this.art.shadow(root, modelSpec.shadowRadius ?? 5.9);
-    else if (modelSpec.shadowRadius !== undefined) this.art.shadow(root, modelSpec.shadowRadius);
-    else { const disc = new THREE.Mesh(this.teamDiscGeometry, this.teamDiscMaterials[u.team] ?? this.teamDiscMaterials[0]); disc.name = 'team_disc'; disc.rotation.x = -Math.PI / 2; disc.position.y = 0.11; disc.scale.setScalar(modelSpec.discScale ?? 0.8); root.add(disc); }
+    const shadowBuilders: Record<UnitModelType, () => void> = {
+      character: () => {
+        if (modelSpec.shadowRadius !== undefined) this.art.shadow(root, modelSpec.shadowRadius);
+        else { const disc = new THREE.Mesh(this.teamDiscGeometry, this.teamDiscMaterials[u.team] ?? this.teamDiscMaterials[0]); disc.name = 'team_disc'; disc.rotation.x = -Math.PI / 2; disc.position.y = 0.11; disc.scale.setScalar(modelSpec.discScale ?? 0.8); root.add(disc); }
+      },
+      keep: () => this.art.shadow(root, modelSpec.shadowRadius!),
+      gate: () => this.art.shadow(root, modelSpec.shadowRadius!, modelSpec.shadowHeight!),
+    };
+    shadowBuilders[modelSpec.type]();
     const ring = this.selectionRing(w.balance.stats[definition.statsKey].radius * (modelSpec.ringScale ?? 1.55)); root.add(ring);
     const modelBounds = new THREE.Box3().setFromObject(model);
     const bar = new THREE.Group(); bar.userData.dynamic = true; bar.userData.pickable = false; bar.name = 'health_bar'; bar.position.y = Number.isFinite(modelBounds.max.y) ? modelBounds.max.y + 0.35 : 3;
@@ -317,7 +320,7 @@ export class Battlefield {
     root.traverse(object => { if (object instanceof THREE.Mesh) { object.castShadow = true; object.receiveShadow = true; } });
     root.traverse(object => { if (object instanceof THREE.Mesh) object.frustumCulled = true; });
     const ring = this.selectionRing(5.3); root.add(ring);
-    const hud = unitDefinition('base').hud;
+    const hud = unitDefinitionWithFlag('keep').hud;
     const label = this.makeLabel(hud.claimedTerritoryLabel ?? 'CLAIMED OUTPOST', 7.5);
     label.position.set(0, hud.claimedTerritoryLabelHeight ?? 5.85, 0); root.add(label);
     this.scene.add(root); this.freezeStatic(root);
@@ -455,10 +458,10 @@ export class Battlefield {
       }
       if (!v) { v = this.createUnit(u, w, gate); this.views.set(u.id, v); }
       this.visibilityPoint.set(u.x, 1, u.z);
-      const modelType = unitDefinition(u.kind).model.type, staticUnit = modelType !== 'character';
+      const modelSpec = unitDefinition(u.kind).model, modelType = modelSpec.type, staticUnit = modelType !== 'character';
       const visible = staticUnit || this.frustum.planes.every(plane => plane.distanceToPoint(this.visibilityPoint) >= -18);
       if (staticUnit) {
-        if (!v.root.userData.staticTransform) { v.root.position.set(u.x, 0.24, u.z); if (modelType === 'gate') v.root.rotation.y = u.facing; this.freezeStatic(v.root); v.root.userData.staticTransform = true; }
+        if (!v.root.userData.staticTransform) { v.root.position.set(u.x, 0.24, u.z); if (modelSpec.rotateWithFacing) v.root.rotation.y = u.facing; this.freezeStatic(v.root); v.root.userData.staticTransform = true; }
       } else if (visible) {
         v.root.visible = true; v.root.matrixAutoUpdate = true; v.root.matrixWorldAutoUpdate = true; v.root.position.set(u.x, u.garrison !== undefined ? 6.76 : 0.24, u.z); v.root.rotation.y = u.facing; v.root.updateMatrix();
       } else {

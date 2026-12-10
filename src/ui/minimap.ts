@@ -1,7 +1,6 @@
-import { TEAMS } from '../game/config';
-import type { Point, World } from '../game/types';
-import type { Battlefield } from '../view/battlefield';
-import { hasUnitFlag } from '../game/unit-registry';
+import { TEAMS, type Point, type World } from '../game/core';
+import type { Battlefield } from '../view/cartoon-battlefield';
+import { hasUnitFlag } from '../game/units';
 import { hasTerritoryPanel } from '../game/structures';
 export class Minimap {
   readonly canvas = document.createElement('canvas');

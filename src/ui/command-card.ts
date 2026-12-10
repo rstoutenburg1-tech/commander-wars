@@ -1,4 +1,4 @@
-import { GRID_KEYS, type CommandSlot, type GridKey } from '../game/command-card';
+import { GRID_KEYS, type CommandSlot, type GridKey } from '../game/core';
 import type { Input } from '../view/input';
 import { escapeHtml, type Tooltip } from './tooltip';
 

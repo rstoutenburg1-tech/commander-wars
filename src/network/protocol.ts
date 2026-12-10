@@ -1,8 +1,5 @@
-import type { MatchSettings } from '../game/match';
-import type { Effect } from '../game/types';
+import type { MatchSettings, Effect, GameAction } from '../game/core';
 import type { Patch, WorldSnapshot } from './delta';
-import type { GameAction } from '../game/actions';
-export type { GameAction } from '../game/actions';
 export interface LobbyMember { id: string; seat: number; name: string; ready: boolean; connected: boolean }
 export interface LobbyState {
   code: string; hostId: string; phase: 'lobby' | 'playing' | 'finished';

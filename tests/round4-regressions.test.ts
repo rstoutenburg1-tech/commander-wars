@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createWorld } from '../src/game/world';
+import { createWorld } from '../src/game/core';
 import { BALANCES } from '../src/game/balance';
 import { kill } from '../src/game/combat';
-import { captureTerritory } from '../src/game/territories';
+import { captureTerritory } from '../src/game/structures';
 import { Input } from '../src/view/input';
-import type { PickTarget } from '../src/view/cartoon-battlefield';
-import { claimedKeepOwners } from '../src/view/cartoon-battlefield';
+import { type PickTarget, claimedKeepOwners } from '../src/view/cartoon-battlefield';
 
 function inputFor(w: ReturnType<typeof createWorld>, team: number, target: PickTarget | (() => PickTarget), camera?: { zoom: number; center: { x: number; z: number } }): Input {
   w.localPlayer = team;

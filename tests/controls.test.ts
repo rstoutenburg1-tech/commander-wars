@@ -1,15 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, spawn } from '../src/game/world';
-import { applyAction } from '../src/game/actions';
-import { groupDestinations, orderGroups, planOrderRequest, unitsInRect } from '../src/game/selection';
-import { cardKind, commandCard, GRID_KEYS, nextEngagement, nextPriority } from '../src/game/command-card';
-import { selectedStructure } from '../src/game/structures';
-import { grantLevelPoints, trainSkill } from '../src/game/skills';
-import { captureTerritory } from '../src/game/territories';
+import { createWorld, spawn, applyAction, groupDestinations, orderGroups, planOrderRequest, unitsInRect, cardKind, commandCard, GRID_KEYS, nextEngagement, nextPriority } from '../src/game/core';
+import { selectedStructure, captureTerritory, type StructureId } from '../src/game/structures';
+import { grantLevelPoints, trainSkill } from '../src/game/abilities';
 import { structureHudState, structureSelectionHudState, territoryHudState } from '../src/ui/structure-display';
 import { territoryPanel } from '../src/ui/territory-panels';
-import type { StructureId } from '../src/game/structure-registry';
 
 const footmen = (w: ReturnType<typeof createWorld>) => w.units.filter(u => u.team === 0 && u.kind === 'footman');
 

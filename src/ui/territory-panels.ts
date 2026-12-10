@@ -1,11 +1,6 @@
-import { TEAMS } from '../game/config';
-import type { World } from '../game/types';
-import { localPlayer } from '../game/match';
-import { distance } from '../game/math';
-import { gatePosition, canGarrison, towerReason } from '../game/gates';
+import { TEAMS, localPlayer, distance, type World } from '../game/core';
+import { gatePosition, canGarrison, towerReason, hasTerritoryPanel, structureName, territoryStructures, STRUCTURES } from '../game/structures';
 import { structureUpgradeReason } from '../game/economy';
-import { hasTerritoryPanel, structureName, territoryStructures } from '../game/structures';
-import { STRUCTURES } from '../game/structure-registry';
 const text = (id: string, value: string) => { const e = document.getElementById(id); if (e && e.textContent !== value) e.textContent = value; };
 export function gatePanel(w: World, site: number) {
   const gates = w.balance.gates;

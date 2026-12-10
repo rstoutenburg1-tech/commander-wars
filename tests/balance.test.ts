@@ -3,14 +3,11 @@ import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { BALANCES, registerBalance, type Balance } from '../src/game/balance';
+import { BALANCES, registerBalance, type Balance, itemDescription, troopRoleDescription } from '../src/game/balance';
 import { homeStructure } from '../src/game/structures';
 import { ordinaryAttackModifier } from '../src/game/combat';
-import { defaultSettings, validateSettings } from '../src/game/match';
-import { createWorld, spawn } from '../src/game/world';
-import { step } from '../src/game/simulation';
+import { defaultSettings, validateSettings, createWorld, spawn, step } from '../src/game/core';
 import { hudMarkup } from '../src/ui/bottom-hud';
-import { itemDescription, troopRoleDescription } from '../src/game/balance-text';
 
 const defaultSnapshot = JSON.parse(await readFile(join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'balance-default.json'), 'utf8'));
 

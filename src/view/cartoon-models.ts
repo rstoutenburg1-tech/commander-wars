@@ -1,9 +1,8 @@
 import * as THREE from 'three';
-import { TEAMS } from '../game/config';
-import type { Unit } from '../game/types';
+import { TEAMS, type Unit } from '../game/core';
 import { cloneRuntimeModel, mergeSkinnedMeshes, type RuntimeAssets } from './asset-loader';
 import { assetForKind, characterPropNodes, GATE_ASSETS, HORSE_MODEL_SCALE, HORSE_YAW_CORRECTION } from './graphics';
-import { unitDefinition } from '../game/unit-registry';
+import { unitDefinition, unitDefinitionWithFlag } from '../game/units';
 
 export interface UnitRig {
   root: THREE.Group; body: THREE.Group; head: THREE.Group; leftArm: THREE.Group; rightArm: THREE.Group;
@@ -134,7 +133,7 @@ export function createAssetBuilding(assets: RuntimeAssets, asset: string, team: 
 }
 
 export function createAssetGate(assets: RuntimeAssets, open: boolean, team: number, tower = false) {
-  const gateModel = unitDefinition('gate').model;
+  const gateModel = unitDefinitionWithFlag('gate').model;
   const key = gateModel.variantAssets?.[open ? 'open' : 'closed'] ?? (open ? GATE_ASSETS.gate : GATE_ASSETS.wall), source = assets.gates[key];
   if (!source) throw new Error(`Missing gate runtime asset "${key}"`);
   const color = TEAMS[team]?.color ?? TEAMS[0].color;
