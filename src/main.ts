@@ -1,7 +1,7 @@
 import './style.css';
 import { createWorld, spawn } from './game/world';
 import { step } from './game/simulation';
-import { isTroop, MAP } from './game/config';
+import { isTroop } from './game/config';
 import { localPlayer, type MatchSettings } from './game/match';
 import type { World } from './game/types';
 import { Battlefield } from './view/battlefield';
@@ -56,12 +56,12 @@ async function startGame(w: World, client?: NetworkClient) {
     return;
   }
   app.innerHTML = hudMarkup(!!client, w.balance);
-  const view = new Battlefield(document.querySelector('#battlefield')!, assets);
+  const view = new Battlefield(document.querySelector('#battlefield')!, assets, w.map);
   const requestedQuality = query.get('quality');
   const benchQuality = requestedQuality === 'low' || requestedQuality === 'medium' || requestedQuality === 'high' ? requestedQuality : savedQuality();
   if (query.has('bench')) view.setQuality(benchQuality);
   if (query.has('showcase')) { view.setShowcase(true); view.setZoom(30); view.center({ x: 4, z: 4 }); }
-  else view.center(query.has('bench') ? benchCluster(w) : MAP.bases[localPlayer(w)]);
+  else view.center(query.has('bench') ? benchCluster(w) : w.map.territories[localPlayer(w)].base);
   const input = new Input(w, view, client ? action => client.sendAction(action) : undefined);
   const leave = () => { client?.disconnect(); location.assign(location.pathname + '?setup=1'); };
   const hud = new HUD(w, input, view, { online: !!client, leave, showcase: query.has('showcase') });

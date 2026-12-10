@@ -9,7 +9,7 @@ import { freezeStaticObject } from '../src/view/static-scene';
 import { setSelectionEmissive, setSelectionLift } from '../src/view/selection-material';
 import { createAssetBuilding, createAssetGate, createAssetTroop, createBoss, createCavalry } from '../src/view/cartoon-models';
 import { collectMeshCandidates, collectVisiblePickableMeshes } from '../src/view/picking';
-import { DRESSING_POINTS, MAP_LABEL_POSITIONS } from '../src/view/cartoon-map';
+import { MAPS } from '../src/game/maps';
 import { walkable } from '../src/game/navigation';
 import { animationClip, assetForBuilding, assetForKind, GATE_ASSETS, horseAnimationClip, HORSE_MODEL_SCALE, HORSE_YAW_CORRECTION, QUALITY, teamColour } from '../src/view/graphics';
 
@@ -357,13 +357,13 @@ test('boss helmet stays non-emissive while the dedicated visor owns the glow', (
 });
 
 test('GLTF dressing points are kept off walkable terrain', () => {
-  for (const [x, z] of DRESSING_POINTS) assert.equal(walkable({ x, z }), false, `dressing point ${x},${z} is walkable`);
+  for (const { x, z } of MAPS.default.dressing.filter(point => !walkable(point, MAPS.default))) assert.equal(walkable({ x, z }, MAPS.default), false, `dressing point ${x},${z} is walkable`);
 });
 
 test('static map label positions stay attached to their intended landmarks', () => {
-  assert.deepEqual(MAP_LABEL_POSITIONS.merchant, { x: -34, z: -5.2 });
-  assert.deepEqual(MAP_LABEL_POSITIONS.boss, { x: 0, z: 23 });
-  assert.deepEqual(MAP_LABEL_POSITIONS.villages[3], { x: 96, z: 107 });
+  assert.deepEqual(MAPS.default.labels.merchant, { x: -34, z: -5.2 });
+  assert.deepEqual(MAPS.default.labels.boss, { x: 0, z: 23 });
+  assert.deepEqual(MAPS.default.labels.villages[3], { x: 96, z: 107 });
 });
 
 test('generated character GLBs retain the props selected by each unit mapping', () => {

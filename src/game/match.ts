@@ -1,24 +1,27 @@
 import { BALANCES } from './balance';
+import { MAPS } from './maps';
 import { TEAMS } from './config';
 import type { World } from './types';
 
 export type MatchController = 'human' | 'ai' | 'closed';
 export type AIDifficulty = 'easy' | 'normal' | 'hard';
 export interface MatchSlot { controller: MatchController; alliance: number; difficulty: AIDifficulty; name: string }
-export interface MatchSettings { slots: MatchSlot[]; balance?: string }
+export interface MatchSettings { slots: MatchSlot[]; balance?: string; map?: string }
 
 export function defaultSettings(): MatchSettings {
-  return { balance: 'default', slots: TEAMS.slice(0, 4).map((team, index) => ({ controller: index === 0 ? 'human' : 'ai', alliance: index, difficulty: 'normal', name: team.name })) };
+  return { balance: 'default', map: 'default', slots: TEAMS.slice(0, 4).map((team, index) => ({ controller: index === 0 ? 'human' : 'ai', alliance: index, difficulty: 'normal', name: team.name })) };
 }
 
 /** Validate external lobby data before it reaches simulation state. */
 export function validateSettings(value: unknown): MatchSettings {
-  if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).some(key => !['slots', 'balance'].includes(key))) throw new Error('Invalid match settings');
+  if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).some(key => !['slots', 'balance', 'map'].includes(key))) throw new Error('Invalid match settings');
   const balance = (value as { balance?: unknown }).balance ?? 'default';
   if (typeof balance !== 'string' || !Object.hasOwn(BALANCES, balance)) throw new Error('Unknown match Balance');
+  const map = (value as { map?: unknown }).map ?? 'default';
+  if (typeof map !== 'string' || !Object.hasOwn(MAPS, map)) throw new Error('Unknown match Map');
   const slots = (value as { slots?: unknown }).slots;
   if (!Array.isArray(slots) || slots.length !== 4) throw new Error('A match requires exactly four slots');
-  return { balance, slots: slots.map((value, index) => {
+  return { balance, map, slots: slots.map((value, index) => {
     if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).some(key => !['controller', 'alliance', 'difficulty', 'name'].includes(key))) throw new Error(`Invalid slot ${index + 1}`);
     const slot = value as Record<string, unknown>;
     if (!['human', 'ai', 'closed'].includes(slot.controller as string)) throw new Error(`Invalid controller in slot ${index + 1}`);

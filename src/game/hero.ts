@@ -1,5 +1,5 @@
 import type { Balance } from './balance';
-import { MAP, isTroop } from './config';
+import { isTroop } from './config';
 import { distance } from './math';
 import type { World } from './types';
 import { grantLevelPoints } from './skills';
@@ -39,6 +39,6 @@ export function progressHero(w: World, dt: number) {
     p.mana = Math.min(maxMana(p, w.balance), p.mana + (w.balance.rules.hero.manaRegen + gear.manaRegen) * dt);
     for (const ability of Object.keys(p.cooldowns) as (keyof typeof p.cooldowns)[]) p.cooldowns[ability] = Math.max(0, p.cooldowns[ability] - dt);
     const hero = w.units.find(u => u.team === p.id && u.kind === 'hero' && u.hp > 0);
-    if (hero) hero.hp = Math.min(hero.maxHp, hero.hp + (w.balance.rules.hero.hpRegen + p.skills.resilience * w.balance.tuning.hero.resilienceRegenPerRank + gear.hpRegen) * (distance(hero, MAP.bases[p.id]) < w.balance.tuning.hero.baseRegenRadius ? w.balance.tuning.hero.baseRegenMultiplier : 1) * dt);
+    if (hero) hero.hp = Math.min(hero.maxHp, hero.hp + (w.balance.rules.hero.hpRegen + p.skills.resilience * w.balance.tuning.hero.resilienceRegenPerRank + gear.hpRegen) * (distance(hero, w.map.territories[p.id].base) < w.balance.tuning.hero.baseRegenRadius ? w.balance.tuning.hero.baseRegenMultiplier : 1) * dt);
   }
 }

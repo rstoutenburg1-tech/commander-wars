@@ -1,5 +1,5 @@
 import type { World, Unit, Formation, Order, Point } from '../game/types';
-import { MAP, isTroop, type Building } from '../game/config';
+import { isTroop, type Building } from '../game/config';
 import { applyAction, type GameAction } from '../game/actions';
 import { localPlayer, enemies } from '../game/match';
 import { commandCard, GRID_KEYS, type Command, type CommandSlot, type GridKey, type PanelId } from '../game/command-card';
@@ -241,7 +241,7 @@ export class Input {
   private garrisonAt(site: number) {
     const units = this.w.units.filter(u => this.selected.has(u.id) && u.team === this.team && u.hp > 0 && canGarrison(u) && u.garrison === undefined);
     if (!units.length) return false;
-    const gate = gatePosition(site), far: number[] = [];
+    const gate = gatePosition(site, this.w.map), far: number[] = [];
     for (const u of units) if (distance(u, gate) > 14 || !this.dispatch({ type: 'garrison', site, unit: u.id })) far.push(u.id);
     if (far.length) this.dispatchOrder({ type: 'order', ids: far, order: 'move', point: gate });
     return true;
@@ -355,7 +355,7 @@ export class Input {
     const g = this.w.gates.find(g => g.site === site && g.owner === this.team); if (!g) return;
     this.resetSelection(); this.setTargeting(null); this.selectionView = 'gate'; this.activeGateSite = site;
     if (this.w.units.some(u => u.id === g.id && u.hp > 0)) this.selected.add(g.id);
-    if (focus) this.focus({ x: MAP.bases[site].x * 0.64, z: MAP.bases[site].z * 0.64 }, 45);
+    if (focus) this.focus(gatePosition(site, this.w.map), 45);
   }
   selectTerritory(site: number) {
     const t = this.w.territories[site], s = this.w.structures.find(s => s.site === site && s.building === 'base');

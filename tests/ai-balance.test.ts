@@ -7,7 +7,9 @@ import { stepOutposts } from '../src/game/outposts';
 import { stepGates } from '../src/game/gates';
 import { stepObjectives } from '../src/game/objectives';
 import { progressHero } from '../src/game/hero';
-import { MAP, isTroop } from '../src/game/config';
+import { isTroop } from '../src/game/config';
+import { MAPS } from '../src/game/maps';
+const MAP = MAPS.default;
 
 function developed(w: ReturnType<typeof createWorld>, team: number, tier = 1) {
   const p = w.players[team];
@@ -34,7 +36,7 @@ test('nearby cavalry changes reinforcements but distant enemy composition does n
   assert.deepEqual(p.production.counts, { footman: 2, archer: 0, musketeer: 2, knight: 0 });
   assert.equal(w.regiments.find(r => r.team === 3 && r.index === 0)!.formation, 'wall');
   assert.equal(w.regiments.find(r => r.team === 3 && r.index === 1)!.formation, 'line');
-  for (const u of enemies) Object.assign(u, MAP.bases[0]);
+  for (const u of enemies) Object.assign(u, MAP.territories[0].base);
   p.aiTimer = 0; stepAI(w, .05);
   assert.deepEqual(p.production.counts, { footman: 1, archer: 2, musketeer: 0, knight: 1 });
 });
@@ -90,7 +92,7 @@ test('AI resupply heals a withdrawn army and waits when an enemy remains nearby'
 test('AI buys siege ammunition near an enemy structure with a ranged assault force', () => {
   const w = createWorld(), p = developed(w, 1, 4); w.time = 400;
   const hero = w.units.find(u => u.team === 1 && u.kind === 'hero')!;
-  Object.assign(hero, { x: MAP.bases[3].x - 16, z: MAP.bases[3].z });
+  Object.assign(hero, { x: MAP.territories[3].base.x - 16, z: MAP.territories[3].base.z });
   for (let i = 0; i < 3; i++) spawn(w, 1, 'archer', { x: hero.x - i, z: hero.z });
   stepAI(w, .05);
   assert.ok(p.siegeUntil > w.time);

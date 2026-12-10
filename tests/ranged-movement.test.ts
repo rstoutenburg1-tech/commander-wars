@@ -8,6 +8,7 @@ import { isRangedTroop, type TroopKind } from '../src/game/config';
 import { distance } from '../src/game/math';
 import { gatePosition, gateSide } from '../src/game/gates';
 import type { Formation, Point } from '../src/game/types';
+import { MAPS } from '../src/game/maps';
 
 function setup() {
   const w = createWorld(); w.units = []; w.gates = []; w.aiEnabled = false;
@@ -120,12 +121,12 @@ test('plain move interrupts ranged combat and reaches the clicked ground point',
 });
 
 test('an allied closed gate blocks ranged attacks until the owner opens it', () => {
-  const w = setup(), point = gatePosition(0), gate = spawn(w, 0, 'gate', point);
+  const w = setup(), point = gatePosition(0, MAPS.default), gate = spawn(w, 0, 'gate', point);
   w.gates.push({ id: gate.id, site: 0, owner: 0, open: false, tower: false, towerRemaining: 0, garrison: [] });
   const ranged = spawn(w, 0, 'musketeer', { x: point.x - 4, z: point.z + 4 }), enemy = spawn(w, 1, 'footman', { x: point.x + 4, z: point.z - 4 });
   Object.assign(enemy, { speed: 0, attackTimer: 1000 }); const hp = enemy.hp;
   commandRegiment(w, 0, 0, 'attack', enemy, enemy.id);
   for (let i = 0; i < 20; i++) stepCombat(w, .05);
-  assert.equal(enemy.hp, hp); assert.ok(gateSide(0, ranged) > 0);
+  assert.equal(enemy.hp, hp); assert.ok(gateSide(0, ranged, MAPS.default) > 0);
   w.gates[0].open = true; stepCombat(w, .05); assert.ok(enemy.hp < hp);
 });

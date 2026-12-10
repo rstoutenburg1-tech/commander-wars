@@ -3,13 +3,6 @@ export type TroopKind = 'footman' | 'archer' | 'musketeer' | 'knight';
 export const isTroop = (kind: Kind): kind is TroopKind => kind === 'footman' || kind === 'archer' || kind === 'musketeer' || kind === 'knight';
 export const isRangedTroop = (kind: Kind): kind is 'archer' | 'musketeer' => kind === 'archer' || kind === 'musketeer';
 
-// Map coordinates and dimensions are owned by the Map definition in the next content move.
-export const MAP = {
-  half: 125, baseHalf: 26, arenaHalf: 50, laneWidth: 24,
-  bases: [{ x: -96, z: 96 }, { x: -96, z: -96 }, { x: 96, z: -96 }, { x: 96, z: 96 }],
-  merchant: { x: -34, z: -12, radius: 10 },
-  boss: { x: 0, z: 0, radius: 20 },
-};
 export const TEAMS = [
   { name: 'Azure', color: '#55d8db' }, { name: 'Crimson', color: '#ef6b68' },
   { name: 'Amber', color: '#e9b75e' }, { name: 'Violet', color: '#b596eb' },

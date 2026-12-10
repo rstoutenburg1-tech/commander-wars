@@ -1,4 +1,4 @@
-import { ABILITIES, MAP, isTroop } from './config';
+import { ABILITIES, isTroop } from './config';
 import { distance, clamp } from './math';
 import type { World } from './types';
 import { notify } from './world';
@@ -10,7 +10,7 @@ export function cast(w: World, team: number, ability: keyof typeof ABILITIES) {
   const hero = w.units.find(u => u.team === team && u.kind === 'hero' && u.hp > 0);
   const rank = abilityRank(p, ability);
   if (w.paused || w.winner !== null || !hero || !rank || p.mana < spec.cost || p.cooldowns[ability] > 0) return false;
-  if (ability === 'cleave' && distance(hero, MAP.merchant) < MAP.merchant.radius) return false;
+  if (ability === 'cleave' && distance(hero, w.map.merchant) < w.map.merchant.radius) return false;
   p.mana -= spec.cost; p.cooldowns[ability] = spec.cooldown;
   if (ability === 'rally') {
     p.rallyUntil = w.time + w.balance.abilities.rally.duration;

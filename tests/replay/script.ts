@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { applyAction, type GameAction } from '../../src/game/actions.ts';
-import { MAP } from '../../src/game/config.ts';
+import { MAPS } from '../../src/game/maps.ts';
+const MAP = MAPS.default;
 import { gatePosition } from '../../src/game/gates.ts';
 import { defaultSettings } from '../../src/game/match.ts';
 import { step } from '../../src/game/simulation.ts';
@@ -15,7 +16,8 @@ type ScheduledAction = { at: number; seat: number; action: GameAction };
 function replaySnapshot(world: World) {
   const snapshot = structuredClone(world) as Omit<World, 'balance'> & { balance?: World['balance'] };
   delete snapshot.balance;
-  if (snapshot.settings) delete snapshot.settings.balance;
+  if (snapshot.settings) { delete snapshot.settings.balance; delete snapshot.settings.map; }
+  delete (snapshot as { map?: unknown }).map;
   return snapshot;
 }
 
@@ -49,7 +51,7 @@ function makeWorld(multiplayer: boolean) {
     // scenario. All subsequent gameplay changes use player actions and ticks.
     Object.assign(world.players[seat], { gold: 20_000, wood: 10_000, ore: 10_000, xp: 100_000 });
     world.players[seat].autoTracking = false;
-    const archer = spawn(world, seat, 'archer', gatePosition(seat));
+    const archer = spawn(world, seat, 'archer', gatePosition(seat, MAP));
     archer.regiment = 8;
     archer.tactical = true;
     archer.goal = { x: archer.x, z: archer.z };
@@ -58,7 +60,7 @@ function makeWorld(multiplayer: boolean) {
     target.hp = 1;
     targets.set(seat, target.id);
     const hero = world.units.find(unit => unit.team === seat && unit.kind === 'hero')!;
-    hero.x = target.x + Math.sign(MAP.bases[seat].x - target.x || 1) * 4.5;
+    hero.x = target.x + Math.sign(MAP.territories[seat].base.x - target.x || 1) * 4.5;
     hero.z = target.z;
     hero.goal = { x: hero.x, z: hero.z };
     hero.order = 'hold';
@@ -152,7 +154,7 @@ function runDoctrineProbes() {
   world.aiEnabled = false;
   for (const seat of [0, 1]) {
     const hero = world.units.find(unit => unit.team === seat && unit.kind === 'hero')!;
-    hero.x = MAP.bases[seat].x; hero.z = MAP.bases[seat].z; hero.goal = { x: hero.x, z: hero.z }; hero.order = 'hold';
+    hero.x = MAP.territories[seat].base.x; hero.z = MAP.territories[seat].base.z; hero.goal = { x: hero.x, z: hero.z }; hero.order = 'hold';
   }
   const aggressive = spawn(world, 0, 'footman', { x: -40, z: -40 }, 0);
   const aggressiveTarget = spawn(world, 1, 'footman', { x: -40 + 13 + world.balance.stats.footman.radius + 0.2, z: -40 }, 0);
@@ -266,7 +268,7 @@ export function runCombatReplay() {
   const wallAngleFootman = addFighter(0, 'footman', 1, 10, 49);
   const wallKnight = addFighter(1, 'knight', 1, 21, 47.5);
   const wallKnightReserve = addFighter(1, 'knight', 1, 23, 50);
-  const wallAngle = Math.atan2(-MAP.bases[0].x, -MAP.bases[0].z) - Math.acos(0.455);
+  const wallAngle = MAP.territories[0].facingDegrees * Math.PI / 180 - Math.acos(0.455);
   const wallBraceProbe = addFighter(1, 'knight', 4, wallAngleFootman.x + Math.sin(wallAngle) * 2.75, wallAngleFootman.z + Math.cos(wallAngle) * 2.75);
   wallBraceProbe.travel = 9;
   const chargeKnight = addFighter(0, 'knight', 2, 20, 62);

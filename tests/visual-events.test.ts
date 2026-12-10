@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ABILITIES, MAP, type Ability, type Kind } from '../src/game/config';
+import { ABILITIES, type Ability, type Kind } from '../src/game/config';
+import { MAPS } from '../src/game/maps';
+const MAP = MAPS.default;
 import { cast } from '../src/game/abilities';
 import { stepCombat } from '../src/game/combat';
 import { gatePosition, garrisonUnit } from '../src/game/gates';
@@ -20,7 +22,7 @@ function isolatedWorld() {
 test('boss spawns at the arena center, equally distant from all four gated approaches', () => {
   const w = createWorld(), boss = w.units.find(u => u.kind === 'boss')!;
   assert.equal(boss.x, 0); assert.equal(boss.z, 0);
-  const approachDistances = MAP.bases.map((_, site) => distance(boss, gatePosition(site)));
+  const approachDistances = MAP.territories.map((_, site) => distance(boss, gatePosition(site, MAP)));
   assert.ok(Math.max(...approachDistances) - Math.min(...approachDistances) < 1e-6);
   assert.ok(approachDistances.every(d => d > MAP.boss.radius));
 });
@@ -116,7 +118,7 @@ test('tower projectiles preserve elevated origin and destination heights', () =>
     const site = elevatedShooter ? 0 : 1, gate = w.gates[site], gateUnit = w.units.find(u => u.id === gate.id)!;
     gate.tower = true; gate.open = true;
     w.units = [gateUnit];
-    const towerUnit = spawn(w, site, elevatedShooter ? 'hero' : 'archer', gatePosition(site));
+    const towerUnit = spawn(w, site, elevatedShooter ? 'hero' : 'archer', gatePosition(site, MAP));
     assert.equal(garrisonUnit(w, site, towerUnit.id, site), true);
     const groundUnit = spawn(w, elevatedShooter ? 1 : 0, 'musketeer', { x: towerUnit.x + 8, z: towerUnit.z });
     const attacker = elevatedShooter ? towerUnit : groundUnit, target = elevatedShooter ? groundUnit : towerUnit;
@@ -133,7 +135,7 @@ test('tower projectiles preserve elevated origin and destination heights', () =>
 
 test('a tower hero casts an elevated special-ability effect', () => {
   const w = createWorld(), gate = w.gates[0], hero = w.units.find(u => u.team === 0 && u.kind === 'hero')!;
-  gate.tower = true; Object.assign(hero, gatePosition(0));
+  gate.tower = true; Object.assign(hero, gatePosition(0, MAP));
   assert.equal(garrisonUnit(w, 0, hero.id), true);
   w.players[0].skills.standfast = 1;
   assert.equal(cast(w, 0, 'standfast'), true);

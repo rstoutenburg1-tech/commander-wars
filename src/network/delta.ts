@@ -1,5 +1,6 @@
 import type { Effect, World } from '../game/types';
 import { BALANCES } from '../game/balance';
+import { cloneMap, MAPS } from '../game/maps';
 
 /**
  * Wire encoding for match snapshots.
@@ -11,9 +12,9 @@ import { BALANCES } from '../game/balance';
  */
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 type JsonObject = { [key: string]: Json };
-export type WorldSnapshot = Omit<World, 'balance'>;
+export type WorldSnapshot = Omit<World, 'balance' | 'map'>;
 export function worldSnapshot(world: World): WorldSnapshot {
-  const { balance: _balance, ...snapshot } = world;
+  const { balance: _balance, map: _map, ...snapshot } = world;
   return snapshot;
 }
 /** Object patch: s = set whole values, p = nested patches, d = deleted keys.
@@ -153,7 +154,10 @@ export class SnapshotDecoder {
     const name = snapshot.settings?.balance ?? 'default';
     const balance = BALANCES[name];
     if (!balance) throw new Error(`Unknown local Balance: ${name}`);
-    const world = { ...snapshot, balance: structuredClone(balance) } as World;
+    const mapName = snapshot.settings?.map ?? 'default';
+    const definition = MAPS[mapName];
+    if (!definition) throw new Error(`Unknown local Map: ${mapName}`);
+    const world = { ...snapshot, balance: structuredClone(balance), map: cloneMap(definition) } as World;
     this.world = world; this.seq = seq; return world;
   }
   /** Apply a delta. Returns undefined when it does not build on the state we hold (resync needed). */

@@ -1,4 +1,4 @@
-import { ABILITIES, BUILDINGS, FORMATIONS, ITEMS, MAP, OUTPOSTS, SKILLS, SUPPORT, TARGET_PRIORITIES, isTroop, type Ability, type Building, type ItemId, type ItemSlot, type OutpostBuilding, type SkillId, type Support, type TroopKind } from './config';
+import { ABILITIES, BUILDINGS, FORMATIONS, ITEMS, OUTPOSTS, SKILLS, SUPPORT, TARGET_PRIORITIES, isTroop, type Ability, type Building, type ItemId, type ItemSlot, type OutpostBuilding, type SkillId, type Support, type TroopKind } from './config';
 import type { Engagement, Formation, Order, Point, Priority, World } from './types';
 import { buyConsumable, buyItem, equipItem, sellItem, startCraft, trainHero, unequipItem, type Training } from './items';
 import { command, commandRegiment, rejoinRegiment } from './commands';
@@ -63,7 +63,7 @@ export function applyAction(w: World, seat: number, input: unknown): boolean {
       if (a.target !== undefined && (!Number.isSafeInteger(a.target) || a.target <= 0)) return false;
       const target = a.target === undefined ? undefined : w.units.find(u => u.id === a.target && u.hp > 0);
       if (target && !enemies(w, seat, target.team)) return false;
-      const point = a.point ? { x: clamp(a.point.x, -MAP.half, MAP.half), z: clamp(a.point.z, -MAP.half, MAP.half) } : undefined;
+      const point = a.point ? { x: clamp(a.point.x, -w.map.size.half, w.map.size.half), z: clamp(a.point.z, -w.map.size.half, w.map.size.half) } : undefined;
       // An enemy can die while an internet command is in flight. Keep the order
       // useful instead of rejecting the whole army's command against a stale ID.
       const order = a.order === 'attack' && a.target !== undefined && !target ? 'advance' : a.order;

@@ -9,7 +9,8 @@ import { command, commandRegiment } from '../src/game/commands.ts';
 import { formationSlot, stepRegiments } from '../src/game/formations.ts';
 import { cast } from '../src/game/abilities.ts';
 import { merchant, startCraft, stepObjectives, inSafeZone } from '../src/game/objectives.ts';
-import { MAP } from '../src/game/config.ts';
+import { MAPS } from '../src/game/maps.ts';
+const MAP = MAPS.default;
 import { route, walkable, moveOnMap } from '../src/game/navigation.ts';
 import { trainSkill, skillPoints, skillReason, grantLevelPoints } from '../src/game/skills.ts';
 import { selectedStructure } from '../src/game/structures.ts';
@@ -53,7 +54,7 @@ test('three AIs develop armies and advance during a five-minute simulation', () 
   const w = createWorld(); w.invulnerable = true;
   for (let i = 0; i < 6000 && w.winner === null; i++) step(w, 0.05);
   assert.ok(w.players.slice(1).some(p => p.tier >= 2));
-  assert.ok(w.units.filter(u => u.kind === 'hero' && u.team > 0 && u.team < 4).every(u => Math.hypot(u.x - MAP.bases[u.team].x, u.z - MAP.bases[u.team].z) > 40));
+  assert.ok(w.units.filter(u => u.kind === 'hero' && u.team > 0 && u.team < 4).every(u => Math.hypot(u.x - MAP.territories[u.team].base.x, u.z - MAP.territories[u.team].base.z) > 40));
   for (const p of w.players) assert.ok(p.gold >= 0 && p.wood >= 0 && p.ore >= 0);
   assert.ok(w.units.length <= 4 * (w.balance.rules.armyCap + 3) + 1); assert.ok(w.units.every(u => Number.isFinite(u.hp) && Number.isFinite(u.x)));
 });
@@ -99,7 +100,7 @@ test('merchant blocks combat, allows trade, and heroes can leave the safe zone',
   hero.hp = 300; enemy.x = 2; enemy.z = MAP.merchant.z;
   damageUnit(w, hero, enemy, 100); assert.equal(hero.hp, 300);
   const gold = w.players[0].gold; assert.equal(merchant(w, 'buy'), true); assert.equal(w.players[0].gold, gold - 90);
-  stepCombat(w, 3); assert.equal(inSafeZone(hero), false);
+  stepCombat(w, 3); assert.equal(inSafeZone(hero, MAP), false);
 });
 test('crafting requires workshop, charges once, equips after five seconds', () => {
   const w = createWorld(), p = w.players[0]; p.wood = 100; p.ore = 100;
@@ -171,14 +172,14 @@ test('boss is present, uses damaging AOE and grants a substantial kill reward', 
   const gold = w.players[0].gold; damageUnit(w, boss, hero, 10000); assert.equal(boss.hp <= 0, true); assert.equal(w.players[0].gold, gold + 650);
 });
 test('adjacent corner routes go through the arena and never cross the ravines', () => {
-  const a = { ...MAP.bases[0] }, b = { ...MAP.bases[1] }, path = route(a, b);
-  assert.ok(path.length > 1); assert.equal(walkable({ x: -96, z: 0 }), false);
-  for (let i = 0; i < 4000 && Math.hypot(a.x - b.x, a.z - b.z) > 0.5; i++) { moveOnMap(a, b, 0.1); assert.ok(walkable(a)); }
+  const a = { ...MAP.territories[0].base }, b = { ...MAP.territories[1].base }, path = route(a, b, MAP);
+  assert.ok(path.length > 1); assert.equal(walkable({ x: -96, z: 0 }, MAP), false);
+  for (let i = 0; i < 4000 && Math.hypot(a.x - b.x, a.z - b.z) > 0.5; i++) { moveOnMap(a, b, 0.1, MAP); assert.ok(walkable(a, MAP)); }
   assert.ok(Math.hypot(a.x - b.x, a.z - b.z) < 0.5);
 });
 test('AI opening leaves two minutes to set up and troop duels are slower', () => {
   const w = createWorld(); for (let i = 0; i < 2400; i++) step(w, 0.05);
   assert.ok(w.players.every(p => !p.eliminated));
-  assert.ok(w.units.filter(u => u.kind === 'hero' && u.team > 0).every(u => Math.hypot(u.x - MAP.bases[u.team].x, u.z - MAP.bases[u.team].z) < 30));
+  assert.ok(w.units.filter(u => u.kind === 'hero' && u.team > 0).every(u => Math.hypot(u.x - MAP.territories[u.team].base.x, u.z - MAP.territories[u.team].base.z) < 30));
   assert.ok(w.balance.stats.footman.hp / (w.balance.stats.footman.damage / w.balance.stats.footman.cooldown) > 30);
 });

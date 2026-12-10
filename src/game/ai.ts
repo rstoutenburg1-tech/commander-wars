@@ -1,4 +1,4 @@
-import { MAP, isTroop, type Building, type TroopKind } from './config';
+import { isTroop, type Building, type TroopKind } from './config';
 import type { Player, Unit, World } from './types';
 import { distance } from './math';
 import { buildingLevel, cycleCost, resourceIncome, startUpgrade, unlocked } from './economy';
@@ -80,10 +80,10 @@ export function stepAI(w: World, dt: number) {
     for (const id of skills) trainSkill(w, p.id, id);
     const hero = w.units.find(u => u.team === p.id && u.kind === 'hero' && u.hp > 0);
     const army = w.units.filter(u => u.hp > 0 && u.team === p.id && (u.kind === 'hero' || isTroop(u.kind)));
-    const b = MAP.bases[p.id];
+    const b = w.map.territories[p.id].base;
     const visible = w.units.filter(u => u.hp > 0 && enemies(w, p.id, u.team) && u.team < 4 && (u.kind === 'hero' || isTroop(u.kind)) && (distance(u, hero ?? b) < w.balance.tuning.ai.visionRadius || distance(u, b) < w.balance.tuning.ai.defenseVisionRadius));
     planEconomy(w, p, visible);
-    const threat = w.units.find(u => u.hp > 0 && enemies(w, p.id, u.team) && u.team < 4 && (u.kind === 'hero' || isTroop(u.kind)) && (distance(u, b) < w.balance.rules.ai.defendRadius || distance(u, gatePosition(p.id)) < w.balance.tuning.ai.defenseVisionRadius));
+    const threat = w.units.find(u => u.hp > 0 && enemies(w, p.id, u.team) && u.team < 4 && (u.kind === 'hero' || isTroop(u.kind)) && (distance(u, b) < w.balance.rules.ai.defendRadius || distance(u, gatePosition(p.id, w.map)) < w.balance.tuning.ai.defenseVisionRadius));
     const bases = w.units.filter(u => u.hp > 0 && u.kind === 'base' && enemies(w, p.id, u.team));
     bases.sort((a, c) => distance(a, hero ?? b) - distance(c, hero ?? b));
     // Stable team tie-break prevents all three AIs opening on the human.
