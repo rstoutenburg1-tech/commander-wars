@@ -1,5 +1,6 @@
 import { TEAMS, type Building, type Kind } from '../game/config';
 import { unitDefinition } from '../game/unit-registry';
+import { hasAbilityDefinition } from '../game/ability-registry';
 
 export type AssetChoice = { asset: string; procedural: boolean; scale?: number; props?: string[]; type?: 'character' | 'keep' | 'gate' };
 
@@ -31,7 +32,7 @@ export function animationClip(state: AnimationInput): string {
   if (state.attacking) {
     if (state.attackKind === 'boss-warning') return 'Idle';
     if (state.attackKind === 'boss-smash' || state.twoHanded) return '2H_Melee_Attack_Slice';
-    if (state.attackKind === 'spell' || ['rally', 'wind', 'cleave', 'warcry', 'standfast', 'ultimate'].includes(state.attackKind ?? '')) return 'Spellcast_Shoot';
+    if (state.attackKind === 'spell' || hasAbilityDefinition(state.attackKind ?? '')) return 'Spellcast_Shoot';
     return ['ranged', 'arrow', 'shot'].includes(state.attackKind ?? '') || state.combatStyle === 'ranged' ? '1H_Ranged_Shoot' : '1H_Melee_Attack_Chop';
   }
   return state.moving ? 'Running_A' : 'Idle';

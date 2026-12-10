@@ -1,4 +1,4 @@
-import { ABILITIES, BUILDINGS, FORMATIONS, ITEMS, OUTPOSTS, SKILLS, SUPPORT, TARGET_PRIORITIES, isTroop, type Ability, type Building, type ItemId, type ItemSlot, type OutpostBuilding, type SkillId, type Support, type TroopKind } from './config';
+import { ABILITIES, BUILDINGS, FORMATIONS, ITEMS, OUTPOSTS, SKILLS, SUPPORT, TARGET_PRIORITIES, isShopTomeId, isTroop, type Ability, type Building, type ConsumableId, type ItemId, type ItemSlot, type OutpostBuilding, type ShopTomeId, type SkillId, type Support, type TroopKind } from './config';
 import type { Engagement, Formation, Order, Point, Priority, World } from './types';
 import { buyConsumable, buyItem, equipItem, sellItem, startCraft, trainHero, unequipItem, type Training } from './items';
 import { command, commandRegiment, rejoinRegiment } from './commands';
@@ -33,7 +33,7 @@ export type GameAction =
   | { type: 'unequip'; slot: ItemSlot }
   | { type: 'buy'; item: ItemId }
   | { type: 'sell'; item: ItemId }
-  | { type: 'consumable'; item: 'healing' | 'mana' | 'warcry' | 'standfast' }
+  | { type: 'consumable'; item: ConsumableId | ShopTomeId }
   | { type: 'support'; support: Support }
   | { type: 'gate'; action: 'toggle' | 'repair' | 'tower'; site: number }
   | { type: 'garrison'; unit: number; site: number }
@@ -134,7 +134,7 @@ export function applyAction(w: World, seat: number, input: unknown): boolean {
     case 'unequip': if (!['melee', 'ranged', 'armor', 'boots', 'charm'].includes(a.slot)) return false; unequipItem(w, seat, a.slot); return true;
     case 'buy': return ownKey(ITEMS, a.item) && buyItem(w, a.item, seat);
     case 'sell': return ownKey(ITEMS, a.item) && sellItem(w, a.item, seat);
-    case 'consumable': return ['healing', 'mana', 'warcry', 'standfast'].includes(a.item) && buyConsumable(w, a.item, seat);
+    case 'consumable': return (a.item === 'healing' || a.item === 'mana' || isShopTomeId(a.item)) && buyConsumable(w, a.item, seat);
     case 'support': return ownKey(SUPPORT, a.support) && useSupport(w, seat, a.support);
     case 'gate': {
       if (!index(a.site, 4)) return false;

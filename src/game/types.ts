@@ -20,7 +20,7 @@ export interface Player {
   tier: number; barracks: number; crafting: number; goldmine: number; forest: number; quarry: number;
   upgrades: { building: Building; to: number; remaining: number; total: number }[];
   production: { interval: number; counts: Record<string, number>; reserve: number; timer: number; regiment: number; status: string };
-  mana: number; rallyUntil: number; warcryUntil: number; standfastUntil: number; cooldowns: Record<Ability, number>; aiTimer: number; aiState: string;
+  mana: number; auraTimers: Record<SkillId, number>; cooldowns: Record<Ability, number>; aiTimer: number; aiState: string;
   highestLevel: number; skills: Record<SkillId, number>; abilityOrder: Ability[];
   bankedXP: number; items: Partial<Record<ItemId, boolean>>; equipment: Partial<Record<ItemSlot, ItemId>>; itemAbilities: Ability[];
   combatStyle: 'melee' | 'ranged'; training: { warfare: number; vitality: number; command: number };

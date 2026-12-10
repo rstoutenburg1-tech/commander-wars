@@ -48,6 +48,18 @@ test('full snapshots and deltas omit Balance tables and keep only the settings n
   assert.equal(delta.includes('"stats"'), false);
 });
 
+test('generic ability aura timers survive full snapshots and delta updates', () => {
+  const server = createWorld(), encoder = new SnapshotEncoder(), client = new SnapshotDecoder();
+  server.players[0].auraTimers.rally = 12.34567;
+  const sequence = encoder.next(server);
+  client.full(JSON.parse(encoder.full(server)), sequence);
+  assert.equal(client.world!.players[0].auraTimers.rally, 12.346);
+  server.players[0].auraTimers['fixture-aura'] = 18.125;
+  const nextSequence = encoder.next(server), update = JSON.parse(encoder.delta()!);
+  assert.ok(client.delta(nextSequence, update.base, update.patch, update.fx));
+  assert.equal(client.world!.players[0].auraTimers['fixture-aura'], 18.125);
+});
+
 test('deltas rebuild the authoritative world tick by tick through a long AI battle', () => {
   const server = aiMatch(), encoder = new SnapshotEncoder(), client = new SnapshotDecoder();
   let fullBytes = 0, fullSamples = 0, deltaBytes = 0, deltas = 0;

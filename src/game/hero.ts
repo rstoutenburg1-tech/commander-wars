@@ -5,7 +5,23 @@ import type { World } from './types';
 import { grantLevelPoints } from './skills';
 import { equipmentBonuses, maxMana } from './items';
 import { hasUnitFlag, unitDefinition } from './unit-registry';
+import './ability-default-hooks';
+import { dispatchSkillHooks } from './ability-hooks';
+import type { StatRefreshResult } from './ability-hooks';
 export const xpRequired = (level: number, balance: Balance) => level * balance.rules.hero.xpPerLevel;
+function statRefreshValues(w: World, p: World['players'][number], u: World['units'][number], isHero: boolean, isTroop: boolean): Required<StatRefreshResult> {
+  const modifiers: Required<StatRefreshResult> = { hpMultiplier: 1, damageMultiplier: 1, meleeDamageMultiplier: 1, cooldownDivisor: 1, hpRegenBonus: 0 };
+  dispatchSkillHooks('statRefresh', (_id, hook) => {
+    const values = hook(w, p, u, isHero, isTroop);
+    if (!values) return;
+    if (values.hpMultiplier !== undefined) modifiers.hpMultiplier *= values.hpMultiplier;
+    if (values.damageMultiplier !== undefined) modifiers.damageMultiplier *= values.damageMultiplier;
+    if (values.meleeDamageMultiplier !== undefined) modifiers.meleeDamageMultiplier *= values.meleeDamageMultiplier;
+    if (values.cooldownDivisor !== undefined) modifiers.cooldownDivisor *= values.cooldownDivisor;
+    if (values.hpRegenBonus !== undefined) modifiers.hpRegenBonus += values.hpRegenBonus;
+  });
+  return modifiers;
+}
 export function refreshStats(w: World, team: number) {
   const p = w.players[team]; if (!p) return;
   const gear = equipmentBonuses(p, w.balance);
@@ -19,12 +35,13 @@ export function refreshStats(w: World, team: number) {
       ? 1 + (p.level - 1) * w.balance.tuning.hero.heroStatsPerLevel : 1 + (p.tier - 1) * w.balance.tuning.hero.unitStatsPerTier;
     const ratio = u.hp / u.maxHp;
     const troop = isTroop(u.kind);
-    u.maxHp = s.hp * factor * (definition.flags.hero ? 1 + p.skills.resilience * w.balance.tuning.hero.resilienceHpPerRank : troop ? 1 + p.skills.discipline * w.balance.tuning.hero.disciplineHpPerRank : 1) + (definition.flags.hero ? gear.hp + p.training.vitality * w.balance.tuning.hero.vitalityHpPerRank : 0);
+    const modifiers = statRefreshValues(w, p, u, definition.flags.hero === true, troop);
+    u.maxHp = s.hp * factor * modifiers.hpMultiplier + (definition.flags.hero ? gear.hp + p.training.vitality * w.balance.tuning.hero.vitalityHpPerRank : 0);
     u.hp = u.maxHp * ratio;
-    u.damage = (s.damage * factor + (definition.flags.hero ? gear.ranged + p.training.warfare * w.balance.tuning.hero.warfareRangedDamagePerRank : 0)) * (definition.flags.hero ? 1 + p.skills.martial * w.balance.tuning.hero.martialDamagePerRank : troop ? 1 + p.skills.inspiration * w.balance.tuning.hero.inspirationDamagePerRank : 1);
-    u.meleeDamage = definition.flags.hero ? (s.damage * factor * w.balance.tuning.hero.meleeDamageMultiplier + gear.melee + p.training.warfare * w.balance.tuning.hero.warfareMeleeDamagePerRank) * (1 + p.skills.martial * w.balance.tuning.hero.martialDamagePerRank) : u.damage;
+    u.damage = (s.damage * factor + (definition.flags.hero ? gear.ranged + p.training.warfare * w.balance.tuning.hero.warfareRangedDamagePerRank : 0)) * modifiers.damageMultiplier;
+    u.meleeDamage = definition.flags.hero ? (s.damage * factor * w.balance.tuning.hero.meleeDamageMultiplier + gear.melee + p.training.warfare * w.balance.tuning.hero.warfareMeleeDamagePerRank) * modifiers.meleeDamageMultiplier : u.damage;
     u.range = s.range + (definition.flags.hero ? gear.range : 0); u.speed = s.speed * (definition.flags.hero ? 1 + gear.speed : 1);
-    u.cooldown = s.cooldown / (definition.flags.hero ? 1 + p.skills.martial * w.balance.tuning.hero.martialAttackSpeedPerRank : 1);
+    u.cooldown = s.cooldown / modifiers.cooldownDivisor;
   }
 }
 export function progressHero(w: World, dt: number) {
@@ -41,6 +58,9 @@ export function progressHero(w: World, dt: number) {
     p.mana = Math.min(maxMana(p, w.balance), p.mana + (w.balance.rules.hero.manaRegen + gear.manaRegen) * dt);
     for (const ability of Object.keys(p.cooldowns) as (keyof typeof p.cooldowns)[]) p.cooldowns[ability] = Math.max(0, p.cooldowns[ability] - dt);
     const hero = w.units.find(u => u.team === p.id && hasUnitFlag(u.kind, 'hero') && u.hp > 0);
-    if (hero) hero.hp = Math.min(hero.maxHp, hero.hp + (w.balance.rules.hero.hpRegen + p.skills.resilience * w.balance.tuning.hero.resilienceRegenPerRank + gear.hpRegen) * (distance(hero, w.map.territories[p.id].base) < w.balance.tuning.hero.baseRegenRadius ? w.balance.tuning.hero.baseRegenMultiplier : 1) * dt);
+    if (hero) {
+      const modifiers = statRefreshValues(w, p, hero, true, false);
+      hero.hp = Math.min(hero.maxHp, hero.hp + (w.balance.rules.hero.hpRegen + modifiers.hpRegenBonus + gear.hpRegen) * (distance(hero, w.map.territories[p.id].base) < w.balance.tuning.hero.baseRegenRadius ? w.balance.tuning.hero.baseRegenMultiplier : 1) * dt);
+    }
   }
 }

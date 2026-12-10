@@ -1,5 +1,5 @@
 import type { Balance, ItemBonuses } from './balance';
-import { ITEMS, type ItemId, type ItemSlot, type Ability } from './config';
+import { ITEMS, isShopTomeId, type ItemId, type ItemSlot, type Ability, type ConsumableId, type ShopTomeId } from './config';
 import type { Player, World } from './types';
 import { afford, pay } from './economy';
 import { refreshStats } from './hero';
@@ -46,15 +46,17 @@ export function sellItem(w: World, id: ItemId, team = localPlayer(w)) {
   p.items[id] = false; if (p.equipment[ITEMS[id].slot] === id) unequipItem(w, team, ITEMS[id].slot);
   p.gold += spec.sell; w.merchantGold -= spec.sell; return true;
 }
-export function buyConsumable(w: World, id: 'healing' | 'mana' | 'warcry' | 'standfast', team = localPlayer(w)) {
+export function buyConsumable(w: World, id: ConsumableId | ShopTomeId, team = localPlayer(w)) {
   const p = w.players[team], hero = w.units.find(u => u.team === team && hasUnitFlag(u.kind, 'hero') && u.hp > 0);
   if (!hero || !atMerchant(w, team) || p.eliminated || w.winner !== null) return false;
+  const tome = isShopTomeId(id);
+  if (id !== 'healing' && id !== 'mana' && !tome) return false;
   const cost = id === 'healing' ? w.balance.potion.buy : id === 'mana' ? w.balance.tuning.items.manaPotionCost : w.balance.shopTomes[id].buy;
-  if (p.gold < cost || (id === 'warcry' || id === 'standfast') && abilityRank(p, id) > 0) return false;
+  if (p.gold < cost || tome && abilityRank(p, id) > 0) return false;
   p.gold -= cost; w.merchantGold += cost;
   if (id === 'healing') hero.hp = Math.min(hero.maxHp, hero.hp + hero.maxHp * w.balance.potion.heal);
   else if (id === 'mana') p.mana = Math.min(maxMana(p, w.balance), p.mana + maxMana(p, w.balance) * w.balance.tuning.items.manaPotionRestoreFraction);
-  else p.itemAbilities.push(id);
+  else if (tome) p.itemAbilities.push(id);
   return true;
 }
 export type Training = keyof Player['training'];

@@ -50,11 +50,11 @@ for (const ability of Object.keys(ABILITIES) as Ability[]) {
     assert.equal(effect.life, effect.duration);
     assert.equal(p.cooldowns[ability], w.balance.abilities[ability].cooldown);
     assert.equal(p.mana, 120 - w.balance.abilities[ability].cost);
-    if (ability === 'rally') { assert.ok(p.rallyUntil > w.time); assert.ok(w.regiments[0].cohesion > 25); }
+    if (ability === 'rally') { assert.ok(p.auraTimers.rally > w.time); assert.ok(w.regiments[0].cohesion > 25); }
     if (ability === 'wind') assert.ok(hero.hp > hp);
     if (ability === 'cleave') assert.ok(enemy.hp < enemyHp);
-    if (ability === 'warcry') assert.ok(p.warcryUntil > w.time);
-    if (ability === 'standfast') assert.ok(p.standfastUntil > w.time);
+    if (ability === 'warcry') assert.ok(p.auraTimers.warcry > w.time);
+    if (ability === 'standfast') assert.ok(p.auraTimers.standfast > w.time);
     if (ability === 'ultimate') { assert.ok(hero.hp > hp); assert.ok(ally.hp > allyHp); assert.equal(w.regiments[0].cohesion, 100); }
 
     step(w, effect.duration! - .001);

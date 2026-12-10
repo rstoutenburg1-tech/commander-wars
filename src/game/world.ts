@@ -31,8 +31,8 @@ export function createWorld(settings?: MatchSettings): World {
     w.players.push({ id: team, ...slot, gold: balance.rules.startingGold, wood: balance.rules.startingWood, ore: balance.rules.startingOre,
       level: 1, xp: 0, respawn: 0, eliminated: slot.controller === 'closed', tier: 1, barracks: 1, crafting: 0, goldmine: 1, forest: 0, quarry: 0,
       upgrades: [], production: { interval: balance.rules.spawnInterval, counts: Object.fromEntries(trainableTroopKinds().map(kind => [kind, hasUnitFlag(kind, 'initialRecruit') ? balance.rules.startingCycleUnits : 0])), reserve: balance.tuning.world.startingReserve, timer: balance.rules.spawnInterval, regiment: 0, status: 'Ready' },
-      mana: balance.rules.hero.mana, rallyUntil: 0, warcryUntil: 0, standfastUntil: 0,
-      cooldowns: { rally: 0, wind: 0, cleave: 0, warcry: 0, standfast: 0, ultimate: 0 },
+      mana: balance.rules.hero.mana, auraTimers: Object.fromEntries(Object.keys(balance.abilities).map(id => [id, 0])),
+      cooldowns: Object.fromEntries(Object.keys(balance.abilities).map(id => [id, 0])),
       highestLevel: 1, skills: Object.fromEntries(Object.keys(balance.skills).map(id => [id, 0])) as Record<SkillId, number>, abilityOrder: [],
       aiTimer: 0, aiState: 'Muster', bankedXP: 0, items: {}, equipment: {}, itemAbilities: [], combatStyle: 'melee', training: { warfare: 0, vitality: 0, command: 0 },
       autoTracking: true, heroPriority: 'closest', escortLayout: 'ring', marchWithArmy: true, siegeUntil: 0, supportReady: { resupply: 0, siege: 0 } });

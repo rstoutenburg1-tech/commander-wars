@@ -1,4 +1,4 @@
-import { isTroop, type Building } from './config';
+import { isTroop, type Building, type SkillId } from './config';
 import { trainableTroopKinds } from './unit-registry';
 import type { Player, Unit, World } from './types';
 import { distance } from './math';
@@ -12,6 +12,14 @@ import { startCraft } from './items';
 import { useSupport } from './support';
 import { enemies } from './match';
 import { hasUnitFlag, isArmyUnit, isStructureUnit, unitDefinition } from './unit-registry';
+import { skillDefinitions } from './ability-registry';
+import { dispatchSkillHooks } from './ability-hooks';
+
+const AI_SKILL_TRAINING_PROFILES = {
+  rallyOpening: ['rally', 'wind', 'discipline', 'resilience', 'cleave', 'inspiration', 'martial', 'ultimate'],
+  cleaveOpening: ['cleave', 'martial', 'wind', 'rally', 'resilience', 'discipline', 'inspiration', 'ultimate'],
+} as const satisfies Record<string, readonly SkillId[]>;
+const AI_ABILITY_USE_ORDER: readonly SkillId[] = ['wind', 'rally', 'cleave'];
 
 function composition(w: World, p: Player, visible: Unit[]) {
   const tuning = w.balance.tuning.ai;
@@ -91,8 +99,9 @@ export function stepAI(w: World, dt: number) {
     if (p.eliminated || (p.aiTimer -= dt) > 0) continue;
     const difficulty = w.balance.aiDifficulties[p.difficulty], numbers = difficulty, tuning = w.balance.tuning.ai;
     p.aiTimer = numbers.thinkInterval;
-    const skills = p.id === 2 ? ['cleave', 'martial', 'wind', 'rally', 'resilience', 'discipline', 'inspiration', 'ultimate'] as const : ['rally', 'wind', 'discipline', 'resilience', 'cleave', 'inspiration', 'martial', 'ultimate'] as const;
-    for (const id of skills) trainSkill(w, p.id, id);
+    const trainingOrder = p.id === 2 ? AI_SKILL_TRAINING_PROFILES.cleaveOpening : AI_SKILL_TRAINING_PROFILES.rallyOpening;
+    const definitions = skillDefinitions();
+    for (const id of trainingOrder) if (definitions.some(definition => definition.id === id)) trainSkill(w, p.id, id);
     const hero = w.units.find(u => u.team === p.id && hasUnitFlag(u.kind, 'hero') && u.hp > 0);
     const army = w.units.filter(u => u.hp > 0 && u.team === p.id && isArmyUnit(u.kind));
     const b = w.map.territories[p.id].base;
@@ -104,8 +113,8 @@ export function stepAI(w: World, dt: number) {
     // Stable team tie-break prevents all three AIs opening on the human.
     const target = threat ?? bases.find(base => base.team === (p.id + 1) % 4) ?? bases[0];
     const retreat = hero && hero.hp < hero.maxHp * numbers.retreatHp;
-    if (hero && hero.hp < hero.maxHp * tuning.heroHealThreshold) cast(w, p.id, 'wind');
-    if (hero && visible.some(u => distance(u, hero) < tuning.rallyTriggerRadius)) { cast(w, p.id, 'rally'); if (difficulty.tactics) cast(w, p.id, 'cleave'); }
+    const abilityUseDefinitions = [...AI_ABILITY_USE_ORDER.flatMap(id => definitions.filter(definition => definition.id === id)), ...definitions.filter(definition => !AI_ABILITY_USE_ORDER.includes(definition.id as typeof AI_ABILITY_USE_ORDER[number]))];
+    dispatchSkillHooks('aiUse', (_id, useAbility) => useAbility({ world: w, player: p, hero, visible, tactics: difficulty.tactics, cast }), abilityUseDefinitions);
     if (difficulty.tactics && hero && army.some(u => distance(u, hero) < tuning.resupplyInjuryRadius && u.hp < u.maxHp * tuning.resupplyHealthThreshold) && !w.units.some(u => u.hp > 0 && enemies(w, p.id, u.team) && (isArmyUnit(u.kind) || hasUnitFlag(u.kind, 'boss') || hasUnitFlag(u.kind, 'keep')) && distance(u, hero) < tuning.resupplyEnemyRadius)) useSupport(w, p.id, 'resupply');
     if (difficulty.tactics && hero && army.filter(u => hasUnitFlag(u.kind, 'rangedTroop')).length >= tuning.siegeRangedMinimum && w.units.some(u => u.hp > 0 && enemies(w, p.id, u.team) && isStructureUnit(u.kind) && (!hasUnitFlag(u.kind, 'gate') || !w.gates.find(g => g.id === u.id)?.open) && distance(u, hero) < tuning.siegeEnemyRadius)) useSupport(w, p.id, 'siege');
     const ready = w.time >= numbers.firstAttack && army.length >= numbers.minAttackArmy;

@@ -73,11 +73,11 @@ test('allied timed combat auras work across seats and do not stack', () => {
   w.units = [hero0, hero1, ally, attacker];
   for (const [index, u] of w.units.entries()) Object.assign(u, { x: index * 2, z: 25 });
   ally.regiment = 8; w.regiments.find(r => r.team === 1 && r.index === 8)!.cohesion = 0;
-  w.players[0].skills.standfast = 1; w.players[0].standfastUntil = 10;
-  w.players[1].skills.standfast = 1; w.players[1].standfastUntil = 10;
+  w.players[0].skills.standfast = 1; w.players[0].auraTimers.standfast = 10;
+  w.players[1].skills.standfast = 1; w.players[1].auraTimers.standfast = 10;
   const hp = ally.hp; damageUnit(w, ally, attacker, 100); assert.equal(hp - ally.hp, 75);
-  w.players[0].skills.rally = 1; w.players[0].rallyUntil = 10; w.players[1].rallyUntil = 0;
-  w.players[0].skills.warcry = 1; w.players[0].warcryUntil = 10;
+  w.players[0].skills.rally = 1; w.players[0].auraTimers.rally = 10; w.players[1].auraTimers.rally = 0;
+  w.players[0].skills.warcry = 1; w.players[0].auraTimers.warcry = 10;
   ally.target = attacker.id; attacker.attackTimer = 100; hero0.attackTimer = hero1.attackTimer = 100;
   ally.x = attacker.x - 1; const targetHp = attacker.hp; stepCombat(w, .05);
   assert.ok(attacker.hp < targetHp - ally.damage); assert.ok(ally.attackTimer < ally.cooldown);

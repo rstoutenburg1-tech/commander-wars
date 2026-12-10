@@ -1,4 +1,5 @@
-import { ITEMS, SKILLS, TEAMS, SHOP_TOMES, TARGET_PRIORITIES, isTroop, ranks, trainableTroopKinds, type Ability, type Building, type SkillId, type TroopKind, type ItemId, type ItemSlot, type OutpostBuilding, type Support } from '../game/config';
+import { ITEMS, TEAMS, SHOP_TOMES, TARGET_PRIORITIES, isShopTomeId, isTroop, ranks, trainableTroopKinds, type Building, type SkillId, type TroopKind, type ItemId, type ItemSlot, type OutpostBuilding, type Support } from '../game/config';
+import { skillDefinition, skillDefinitions } from '../game/ability-registry';
 import { troopRoleDescription } from '../game/balance-text';
 import { buildingLevel, cycleCost, costText, productionBurn, resourceIncome, unlocked } from '../game/economy';
 import { skillPoints, skillReason, activeSlots } from '../game/skills';
@@ -148,7 +149,8 @@ export class HUD {
     if (b.dataset.unequip) input.dispatch({ type: 'unequip', slot: b.dataset.unequip as ItemSlot });
     if (b.dataset.buyItem) input.dispatch({ type: 'buy', item: b.dataset.buyItem as ItemId });
     if (b.dataset.sellItem) input.dispatch({ type: 'sell', item: b.dataset.sellItem as ItemId });
-    if (b.dataset.consumable) input.dispatch({ type: 'consumable', item: b.dataset.consumable as 'healing' | 'mana' | keyof typeof SHOP_TOMES });
+    const consumable = b.dataset.consumable;
+    if (consumable === 'healing' || consumable === 'mana' || consumable && isShopTomeId(consumable)) input.dispatch({ type: 'consumable', item: consumable });
     if (b.dataset.troop) input.dispatch({ type: 'roster', kind: b.dataset.troop as TroopKind, delta: 1 });
     if (b.dataset.minus) input.dispatch({ type: 'roster', kind: b.dataset.minus as TroopKind, delta: -1 });
     if (b.dataset.craft) input.dispatch({ type: 'craft', item: b.dataset.craft as ItemId });
@@ -356,8 +358,9 @@ export class HUD {
       setText('hero-progress', `${ranks[p.tier - 1]} · Level ${p.level} / ${p.tier * w.balance.tuning.hero.levelsPerTier} · ${Math.floor(p.xp)} / ${xpRequired(p.level, w.balance)} XP${p.bankedXP ? ` · ${Math.floor(p.bankedXP)} banked` : ''}`);
       const bar = document.querySelector<HTMLProgressElement>('#xp-bar'); if (bar) { bar.max = xpRequired(p.level, w.balance); bar.value = p.level === p.tier * w.balance.tuning.hero.levelsPerTier ? bar.max : p.xp; }
       setText('hero-details', hero ? `HP ${Math.ceil(hero.hp)} / ${Math.ceil(hero.maxHp)} · Melee ${Math.round(hero.meleeDamage)} / Ranged ${Math.round(hero.damage)} · Range ${hero.range} · Speed ${hero.speed.toFixed(1)} · Mana ${Math.floor(p.mana)} / ${maxMana(p, w.balance)}` : `Respawn in ${Math.ceil(p.respawn)}s`);
-      setText('skill-points', `${skillPoints(p)} unspent skill points · ${p.abilityOrder.length} / ${activeSlots(p.level, w.balance)} normal ability slots · ultimate at level ${w.balance.skills.ultimate.level}`);
-      document.querySelectorAll<HTMLButtonElement>('[data-skill]').forEach(b => { const id = b.dataset.skill as SkillId, reason = skillReason(p, id, w.balance); b.textContent = `${SKILLS[id].name} ${SKILLS[id].active ? abilityRank(p, id as Ability) : p.skills[id]} / ${w.balance.skills[id].max} · + rank`; b.disabled = !!reason; setText(`skill-reason-${id}`, reason ?? 'Spend 1 skill point'); });
+      const ultimate = skillDefinitions().find(definition => definition.hotkey?.slot === 'ultimate');
+      setText('skill-points', `${skillPoints(p)} unspent skill points · ${p.abilityOrder.length} / ${activeSlots(p.level, w.balance)} normal ability slots · ultimate at level ${ultimate ? w.balance.skills[ultimate.id].level : ''}`);
+      document.querySelectorAll<HTMLButtonElement>('[data-skill]').forEach(b => { const id = b.dataset.skill as SkillId, reason = skillReason(p, id, w.balance), definition = skillDefinition(id); b.textContent = `${definition.name} ${definition.active ? abilityRank(p, id) : p.skills[id]} / ${w.balance.skills[id].max} · + rank`; b.disabled = !!reason; setText(`skill-reason-${id}`, reason ?? 'Spend 1 skill point'); });
       document.querySelectorAll<HTMLButtonElement>('[data-training]').forEach(b => { const kind = b.dataset.training as Training, next = p.training[kind] + 1; b.textContent = `${kind} ${p.training[kind]} / ${w.balance.tuning.items.maxTrainingRank} · ${w.balance.tuning.items.trainingGoldPerRank * next}g / ${w.balance.tuning.items.trainingOrePerRank * next}o`; b.disabled = !!trainingReason(p, kind, w.balance); setText(`training-${kind}`, trainingReason(p, kind, w.balance) ?? 'Train now'); });
       document.querySelectorAll<HTMLButtonElement>('[data-style]').forEach(b => b.classList.toggle('active', b.dataset.style === p.combatStyle));
       document.querySelectorAll<HTMLButtonElement>('[data-escort-layout]').forEach(b => b.classList.toggle('active', b.dataset.escortLayout === p.escortLayout));
@@ -395,7 +398,7 @@ export class HUD {
     setText('siege-status', p.siegeUntil > w.time ? `Siege ammunition active · ${Math.ceil(p.siegeUntil - w.time)}s left` : 'Siege ammunition inactive');
     document.querySelectorAll<HTMLButtonElement>('[data-buy-item]').forEach(b => { const id = b.dataset.buyItem as ItemId; b.disabled = !trading || !!p.items[id] || p.gold < w.balance.items[id].buy; });
     document.querySelectorAll<HTMLButtonElement>('[data-sell-item]').forEach(b => { const id = b.dataset.sellItem as ItemId; b.disabled = !trading || !p.items[id] || w.merchantGold < w.balance.items[id].sell; });
-    document.querySelectorAll<HTMLButtonElement>('[data-consumable]').forEach(b => { const id = b.dataset.consumable!, cost = id === 'healing' ? w.balance.potion.buy : id === 'mana' ? w.balance.tuning.items.manaPotionCost : w.balance.shopTomes[id as keyof typeof SHOP_TOMES].buy; b.disabled = !trading || p.gold < cost || (id === 'warcry' || id === 'standfast') && abilityRank(p, id) > 0; });
+    document.querySelectorAll<HTMLButtonElement>('[data-consumable]').forEach(b => { const id = b.dataset.consumable!, tome = SHOP_TOMES[id], cost = id === 'healing' ? w.balance.potion.buy : id === 'mana' ? w.balance.tuning.items.manaPotionCost : w.balance.shopTomes[id as keyof typeof w.balance.shopTomes].buy; b.disabled = !trading || p.gold < cost || !!tome && abilityRank(p, id) > 0; });
     setText('merchant-status', hero && inSafeZone(hero, w.map) ? 'Commander in trading range' : 'Move the hero into the merchant circle to trade');
     document.querySelectorAll<HTMLButtonElement>('[data-trade]').forEach(b => { b.disabled = !hero || !inSafeZone(hero, w.map) || (b.dataset.trade === 'buy' ? p.gold < w.balance.potion.buy : b.dataset.trade === 'sell-sword' ? !p.items.sword || w.merchantGold < w.balance.items.sword.sell : !p.items.armor || w.merchantGold < w.balance.items.armor.sell); });
     const boss = w.units.find(u => hasUnitFlag(u.kind, 'boss')); setText('boss-status', boss ? `${unitName(boss.kind)} · ${Math.ceil(boss.hp)} HP · contestable arena` : 'Iron Golem defeated');

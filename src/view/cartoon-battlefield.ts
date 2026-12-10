@@ -4,7 +4,7 @@ import type { MapDefinition } from '../game/maps';
 import type { Effect, Point, Unit, World, Structure, Gate } from '../game/types';
 import { buildingNames, structureLevel } from '../game/structures';
 import { clamp } from '../game/math';
-import { CartoonArt, PALETTE } from './cartoon-art';
+import { CartoonArt } from './cartoon-art';
 import { createAssetBuilding, createAssetGate, createAssetTroop, createBoss, createCavalry, poseCavalryRider, syncCavalryMount, type UnitRig } from './cartoon-models';
 import { type RuntimeAssets } from './asset-loader';
 import { animationClip, assetForBuilding, assetForKind, horseAnimationClip, QUALITY } from './graphics';
@@ -14,13 +14,27 @@ import { freezeStaticObject } from './static-scene';
 import { setSelectionLift } from './selection-material';
 import { collectMeshCandidates, collectVisiblePickableMeshes } from './picking';
 import { hasUnitFlag, unitDefinition } from '../game/unit-registry';
+import { auraRingData } from '../game/aura';
+import type { AuraRingData } from '../game/aura';
 
 interface UnitView {
   root: THREE.Group; pickCandidates: THREE.Mesh[]; ring: THREE.Mesh; bar: THREE.Group; fill: THREE.Mesh; rig?: UnitRig; state: string;
   lastX: number; lastZ: number; lastTimer: number; lastHp: number; lastAnimTime: number; walkPhase: number; movingUntil: number; attackUntil: number; hitUntil: number; attackKind?: string;
-  aura?: THREE.Group; buffRings?: THREE.Mesh[]; buffEmblems?: THREE.Group[];
+  aura?: THREE.Group; buffAuras?: { id: string; ring: THREE.Mesh; emblem: THREE.Group }[];
 }
 interface BuildingView { root: THREE.Group; model: THREE.Group; pickCandidates: THREE.Mesh[]; ring: THREE.Mesh; level: number; team: number; label: THREE.Sprite; smoke?: THREE.Group }
+type AuraEmblemStyle = AuraRingData['emblem']['style'];
+const AURA_EMBLEM_BUILDERS: Record<AuraEmblemStyle, (art: CartoonArt, group: THREE.Group, color: string) => void> = {
+  flag: (art, group, color) => art.flag(group, color, -0.2, 0, 0, 0.8),
+  chevrons: (art, group, color) => {
+    for (const x of [-0.23, 0.23]) art.block(group, color, [x, 0, 0], [0.53, 0.14, 0.11], [0, 0, x > 0 ? -0.6 : 0.6]);
+  },
+  shield: (art, group, color) => {
+    art.block(group, color, [0, 0, 0], [0.7, 0.9, 0.16]);
+    art.block(group, '#e8f2d6', [0, 0, 0.12], [0.18, 0.68, 0.05]);
+  },
+};
+const AURA_EMBLEM_OFFSETS = [{ x: -1.2, y: 3.8 }, { x: 0, y: 4.3 }, { x: 1.2, y: 3.9 }];
 
 export type Quality = 'low' | 'medium' | 'high';
 export class Battlefield {
@@ -242,24 +256,23 @@ export class Battlefield {
     const back = new THREE.Mesh(this.art.box, this.art.basic('#2d3b42')); back.scale.set(width + 0.13, 0.27, 0.04); bar.add(back);
     const fill = new THREE.Mesh(this.art.box, new THREE.MeshBasicMaterial({ color: '#9bdc58' }));
     fill.scale.set(width, 0.17, 0.05); fill.position.z = 0.035; fill.userData.width = width; bar.add(fill); root.add(bar);
-    let aura: THREE.Group | undefined, buffRings: THREE.Mesh[] | undefined, buffEmblems: THREE.Group[] | undefined;
+    let aura: THREE.Group | undefined, buffAuras: UnitView['buffAuras'];
     if (definition.flags.hero) {
-      aura = this.art.group(root); buffRings = [];
-      for (const [color, radius] of [['#f6d883', w.balance.abilities.rally.radius], ['#f49772', w.balance.abilities.warcry.radius], ['#8dd4f0', w.balance.abilities.standfast.radius]] as [string, number][]) {
-        const ring = new THREE.Mesh(this.art.ring, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.48, depthWrite: false }));
-        ring.rotation.x = -Math.PI / 2; ring.position.y = 0.13 + buffRings.length * 0.03; ring.scale.setScalar(radius); aura.add(ring); buffRings.push(ring);
-      }
-      buffEmblems = [this.art.group(aura, -1.2, 3.8, 0), this.art.group(aura, 0, 4.3, 0), this.art.group(aura, 1.2, 3.9, 0)];
-      this.art.flag(buffEmblems[0], PALETTE.gold, -0.2, 0, 0, 0.8);
-      for (const x of [-0.23, 0.23]) this.art.block(buffEmblems[1], '#f49772', [x, 0, 0], [0.53, 0.14, 0.11], [0, 0, x > 0 ? -0.6 : 0.6]);
-      this.art.block(buffEmblems[2], '#8dd4f0', [0, 0, 0], [0.7, 0.9, 0.16]);
-      this.art.block(buffEmblems[2], '#e8f2d6', [0, 0, 0.12], [0.18, 0.68, 0.05]);
-      buffEmblems.forEach(g => this.art.bake(g));
+      aura = this.art.group(root);
+      buffAuras = auraRingData(w, u.team).map((visual, i) => {
+        const ring = new THREE.Mesh(this.art.ring, new THREE.MeshBasicMaterial({ color: visual.ringColor, transparent: true, opacity: 0.48, depthWrite: false }));
+        ring.rotation.x = -Math.PI / 2; ring.position.y = 0.13 + i * 0.03; ring.scale.setScalar(visual.radius); aura!.add(ring);
+        const offset = AURA_EMBLEM_OFFSETS[i] ?? { x: Math.cos(i * 2.1) * 1.2, y: 3.8 + i % 2 * 0.45 };
+        const emblem = this.art.group(aura!, offset.x, offset.y, 0);
+        AURA_EMBLEM_BUILDERS[visual.emblem.style](this.art, emblem, visual.emblem.color);
+        this.art.bake(emblem);
+        return { id: visual.id, ring, emblem };
+      });
     }
     this.scene.add(root);
     const pickCandidates = collectMeshCandidates(root, []);
     return { root, pickCandidates, ring, bar, fill, rig, state: this.unitState(u, w, gate), lastX: u.x, lastZ: u.z, lastTimer: u.attackTimer, lastHp: u.hp,
-      lastAnimTime: w.time, walkPhase: u.id * 1.6, movingUntil: 0, attackUntil: 0, hitUntil: 0, aura, buffRings, buffEmblems };
+      lastAnimTime: w.time, walkPhase: u.id * 1.6, movingUntil: 0, attackUntil: 0, hitUntil: 0, aura, buffAuras };
   }
   private createBuilding(s: Structure, level: number, claimedOutpost = false): BuildingView {
     const root = new THREE.Group(); root.userData.id = s.id; root.userData.shadowClass = 'building'; root.position.set(s.x, 0.24, s.z);
@@ -342,11 +355,11 @@ export class Battlefield {
       rig.rightArm.rotation.set(attack ? -0.5 - strike * 1.9 : moving ? Math.sin(phase + Math.PI) * 0.28 : -0.1, attack ? 0.3 - strike * 0.9 : 0, attack ? -strike * 0.2 : 0);
       rig.leftArm.rotation.set(definition.flags.boss && attack ? -strike * (modelSpec.bossArmStrike ?? 1.8) : moving ? Math.sin(phase) * 0.23 : -0.08, 0, 0);
     }
-    if (v.buffRings) {
-      const p = w.players[u.team], untils = [p.rallyUntil, p.warcryUntil, p.standfastUntil];
-      v.buffRings.forEach((ring, i) => {
-        ring.visible = untils[i] > w.time; (ring.material as THREE.MeshBasicMaterial).opacity = 0.35 + Math.sin(w.time * 3 + i) * 0.1;
-        const emblem = v.buffEmblems![i]; emblem.visible = ring.visible; emblem.rotation.y = Math.sin(w.time * 1.5 + i) * 0.15;
+    if (v.buffAuras) {
+      const timers = w.players[u.team].auraTimers;
+      v.buffAuras.forEach(({ id, ring, emblem }, i) => {
+        ring.visible = (timers[id] ?? 0) > w.time; (ring.material as THREE.MeshBasicMaterial).opacity = 0.35 + Math.sin(w.time * 3 + i) * 0.1;
+        emblem.visible = ring.visible; emblem.rotation.y = Math.sin(w.time * 1.5 + i) * 0.15;
       });
       v.aura!.rotation.y = -u.facing;
     }
@@ -384,7 +397,7 @@ export class Battlefield {
         const death = v.rig.horseActions.get('Death')!; death.reset().setLoop(THREE.LoopOnce, 1); death.clampWhenFinished = true; death.fadeIn(0.08).play(); v.rig.horseActiveClip = 'Death'; v.rig.horseMixer?.update(0);
       }
       v.ring.visible = false; v.bar.visible = false; if (v.aura) v.aura.visible = false;
-      this.deaths.push({ root: v.root, start: w.time, until: w.time + 1.5, ring: v.ring.material as THREE.Material, fill: v.fill.material as THREE.Material, aura: v.buffRings?.map(r => r.material as THREE.Material) ?? [], mixer: v.rig?.mixer, horseMixer: v.rig?.horseMixer }); this.views.delete(id);
+      this.deaths.push({ root: v.root, start: w.time, until: w.time + 1.5, ring: v.ring.material as THREE.Material, fill: v.fill.material as THREE.Material, aura: v.buffAuras?.map(a => a.ring.material as THREE.Material) ?? [], mixer: v.rig?.mixer, horseMixer: v.rig?.horseMixer }); this.views.delete(id);
     }
     for (let i = this.deaths.length - 1; i >= 0; i--) {
       const d = this.deaths[i], t = clamp((w.time - d.start) / 1.5, 0, 1);
@@ -396,7 +409,7 @@ export class Battlefield {
       let v = this.views.get(u.id);
       const gate = hasUnitFlag(u.kind, 'gate') ? w.gates.find(g => g.id === u.id) : undefined;
       if (v && v.state !== this.unitState(u, w, gate)) {
-        this.scene.remove(v.root); this.art.disposeObject(v.root); (v.ring.material as THREE.Material).dispose(); (v.fill.material as THREE.Material).dispose(); v.buffRings?.forEach(r => (r.material as THREE.Material).dispose()); this.views.delete(u.id); v = undefined;
+        this.scene.remove(v.root); this.art.disposeObject(v.root); (v.ring.material as THREE.Material).dispose(); (v.fill.material as THREE.Material).dispose(); v.buffAuras?.forEach(a => (a.ring.material as THREE.Material).dispose()); this.views.delete(u.id); v = undefined;
       }
       if (!v) { v = this.createUnit(u, w, gate); this.views.set(u.id, v); }
       this.visibilityPoint.set(u.x, 1, u.z);

@@ -5,17 +5,23 @@ import { notify, spawn } from './world';
 import { refreshStats } from './hero';
 import { inSafeZone } from './objectives';
 import { walkable, projectWalkable } from './navigation';
-import { abilityRank, equipmentBonuses } from './items';
+import { equipmentBonuses } from './items';
 import { blockingGate, moveWithGates, leaveTower } from './gates';
 import { captureTerritory } from './outposts';
 import { allied, enemies, localPlayer, updateVictory } from './match';
-import type { Player } from './types';
 import { hasUnitFlag, isRangedTroopDefinition, isStructureUnit, statsFor, unitDefinition } from './unit-registry';
+import './ability-default-hooks';
+import { skillDefinition } from './ability-registry';
+import { dispatchSkillHooks, type AuraTickResult } from './ability-hooks';
 
-function activeAura(w: World, unit: Unit, ability: 'rally' | 'warcry' | 'standfast'): Player | undefined {
-  const timer = ability === 'rally' ? 'rallyUntil' : ability === 'warcry' ? 'warcryUntil' : 'standfastUntil';
-  return w.players.filter(p => allied(w, p.id, unit.team) && p[timer] > w.time && w.units.some(hero => hero.hp > 0 && hasUnitFlag(hero.kind, 'hero') && hero.team === p.id && distance(hero, unit) < w.balance.abilities[ability].radius))
-    .sort((a, b) => abilityRank(b, ability) - abilityRank(a, ability))[0];
+function activeAura(w: World, unit: Unit, modifier: 'movement' | 'attackSpeed' | 'attackDamage'): AuraTickResult | undefined {
+  const active: AuraTickResult[] = [];
+  dispatchSkillHooks('auraTick', (id, hook) => {
+    if (!skillDefinition(id).auraChannels?.includes(modifier)) return;
+    const aura = hook(w, unit);
+    if (aura && aura[modifier] !== undefined) active.push(aura);
+  });
+  return active.sort((a, b) => b.rank - a.rank)[0];
 }
 export const matchesPriority = (u: Unit, priority: Priority) => priority === 'ranged' ? isRangedTroopDefinition(u.kind) : u.kind === priority;
 export function ordinaryAttackModifier(w: World, attacker: Unit, victim: Unit, meleeAttack = false) {
@@ -46,8 +52,11 @@ export function damageUnit(w: World, victim: Unit, attacker: Unit, amount: numbe
   }
   if (victimDefinition.flags.hero) amount *= 1 - equipmentBonuses(w.players[victim.team], w.balance).mitigation;
   if (victim.garrison !== undefined) amount *= 1 - w.balance.gates.mitigation;
-  const standfast = activeAura(w, victim, 'standfast');
-  if (standfast) amount *= 1 - (w.balance.tuning.combat.standfastReduction + abilityRank(standfast, 'standfast') * w.balance.tuning.combat.standfastReductionPerRank);
+  dispatchSkillHooks('damageModifier', (id, hook) => {
+    if (!skillDefinition(id).auraChannels?.includes('damageTaken')) return;
+    const modifier = hook(w, victim, attacker, amount);
+    if (modifier !== undefined) amount *= modifier;
+  });
   victim.hp -= amount;
   if (victimDefinition.flags.boss && w.players[attacker.team]) w.players[attacker.team].xp += Math.min(amount, victim.hp + amount) * w.balance.tuning.combat.bossXpFraction;
   if (victim.hp <= 0) kill(w, victim, attacker);
@@ -71,7 +80,8 @@ export function kill(w: World, victim: Unit, attacker: Unit) {
     const owner = w.players[victim.team];
     owner.respawn = w.balance.rules.hero.respawn[owner.tier - 1];
     owner.level = Math.max(1, owner.level - w.balance.rules.hero.deathLevels); refreshStats(w, victim.team);
-    owner.xp = 0; owner.rallyUntil = 0;
+    owner.xp = 0;
+    dispatchSkillHooks('onHeroDeath', (_id, hook) => hook(w, owner));
     for (const r of w.regiments.filter(r => r.team === victim.team)) r.cohesion = clamp(r.cohesion - w.balance.cohesion.heroDeathLoss, 0, 100);
     notify(w, `${TEAMS[victim.team].name} commander fell. Respawning in ${owner.respawn}s.`);
   }
@@ -95,7 +105,7 @@ export function stepCombat(w: World, dt: number) {
     // place, the destination slot defines their defended area.
     const withinLeash = (t: Unit) => !r || u.tactical || distance(u, u.goal) > w.balance.cohesion.separationDistance && u.order !== 'hold' || distance(t, u.goal) <= w.balance.doctrine[r.engagement].leash + u.range;
     const hero = w.units.find(h => h.team === u.team && hasUnitFlag(h.kind, 'hero'));
-    const rally = activeAura(w, u, 'rally');
+    const rally = activeAura(w, u, 'movement');
     const groundMelee = u.garrison === undefined && (definition.flags.hero ? w.players[u.team].combatStyle === 'melee' : u.range < w.balance.tuning.combat.meleeReach);
     const melee = definition.flags.hero && u.garrison === undefined && w.players[u.team].combatStyle === 'melee';
     const attackRange = melee ? w.balance.tuning.combat.meleeReach : u.range + (u.garrison !== undefined ? w.balance.gates.rangeBonus : 0);
@@ -137,10 +147,10 @@ export function stepCombat(w: World, dt: number) {
       u.facing = Math.atan2(enemy.x - u.x, enemy.z - u.z);
       if (u.attackTimer === 0) {
         const charge = definition.flags.cavalry && r?.engagement === 'charge' && u.travel > w.balance.tuning.combat.chargeTravelMinimum && !bracedAgainst(w, enemy, u);
-        const warcry = activeAura(w, u, 'warcry');
+        const warcry = activeAura(w, u, 'attackDamage');
         const aura = hero && isTroop(u.kind) && distance(u, hero) < w.balance.tuning.combat.commandAuraRadius ? 1 + w.players[u.team].training.command * w.balance.tuning.combat.commandAuraDamagePerRank : 1;
         const meleeAttack = definition.attack.style === 'melee' || definition.flags.hero && u.garrison === undefined && (melee || d < w.balance.tuning.combat.meleeReach);
-        const damage = (definition.flags.hero && u.garrison === undefined && (melee || d < w.balance.tuning.combat.meleeReach) ? u.meleeDamage : u.damage) * ordinaryAttackModifier(w, u, enemy, meleeAttack) * (charge ? r?.formation === 'wedge' ? w.balance.tuning.combat.chargeWedgeMultiplier : w.balance.tuning.combat.chargeOtherMultiplier : 1) * (warcry ? w.balance.tuning.combat.warcryMultiplier + abilityRank(warcry, 'warcry') * w.balance.tuning.combat.warcryDamagePerRank : 1) * aura * (u.garrison !== undefined ? w.balance.gates.damageBonus : 1);
+        const damage = (definition.flags.hero && u.garrison === undefined && (melee || d < w.balance.tuning.combat.meleeReach) ? u.meleeDamage : u.damage) * ordinaryAttackModifier(w, u, enemy, meleeAttack) * (charge ? r?.formation === 'wedge' ? w.balance.tuning.combat.chargeWedgeMultiplier : w.balance.tuning.combat.chargeOtherMultiplier : 1) * (warcry?.attackDamage ?? 1) * aura * (u.garrison !== undefined ? w.balance.gates.damageBonus : 1);
         damageUnit(w, enemy, u, damage);
         if (charge) {
           const defender = w.regiments.find(r => r.team === enemy!.team && r.index === enemy!.regiment);
@@ -148,7 +158,7 @@ export function stepCombat(w: World, dt: number) {
           w.effects.push({ x: enemy.x, z: enemy.z, radius: 3, life: 0.5, duration: 0.5, color: '#ffd676', kind: 'charge', source: u.id, target: enemy.id });
         }
         u.travel = 0;
-        u.attackTimer = u.cooldown / (rally ? w.balance.abilities.rally.attackSpeed + (abilityRank(rally, 'rally') - 1) * w.balance.tuning.combat.rallyAttackSpeedPerRank : 1);
+        u.attackTimer = u.cooldown / (rally?.attackSpeed ?? 1);
         const kind = meleeAttack ? 'melee' : definition.attack.projectile ?? 'arrow';
         const duration = kind === 'arrow' ? 0.5 : 0.3;
         w.effects.push({ x: u.x, z: u.z, to: { x: enemy.x, z: enemy.z }, color: TEAMS[u.team]?.color ?? '#ffc872', life: duration, duration, radius: 0.3, kind, source: u.id, target: enemy.id,
@@ -157,7 +167,7 @@ export function stepCombat(w: World, dt: number) {
     } else if (u.speed > 0 && u.garrison === undefined) {
       const goal = definition.flags.boss ? enemy ?? w.map.boss : enemy && u.order !== 'hold' ? enemy : u.goal;
       u.facing = distance(u, goal) > 0.1 ? Math.atan2(goal.x - u.x, goal.z - u.z) : r?.facing ?? u.facing;
-      let speed = u.speed * (r && !u.tactical ? w.balance.formations[r.formation].speed : 1) * (rally ? w.balance.abilities.rally.movement : 1) * (u.order === 'retreat' ? w.balance.tuning.combat.retreatSpeedMultiplier : 1);
+      let speed = u.speed * (r && !u.tactical ? w.balance.formations[r.formation].speed : 1) * (rally?.movement ?? 1) * (u.order === 'retreat' ? w.balance.tuning.combat.retreatSpeedMultiplier : 1);
       if (definition.flags.hero && w.players[u.team].marchWithArmy && !inSafeZone(u, w.map)) {
         const escorts = w.units.filter(t => t.hp > 0 && t.team === u.team && isTroop(t.kind) && t.garrison === undefined && distance(t, u) < w.balance.tuning.combat.heroEscortRadius && !t.tactical && w.regiments.some(group => group.team === u.team && group.index === t.regiment && group.movement === 'follow'));
         if (escorts.length) speed = Math.min(speed, Math.min(...escorts.map(t => t.speed * w.balance.formations[w.regiments.find(group => group.team === t.team && group.index === t.regiment)!.formation].speed)));

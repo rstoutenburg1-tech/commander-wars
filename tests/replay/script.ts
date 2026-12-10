@@ -18,6 +18,12 @@ function replaySnapshot(world: World) {
   delete snapshot.balance;
   if (snapshot.settings) { delete snapshot.settings.balance; delete snapshot.settings.map; }
   delete (snapshot as { map?: unknown }).map;
+  for (const player of snapshot.players as unknown as (Record<string, unknown> & { auraTimers: Record<string, number> })[]) {
+    player.rallyUntil = player.auraTimers.rally ?? 0;
+    player.warcryUntil = player.auraTimers.warcry ?? 0;
+    player.standfastUntil = player.auraTimers.standfast ?? 0;
+    delete player.auraTimers;
+  }
   return snapshot;
 }
 
@@ -405,12 +411,12 @@ export function runCombatReplay() {
       const regiment = world.regiments.find(value => value.team === 0 && value.index === 8)!;
       abilitySnapshot = {
         mana: world.players[0].mana,
-        rallyUntil: world.players[0].rallyUntil,
+        rallyUntil: world.players[0].auraTimers.rally,
         rallyCooldown: world.players[0].cooldowns.rally,
         rallyCohesion: regiment.cohesion,
-        warcryUntil: world.players[0].warcryUntil,
+        warcryUntil: world.players[0].auraTimers.warcry,
         warcryCooldown: world.players[0].cooldowns.warcry,
-        standfastUntil: world.players[0].standfastUntil,
+        standfastUntil: world.players[0].auraTimers.standfast,
         standfastCooldown: world.players[0].cooldowns.standfast,
         windCooldown: world.players[0].cooldowns.wind,
       };
@@ -452,7 +458,7 @@ export function runCombatReplay() {
     observeFirstDamage('knightVsMusketeer', isolatedMusketeer);
     observeFirstDamage('musketeerVsKnight', isolatedKnight);
     observeFirstDamage('commandAura', commandAuraFootman);
-    sawAurasDuringCombat ||= world.players[0].rallyUntil > world.time && world.players[0].warcryUntil > world.time && world.players[0].standfastUntil > world.time;
+    sawAurasDuringCombat ||= world.players[0].auraTimers.rally > world.time && world.players[0].auraTimers.warcry > world.time && world.players[0].auraTimers.standfast > world.time;
     for (const effect of world.effects.filter(effect => effect.kind === 'charge')) {
       chargeSources.add(effect.source);
       if (chargeEffectSnapshot.radius === undefined) chargeEffectSnapshot = { radius: effect.radius, life: effect.life, duration: effect.duration };

@@ -1,9 +1,22 @@
-import { ITEMS, SKILLS, type ItemId, type SkillId } from './config';
+import { ITEMS, type ItemId, type SkillId } from './config';
+import { skillDefinition } from './ability-registry';
 import type { Balance } from './balance';
 import { unitDefinition } from './unit-registry';
 
 const percent = (value: number) => `${Math.round(value * 100)}%`;
 const amount = (value: number) => Number.isInteger(value) ? `${value}` : `${Number(value.toFixed(2))}`;
+
+export function resolveBalanceNumber(balance: Balance, path: string, abilityId?: string): number | undefined {
+  const resolved = path.replaceAll('$ability', abilityId ?? '');
+  const parts = resolved.split('.');
+  if (parts[0] === 'balance') parts.shift();
+  let value: unknown = balance;
+  for (const key of parts) {
+    if (value === null || typeof value !== 'object') return undefined;
+    value = (value as Record<string, unknown>)[key];
+  }
+  return typeof value === 'number' ? value : undefined;
+}
 
 /** Gameplay descriptions whose figures come from the selected Balance. */
 export function troopRoleDescription(kind: string, balance: Balance) {
@@ -32,17 +45,10 @@ export function itemDescription(id: ItemId, balance: Balance) {
 }
 
 export function skillDescription(id: SkillId, balance: Balance) {
-  const tuning = balance.tuning;
-  switch (id) {
-    case 'rally': return `Unlock troop speed and cohesion burst. Each rank improves speed and restores ${amount(tuning.abilities.rallyCohesionPerRank)} cohesion.`;
-    case 'discipline': return `+${percent(tuning.hero.disciplineHpPerRank)} troop HP and faster cohesion recovery per rank.`;
-    case 'inspiration': return `+${percent(tuning.hero.inspirationDamagePerRank)} army damage per rank.`;
-    case 'cleave': return SKILLS.cleave.description;
-    case 'martial': return `+${percent(tuning.hero.martialDamagePerRank)} commander damage and +${percent(tuning.hero.martialAttackSpeedPerRank)} attack speed per rank.`;
-    case 'warcry': return `Unlock a nearby army damage buff. Each rank adds +${percent(tuning.combat.warcryDamagePerRank)} damage.`;
-    case 'wind': return `Unlock commander healing: ${percent(tuning.abilities.windHealBase)} HP plus ${percent(tuning.abilities.windHealPerRank)} per additional rank.`;
-    case 'resilience': return `+${percent(tuning.hero.resilienceHpPerRank)} commander HP and +${amount(tuning.hero.resilienceRegenPerRank)} HP/s regeneration per rank.`;
-    case 'standfast': return SKILLS.standfast.description;
-    case 'ultimate': return `Restore ${percent(tuning.abilities.ultimateHeroHeal)} hero HP, ${percent(tuning.abilities.ultimateTroopHeal)} nearby troop HP and full cohesion.`;
-  }
+  const definition = skillDefinition(id);
+  return definition.description.replace(/\{(percent|amount):([^}]+)\}/g, (_match, format: 'percent' | 'amount', path: string) => {
+    const value = resolveBalanceNumber(balance, path, id);
+    if (value === undefined) return '';
+    return format === 'percent' ? percent(value) : amount(value);
+  });
 }

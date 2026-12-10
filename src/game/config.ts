@@ -1,4 +1,6 @@
 import { isRangedTroopDefinition, isTroopDefinition, trainableTroopKinds, troopKinds, type Kind, type TroopKind } from './unit-registry';
+export { ABILITIES, SKILLS, SHOP_TOMES, isShopTomeId } from './ability-registry';
+export type { ConsumableId, ShopTomeId } from './ability-registry';
 export { trainableTroopKinds, troopKinds };
 export type { Kind, TroopKind };
 export const isTroop = (kind: Kind | string): kind is TroopKind => isTroopDefinition(kind);
@@ -30,29 +32,8 @@ export const FORMATIONS = {
   wedge: { name: 'Cavalry wedge' },
 };
 export const TARGET_PRIORITIES = { closest: 'Nearest', hero: 'Heroes', ranged: 'Ranged troops', footman: 'Footmen', archer: 'Archers', musketeer: 'Musketeers', knight: 'Knights', base: 'Keeps' };
-export const ABILITIES = {
-  rally: { name: 'Rally' },
-  wind: { name: 'Second Wind' },
-  cleave: { name: 'Sweeping Strike' },
-  warcry: { name: 'War Cry' },
-  standfast: { name: 'Stand Fast' },
-  ultimate: { name: "Commander's Resolve" },
-};
-export type Ability = keyof typeof ABILITIES;
-export type SkillId = Ability | 'discipline' | 'inspiration' | 'martial' | 'resilience';
-export interface SkillSpec { name: string; branch: 'Command' | 'Warfare' | 'Endurance' | 'Ultimate'; description: string; prerequisite?: SkillId; active?: boolean }
-export const SKILLS: Record<SkillId, SkillSpec> = {
-  rally: { name: 'Rally', branch: 'Command', description: 'Unlock troop speed and cohesion burst. Ranks improve speed and restoration.', active: true },
-  discipline: { name: 'Discipline', branch: 'Command', description: 'Improves troop HP and cohesion recovery per rank.', prerequisite: 'rally' },
-  inspiration: { name: 'Command Aura', branch: 'Command', description: 'Improves nearby army damage per rank.', prerequisite: 'discipline' },
-  cleave: { name: 'Sweeping Strike', branch: 'Warfare', description: 'Unlock a melee area attack. Each rank increases damage.', active: true },
-  martial: { name: 'Martial Training', branch: 'Warfare', description: 'Improves commander damage and attack speed per rank.', prerequisite: 'cleave' },
-  warcry: { name: 'War Cry', branch: 'Warfare', description: 'Unlock a nearby army damage buff. Ranks strengthen it.', prerequisite: 'martial', active: true },
-  wind: { name: 'Second Wind', branch: 'Endurance', description: 'Unlock commander healing. Additional ranks improve the amount restored.', active: true },
-  resilience: { name: 'Resilience', branch: 'Endurance', description: 'Improves commander HP and regeneration per rank.', prerequisite: 'wind' },
-  standfast: { name: 'Stand Fast', branch: 'Endurance', description: 'Unlock temporary nearby troop protection. Ranks improve reduction.', prerequisite: 'resilience', active: true },
-  ultimate: { name: "Commander's Resolve", branch: 'Ultimate', description: 'Restore hero and nearby troop HP and fully restore cohesion.', active: true },
-};
+export type Ability = string;
+export type SkillId = string;
 export type ItemSlot = 'melee' | 'ranged' | 'armor' | 'boots' | 'charm';
 export interface ItemSpec { name: string; slot: ItemSlot; description: string }
 export const ITEMS = {
@@ -70,7 +51,3 @@ export const ITEMS = {
 } satisfies Record<string, ItemSpec>;
 export type ItemId = keyof typeof ITEMS;
 export const POTION = { name: 'Healing draught' };
-export const SHOP_TOMES = {
-  warcry: { name: 'War Cry tome' },
-  standfast: { name: 'Stand Fast tome' },
-};

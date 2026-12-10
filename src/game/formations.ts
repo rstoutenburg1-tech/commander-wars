@@ -7,6 +7,7 @@ import { localPlayer, enemies } from './match';
 import { blockingGate } from './gates';
 import { inSafeZone } from './objectives';
 import { hasUnitFlag, statsFor } from './unit-registry';
+import { dispatchSkillHooks } from './ability-hooks';
 export { escortOffset, formationSlot } from './regiment-movement';
 export function gatherArmy(w: World, team = localPlayer(w)) {
   for (const r of w.regiments.filter(r => r.team === team)) {
@@ -44,6 +45,12 @@ export function stepRegiments(w: World, dt: number) {
     const moving = troops.some(u => !firing.has(u.id) && distance(u, u.goal) > w.balance.tuning.formations.movingDestinationThreshold);
     const separated = troops.filter(u => !firing.has(u.id) && distance(u, u.goal) > w.balance.cohesion.separationDistance).length;
     const nearHero = !!hero && distance(hero, r.anchor) < w.balance.tuning.formations.heroCohesionRadius;
-    r.cohesion = clamp(r.cohesion + dt * ((!moving || nearHero ? w.balance.cohesion.recovery + w.players[r.team].skills.discipline * w.balance.tuning.formations.disciplineRecoveryPerRank : w.balance.tuning.formations.disciplineRecoveryPerRank) - separated / troops.length * w.balance.cohesion.separationLoss), 0, 100);
+    let skillRecovery = 0;
+    dispatchSkillHooks('cohesionRecovery', (_id, hook) => {
+      const contribution = hook({ world: w, player: w.players[r.team], moving, nearHero });
+      if (contribution !== undefined) skillRecovery += contribution;
+    });
+    const recovery = (!moving || nearHero ? w.balance.cohesion.recovery : w.balance.tuning.formations.disciplineRecoveryPerRank) + skillRecovery;
+    r.cohesion = clamp(r.cohesion + dt * (recovery - separated / troops.length * w.balance.cohesion.separationLoss), 0, 100);
   }
 }
