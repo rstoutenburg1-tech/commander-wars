@@ -1,21 +1,24 @@
-import { TEAMS, RULES } from './config';
+import { BALANCES } from './balance';
+import { TEAMS } from './config';
 import type { World } from './types';
 
 export type MatchController = 'human' | 'ai' | 'closed';
 export type AIDifficulty = 'easy' | 'normal' | 'hard';
 export interface MatchSlot { controller: MatchController; alliance: number; difficulty: AIDifficulty; name: string }
-export interface MatchSettings { slots: MatchSlot[] }
+export interface MatchSettings { slots: MatchSlot[]; balance?: string }
 
 export function defaultSettings(): MatchSettings {
-  return { slots: TEAMS.slice(0, 4).map((team, index) => ({ controller: index === 0 ? 'human' : 'ai', alliance: index, difficulty: 'normal', name: team.name })) };
+  return { balance: 'default', slots: TEAMS.slice(0, 4).map((team, index) => ({ controller: index === 0 ? 'human' : 'ai', alliance: index, difficulty: 'normal', name: team.name })) };
 }
 
 /** Validate external lobby data before it reaches simulation state. */
 export function validateSettings(value: unknown): MatchSettings {
-  if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).some(key => key !== 'slots')) throw new Error('Invalid match settings');
+  if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).some(key => !['slots', 'balance'].includes(key))) throw new Error('Invalid match settings');
+  const balance = (value as { balance?: unknown }).balance ?? 'default';
+  if (typeof balance !== 'string' || !Object.hasOwn(BALANCES, balance)) throw new Error('Unknown match Balance');
   const slots = (value as { slots?: unknown }).slots;
   if (!Array.isArray(slots) || slots.length !== 4) throw new Error('A match requires exactly four slots');
-  return { slots: slots.map((value, index) => {
+  return { balance, slots: slots.map((value, index) => {
     if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).some(key => !['controller', 'alliance', 'difficulty', 'name'].includes(key))) throw new Error(`Invalid slot ${index + 1}`);
     const slot = value as Record<string, unknown>;
     if (!['human', 'ai', 'closed'].includes(slot.controller as string)) throw new Error(`Invalid controller in slot ${index + 1}`);
@@ -43,9 +46,3 @@ export function updateVictory(w: World) {
   if (alliances.size === 1) w.winner = survivors[0].id;
   else if (!survivors.length) w.winner = -1;
 }
-
-export const AI_DIFFICULTIES = {
-  easy: { thinkInterval: 6, firstAttack: 240, baseAssault: 540, minAttackArmy: 16, retreatHp: .4, adapt: false, tactics: false, upgradeDelay: 1.4 },
-  normal: { thinkInterval: RULES.ai.thinkInterval, firstAttack: RULES.ai.firstAttack, baseAssault: RULES.ai.baseAssault, minAttackArmy: RULES.ai.minAttackArmy, retreatHp: RULES.ai.retreatHp, adapt: true, tactics: true, upgradeDelay: 1 },
-  hard: { thinkInterval: 1.5, firstAttack: 100, baseAssault: 240, minAttackArmy: 10, retreatHp: .35, adapt: true, tactics: true, upgradeDelay: .7 },
-} as const;

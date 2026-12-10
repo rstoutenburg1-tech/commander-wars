@@ -7,7 +7,7 @@ import { stepOutposts } from '../src/game/outposts';
 import { stepGates } from '../src/game/gates';
 import { stepObjectives } from '../src/game/objectives';
 import { progressHero } from '../src/game/hero';
-import { MAP, RULES, isTroop } from '../src/game/config';
+import { MAP, isTroop } from '../src/game/config';
 
 function developed(w: ReturnType<typeof createWorld>, team: number, tier = 1) {
   const p = w.players[team];
@@ -120,7 +120,7 @@ test('twenty-minute bot economy sustains replacements and advances material prod
     assert.ok(p.forest >= 2 && p.quarry >= 2 && p.goldmine >= 2);
     assert.equal(p.level, 1); assert.equal(p.highestLevel, 1);
     const army = w.units.filter(u => u.team === p.id && isTroop(u.kind));
-    assert.ok(army.length >= RULES.ai.minAttackArmy && army.length <= RULES.armyCap);
+    assert.ok(army.length >= w.balance.rules.ai.minAttackArmy && army.length <= w.balance.rules.armyCap);
     assert.ok(new Set(army.map(u => u.kind)).size >= 2);
   }
 });

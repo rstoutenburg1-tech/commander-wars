@@ -11,6 +11,7 @@ import { createGameServer, type GameServerOptions } from '../server/index.ts';
 import { defaultSettings } from '../src/game/match.ts';
 import type { ClientMessage, ServerMessage } from '../src/network/protocol.ts';
 import { SnapshotDecoder, quantize } from '../src/network/delta.ts';
+import { BALANCES, registerBalance, type Balance } from '../src/game/balance.ts';
 
 class Peer {
   readonly messages: ServerMessage[] = [];
@@ -53,6 +54,33 @@ function twoHumans() {
   settings.slots.forEach((slot, index) => slot.alliance = Math.floor(index / 2));
   settings.slots[2].difficulty = 'hard'; settings.slots[3].difficulty = 'easy'; return settings;
 }
+
+test('server room settings select one Balance for both worlds without sending its tables', async t => {
+  const balance = structuredClone(BALANCES.default) as Balance;
+  balance.stats.footman.damage = 27;
+  const unregister = registerBalance('online-fixture', balance);
+  t.after(unregister);
+  const { server, open } = await fixture(t), host = await open(), guest = await open();
+  const settings = twoHumans(); settings.balance = 'online-fixture';
+  host.send({ type: 'create', name: 'Host', settings }); const welcome = await host.wait('welcome');
+  assert.equal(welcome.lobby.settings.balance, 'online-fixture');
+  guest.send({ type: 'join', name: 'Guest', code: welcome.lobby.code }); await guest.wait('welcome');
+  guest.send({ type: 'ready', ready: true }); await host.wait('lobby', value => value.lobby.members.some(member => member.seat === 1 && member.ready));
+  host.send({ type: 'start' });
+  const start = await host.wait('start'), guestStart = await guest.wait('start');
+  const clientWorld = host.decoder.world!;
+  const room = server.rooms.rooms.get(welcome.lobby.code)!;
+  assert.equal(start.world.settings?.balance, 'online-fixture');
+  assert.equal(guestStart.world.settings?.balance, 'online-fixture');
+  assert.equal(room.world?.balance.stats.footman.damage, 27);
+  assert.equal(Object.hasOwn(start.world, 'balance'), false);
+  assert.equal(Object.hasOwn(guestStart.world, 'balance'), false);
+  assert.equal(clientWorld.balance.stats.footman.damage, 27);
+  assert.equal(guest.decoder.world!.balance.stats.footman.damage, 27);
+  assert.deepEqual(clientWorld.balance, room.world?.balance, 'both peers and the server resolve the same unquantized values');
+  assert.notEqual(clientWorld.balance, BALANCES['online-fixture']);
+  assert.equal(JSON.stringify(start.world).includes('"stats"'), false);
+});
 
 test('actual WebSocket lobby supports human/AI 2v2 setup, teams, readiness and authoritative seat ownership', async t => {
   const { server, open } = await fixture(t), host = await open(), guest = await open();

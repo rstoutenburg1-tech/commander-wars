@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ABILITIES, MAP, STATS, TEAMS } from '../game/config';
+import { MAP, TEAMS } from '../game/config';
 import type { Effect, Point, Unit, World, Structure, Gate } from '../game/types';
 import { buildingNames, structureLevel } from '../game/structures';
 import { clamp } from '../game/math';
@@ -229,7 +229,7 @@ export class Battlefield {
     if (u.kind === 'base' || u.kind === 'gate') this.art.shadow(root, u.kind === 'base' ? 5.9 : 13, u.kind === 'gate' ? 2.2 : undefined);
     else if (u.kind === 'boss') this.art.shadow(root, 3.3);
     else { const disc = new THREE.Mesh(this.teamDiscGeometry, this.teamDiscMaterials[u.team] ?? this.teamDiscMaterials[0]); disc.name = 'team_disc'; disc.rotation.x = -Math.PI / 2; disc.position.y = 0.11; disc.scale.set(u.kind === 'knight' || u.kind === 'hero' ? 1.3 : 0.8, u.kind === 'knight' || u.kind === 'hero' ? 1.3 : 0.8, 1); root.add(disc); }
-    const ring = this.selectionRing(STATS[u.kind].radius * (u.kind === 'hero' ? 1.6 : 1.55)); root.add(ring);
+    const ring = this.selectionRing(w.balance.stats[u.kind].radius * (u.kind === 'hero' ? 1.6 : 1.55)); root.add(ring);
     const modelBounds = new THREE.Box3().setFromObject(model);
     const bar = new THREE.Group(); bar.userData.dynamic = true; bar.userData.pickable = false; bar.name = 'health_bar'; bar.position.y = Number.isFinite(modelBounds.max.y) ? modelBounds.max.y + 0.35 : 3;
     const width = u.kind === 'base' ? 6 : u.kind === 'gate' ? 10 : u.kind === 'boss' ? 5.7 : u.kind === 'hero' ? 2.3 : 1.75;
@@ -239,7 +239,7 @@ export class Battlefield {
     let aura: THREE.Group | undefined, buffRings: THREE.Mesh[] | undefined, buffEmblems: THREE.Group[] | undefined;
     if (u.kind === 'hero') {
       aura = this.art.group(root); buffRings = [];
-      for (const [color, radius] of [['#f6d883', ABILITIES.rally.radius], ['#f49772', ABILITIES.warcry.radius], ['#8dd4f0', ABILITIES.standfast.radius]] as [string, number][]) {
+      for (const [color, radius] of [['#f6d883', w.balance.abilities.rally.radius], ['#f49772', w.balance.abilities.warcry.radius], ['#8dd4f0', w.balance.abilities.standfast.radius]] as [string, number][]) {
         const ring = new THREE.Mesh(this.art.ring, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.48, depthWrite: false }));
         ring.rotation.x = -Math.PI / 2; ring.position.y = 0.13 + buffRings.length * 0.03; ring.scale.setScalar(radius); aura.add(ring); buffRings.push(ring);
       }

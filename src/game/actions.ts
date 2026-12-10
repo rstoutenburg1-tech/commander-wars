@@ -1,4 +1,4 @@
-import { ABILITIES, FORMATIONS, ITEMS, MAP, OUTPOSTS, RULES, SKILLS, SUPPORT, TARGET_PRIORITIES, UPGRADES, isTroop, type Ability, type Building, type ItemId, type ItemSlot, type OutpostBuilding, type SkillId, type Support, type TroopKind } from './config';
+import { ABILITIES, BUILDINGS, FORMATIONS, ITEMS, MAP, OUTPOSTS, SKILLS, SUPPORT, TARGET_PRIORITIES, isTroop, type Ability, type Building, type ItemId, type ItemSlot, type OutpostBuilding, type SkillId, type Support, type TroopKind } from './config';
 import type { Engagement, Formation, Order, Point, Priority, World } from './types';
 import { buyConsumable, buyItem, equipItem, sellItem, startCraft, trainHero, unequipItem, type Training } from './items';
 import { command, commandRegiment, rejoinRegiment } from './commands';
@@ -44,17 +44,17 @@ export type GameAction =
 // All UI and network commands enter through this player-scoped dispatcher.
 // The server derives the seat from the connection rather than trusting a client.
 const ownKey = (object: object, key: unknown) => typeof key === 'string' && Object.hasOwn(object, key);
-const index = (value: unknown, max = RULES.regimentCount) => Number.isInteger(value) && (value as number) >= 0 && (value as number) < max;
 const list = (value: unknown, max: number, valid: (value: unknown) => boolean): value is number[] => Array.isArray(value) && value.length <= max && value.every(valid);
 export function applyAction(w: World, seat: number, input: unknown): boolean {
+  const index = (value: unknown, max: number = w.balance.rules.regimentCount) => Number.isInteger(value) && (value as number) >= 0 && (value as number) < max;
   const p = w.players[seat];
   if (!index(seat, 4) || !p || p.eliminated || p.controller === 'closed' || w.winner !== null || !input || typeof input !== 'object' || Array.isArray(input)) return false;
   if (w.networked && p.controller !== 'human') return false;
   const a = input as GameAction;
   if (typeof a.type !== 'string') return false;
-  const selection = (ids: unknown) => list(ids, RULES.armyCap + 1, id => Number.isSafeInteger(id) && (id as number) > 0) &&
+  const selection = (ids: unknown) => list(ids, w.balance.rules.armyCap + 1, id => Number.isSafeInteger(id) && (id as number) > 0) &&
     !(ids as number[]).some(id => w.units.some(u => u.id === id && u.team !== seat));
-  const groups = (ids: unknown) => ids === undefined || list(ids, RULES.regimentCount, value => index(value));
+  const groups = (ids: unknown) => ids === undefined || list(ids, w.balance.rules.regimentCount, value => index(value));
   switch (a.type) {
     case 'order': {
       if (!selection(a.ids) || !groups(a.regiments) || !['move', 'advance', 'hold', 'attack', 'follow', 'retreat'].includes(a.order)) return false;
@@ -100,16 +100,16 @@ export function applyAction(w: World, seat: number, input: unknown): boolean {
     }
     case 'rejoin': return selection(a.ids) && rejoinRegiment(w, seat, new Set(a.ids));
     case 'ability': return ownKey(ABILITIES, a.ability) && cast(w, seat, a.ability);
-    case 'upgrade': return ownKey(UPGRADES, a.building) && startUpgrade(w, seat, a.building);
+    case 'upgrade': return ownKey(BUILDINGS, a.building) && startUpgrade(w, seat, a.building);
     case 'production': {
       if (!Number.isFinite(a.value)) return false;
-      if (a.field === 'interval' && [0, 10, 15, 20, 30].includes(a.value)) { p.production.interval = a.value; p.production.timer = a.value; return true; }
-      if (a.field === 'reserve' && a.value >= 0 && a.value <= 5000) { p.production.reserve = Math.floor(a.value); return true; }
+      if (a.field === 'interval' && w.balance.productionIntervals.includes(a.value)) { p.production.interval = a.value; p.production.timer = a.value; return true; }
+      if (a.field === 'reserve' && a.value >= 0 && a.value <= w.balance.rules.maxProductionReserve) { p.production.reserve = Math.floor(a.value); return true; }
       if (a.field === 'regiment' && index(a.value)) { p.production.regiment = a.value; return true; } return false;
     }
     case 'roster': {
-      if (!['footman', 'archer', 'musketeer', 'knight'].includes(a.kind) || ![-1, 1].includes(a.delta) || !unlocked(p, a.kind)) return false;
-      if (a.delta > 0 && Object.values(p.production.counts).reduce((s, n) => s + n, 0) >= RULES.maxCycleUnits) return false;
+      if (!['footman', 'archer', 'musketeer', 'knight'].includes(a.kind) || ![-1, 1].includes(a.delta) || !unlocked(p, a.kind, w.balance)) return false;
+      if (a.delta > 0 && Object.values(p.production.counts).reduce((s, n) => s + n, 0) >= w.balance.rules.maxCycleUnits) return false;
       p.production.counts[a.kind] = Math.max(0, p.production.counts[a.kind] + a.delta); return true;
     }
     case 'heroSetting': {

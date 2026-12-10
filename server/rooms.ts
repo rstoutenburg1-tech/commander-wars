@@ -1,17 +1,16 @@
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { WebSocket } from 'ws';
-import { RULES } from '../src/game/config';
 import { applyAction } from '../src/game/actions';
 import { defaultSettings, validateSettings, type MatchSettings } from '../src/game/match';
 import { createWorld, notify } from '../src/game/world';
 import { step } from '../src/game/simulation';
 import type { World } from '../src/game/types';
 import type { LobbyMember, LobbyState, ServerMessage } from '../src/network/protocol';
-import { SnapshotEncoder } from '../src/network/delta';
+import { SnapshotEncoder, worldSnapshot } from '../src/network/delta';
 
 /** baseSeq: the last snapshot this member's socket was sent; undefined means the next one must be full. */
 interface Member extends LobbyMember { token: string; socket?: WebSocket; lastSequence: number; disconnectedAt?: number; baseSeq?: number }
-export interface Room { code: string; hostId: string; phase: LobbyState['phase']; settings: MatchSettings; members: Member[]; revision: number; world?: World; offlineSince?: number; encoder?: SnapshotEncoder }
+export interface Room { code: string; hostId: string; phase: LobbyState['phase']; settings: MatchSettings; members: Member[]; revision: number; world?: World; offlineSince?: number; encoder?: SnapshotEncoder; tickTimer?: ReturnType<typeof setInterval> }
 interface Connection { room?: Room; member?: Member; rateStart: number; rateCount: number }
 export interface RoomOptions { reconnectGraceMs?: number; roomIdleMs?: number }
 
@@ -24,15 +23,15 @@ function fail(message: string): never { throw new Error(message); }
 export class RoomManager {
   readonly rooms = new Map<string, Room>();
   private connections = new Map<WebSocket, Connection>();
-  private tickTimer: ReturnType<typeof setInterval>;
+  private maintenanceTimer: ReturnType<typeof setInterval>;
   private reconnectGraceMs: number;
   private roomIdleMs: number;
   private urgentSnapshots = new Set<Room>();
   constructor(options: RoomOptions = {}) {
     this.reconnectGraceMs = options.reconnectGraceMs ?? 60_000;
     this.roomIdleMs = options.roomIdleMs ?? 300_000;
-    this.tickTimer = setInterval(() => this.tick(), RULES.tick * 1000);
-    this.tickTimer.unref();
+    this.maintenanceTimer = setInterval(() => this.expireRooms(), 1000);
+    this.maintenanceTimer.unref();
   }
   attach(socket: WebSocket) {
     this.connections.set(socket, { rateStart: Date.now(), rateCount: 0 });
@@ -133,7 +132,7 @@ export class RoomManager {
       if (room.world) { room.world.players[member.seat].controller = 'human'; room.world.players[member.seat].aiTimer = 0; }
       if (oldSocket && oldSocket !== socket) oldSocket.close(1000, 'Session resumed elsewhere');
       this.send(socket, { type: 'welcome', id: member.id, token: member.token, seat: member.seat, lobby: this.state(room) });
-      if (room.world) this.send(socket, { type: 'start', world: room.world, seat: member.seat, ack: member.lastSequence });
+      if (room.world) this.send(socket, { type: 'start', world: worldSnapshot(room.world), seat: member.seat, ack: member.lastSequence });
       this.lobby(room); return;
     }
     const room = connection.room, member = connection.member;
@@ -177,8 +176,10 @@ export class RoomManager {
         if (!occupant?.connected || !occupant.ready) fail('Every human player must be connected and ready');
       }
       room.world = createWorld(room.settings); room.world.networked = true; room.phase = 'playing'; room.encoder = new SnapshotEncoder();
+      room.tickTimer = setInterval(() => this.tickRoom(room), room.world.balance.rules.tick * 1000);
+      room.tickTimer.unref();
       for (const occupant of room.members) occupant.baseSeq = undefined;
-      for (const occupant of room.members) this.send(occupant.socket, { type: 'start', world: room.world, seat: occupant.seat, ack: occupant.lastSequence });
+      for (const occupant of room.members) this.send(occupant.socket, { type: 'start', world: worldSnapshot(room.world), seat: occupant.seat, ack: occupant.lastSequence });
       this.lobby(room); return;
     }
     fail('Unknown lobby message');
@@ -209,22 +210,27 @@ export class RoomManager {
     this.transferHost(room); if (!room.members.some(member => member.connected)) room.offlineSince = Date.now();
     this.send(socket, { type: 'left' }); this.lobby(room);
   }
-  private tick() {
-    // Deltas are small enough to send every tick (20 Hz).
-    const now = Date.now(), snapshot = true;
-    for (const room of this.rooms.values()) {
-      if (room.offlineSince !== undefined && now - room.offlineSince > this.roomIdleMs) { this.rooms.delete(room.code); continue; }
-      // Reserve abandoned matches for reconnect, but do not make the free host
-      // simulate or serialize invisible armies while everyone is offline.
-      if (!room.members.some(member => member.connected)) continue;
-      if (room.phase === 'playing' && room.world) {
-        for (const member of room.members) if (!member.connected && member.disconnectedAt !== undefined && now - member.disconnectedAt >= this.reconnectGraceMs) this.takeover(room, member);
-        step(room.world, RULES.tick);
-        if (room.world.winner !== null) { room.phase = 'finished'; this.lobby(room); this.urgentSnapshots.add(room); }
+  private tickRoom(room: Room) {
+    const now = Date.now();
+    if (!this.rooms.has(room.code)) return;
+    // Reserve abandoned matches for reconnect, but do not make the free host
+    // simulate or serialize invisible armies while everyone is offline.
+    if (room.offlineSince === undefined && room.members.some(member => member.connected) && room.phase === 'playing' && room.world) {
+      for (const member of room.members) if (!member.connected && member.disconnectedAt !== undefined && now - member.disconnectedAt >= this.reconnectGraceMs) this.takeover(room, member);
+      step(room.world, room.world.balance.rules.tick);
+      if (room.world.winner !== null) {
+        room.phase = 'finished'; clearInterval(room.tickTimer); room.tickTimer = undefined;
+        this.lobby(room); this.urgentSnapshots.add(room);
       }
-      if ((snapshot && room.phase === 'playing' || this.urgentSnapshots.has(room)) && room.world) this.snapshot(room);
+      if (room.phase === 'playing' || this.urgentSnapshots.has(room)) this.snapshot(room);
+      this.urgentSnapshots.delete(room);
     }
-    this.urgentSnapshots.clear();
   }
-  close() { clearInterval(this.tickTimer); this.rooms.clear(); this.connections.clear(); }
+  private expireRooms() {
+    const now = Date.now();
+    for (const room of this.rooms.values()) if (room.offlineSince !== undefined && now - room.offlineSince > this.roomIdleMs) {
+      clearInterval(room.tickTimer); this.rooms.delete(room.code); this.urgentSnapshots.delete(room);
+    }
+  }
+  close() { clearInterval(this.maintenanceTimer); for (const room of this.rooms.values()) clearInterval(room.tickTimer); this.rooms.clear(); this.connections.clear(); }
 }

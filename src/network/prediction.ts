@@ -1,4 +1,3 @@
-import { RULES } from '../game/config';
 import { applyAction, type GameAction } from '../game/actions';
 import { step } from '../game/simulation';
 import type { Unit, World } from '../game/types';
@@ -35,8 +34,9 @@ export class MovementPredictor {
     const next = structuredClone(authoritative);
     next.localPlayer = seat; next.networked = true;
     for (const action of pending) applyAction(next, seat, action);
-    const lead = Math.max(0, Math.min(MAX_LEAD_TICKS, Math.round(leadSeconds / RULES.tick)));
-    for (let i = 0; i < lead; i++) step(next, RULES.tick);
+    const tick = next.balance.rules.tick;
+    const lead = Math.max(0, Math.min(MAX_LEAD_TICKS, Math.round(leadSeconds / tick)));
+    for (let i = 0; i < lead; i++) step(next, tick);
     this.world = next; this.previous.clear(); this.accumulator = 0;
     // Keep what the player sees continuous: the jump becomes an offset that fades out.
     if (shown) for (const unit of this.own()) {
@@ -55,9 +55,10 @@ export class MovementPredictor {
     this.lastFrame = now;
     if (!this.world) return;
     this.accumulator += elapsed;
-    while (this.accumulator >= RULES.tick) {
+    const tick = this.world.balance.rules.tick;
+    while (this.accumulator >= tick) {
       this.previous = new Map(this.own().map(unit => [unit.id, { x: unit.x, z: unit.z, facing: unit.facing, garrison: unit.garrison }]));
-      step(this.world, RULES.tick); this.accumulator -= RULES.tick;
+      step(this.world, tick); this.accumulator -= tick;
     }
     const decay = Math.exp(-elapsed / CORRECTION_TIME);
     for (const [id, offset] of this.offsets) {
@@ -68,7 +69,7 @@ export class MovementPredictor {
 
   /** Current displayed pose of each own unit: interpolated between ticks plus the fading correction. */
   poses() {
-    const alpha = Math.min(1, this.accumulator / RULES.tick), result = new Map<number, Pose>();
+    const alpha = Math.min(1, this.accumulator / (this.world?.balance.rules.tick ?? 1)), result = new Map<number, Pose>();
     for (const unit of this.own()) {
       const before = this.previous.get(unit.id), offset = this.offsets.get(unit.id) ?? { x: 0, z: 0 };
       if (!before || before.garrison !== unit.garrison) { result.set(unit.id, { x: unit.x + offset.x, z: unit.z + offset.z, facing: unit.facing, garrison: unit.garrison }); continue; }

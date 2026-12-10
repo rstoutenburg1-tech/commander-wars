@@ -9,7 +9,7 @@ import { command, commandRegiment } from '../src/game/commands.ts';
 import { formationSlot, stepRegiments } from '../src/game/formations.ts';
 import { cast } from '../src/game/abilities.ts';
 import { merchant, startCraft, stepObjectives, inSafeZone } from '../src/game/objectives.ts';
-import { MAP, RULES, STATS, BOSS } from '../src/game/config.ts';
+import { MAP } from '../src/game/config.ts';
 import { route, walkable, moveOnMap } from '../src/game/navigation.ts';
 import { trainSkill, skillPoints, skillReason, grantLevelPoints } from '../src/game/skills.ts';
 import { selectedStructure } from '../src/game/structures.ts';
@@ -17,9 +17,9 @@ import { selectedStructure } from '../src/game/structures.ts';
 test('automatic spawning pays for each unit, respects reserve, never creates debt', () => {
   const w = createWorld(), p = w.players[0];
   p.gold = 60; p.production.reserve = 50; p.production.timer = 0; stepEconomy(w, 0.05);
-  assert.equal(w.units.filter(u => u.team === 0 && u.kind === 'footman').length, RULES.startingFootmen); assert.ok(p.gold >= 50);
+  assert.equal(w.units.filter(u => u.team === 0 && u.kind === 'footman').length, w.balance.rules.startingFootmen); assert.ok(p.gold >= 50);
   p.gold = 90; p.production.timer = 0; stepEconomy(w, 0.05);
-  assert.equal(w.units.filter(u => u.team === 0 && u.kind === 'footman').length, RULES.startingFootmen + 2); assert.ok(p.gold >= 50);
+  assert.equal(w.units.filter(u => u.team === 0 && u.kind === 'footman').length, w.balance.rules.startingFootmen + 2); assert.ok(p.gold >= 50);
 });
 test('upgrades charge once, remain at previous level until timer expires', () => {
   const w = createWorld(), p = w.players[0]; const before = p.gold;
@@ -33,7 +33,7 @@ test('roster changes affect only future units and require barracks unlock', () =
   p.production.timer = 0; stepEconomy(w, 0.05); assert.equal(w.units.some(u => u.team === 0 && u.kind === 'musketeer'), false);
   p.tier = 2; p.barracks = 2; p.production.timer = 0; stepEconomy(w, 0.05);
   assert.equal(w.units.filter(u => u.team === 0 && u.kind === 'musketeer').length, 2);
-  assert.equal(w.units.filter(u => u.team === 0 && u.kind === 'footman').length, RULES.startingFootmen);
+  assert.equal(w.units.filter(u => u.team === 0 && u.kind === 'footman').length, w.balance.rules.startingFootmen);
 });
 test('XP banks at cap and commander death loses earned levels after promotion', () => {
   const w = createWorld(), p = w.players[0]; p.level = 10; p.xp = 5000; progressHero(w, 0.05);
@@ -42,7 +42,7 @@ test('XP banks at cap and commander death loses earned levels after promotion', 
   assert.equal(startUpgrade(w, 0, 'base'), true); stepEconomy(w, 45.1);
   progressHero(w, 0.05); assert.ok(p.level > 11); p.level = 11;
   const hero = w.units.find(u => u.team === 0 && u.kind === 'hero')!, enemy = w.units.find(u => u.team === 1 && u.kind === 'hero')!;
-  kill(w, hero, enemy); assert.equal(p.level, 9); assert.equal(p.respawn, RULES.hero.respawn[1]);
+  kill(w, hero, enemy); assert.equal(p.level, 9); assert.equal(p.respawn, w.balance.rules.hero.respawn[1]);
 });
 test('base destruction eliminates army and produces victory', () => {
   const w = createWorld(), hero = w.units.find(u => u.team === 0 && u.kind === 'hero')!;
@@ -55,7 +55,7 @@ test('three AIs develop armies and advance during a five-minute simulation', () 
   assert.ok(w.players.slice(1).some(p => p.tier >= 2));
   assert.ok(w.units.filter(u => u.kind === 'hero' && u.team > 0 && u.team < 4).every(u => Math.hypot(u.x - MAP.bases[u.team].x, u.z - MAP.bases[u.team].z) > 40));
   for (const p of w.players) assert.ok(p.gold >= 0 && p.wood >= 0 && p.ore >= 0);
-  assert.ok(w.units.length <= 4 * (RULES.armyCap + 3) + 1); assert.ok(w.units.every(u => Number.isFinite(u.hp) && Number.isFinite(u.x)));
+  assert.ok(w.units.length <= 4 * (w.balance.rules.armyCap + 3) + 1); assert.ok(w.units.every(u => Number.isFinite(u.hp) && Number.isFinite(u.x)));
 });
 
 test('shield wall protection depends on frontage and cohesion', () => {
@@ -75,7 +75,7 @@ test('regiment movement follows hero while individual orders remain independent'
   const troop = w.units.find(u => u.team === 0 && u.kind === 'footman')!;
   command(w, new Set([troop.id]), 'move', { x: 20, z: 20 }); stepRegiments(w, 0.1);
   assert.equal(troop.tactical, true); assert.equal(troop.goal.x, 20);
-  assert.notDeepEqual(formationSlot('line', 5, 8, 0), formationSlot('wedge', 5, 8, 0));
+  assert.notDeepEqual(formationSlot('line', 5, 8, 0, w.balance), formationSlot('wedge', 5, 8, 0, w.balance));
 });
 test('ranged target priority changes which in-range enemy is attacked', () => {
   const w = createWorld(), friendly = w.units.find(u => u.team === 0 && u.kind === 'footman')!, enemyHero = w.units.find(u => u.team === 1 && u.kind === 'hero')!;
@@ -106,15 +106,15 @@ test('crafting requires workshop, charges once, equips after five seconds', () =
   assert.equal(startCraft(w, 0, 'sword'), false); p.crafting = 1;
   assert.equal(startCraft(w, 0, 'sword'), true); assert.equal(startCraft(w, 0, 'armor'), false);
   stepObjectives(w, 4); assert.equal(!!p.items.sword, false); stepObjectives(w, 1.1); assert.equal(p.items.sword, true);
-  assert.equal(p.equipment.melee, 'sword'); assert.ok(w.units.find(u => u.team === 0 && u.kind === 'hero')!.meleeDamage > STATS.hero.damage * 3);
+  assert.equal(p.equipment.melee, 'sword'); assert.ok(w.units.find(u => u.team === 0 && u.kind === 'hero')!.meleeDamage > w.balance.stats.hero.damage * 3);
 });
 test('commander respawns with equipment and death penalty remains after next tick', () => {
   const w = createWorld(), p = w.players[0], hero = w.units.find(u => u.team === 0 && u.kind === 'hero')!, enemy = w.units.find(u => u.team === 1 && u.kind === 'hero')!;
   p.level = 8; p.xp = 300; p.items.sword = true; p.equipment.melee = 'sword'; p.production.interval = 0; w.aiEnabled = false;
   kill(w, hero, enemy); progressHero(w, 0.05); assert.equal(p.level, 6);
-  for (let i = 0; i < (RULES.hero.respawn[0] + 1) * 20; i++) step(w, 0.05);
+  for (let i = 0; i < (w.balance.rules.hero.respawn[0] + 1) * 20; i++) step(w, 0.05);
   const respawn = w.units.find(u => u.team === 0 && u.kind === 'hero')!;
-  assert.ok(respawn); assert.notEqual(respawn.id, hero.id); assert.equal(p.equipment.melee, 'sword'); assert.ok(respawn.meleeDamage > STATS.hero.damage * 3 + 40);
+  assert.ok(respawn); assert.notEqual(respawn.id, hero.id); assert.equal(p.equipment.melee, 'sword'); assert.ok(respawn.meleeDamage > w.balance.stats.hero.damage * 3 + 40);
 });
 test('starting skill is a choice, additional active slots require level gates', () => {
   const w = createWorld(), p = w.players[0];
@@ -124,11 +124,11 @@ test('starting skill is a choice, additional active slots require level gates', 
   assert.deepEqual(p.abilityOrder, ['cleave', 'wind']); assert.equal(trainSkill(w, 0, 'rally'), false);
   p.level = 12; p.tier = 2; grantLevelPoints(p); assert.equal(trainSkill(w, 0, 'rally'), true);
   trainSkill(w, 0, 'martial'); trainSkill(w, 0, 'martial');
-  assert.equal(skillReason(p, 'warcry'), 'All 3 normal ability slots are filled');
+  assert.equal(skillReason(p, 'warcry', w.balance), 'All 3 normal ability slots are filled');
 });
 test('skill prerequisites and passive effects are enforced', () => {
   const w = createWorld(), p = w.players[0]; p.level = 12; p.tier = 2; grantLevelPoints(p);
-  assert.match(skillReason(p, 'inspiration')!, /Discipline/);
+  assert.match(skillReason(p, 'inspiration', w.balance)!, /Discipline/);
   trainSkill(w, 0, 'rally'); const troop = w.units.find(u => u.team === 0 && u.kind === 'footman')!, hp = troop.maxHp;
   assert.equal(trainSkill(w, 0, 'discipline'), true); assert.ok(troop.maxHp > hp);
   assert.equal(trainSkill(w, 0, 'inspiration'), false); trainSkill(w, 0, 'discipline');
@@ -167,7 +167,7 @@ test('learned area strike damages enemies and ultimate heals hero and nearby tro
 });
 test('boss is present, uses damaging AOE and grants a substantial kill reward', () => {
   const w = createWorld(), boss = w.units.find(u => u.kind === 'boss')!, hero = w.units.find(u => u.team === 0 && u.kind === 'hero')!;
-  hero.x = boss.x + 4; hero.z = boss.z; const before = hero.hp; stepObjectives(w, BOSS.smashInterval + 0.1); assert.ok(hero.hp < before);
+  hero.x = boss.x + 4; hero.z = boss.z; const before = hero.hp; stepObjectives(w, w.balance.boss.smashInterval + 0.1); assert.ok(hero.hp < before);
   const gold = w.players[0].gold; damageUnit(w, boss, hero, 10000); assert.equal(boss.hp <= 0, true); assert.equal(w.players[0].gold, gold + 650);
 });
 test('adjacent corner routes go through the arena and never cross the ravines', () => {
@@ -180,5 +180,5 @@ test('AI opening leaves two minutes to set up and troop duels are slower', () =>
   const w = createWorld(); for (let i = 0; i < 2400; i++) step(w, 0.05);
   assert.ok(w.players.every(p => !p.eliminated));
   assert.ok(w.units.filter(u => u.kind === 'hero' && u.team > 0).every(u => Math.hypot(u.x - MAP.bases[u.team].x, u.z - MAP.bases[u.team].z) < 30));
-  assert.ok(STATS.footman.hp / (STATS.footman.damage / STATS.footman.cooldown) > 30);
+  assert.ok(w.balance.stats.footman.hp / (w.balance.stats.footman.damage / w.balance.stats.footman.cooldown) > 30);
 });

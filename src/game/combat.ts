@@ -1,4 +1,4 @@
-import { STATS, MAP, TEAMS, RULES, FORMATIONS, DOCTRINE, ABILITIES, COHESION, BOSS, GATES, isTroop, isRangedTroop } from './config';
+import { MAP, TEAMS, isTroop, isRangedTroop } from './config';
 import { distance, clamp } from './math';
 import type { World, Unit, Priority } from './types';
 import { notify, spawn } from './world';
@@ -13,47 +13,41 @@ import type { Player } from './types';
 
 function activeAura(w: World, unit: Unit, ability: 'rally' | 'warcry' | 'standfast'): Player | undefined {
   const timer = ability === 'rally' ? 'rallyUntil' : ability === 'warcry' ? 'warcryUntil' : 'standfastUntil';
-  return w.players.filter(p => allied(w, p.id, unit.team) && p[timer] > w.time && w.units.some(hero => hero.hp > 0 && hero.kind === 'hero' && hero.team === p.id && distance(hero, unit) < ABILITIES[ability].radius))
+  return w.players.filter(p => allied(w, p.id, unit.team) && p[timer] > w.time && w.units.some(hero => hero.hp > 0 && hero.kind === 'hero' && hero.team === p.id && distance(hero, unit) < w.balance.abilities[ability].radius))
     .sort((a, b) => abilityRank(b, ability) - abilityRank(a, ability))[0];
 }
 export const matchesPriority = (u: Unit, priority: Priority) => priority === 'ranged' ? u.kind === 'archer' || u.kind === 'musketeer' : u.kind === priority;
 export function ordinaryAttackModifier(w: World, attacker: Unit, victim: Unit, meleeAttack = false) {
-  if (victim.kind === 'base' || victim.kind === 'gate') {
-    if (attacker.kind === 'archer' || attacker.kind === 'musketeer') {
-      return w.players[attacker.team]?.siegeUntil > w.time ? 1.5 : attacker.kind === 'archer' ? 0.55 : 0.8;
-    }
-    return attacker.kind === 'hero' && !meleeAttack ? 0.75 : 1;
-  }
-  if (attacker.kind === 'footman' && victim.kind === 'knight') return 1.4;
-  if (attacker.kind === 'archer') return victim.kind === 'footman' ? 1.3 : victim.kind === 'knight' ? 0.75 : 1;
-  if (attacker.kind === 'musketeer') return victim.kind === 'knight' ? 1.35 : victim.kind === 'hero' ? 1.15 : victim.kind === 'footman' ? 0.85 : 1;
-  if (attacker.kind === 'knight' && (victim.kind === 'archer' || victim.kind === 'musketeer')) return 1.35;
-  return 1;
+  const structure = victim.kind === 'base' || victim.kind === 'gate';
+  const ranged = attacker.kind === 'archer' || attacker.kind === 'musketeer';
+  if (structure && ranged && w.players[attacker.team]?.siegeUntil > w.time) return w.balance.attackModifiers.siege;
+  const table = meleeAttack ? w.balance.attackModifiers.melee : w.balance.attackModifiers.normal;
+  return table[attacker.kind][victim.kind];
 }
 export function bracedAgainst(w: World, victim: Unit, attacker: Unit) {
   const r = w.regiments.find(r => r.team === victim.team && r.index === victim.regiment);
-  return victim.kind === 'footman' && victim.garrison === undefined && r?.formation === 'wall' && r.cohesion >= 50 &&
-    Math.cos(Math.atan2(attacker.x - victim.x, attacker.z - victim.z) - r.facing) > 0.45;
+  return victim.kind === 'footman' && victim.garrison === undefined && r?.formation === 'wall' && r.cohesion >= w.balance.tuning.combat.shieldWallMinCohesion &&
+    Math.cos(Math.atan2(attacker.x - victim.x, attacker.z - victim.z) - r.facing) > w.balance.tuning.combat.frontalCosThreshold;
 }
-export function clampBoss(boss: Unit) {
-  const radius = MAP.boss.radius - STATS.boss.radius, d = distance(boss, MAP.boss);
+export function clampBoss(w: World, boss: Unit) {
+  const radius = MAP.boss.radius - w.balance.stats.boss.radius, d = distance(boss, MAP.boss);
   if (d > radius) { boss.x = MAP.boss.x + (boss.x - MAP.boss.x) / d * radius; boss.z = MAP.boss.z + (boss.z - MAP.boss.z) / d * radius; }
 }
 export function damageUnit(w: World, victim: Unit, attacker: Unit, amount: number) {
   if (victim.hp <= 0 || !enemies(w, attacker.team, victim.team) || inSafeZone(victim) || inSafeZone(attacker) || w.invulnerable && victim.team === localPlayer(w)) return;
   if (blockingGate(w, attacker, victim, [attacker.garrison ?? -1, victim.garrison ?? -1, victim.kind === 'gate' ? victim.id : -1])) return;
   const r = w.regiments.find(r => r.team === victim.team && r.index === victim.regiment);
-  const frontal = r && Math.cos(Math.atan2(attacker.x - victim.x, attacker.z - victim.z) - r.facing) > 0.45;
+  const frontal = r && Math.cos(Math.atan2(attacker.x - victim.x, attacker.z - victim.z) - r.facing) > w.balance.tuning.combat.frontalCosThreshold;
   if (r && isTroop(victim.kind) && victim.garrison === undefined && frontal) {
-    const reduction = victim.kind === 'footman' ? FORMATIONS[r.formation].frontalReduction : FORMATIONS[r.formation].frontalReduction * 0.25;
+    const reduction = victim.kind === 'footman' ? w.balance.formations[r.formation].frontalReduction : w.balance.formations[r.formation].frontalReduction * w.balance.tuning.combat.nonFootmanFrontalFactor;
     amount *= 1 - reduction * r.cohesion / 100;
   }
-  if (victim.kind === 'hero') amount *= 1 - equipmentBonuses(w.players[victim.team]).mitigation;
-  if (victim.garrison !== undefined) amount *= 1 - GATES.mitigation;
+  if (victim.kind === 'hero') amount *= 1 - equipmentBonuses(w.players[victim.team], w.balance).mitigation;
+  if (victim.garrison !== undefined) amount *= 1 - w.balance.gates.mitigation;
   const standfast = activeAura(w, victim, 'standfast');
-  if (standfast) amount *= 1 - (0.2 + abilityRank(standfast, 'standfast') * 0.05);
+  if (standfast) amount *= 1 - (w.balance.tuning.combat.standfastReduction + abilityRank(standfast, 'standfast') * w.balance.tuning.combat.standfastReductionPerRank);
   victim.hp -= amount;
-  if (victim.kind === 'boss' && w.players[attacker.team]) w.players[attacker.team].xp += Math.min(amount, victim.hp + amount) * 0.025;
+  if (victim.kind === 'boss' && w.players[attacker.team]) w.players[attacker.team].xp += Math.min(amount, victim.hp + amount) * w.balance.tuning.combat.bossXpFraction;
   if (victim.hp <= 0) kill(w, victim, attacker);
 }
 export function kill(w: World, victim: Unit, attacker: Unit) {
@@ -61,21 +55,21 @@ export function kill(w: World, victim: Unit, attacker: Unit) {
   victim.hp = 0;
   leaveTower(w, victim);
   const p = w.players[attacker.team];
-  if (p && attacker.team !== victim.team) { p.gold += STATS[victim.kind].cost * RULES.killBounty; p.xp += STATS[victim.kind].xp; }
+  if (p && attacker.team !== victim.team) { p.gold += w.balance.stats[victim.kind].cost * w.balance.rules.killBounty; p.xp += w.balance.stats[victim.kind].xp; }
   const regiment = w.regiments.find(r => r.team === victim.team && r.index === victim.regiment);
-  if (regiment && isTroop(victim.kind)) regiment.cohesion = clamp(regiment.cohesion - COHESION.casualtyLoss, 0, 100);
+  if (regiment && isTroop(victim.kind)) regiment.cohesion = clamp(regiment.cohesion - w.balance.cohesion.casualtyLoss, 0, 100);
   if (victim.kind === 'gate') {
     const gate = w.gates.find(g => g.id === victim.id);
     if (gate) { gate.open = true; gate.tower = false; gate.towerRemaining = 0; for (const id of [...gate.garrison]) { const u = w.units.find(u => u.id === id); if (u) leaveTower(w, u); } }
     notify(w, `${TEAMS[victim.team].name} gate breached.`);
   }
-  if (victim.kind === 'boss' && p) { p.gold += BOSS.gold; p.ore += BOSS.ore; notify(w, `${TEAMS[p.id].name} defeated the Iron Golem: +${BOSS.gold} gold, +${BOSS.ore} ore.`); }
+  if (victim.kind === 'boss' && p) { p.gold += w.balance.boss.gold; p.ore += w.balance.boss.ore; notify(w, `${TEAMS[p.id].name} defeated the Iron Golem: +${w.balance.boss.gold} gold, +${w.balance.boss.ore} ore.`); }
   if (victim.kind === 'hero') {
     const owner = w.players[victim.team];
-    owner.respawn = RULES.hero.respawn[owner.tier - 1];
-    owner.level = Math.max(1, owner.level - RULES.hero.deathLevels); refreshStats(w, victim.team);
+    owner.respawn = w.balance.rules.hero.respawn[owner.tier - 1];
+    owner.level = Math.max(1, owner.level - w.balance.rules.hero.deathLevels); refreshStats(w, victim.team);
     owner.xp = 0; owner.rallyUntil = 0;
-    for (const r of w.regiments.filter(r => r.team === victim.team)) r.cohesion = clamp(r.cohesion - COHESION.heroDeathLoss, 0, 100);
+    for (const r of w.regiments.filter(r => r.team === victim.team)) r.cohesion = clamp(r.cohesion - w.balance.cohesion.heroDeathLoss, 0, 100);
     notify(w, `${TEAMS[victim.team].name} commander fell. Respawning in ${owner.respawn}s.`);
   }
   if (victim.kind === 'base') {
@@ -91,42 +85,42 @@ export function stepCombat(w: World, dt: number) {
   for (const u of living) {
     if (u.hp <= 0 || u.kind === 'gate') continue;
     u.attackTimer = Math.max(0, u.attackTimer - dt);
-    if (u.order === 'move' && distance(u, u.goal) < 0.75) u.order = 'advance';
+    if (u.order === 'move' && distance(u, u.goal) < w.balance.tuning.formations.movingDestinationThreshold) u.order = 'advance';
     const r = isTroop(u.kind) ? w.regiments.find(r => r.team === u.team && r.index === u.regiment) : undefined;
     // Attack-moving reinforcements can engage locally while traveling. Once in
     // place, the destination slot defines their defended area.
-    const withinLeash = (t: Unit) => !r || u.tactical || distance(u, u.goal) > COHESION.separationDistance && u.order !== 'hold' || distance(t, u.goal) <= DOCTRINE[r.engagement].leash + u.range;
+    const withinLeash = (t: Unit) => !r || u.tactical || distance(u, u.goal) > w.balance.cohesion.separationDistance && u.order !== 'hold' || distance(t, u.goal) <= w.balance.doctrine[r.engagement].leash + u.range;
     const hero = w.units.find(h => h.team === u.team && h.kind === 'hero');
     const rally = activeAura(w, u, 'rally');
-    const groundMelee = u.garrison === undefined && (u.kind === 'hero' ? w.players[u.team].combatStyle === 'melee' : u.range < 3);
+    const groundMelee = u.garrison === undefined && (u.kind === 'hero' ? w.players[u.team].combatStyle === 'melee' : u.range < w.balance.tuning.combat.meleeReach);
     const melee = u.kind === 'hero' && u.garrison === undefined && w.players[u.team].combatStyle === 'melee';
-    const attackRange = melee ? 2.5 : u.range + (u.garrison !== undefined ? GATES.rangeBonus : 0);
+    const attackRange = melee ? w.balance.tuning.combat.meleeReach : u.range + (u.garrison !== undefined ? w.balance.gates.rangeBonus : 0);
     const ranged = isRangedTroop(u.kind) || u.kind === 'hero' && !melee;
     const targetValid = (t: Unit) => t.hp > 0 && enemies(w, u.team, t.team) && !inSafeZone(t) && !(groundMelee && t.garrison !== undefined) && (u.kind !== 'boss' || t.kind !== 'base' && t.kind !== 'gate' && distance(t, MAP.boss) <= MAP.boss.radius);
-    if (u.kind === 'boss') { clampBoss(u); if (u.target && !living.some(t => t.id === u.target && targetValid(t))) u.target = undefined; }
+    if (u.kind === 'boss') { clampBoss(w, u); if (u.target && !living.some(t => t.id === u.target && targetValid(t))) u.target = undefined; }
     const explicit = !inSafeZone(u) ? living.find(t => t.id === u.target && targetValid(t)) : undefined;
     let enemy = explicit;
     if (!enemy && !inSafeZone(u) && u.order !== 'move' && u.order !== 'retreat' && (u.kind === 'boss' || u.kind === 'base' || w.players[u.team].autoTracking)) {
-      const awareness = u.garrison !== undefined ? u.range + GATES.rangeBonus + 1 : u.kind === 'base' ? u.range : u.kind === 'boss' ? 11 : u.order === 'hold' ? u.range + 1 : r ? DOCTRINE[r.engagement].aggro : 13;
+      const awareness = u.garrison !== undefined ? u.range + w.balance.gates.rangeBonus + w.balance.tuning.combat.garrisonAwarenessBonus : u.kind === 'base' ? u.range : u.kind === 'boss' ? w.balance.tuning.combat.bossAwareness : u.order === 'hold' ? u.range + w.balance.tuning.combat.holdAwarenessBonus : r ? w.balance.doctrine[r.engagement].aggro : w.balance.tuning.combat.defaultAwareness;
       // Defensive doctrine must still notice enemies already within firing range.
       const aggro = ranged ? Math.max(awareness, attackRange) : awareness;
       const priority = u.kind === 'hero' ? w.players[u.team].heroPriority : r?.priority ?? 'closest';
-      const retained = living.find(t => t.id === u.autoTarget && targetValid(t) && !(t.kind === 'gate' && w.gates.find(g => g.id === t.id)?.open) && !blockingGate(w, u, t, [u.garrison ?? -1, t.garrison ?? -1, t.kind === 'gate' ? t.id : -1]) && distance(u, t) <= aggro * 1.7 && withinLeash(t));
+      const retained = living.find(t => t.id === u.autoTarget && targetValid(t) && !(t.kind === 'gate' && w.gates.find(g => g.id === t.id)?.open) && !blockingGate(w, u, t, [u.garrison ?? -1, t.garrison ?? -1, t.kind === 'gate' ? t.id : -1]) && distance(u, t) <= aggro * w.balance.tuning.combat.targetRetentionMultiplier && withinLeash(t));
       enemy = retained;
       let best = Infinity;
       for (const t of living) {
         // Cheap range checks first: gate tests are the expensive part of this loop.
         // An axis gap beyond the range already proves the distance is out of range.
-        const reach = aggro + STATS[t.kind].radius;
+        const reach = aggro + w.balance.stats[t.kind].radius;
         if (Math.abs(u.x - t.x) > reach || Math.abs(u.z - t.z) > reach) continue;
-        const d = distance(u, t) - STATS[t.kind].radius;
+        const d = distance(u, t) - w.balance.stats[t.kind].radius;
         if (d > aggro || !targetValid(t)) continue;
         // Neutral boss responds to nearby attackers; ordinary units need an explicit boss order.
         if (t.kind === 'boss' && u.kind !== 'base') continue;
         if (!withinLeash(t)) continue;
         if (t.kind === 'gate' && w.gates.find(g => g.id === t.id)?.open || blockingGate(w, u, t, [u.garrison ?? -1, t.garrison ?? -1, t.kind === 'gate' ? t.id : -1])) continue;
         const preferred = matchesPriority(t, priority);
-        const score = d - (preferred ? 30 : 0);
+        const score = d - (preferred ? w.balance.tuning.combat.targetPriorityBias : 0);
         if (score < best && (!retained || preferred && !matchesPriority(retained, priority))) { enemy = t; best = score; }
       }
       u.autoTarget = enemy?.id;
@@ -134,23 +128,23 @@ export function stepCombat(w: World, dt: number) {
     const barrier = blockingGate(w, u, enemy ?? u.goal, [u.garrison ?? -1, enemy?.garrison ?? -1, enemy?.kind === 'gate' ? enemy.id : -1]);
     if (barrier && enemy) enemy = enemies(w, u.team, barrier.team) ? barrier : undefined;
     else if (barrier && enemies(w, u.team, barrier.team) && u.order !== 'move' && u.order !== 'retreat' && u.order !== 'hold' && w.players[u.team]?.autoTracking) { enemy = barrier; u.autoTarget = barrier.id; }
-    const d = enemy ? distance(u, enemy) - STATS[enemy.kind].radius : Infinity;
+    const d = enemy ? distance(u, enemy) - w.balance.stats[enemy.kind].radius : Infinity;
     if (enemy && d <= attackRange + 1e-6) {
       u.facing = Math.atan2(enemy.x - u.x, enemy.z - u.z);
       if (u.attackTimer === 0) {
-        const charge = u.kind === 'knight' && r?.engagement === 'charge' && u.travel > 8 && !bracedAgainst(w, enemy, u);
+        const charge = u.kind === 'knight' && r?.engagement === 'charge' && u.travel > w.balance.tuning.combat.chargeTravelMinimum && !bracedAgainst(w, enemy, u);
         const warcry = activeAura(w, u, 'warcry');
-        const aura = hero && isTroop(u.kind) && distance(u, hero) < 18 ? 1 + w.players[u.team].training.command * 0.05 : 1;
-        const meleeAttack = u.kind === 'boss' || u.kind === 'footman' || u.kind === 'knight' || u.kind === 'hero' && u.garrison === undefined && (melee || d < 2.5);
-        const damage = (u.kind === 'hero' && u.garrison === undefined && (melee || d < 2.5) ? u.meleeDamage : u.damage) * ordinaryAttackModifier(w, u, enemy, meleeAttack) * (charge ? r?.formation === 'wedge' ? 2.4 : 1.8 : 1) * (warcry ? 1.2 + abilityRank(warcry, 'warcry') * 0.1 : 1) * aura * (u.garrison !== undefined ? GATES.damageBonus : 1);
+        const aura = hero && isTroop(u.kind) && distance(u, hero) < w.balance.tuning.combat.commandAuraRadius ? 1 + w.players[u.team].training.command * w.balance.tuning.combat.commandAuraDamagePerRank : 1;
+        const meleeAttack = u.kind === 'boss' || u.kind === 'footman' || u.kind === 'knight' || u.kind === 'hero' && u.garrison === undefined && (melee || d < w.balance.tuning.combat.meleeReach);
+        const damage = (u.kind === 'hero' && u.garrison === undefined && (melee || d < w.balance.tuning.combat.meleeReach) ? u.meleeDamage : u.damage) * ordinaryAttackModifier(w, u, enemy, meleeAttack) * (charge ? r?.formation === 'wedge' ? w.balance.tuning.combat.chargeWedgeMultiplier : w.balance.tuning.combat.chargeOtherMultiplier : 1) * (warcry ? w.balance.tuning.combat.warcryMultiplier + abilityRank(warcry, 'warcry') * w.balance.tuning.combat.warcryDamagePerRank : 1) * aura * (u.garrison !== undefined ? w.balance.gates.damageBonus : 1);
         damageUnit(w, enemy, u, damage);
         if (charge) {
           const defender = w.regiments.find(r => r.team === enemy!.team && r.index === enemy!.regiment);
-          if (defender) defender.cohesion = clamp(defender.cohesion - COHESION.chargeLoss, 0, 100);
+          if (defender) defender.cohesion = clamp(defender.cohesion - w.balance.cohesion.chargeLoss, 0, 100);
           w.effects.push({ x: enemy.x, z: enemy.z, radius: 3, life: 0.5, duration: 0.5, color: '#ffd676', kind: 'charge', source: u.id, target: enemy.id });
         }
         u.travel = 0;
-        u.attackTimer = u.cooldown / (rally ? ABILITIES.rally.attackSpeed + (abilityRank(rally, 'rally') - 1) * 0.08 : 1);
+        u.attackTimer = u.cooldown / (rally ? w.balance.abilities.rally.attackSpeed + (abilityRank(rally, 'rally') - 1) * w.balance.tuning.combat.rallyAttackSpeedPerRank : 1);
         const kind = meleeAttack ? 'melee' : u.kind === 'musketeer' ? 'shot' : 'arrow';
         const duration = kind === 'arrow' ? 0.5 : 0.3;
         w.effects.push({ x: u.x, z: u.z, to: { x: enemy.x, z: enemy.z }, color: TEAMS[u.team]?.color ?? '#ffc872', life: duration, duration, radius: 0.3, kind, source: u.id, target: enemy.id,
@@ -159,19 +153,19 @@ export function stepCombat(w: World, dt: number) {
     } else if (u.speed > 0 && u.garrison === undefined) {
       const goal = u.kind === 'boss' ? enemy ?? MAP.boss : enemy && u.order !== 'hold' ? enemy : u.goal;
       u.facing = distance(u, goal) > 0.1 ? Math.atan2(goal.x - u.x, goal.z - u.z) : r?.facing ?? u.facing;
-      let speed = u.speed * (r && !u.tactical ? FORMATIONS[r.formation].speed : 1) * (rally ? ABILITIES.rally.movement : 1) * (u.order === 'retreat' ? 1.15 : 1);
+      let speed = u.speed * (r && !u.tactical ? w.balance.formations[r.formation].speed : 1) * (rally ? w.balance.abilities.rally.movement : 1) * (u.order === 'retreat' ? w.balance.tuning.combat.retreatSpeedMultiplier : 1);
       if (u.kind === 'hero' && w.players[u.team].marchWithArmy && !inSafeZone(u)) {
-        const escorts = w.units.filter(t => t.hp > 0 && t.team === u.team && isTroop(t.kind) && t.garrison === undefined && distance(t, u) < 22 && !t.tactical && w.regiments.some(group => group.team === u.team && group.index === t.regiment && group.movement === 'follow'));
-        if (escorts.length) speed = Math.min(speed, Math.min(...escorts.map(t => t.speed * FORMATIONS[w.regiments.find(group => group.team === t.team && group.index === t.regiment)!.formation].speed)));
+        const escorts = w.units.filter(t => t.hp > 0 && t.team === u.team && isTroop(t.kind) && t.garrison === undefined && distance(t, u) < w.balance.tuning.combat.heroEscortRadius && !t.tactical && w.regiments.some(group => group.team === u.team && group.index === t.regiment && group.movement === 'follow'));
+        if (escorts.length) speed = Math.min(speed, Math.min(...escorts.map(t => t.speed * w.balance.formations[w.regiments.find(group => group.team === t.team && group.index === t.regiment)!.formation].speed)));
       }
       // Stop at the target's hitbox plus weapon reach, even on a large movement tick.
       const amount = ranged && enemy && u.order !== 'hold' ? Math.min(speed * dt, Math.max(0, d - attackRange)) : speed * dt;
-      u.travel = Math.min(12, u.travel + Math.min(distance(u, goal), amount));
+      u.travel = Math.min(w.balance.tuning.combat.maxTravelDistance, u.travel + Math.min(distance(u, goal), amount));
       moveWithGates(w, u, goal, amount);
-      if (u.kind !== 'hero' && distance(u, MAP.merchant) < MAP.merchant.radius + STATS[u.kind].radius) {
+      if (u.kind !== 'hero' && distance(u, MAP.merchant) < MAP.merchant.radius + w.balance.stats[u.kind].radius) {
         const angle = Math.atan2(u.z - MAP.merchant.z, u.x - MAP.merchant.x);
-        u.x = MAP.merchant.x + Math.cos(angle) * (MAP.merchant.radius + STATS[u.kind].radius);
-        u.z = MAP.merchant.z + Math.sin(angle) * (MAP.merchant.radius + STATS[u.kind].radius);
+        u.x = MAP.merchant.x + Math.cos(angle) * (MAP.merchant.radius + w.balance.stats[u.kind].radius);
+        u.z = MAP.merchant.z + Math.sin(angle) * (MAP.merchant.radius + w.balance.stats[u.kind].radius);
       }
       u.x = clamp(u.x, -MAP.half + 1, MAP.half - 1); u.z = clamp(u.z, -MAP.half + 1, MAP.half - 1);
     }
@@ -183,7 +177,7 @@ export function stepCombat(w: World, dt: number) {
     // Separation distance never exceeds (4 + 4) * 0.8 = 6.4, so pairs 7+ apart on either axis never interact.
     if (Math.abs(a.x - b.x) >= 7 || Math.abs(a.z - b.z) >= 7) continue;
     if (a.hp <= 0 || b.hp <= 0 || a.kind === 'base' || b.kind === 'base' || a.kind === 'gate' || b.kind === 'gate' || a.garrison !== undefined || b.garrison !== undefined) continue;
-    const d = distance(a, b), min = (STATS[a.kind].radius + STATS[b.kind].radius) * 0.8;
+    const d = distance(a, b), min = (w.balance.stats[a.kind].radius + w.balance.stats[b.kind].radius) * 0.8;
     if (d >= min) continue;
     const angle = d > 0.01 ? Math.atan2(b.z - a.z, b.x - a.x) : (a.id * 1.618) % (Math.PI * 2);
     const push = (min - d) * 0.3;
@@ -194,7 +188,7 @@ export function stepCombat(w: World, dt: number) {
     if (blockingGate(w, beforeA, a)) Object.assign(a, beforeA); if (blockingGate(w, beforeB, b)) Object.assign(b, beforeB);
   }
   w.units = w.units.filter(u => u.hp > 0);
-  for (const boss of w.units.filter(u => u.kind === 'boss')) clampBoss(boss);
+  for (const boss of w.units.filter(u => u.kind === 'boss')) clampBoss(w, boss);
   for (const p of w.players) {
     if (p.eliminated) continue;
     if (p.respawn > 0) {

@@ -1,4 +1,4 @@
-import { MAP, GATES } from './config';
+import { MAP } from './config';
 import type { Gate, Point, Unit, World } from './types';
 import { distance } from './math';
 import { localPlayer } from './match';
@@ -31,22 +31,22 @@ export function moveWithGates(w: World, a: Point, destination: Point, amount: nu
 }
 export function toggleGate(w: World, site: number, team = localPlayer(w)) {
   const g = w.gates.find(g => g.site === site), p = w.players[team];
-  if (!g || g.owner !== team || p.eliminated || !w.units.some(u => u.id === g.id && u.hp > 0) || p.gold < GATES.toggleGold) return false;
-  p.gold -= GATES.toggleGold; g.open = !g.open;
-  if (team === 0) notify(w, `Gate ${g.open ? 'opened' : 'closed'} · ${GATES.toggleGold} gold.`); return true;
+  if (!g || g.owner !== team || p.eliminated || !w.units.some(u => u.id === g.id && u.hp > 0) || p.gold < w.balance.gates.toggleGold) return false;
+  p.gold -= w.balance.gates.toggleGold; g.open = !g.open;
+  if (team === 0) notify(w, `Gate ${g.open ? 'opened' : 'closed'} · ${w.balance.gates.toggleGold} gold.`); return true;
 }
 export function towerReason(w: World, site: number, team = localPlayer(w)) {
   const g = w.gates.find(g => g.site === site);
-  return !g || g.owner !== team || w.players[team].eliminated ? 'Not your gate' : !w.units.some(u => u.id === g.id && u.hp > 0) ? 'Rebuild the gate first' : g.tower ? 'Tower already built' : g.towerRemaining > 0 ? 'Tower under construction' : !afford(w.players[team], GATES.tower) ? 'Need 900 gold / 150 wood / 120 ore' : null;
+  return !g || g.owner !== team || w.players[team].eliminated ? 'Not your gate' : !w.units.some(u => u.id === g.id && u.hp > 0) ? 'Rebuild the gate first' : g.tower ? 'Tower already built' : g.towerRemaining > 0 ? 'Tower under construction' : !afford(w.players[team], w.balance.gates.tower) ? `Need ${w.balance.gates.tower.gold} gold / ${w.balance.gates.tower.wood} wood / ${w.balance.gates.tower.ore} ore` : null;
 }
 export function buildTower(w: World, site: number, team = localPlayer(w)) {
   if (towerReason(w, site, team)) return false;
-  pay(w.players[team], GATES.tower); w.gates.find(g => g.site === site)!.towerRemaining = GATES.towerTime; return true;
+  pay(w.players[team], w.balance.gates.tower); w.gates.find(g => g.site === site)!.towerRemaining = w.balance.gates.towerTime; return true;
 }
 export function repairGate(w: World, site: number, team = localPlayer(w)) {
   const g = w.gates.find(g => g.site === site);
-  if (!g || g.owner !== team || w.players[team].eliminated || w.units.some(u => u.id === g.id && u.hp > 0) || !afford(w.players[team], GATES.repair)) return false;
-  pay(w.players[team], GATES.repair);
+  if (!g || g.owner !== team || w.players[team].eliminated || w.units.some(u => u.id === g.id && u.hp > 0) || !afford(w.players[team], w.balance.gates.repair)) return false;
+  pay(w.players[team], w.balance.gates.repair);
   const u = spawn(w, team, 'gate', gatePosition(site)); u.facing = Math.atan2(MAP.bases[site].x, MAP.bases[site].z);
   g.id = u.id; g.open = true; g.tower = false; g.towerRemaining = 0; return true;
 }
@@ -61,7 +61,7 @@ export function leaveTower(w: World, u: Unit) {
 export function garrisonUnit(w: World, site: number, id: number, team = localPlayer(w)) {
   const g = w.gates.find(g => g.site === site), u = w.units.find(u => u.id === id && u.hp > 0);
   const gate = g && w.units.find(u => u.id === g.id && u.hp > 0);
-  if (!g || !gate || g.owner !== team || !g.tower || !u || u.team !== team || !canGarrison(u) || u.garrison !== undefined || g.garrison.length >= GATES.capacity || distance(u, gate) > 14) return false;
+  if (!g || !gate || g.owner !== team || !g.tower || !u || u.team !== team || !canGarrison(u) || u.garrison !== undefined || g.garrison.length >= w.balance.gates.capacity || distance(u, gate) > w.balance.tuning.gates.garrisonDistance) return false;
   u.garrison = g.id; g.garrison.push(u.id); u.order = 'hold'; u.target = undefined; u.autoTarget = undefined; u.tactical = true; positionGarrison(g, u); return true;
 }
 function positionGarrison(g: Gate, u: Unit) {
@@ -77,7 +77,7 @@ export function stepGates(w: World, dt: number) {
       for (const id of [...g.garrison]) { const u = w.units.find(u => u.id === id); if (u) leaveTower(w, u); }
       continue;
     }
-    if (g.towerRemaining > 0 && (g.towerRemaining -= dt) <= 0) { g.tower = true; g.towerRemaining = 0; if (g.owner === 0) notify(w, 'Gate tower ready · station up to three archers, musketeers or heroes.'); }
+    if (g.towerRemaining > 0 && (g.towerRemaining -= dt) <= 0) { g.tower = true; g.towerRemaining = 0; if (g.owner === 0) { const count = w.balance.gates.capacity, countText = ({ 1: 'one', 2: 'two', 3: 'three', 4: 'four' } as Record<number, string>)[count] ?? `${count}`; notify(w, `Gate tower ready · station up to ${countText} archers, musketeers or heroes.`); } }
     for (const id of g.garrison) { const u = w.units.find(u => u.id === id)!; positionGarrison(g, u); }
   }
 }

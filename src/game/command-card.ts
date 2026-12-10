@@ -1,4 +1,5 @@
-import { ABILITIES, FORMATIONS, GATES, OUTPOSTS, RULES, SKILLS, SUPPORT, TARGET_PRIORITIES, TROOP_COSTS, TROOP_ROLES, UPGRADES, isTroop, troopKinds, type Ability, type Building, type OutpostBuilding, type Support, type TroopKind } from './config';
+import { ABILITIES, FORMATIONS, OUTPOSTS, SKILLS, SUPPORT, TARGET_PRIORITIES, isTroop, troopKinds, type Ability, type Building, type OutpostBuilding, type Support, type TroopKind } from './config';
+import { skillDescription, troopRoleDescription } from './balance-text';
 import type { Engagement, Formation, Priority, World } from './types';
 import { buildingLevel, unlocked, upgradeReason } from './economy';
 import { buildingNames } from './structures';
@@ -43,29 +44,27 @@ const ENGAGEMENT_NAMES: Record<Engagement, string> = { aggressive: 'Aggressive',
 export const nextEngagement = (e: Engagement) => ENGAGEMENTS[(ENGAGEMENTS.indexOf(e) + 1) % ENGAGEMENTS.length];
 export const nextPriority = (p: Priority) => { const all = Object.keys(TARGET_PRIORITIES) as Priority[]; return all[(all.indexOf(p) + 1) % all.length]; };
 
-const FORMATION_TIPS: Record<Formation, string> = {
-  line: 'Balanced formation at full speed.',
-  wall: 'Slow, tight shield wall that blocks about half of frontal damage.',
-  wedge: 'Fast, loose wedge for charging and flanking.',
-};
-const UPGRADE_TIPS: Record<Building, string> = {
-  base: 'Advance the keep: opens technology, raises the hero level cap by 10 and adds 8% to troop stats.',
-  barracks: 'Barracks 2 unlocks archers and musketeers; Barracks 3 unlocks knights.',
-  crafting: 'Higher workshop levels unlock better recipes and siege ammunition.',
-  goldmine: 'Develop the mine for more gold per second.',
-  forest: 'Develop the forest for more wood per second.',
-  quarry: 'Develop the quarry for more ore per second.',
-};
-const SUPPORT_TIPS: Record<Support, string> = {
-  resupply: 'With the hero at least 22 units from enemies, heal the hero and troops within 18 units by 20% and restore 20 cohesion.',
-  siege: 'Archers and musketeers deal 150% damage to gates and keeps for 35 seconds.',
-};
-const OUTPOST_TIPS: Record<OutpostBuilding, string> = {
-  barracks: 'Raises extra paid waves here using your home barracks roster.',
-  goldmine: '+4 gold per second.',
-  forest: '+1.2 wood per second.',
-  quarry: '+0.9 ore per second.',
-};
+const formationTip = (formation: Formation, balance: World['balance']) => formation === 'wall'
+  ? `Slow, tight shield wall that blocks ${Math.round(balance.formations.wall.frontalReduction * 100)}% of frontal damage.`
+  : formation === 'line' ? 'Balanced formation at full speed.' : 'Fast, loose wedge for charging and flanking.';
+function upgradeTip(building: Building, balance: World['balance']) {
+  if (building === 'base') return `Advance the keep: opens technology, raises the hero level cap by ${balance.tuning.hero.levelsPerTier} and adds ${Math.round(balance.tuning.hero.unitStatsPerTier * 100)}% to troop stats.`;
+  if (building === 'barracks') return `Barracks ${balance.tuning.economy.musketeerBarracksTier} unlocks archers and musketeers; Barracks ${balance.tuning.economy.knightBarracksTier} unlocks knights.`;
+  if (building === 'crafting') return 'Higher workshop levels unlock better recipes and siege ammunition.';
+  if (building === 'goldmine') return 'Develop the mine for more gold per second.';
+  if (building === 'forest') return 'Develop the forest for more wood per second.';
+  return 'Develop the quarry for more ore per second.';
+}
+function supportTip(support: Support, balance: World['balance']) {
+  if (support === 'resupply') return `With the hero at least ${balance.tuning.support.enemyDistance} units from enemies, heal the hero and troops within ${balance.support.resupply.radius} units by ${Math.round(balance.support.resupply.heal * 100)}% and restore ${balance.support.resupply.cohesion} cohesion.`;
+  return `Archers and musketeers deal ${Math.round(balance.attackModifiers.siege * 100)}% damage to gates and keeps for ${balance.support.siege.duration} seconds.`;
+}
+function outpostTip(building: OutpostBuilding, balance: World['balance']) {
+  if (building === 'barracks') return 'Raises extra paid waves here using your home barracks roster.';
+  const resource = building === 'goldmine' ? 'goldmine' : building;
+  const label = building === 'goldmine' ? 'gold' : building === 'forest' ? 'wood' : 'ore';
+  return `+${balance.rules.incomeRates[resource][1]} ${label} per second.`;
+}
 
 export function cardKind(w: World, team: number, ctx: CardContext): CardKind {
   if (ctx.gateSite !== undefined) return 'gate';
@@ -106,7 +105,7 @@ export function commandCard(w: World, team: number, ctx: CardContext): CommandSl
     const noRegiment = regiments.length ? undefined : 'Select troops first';
     return [
       ...orderRow(),
-      ...(['line', 'wall', 'wedge'] as Formation[]).map((f, i) => slot((['a', 's', 'd'] as const)[i], { type: 'formation', formation: f }, FORMATIONS[f].name, { active: formation === f, reason: noRegiment, description: FORMATION_TIPS[f] })),
+      ...(['line', 'wall', 'wedge'] as Formation[]).map((f, i) => slot((['a', 's', 'd'] as const)[i], { type: 'formation', formation: f }, FORMATIONS[f].name, { active: formation === f, reason: noRegiment, description: formationTip(f, w.balance) })),
       slot('f', { type: 'retreat' }, 'Retreat', { description: 'Fall back toward your keep without stopping to fight.' }),
       slot('z', { type: 'escort' }, 'Escort hero', { reason: hero ? undefined : 'Hero is down', description: 'The selected regiments follow and guard the hero until they get their own order.' }),
       slot('x', { type: 'engagement', value: nextEngagement(engagement ?? 'charge') }, 'Engagement', { detail: engagement ? ENGAGEMENT_NAMES[engagement] : regiments.length ? 'Mixed' : undefined, reason: noRegiment, description: 'Cycle how far the regiment chases enemies: Aggressive, Defensive or Charge.' }),
@@ -116,8 +115,8 @@ export function commandCard(w: World, team: number, ctx: CardContext): CommandSl
   }
   if (kind === 'hero') {
     const learned = learnedAbilities(p), normal = learned.filter(a => a !== 'ultimate');
-    const abilityReason = (a: Ability) => !hero ? 'Hero is down' : w.paused ? 'Paused' : p.cooldowns[a] > 0 ? `Ready in ${Math.ceil(p.cooldowns[a])}s` : p.mana < ABILITIES[a].cost ? `Needs ${ABILITIES[a].cost} mana` : undefined;
-    const ability = (key: GridKey, a: Ability) => slot(key, { type: 'ability', ability: a }, ABILITIES[a].name, { detail: `${ABILITIES[a].cost} mana`, reason: abilityReason(a), description: `${SKILLS[a].description} ${ABILITIES[a].cooldown}s cooldown.` });
+    const abilityReason = (a: Ability) => !hero ? 'Hero is down' : w.paused ? 'Paused' : p.cooldowns[a] > 0 ? `Ready in ${Math.ceil(p.cooldowns[a])}s` : p.mana < w.balance.abilities[a].cost ? `Needs ${w.balance.abilities[a].cost} mana` : undefined;
+    const ability = (key: GridKey, a: Ability) => slot(key, { type: 'ability', ability: a }, ABILITIES[a].name, { detail: `${w.balance.abilities[a].cost} mana`, reason: abilityReason(a), description: `${skillDescription(a, w.balance)} ${w.balance.abilities[a].cooldown}s cooldown.` });
     const slots = orderRow();
     (['a', 's', 'd', 'f', 'z', 'x'] as const).forEach((key, i) => { if (normal[i]) slots.push(ability(key, normal[i])); });
     if (learned.includes('ultimate')) slots.push(ability('c', 'ultimate'));
@@ -125,18 +124,18 @@ export function commandCard(w: World, team: number, ctx: CardContext): CommandSl
     return slots;
   }
   if (kind === 'building') {
-    const s = w.structures.find(s => ctx.ids.has(s.id))!, level = buildingLevel(p, s.building), next = UPGRADES[s.building][level + 1];
-    const slots = [slot('q', { type: 'upgrade', building: s.building }, next ? `${level ? 'Upgrade' : 'Develop'} ${buildingNames[s.building]}` : 'Maximum level', { detail: next ? `${priceText(next.cost)} · ${next.time}s` : undefined, reason: upgradeReason(p, s.building) ?? undefined, description: UPGRADE_TIPS[s.building] })];
+    const s = w.structures.find(s => ctx.ids.has(s.id))!, level = buildingLevel(p, s.building), next = w.balance.upgrades[s.building][level + 1];
+    const slots = [slot('q', { type: 'upgrade', building: s.building }, next ? `${level ? 'Upgrade' : 'Develop'} ${buildingNames[s.building]}` : 'Maximum level', { detail: next ? `${priceText(next.cost)} · ${next.time}s` : undefined, reason: upgradeReason(p, s.building, w.balance) ?? undefined, description: upgradeTip(s.building, w.balance) })];
     if (s.building === 'barracks') {
-      const full = Object.values(p.production.counts).reduce((a, b) => a + b, 0) >= RULES.maxCycleUnits;
+      const full = Object.values(p.production.counts).reduce((a, b) => a + b, 0) >= w.balance.rules.maxCycleUnits;
       troopKinds.forEach((k, i) => slots.push(slot((['a', 's', 'd', 'f'] as const)[i], { type: 'troop', kind: k }, `${k[0].toUpperCase()}${k.slice(1)}`, {
-        detail: `${p.production.counts[k]} per wave`, reason: !unlocked(p, k) ? `Requires Barracks ${k === 'knight' ? 3 : 2}` : full ? 'Wave is full' : undefined,
-        description: `Add one ${k} to every wave (${priceText(TROOP_COSTS[k])} each). ${TROOP_ROLES[k]} Shift or right-click removes one.`,
+        detail: `${p.production.counts[k]} per wave`, reason: !unlocked(p, k, w.balance) ? `Requires Barracks ${k === 'knight' ? w.balance.tuning.economy.knightBarracksTier : w.balance.tuning.economy.musketeerBarracksTier}` : full ? 'Wave is full' : undefined,
+        description: `Add one ${k} to every wave (${priceText(w.balance.troopCosts[k])} each). ${troopRoleDescription(k, w.balance)} Shift or right-click removes one.`,
       })));
       slots.push(slot('v', { type: 'panel', panel: 'production' }, 'Production', { detail: 'Waves & budget', description: 'Set the wave interval, gold reserve and which regiment new troops join.' }));
     }
     if (s.building === 'crafting') {
-      (Object.keys(SUPPORT) as Support[]).forEach((id, i) => slots.push(slot((['a', 's'] as const)[i], { type: 'support', support: id }, SUPPORT[id].name, { detail: priceText(SUPPORT[id].cost), reason: supportReason(w, team, id) ?? undefined, description: `${SUPPORT_TIPS[id]} ${SUPPORT[id].cooldown}s cooldown.` })));
+      (Object.keys(SUPPORT) as Support[]).forEach((id, i) => slots.push(slot((['a', 's'] as const)[i], { type: 'support', support: id }, SUPPORT[id].name, { detail: priceText(w.balance.support[id].cost), reason: supportReason(w, team, id) ?? undefined, description: `${supportTip(id, w.balance)} ${w.balance.support[id].cooldown}s cooldown.` })));
       slots.push(slot('v', { type: 'panel', panel: 'workshop' }, 'Recipes', { detail: 'Craft gear', description: 'Open workshop recipes and army supplies.' }));
     }
     return slots;
@@ -144,7 +143,7 @@ export function commandCard(w: World, team: number, ctx: CardContext): CommandSl
   if (kind === 'outpost') {
     const s = w.structures.find(s => ctx.ids.has(s.id))!, t = w.territories[s.site];
     return [...(Object.keys(OUTPOSTS) as OutpostBuilding[]).slice(0, 4).map((b, i) => slot((['a', 's', 'd', 'f'] as const)[i], { type: 'outpost', building: b, site: s.site }, `Build ${buildingNames[b]}`, {
-      detail: t.buildings[b] ? 'Built' : priceText(OUTPOSTS[b].cost), reason: outpostReason(w, s.site, b, team) ?? undefined, description: `${OUTPOST_TIPS[b]} Takes ${OUTPOSTS[b].time}s.`,
+      detail: t.buildings[b] ? 'Built' : priceText(w.balance.outposts[b].cost), reason: outpostReason(w, s.site, b, team) ?? undefined, description: `${outpostTip(b, w.balance)} Takes ${w.balance.outposts[b].time}s.`,
     })), slot('v', { type: 'panel', panel: 'outpost' }, 'Territory', { detail: 'Manage', description: 'See construction and choose the regiment for local waves.' })];
   }
   if (kind === 'gate') {
@@ -152,9 +151,9 @@ export function commandCard(w: World, team: number, ctx: CardContext): CommandSl
     if (!g) return [];
     const standing = w.units.some(u => u.id === g.id && u.hp > 0);
     return [
-      slot('q', { type: 'gate', action: 'toggle', site }, g.open ? 'Close gate' : 'Open gate', { detail: `${GATES.toggleGold} gold`, reason: !standing ? 'Gate is breached' : p.gold < GATES.toggleGold ? `Needs ${GATES.toggleGold} gold` : undefined, description: 'Closed gates stop all ground troops and attacks across the approach.' }),
-      slot('w', { type: 'gate', action: 'repair', site }, 'Rebuild gate', { detail: priceText(GATES.repair), reason: standing ? 'Gate is standing' : !afford(p, GATES.repair) ? 'Not enough resources' : undefined, description: 'Rebuild a breached gate to seal the approach again.' }),
-      slot('e', { type: 'gate', action: 'tower', site }, 'Build tower', { detail: priceText(GATES.tower), reason: towerReason(w, site, team) ?? undefined, description: `${GATES.capacity} slots for archers, musketeers or the hero: +${GATES.rangeBonus} range, +25% ranged damage and 35% protection. Takes ${GATES.towerTime}s.` }),
+      slot('q', { type: 'gate', action: 'toggle', site }, g.open ? 'Close gate' : 'Open gate', { detail: `${w.balance.gates.toggleGold} gold`, reason: !standing ? 'Gate is breached' : p.gold < w.balance.gates.toggleGold ? `Needs ${w.balance.gates.toggleGold} gold` : undefined, description: 'Closed gates stop all ground troops and attacks across the approach.' }),
+      slot('w', { type: 'gate', action: 'repair', site }, 'Rebuild gate', { detail: priceText(w.balance.gates.repair), reason: standing ? 'Gate is standing' : !afford(p, w.balance.gates.repair) ? 'Not enough resources' : undefined, description: 'Rebuild a breached gate to seal the approach again.' }),
+      slot('e', { type: 'gate', action: 'tower', site }, 'Build tower', { detail: priceText(w.balance.gates.tower), reason: towerReason(w, site, team) ?? undefined, description: `${w.balance.gates.capacity} slots for archers, musketeers or the hero: +${w.balance.gates.rangeBonus} range, +${Math.round(w.balance.gates.damageBonus * 100)}% ranged damage and ${Math.round(w.balance.gates.mitigation * 100)}% protection. Takes ${w.balance.gates.towerTime}s.` }),
       slot('v', { type: 'panel', panel: 'gate' }, 'Garrison', { detail: 'Tower slots', description: "Station or dismount units on this gate's tower. Right-clicking the gate with ranged troops also stations them." }),
     ];
   }

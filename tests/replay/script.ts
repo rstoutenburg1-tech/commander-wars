@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { applyAction, type GameAction } from '../../src/game/actions.ts';
-import { MAP, STATS } from '../../src/game/config.ts';
+import { MAP } from '../../src/game/config.ts';
 import { gatePosition } from '../../src/game/gates.ts';
 import { defaultSettings } from '../../src/game/match.ts';
 import { step } from '../../src/game/simulation.ts';
@@ -11,6 +11,13 @@ const STEP = 0.05;
 const DURATION = 170;
 
 type ScheduledAction = { at: number; seat: number; action: GameAction };
+
+function replaySnapshot(world: World) {
+  const snapshot = structuredClone(world) as Omit<World, 'balance'> & { balance?: World['balance'] };
+  delete snapshot.balance;
+  if (snapshot.settings) delete snapshot.settings.balance;
+  return snapshot;
+}
 
 function makeWorld(multiplayer: boolean) {
   const settings = defaultSettings();
@@ -148,11 +155,11 @@ function runDoctrineProbes() {
     hero.x = MAP.bases[seat].x; hero.z = MAP.bases[seat].z; hero.goal = { x: hero.x, z: hero.z }; hero.order = 'hold';
   }
   const aggressive = spawn(world, 0, 'footman', { x: -40, z: -40 }, 0);
-  const aggressiveTarget = spawn(world, 1, 'footman', { x: -40 + 13 + STATS.footman.radius + 0.2, z: -40 }, 0);
+  const aggressiveTarget = spawn(world, 1, 'footman', { x: -40 + 13 + world.balance.stats.footman.radius + 0.2, z: -40 }, 0);
   const charge = spawn(world, 0, 'knight', { x: 30, z: -40 }, 1);
-  const chargeTarget = spawn(world, 1, 'footman', { x: 30 + 18 + STATS.footman.radius + 0.2, z: -40 }, 1);
+  const chargeTarget = spawn(world, 1, 'footman', { x: 30 + 18 + world.balance.stats.footman.radius + 0.2, z: -40 }, 1);
   const defensive = spawn(world, 1, 'footman', { x: -40, z: 35 }, 2);
-  const defensiveTarget = spawn(world, 0, 'footman', { x: -40 + 7 + STATS.footman.radius + 0.2, z: 35 }, 2);
+  const defensiveTarget = spawn(world, 0, 'footman', { x: -40 + 7 + world.balance.stats.footman.radius + 0.2, z: 35 }, 2);
   assert.equal(applyAction(world, 0, { type: 'regimentSetting', indices: [1], field: 'engagement', value: 'charge' }), true);
   assert.equal(applyAction(world, 1, { type: 'regimentSetting', indices: [2], field: 'engagement', value: 'defensive' }), true);
   assert.equal(applyAction(world, 0, { type: 'heroSetting', field: 'autoTracking', value: true }), true);
@@ -211,7 +218,7 @@ export function runReplay(multiplayer: boolean) {
   }
 
   assert.deepEqual([...checkpoints], [30, 90, 150]);
-  return world;
+  return replaySnapshot(world);
 }
 
 export function runCombatReplay() {
@@ -498,7 +505,7 @@ export function runCombatReplay() {
   assert.deepEqual(checkpoints, [25, 30, 40, 60]);
   assert.deepEqual(Object.keys(heroArmorSnapshot.hp).sort(), ['armor', 'bulwark', 'runicarmor'], 'each armor tier reduced hero damage in combat');
   assert.ok(garrisonSnapshot.hp < garrisonArcher.maxHp, 'garrison mitigation has a recorded combat result');
-  return { abilitySnapshot, auraRadiusSnapshot, combatSnapshot, formationMovementSnapshot, rallyMovementSnapshot, retreatMovementSnapshot, doctrineBoundarySnapshot, chargeEffectSnapshot, projectileHeightSnapshot, garrisonSnapshot, heroArmorSnapshot, final: world };
+  return { abilitySnapshot, auraRadiusSnapshot, combatSnapshot, formationMovementSnapshot, rallyMovementSnapshot, retreatMovementSnapshot, doctrineBoundarySnapshot, chargeEffectSnapshot, projectileHeightSnapshot, garrisonSnapshot, heroArmorSnapshot, final: replaySnapshot(world) };
 }
 
 

@@ -1,4 +1,4 @@
-import { COHESION, STATS, isTroop, isRangedTroop } from './config';
+import { isTroop, isRangedTroop } from './config';
 import { distance, clamp } from './math';
 import type { Formation, World } from './types';
 import { commandRegiment } from './commands';
@@ -37,12 +37,12 @@ export function stepRegiments(w: World, dt: number) {
         const barrier = blockingGate(w, u, target, [target.garrison ?? -1, target.kind === 'gate' ? target.id : -1]);
         if (barrier) target = enemies(w, u.team, barrier.team) ? barrier : undefined;
       }
-      return target && distance(u, target) - STATS[target.kind].radius <= u.range + 1e-6;
+      return target && distance(u, target) - w.balance.stats[target.kind].radius <= u.range + 1e-6;
     }).map(u => u.id));
     // A soldier firing from its weapon reach is in position, not a straggler.
-    const moving = troops.some(u => !firing.has(u.id) && distance(u, u.goal) > 0.75);
-    const separated = troops.filter(u => !firing.has(u.id) && distance(u, u.goal) > COHESION.separationDistance).length;
-    const nearHero = !!hero && distance(hero, r.anchor) < 16;
-    r.cohesion = clamp(r.cohesion + dt * ((!moving || nearHero ? COHESION.recovery + w.players[r.team].skills.discipline * 0.4 : 0.4) - separated / troops.length * COHESION.separationLoss), 0, 100);
+    const moving = troops.some(u => !firing.has(u.id) && distance(u, u.goal) > w.balance.tuning.formations.movingDestinationThreshold);
+    const separated = troops.filter(u => !firing.has(u.id) && distance(u, u.goal) > w.balance.cohesion.separationDistance).length;
+    const nearHero = !!hero && distance(hero, r.anchor) < w.balance.tuning.formations.heroCohesionRadius;
+    r.cohesion = clamp(r.cohesion + dt * ((!moving || nearHero ? w.balance.cohesion.recovery + w.players[r.team].skills.discipline * w.balance.tuning.formations.disciplineRecoveryPerRank : w.balance.tuning.formations.disciplineRecoveryPerRank) - separated / troops.length * w.balance.cohesion.separationLoss), 0, 100);
   }
 }

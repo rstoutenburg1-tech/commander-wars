@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld } from '../src/game/world';
-import { ITEMS, MAP, STATS } from '../src/game/config';
+import { MAP } from '../src/game/config';
 import { equipItem, grantItem, unequipItem, buyItem, buyConsumable, sellItem, maxMana, startCraft, trainHero, abilityRank } from '../src/game/items';
 import { stepObjectives } from '../src/game/objectives';
 import { cast } from '../src/game/abilities';
@@ -16,14 +16,14 @@ test('equipment slots apply real bonuses, replace gear without stacking, and une
   const base = h.meleeDamage; grantItem(w, 0, 'sword'); assert.equal(h.meleeDamage, base + 40);
   grantItem(w, 0, 'kingsblade'); assert.equal(h.meleeDamage, base + 40); equipItem(w, 0, 'kingsblade'); assert.equal(h.meleeDamage, base + 240);
   assert.equal(p.items.sword, true); unequipItem(w, 0, 'melee'); assert.equal(h.meleeDamage, base);
-  grantItem(w, 0, 'dragonbow'); assert.equal(h.damage, STATS.hero.damage + 130); assert.equal(h.range, STATS.hero.range + 7);
-  grantItem(w, 0, 'archmage'); assert.equal(maxMana(p), 260);
+  grantItem(w, 0, 'dragonbow'); assert.equal(h.damage, w.balance.stats.hero.damage + 130); assert.equal(h.range, w.balance.stats.hero.range + 7);
+  grantItem(w, 0, 'archmage'); assert.equal(maxMana(p, w.balance), 260);
   grantItem(w, 0, 'bulwark'); const hp = h.hp; damageUnit(w, h, w.units.find(u => u.team === 1 && u.kind === 'hero')!, 100); assert.ok(Math.abs(h.hp - hp + 60) < 0.01);
 });
 test('workshop recipes enforce tiers, costs and completion, and hero training is paid', () => {
   const w = createWorld(), p = w.players[0]; p.gold = 3000; p.wood = 1000; p.ore = 1000; p.crafting = 1;
   assert.equal(startCraft(w, 0, 'captainblade'), false); p.crafting = 2;
-  assert.equal(startCraft(w, 0, 'captainblade'), true); assert.equal(p.gold, 3000 - ITEMS.captainblade.cost.gold);
+  assert.equal(startCraft(w, 0, 'captainblade'), true); assert.equal(p.gold, 3000 - w.balance.items.captainblade.cost!.gold);
   assert.equal(startCraft(w, 0, 'bow'), false); stepObjectives(w, 18.1); assert.equal(p.equipment.melee, 'captainblade');
   const h = w.units.find(u => u.team === 0 && u.kind === 'hero')!, before = h.meleeDamage;
   assert.equal(trainHero(w, 'warfare'), true); assert.equal(h.meleeDamage, before + 15); assert.equal(trainHero(w, 'warfare'), false);
@@ -31,7 +31,7 @@ test('workshop recipes enforce tiers, costs and completion, and hero training is
 test('merchant enforces proximity and price, trades relics, and unlocks castable tome abilities', () => {
   const w = createWorld(), p = w.players[0], h = w.units.find(u => u.team === 0 && u.kind === 'hero')!; p.gold = 10000;
   assert.equal(buyItem(w, 'dragonbow'), false); Object.assign(h, MAP.merchant);
-  assert.equal(buyItem(w, 'dragonbow'), true); assert.equal(p.gold, 10000 - ITEMS.dragonbow.buy); assert.equal(buyItem(w, 'dragonbow'), false);
+  assert.equal(buyItem(w, 'dragonbow'), true); assert.equal(p.gold, 10000 - w.balance.items.dragonbow.buy); assert.equal(buyItem(w, 'dragonbow'), false);
   assert.equal(sellItem(w, 'dragonbow'), true); assert.equal(p.equipment.ranged, undefined); assert.equal(p.items.dragonbow, false);
   assert.equal(buyConsumable(w, 'warcry'), true); assert.ok(learnedAbilities(p).includes('warcry')); assert.equal(cast(w, 0, 'warcry'), true); assert.equal(buyConsumable(w, 'warcry'), false);
   p.gold = 1; assert.equal(buyItem(w, 'kingsblade'), false);
@@ -93,7 +93,7 @@ test('boss is contained even after separation, rejects outside targets and retur
   w.units = [boss, h]; boss.x = MAP.boss.x + 19; h.x = MAP.boss.x + 22; h.z = MAP.boss.z; h.order = 'hold'; boss.target = h.id;
   const before = h.hp; stepObjectives(w, 20); assert.equal(h.hp, before);
   stepCombat(w, 0.05); assert.equal(boss.target, undefined);
-  assert.ok(Math.hypot(boss.x - MAP.boss.x, boss.z - MAP.boss.z) <= MAP.boss.radius - STATS.boss.radius + 0.0001);
+  assert.ok(Math.hypot(boss.x - MAP.boss.x, boss.z - MAP.boss.z) <= MAP.boss.radius - w.balance.stats.boss.radius + 0.0001);
   const d = Math.hypot(boss.x - MAP.boss.x, boss.z - MAP.boss.z); for (let i = 0; i < 100; i++) stepCombat(w, 0.05);
   assert.ok(Math.hypot(boss.x - MAP.boss.x, boss.z - MAP.boss.z) < d);
 });

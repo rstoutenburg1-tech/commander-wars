@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ABILITIES, BOSS, MAP, type Ability, type Kind } from '../src/game/config';
+import { ABILITIES, MAP, type Ability, type Kind } from '../src/game/config';
 import { cast } from '../src/game/abilities';
 import { stepCombat } from '../src/game/combat';
 import { gatePosition, garrisonUnit } from '../src/game/gates';
@@ -42,12 +42,12 @@ for (const ability of Object.keys(ABILITIES) as Ability[]) {
     const effect = effects[0];
     assert.equal(effect.source, hero.id); assert.equal(effect.height, 0);
     assert.deepEqual({ x: effect.x, z: effect.z }, { x: hero.x, z: hero.z });
-    if (ability === 'wind') assert.ok(effect.radius > 0 && effect.radius < ABILITIES.cleave.radius);
-    else assert.equal(effect.radius, ABILITIES[ability].radius);
+    if (ability === 'wind') assert.ok(effect.radius > 0 && effect.radius < w.balance.abilities.cleave.radius);
+    else assert.equal(effect.radius, ability === 'wind' ? 3 : w.balance.abilities[ability].radius);
     assert.ok(effect.duration! > 0 && effect.duration! < 2);
     assert.equal(effect.life, effect.duration);
-    assert.equal(p.cooldowns[ability], ABILITIES[ability].cooldown);
-    assert.equal(p.mana, 120 - ABILITIES[ability].cost);
+    assert.equal(p.cooldowns[ability], w.balance.abilities[ability].cooldown);
+    assert.equal(p.mana, 120 - w.balance.abilities[ability].cost);
     if (ability === 'rally') { assert.ok(p.rallyUntil > w.time); assert.ok(w.regiments[0].cohesion > 25); }
     if (ability === 'wind') assert.ok(hero.hp > hp);
     if (ability === 'cleave') assert.ok(enemy.hp < enemyHp);
@@ -144,20 +144,20 @@ test('a tower hero casts an elevated special-ability effect', () => {
 test('boss warning precedes a bounded smash and uses the actual damage radius', () => {
   const w = isolatedWorld(), boss = spawn(w, 4, 'boss', MAP.boss);
   const nearby = spawn(w, 0, 'hero', { x: 4, z: 0 });
-  const outside = spawn(w, 1, 'hero', { x: BOSS.smashRadius + 1, z: 0 });
+  const outside = spawn(w, 1, 'hero', { x: w.balance.boss.smashRadius + 1, z: 0 });
   const hp = nearby.hp, outsideHp = outside.hp;
-  w.bossTimer = BOSS.smashInterval - 1 - .05;
+  w.bossTimer = w.balance.boss.smashInterval - 1 - .05;
   stepObjectives(w, .1);
   const warning = w.effects.find(e => e.kind === 'boss-warning')!;
-  assert.ok(warning); assert.equal(warning.source, boss.id); assert.equal(warning.radius, BOSS.smashRadius);
+  assert.ok(warning); assert.equal(warning.source, boss.id); assert.equal(warning.radius, w.balance.boss.smashRadius);
   assert.equal(warning.life, 1); assert.equal(warning.duration, 1);
   assert.equal(nearby.hp, hp); assert.ok(!w.effects.some(e => e.kind === 'boss-smash'));
   stepObjectives(w, .9);
   assert.equal(nearby.hp, hp);
   stepObjectives(w, .1);
-  assert.equal(nearby.hp, hp - BOSS.smashDamage); assert.equal(outside.hp, outsideHp);
+  assert.equal(nearby.hp, hp - w.balance.boss.smashDamage); assert.equal(outside.hp, outsideHp);
   const smash = w.effects.find(e => e.kind === 'boss-smash')!;
-  assert.ok(smash); assert.equal(smash.source, boss.id); assert.equal(smash.radius, BOSS.smashRadius);
+  assert.ok(smash); assert.equal(smash.source, boss.id); assert.equal(smash.radius, w.balance.boss.smashRadius);
   assert.equal(smash.life, smash.duration); assert.ok(smash.duration! > 0);
   assert.equal(w.bossTimer, 0);
 });

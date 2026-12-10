@@ -1,5 +1,5 @@
 import type { World, Unit, Formation, Order, Point } from '../game/types';
-import { MAP, RULES, isTroop, type Building } from '../game/config';
+import { MAP, isTroop, type Building } from '../game/config';
 import { applyAction, type GameAction } from '../game/actions';
 import { localPlayer, enemies } from '../game/match';
 import { commandCard, GRID_KEYS, type Command, type CommandSlot, type GridKey, type PanelId } from '../game/command-card';
@@ -364,18 +364,18 @@ export class Input {
   }
   selectArmy() {
     this.resetSelection(); this.selectionView = 'selection';
-    for (let i = 0; i < RULES.regimentCount; i++) this.regiments.add(i);
+    for (let i = 0; i < this.w.balance.rules.regimentCount; i++) this.regiments.add(i);
     this.refreshSelection();
   }
   selectRegiment(index: number, add = false) {
-    if (index < 0 || index >= RULES.regimentCount) return;
+    if (index < 0 || index >= this.w.balance.rules.regimentCount) return;
     this.selectionView = 'selection';
     if (!add) this.resetSelection();
     for (const s of this.w.structures) this.selected.delete(s.id);
     this.activeRegiment = index; this.regiments.add(index); this.refreshSelection();
   }
   assignRegiment(index: number) {
-    if (index < 0 || index >= RULES.regimentCount) return;
+    if (index < 0 || index >= this.w.balance.rules.regimentCount) return;
     const troops = this.w.units.filter(u => this.selected.has(u.id) && u.team === this.team && isTroop(u.kind) && u.garrison === undefined);
     if (!troops.length) return;
     this.dispatch({ type: 'assign', ids: troops.map(u => u.id), index });

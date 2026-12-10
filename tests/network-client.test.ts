@@ -7,7 +7,6 @@ import { applyAction } from '../src/game/actions';
 import type { LobbyState, ServerMessage } from '../src/network/protocol';
 import type { World } from '../src/game/types';
 import { step } from '../src/game/simulation';
-import { RULES } from '../src/game/config';
 
 test('public lobby endpoints use secure sockets and preserve custom server paths', () => {
   assert.equal(websocketUrl(undefined, 'https://game.example/play?room=ABC'), 'wss://game.example/ws');
@@ -184,7 +183,7 @@ test('own units start moving before the server confirms an order, and confirmati
     assert.deepEqual(at(client.renderWorld(now), enemy.id), at(server, enemy.id), 'other players are never predicted');
     // The server receives the order half a round trip later; its snapshot must not pull the hero back.
     applyAction(server, 1, order);
-    for (let i = 0; i < 3; i++) step(server, RULES.tick);
+    for (let i = 0; i < 3; i++) step(server, server.balance.rules.tick);
     socket.receive({ type: 'snapshot', world: structuredClone(server), ack: 1 });
     const confirmed = at(client.renderWorld(now), hero.id);
     assert.ok(Math.hypot(confirmed.x - moved.x, confirmed.z - moved.z) < 0.05, 'confirmation is blended, not snapped');

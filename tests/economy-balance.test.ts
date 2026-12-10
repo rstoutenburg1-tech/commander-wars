@@ -5,39 +5,39 @@ import { cycleCost, productionBurn, resourceIncome, recruit, startUpgrade, stepE
 import { progressHero, refreshStats } from '../src/game/hero';
 import { stepOutposts } from '../src/game/outposts';
 import { supportReason, useSupport } from '../src/game/support';
-import { RULES, SUPPORT, isTroop } from '../src/game/config';
+import { isTroop } from '../src/game/config';
 import { step } from '../src/game/simulation';
 
 test('early barracks choices unlock archers and musketeers before keep promotion', () => {
   const w = createWorld(), p = w.players[0];
-  assert.equal(unlocked(p, 'archer'), true); assert.equal(unlocked(p, 'musketeer'), false);
+  assert.equal(unlocked(p, 'archer', w.balance), true); assert.equal(unlocked(p, 'musketeer', w.balance), false);
   assert.equal(startUpgrade(w, 0, 'barracks'), true); stepEconomy(w, 15.1);
-  assert.equal(p.tier, 1); assert.equal(unlocked(p, 'musketeer'), true); assert.equal(unlocked(p, 'knight'), false);
+  assert.equal(p.tier, 1); assert.equal(unlocked(p, 'musketeer', w.balance), true); assert.equal(unlocked(p, 'knight', w.balance), false);
   p.tier = 2; p.gold = p.wood = p.ore = 1000; assert.equal(startUpgrade(w, 0, 'barracks'), true); stepEconomy(w, 25.1);
-  assert.equal(unlocked(p, 'knight'), true);
+  assert.equal(unlocked(p, 'knight', w.balance), true);
 });
 
 test('mixed waves pay all three resources once and expose their full ongoing burn', () => {
   const w = createWorld(), p = w.players[0]; p.barracks = 3;
   p.production.counts = { footman: 1, archer: 1, musketeer: 1, knight: 1 };
-  assert.deepEqual(cycleCost(p), { gold: 129, wood: 18, ore: 28 });
+  assert.deepEqual(cycleCost(p, w.balance), { gold: 129, wood: 18, ore: 28 });
   assert.deepEqual(productionBurn(w, p), { gold: 387, wood: 54, ore: 84 });
   Object.assign(p, { gold: 1000, wood: 100, ore: 100 }); p.production.timer = 0;
   stepEconomy(w, 0);
   assert.deepEqual([p.gold, p.wood, p.ore], [871, 82, 72]);
-  assert.equal(w.units.filter(u => u.team === 0 && isTroop(u.kind)).length, RULES.startingFootmen + 4);
+  assert.equal(w.units.filter(u => u.team === 0 && isTroop(u.kind)).length, w.balance.rules.startingFootmen + 4);
 });
 
 test('resource shortages skip only unaffordable recruits without partial charges or debt', () => {
   const w = createWorld(), p = w.players[0]; p.barracks = 3;
   Object.assign(p, { gold: 1000, wood: 10, ore: 0 });
-  assert.equal(recruit(p, 'knight'), false); assert.deepEqual([p.gold, p.wood, p.ore], [1000, 10, 0]);
+  assert.equal(recruit(p, 'knight', w.balance), false); assert.deepEqual([p.gold, p.wood, p.ore], [1000, 10, 0]);
   p.production.counts = { footman: 1, archer: 2, musketeer: 1, knight: 1 }; p.production.timer = 0;
   stepEconomy(w, 0);
   assert.deepEqual([p.gold, p.wood, p.ore], [962, 0, 0]);
   assert.match(p.production.status, /wood, ore/);
-  assert.equal(recruit(p, 'footman'), true);
-  p.gold = p.production.reserve + 15; assert.equal(recruit(p, 'footman'), false);
+  assert.equal(recruit(p, 'footman', w.balance), true);
+  p.gold = p.production.reserve + 15; assert.equal(recruit(p, 'footman', w.balance), false);
 });
 
 test('captured barracks shares material costs, reserves and budget with the home roster', () => {
@@ -111,7 +111,7 @@ test('supply actions have independent timers, obey workshop tiers and pause with
   const w = createWorld(), p = w.players[0]; p.gold = p.wood = p.ore = 1000; p.crafting = 1;
   assert.equal(useSupport(w, 0, 'siege'), false); assert.match(supportReason(w, 0, 'siege')!, /Workshop 2/);
   p.crafting = 2; assert.equal(useSupport(w, 0, 'siege'), true);
-  assert.equal(p.siegeUntil, SUPPORT.siege.duration); assert.equal(p.supportReady.siege, SUPPORT.siege.cooldown); assert.equal(p.supportReady.resupply, 0);
+  assert.equal(p.siegeUntil, w.balance.support.siege.duration); assert.equal(p.supportReady.siege, w.balance.support.siege.cooldown); assert.equal(p.supportReady.resupply, 0);
   w.paused = true; step(w, 20); assert.equal(w.time, 0); assert.equal(p.siegeUntil, 35);
   w.time = 35; assert.equal(useSupport(w, 0, 'siege'), false); assert.match(supportReason(w, 0, 'siege')!, /40s/);
 });

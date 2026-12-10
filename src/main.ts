@@ -1,7 +1,7 @@
 import './style.css';
 import { createWorld, spawn } from './game/world';
 import { step } from './game/simulation';
-import { isTroop, MAP, RULES } from './game/config';
+import { isTroop, MAP } from './game/config';
 import { localPlayer, type MatchSettings } from './game/match';
 import type { World } from './game/types';
 import { Battlefield } from './view/battlefield';
@@ -55,7 +55,7 @@ async function startGame(w: World, client?: NetworkClient) {
     document.querySelector<HTMLButtonElement>('#asset-retry')?.addEventListener('click', () => location.assign(location.pathname + '?setup=1'));
     return;
   }
-  app.innerHTML = hudMarkup(!!client);
+  app.innerHTML = hudMarkup(!!client, w.balance);
   const view = new Battlefield(document.querySelector('#battlefield')!, assets);
   const requestedQuality = query.get('quality');
   const benchQuality = requestedQuality === 'low' || requestedQuality === 'medium' || requestedQuality === 'high' ? requestedQuality : savedQuality();
@@ -102,7 +102,7 @@ async function startGame(w: World, client?: NetworkClient) {
     if (!client) {
       if (query.has('showcase')) w.time += elapsed;
       if (!w.paused && w.winner === null) accumulator += elapsed * hud.speed;
-      while (accumulator >= RULES.tick) { step(w, RULES.tick); accumulator -= RULES.tick; }
+      while (accumulator >= w.balance.rules.tick) { step(w, w.balance.rules.tick); accumulator -= w.balance.rules.tick; }
       if (query.has('bench')) w.winner = null;
     }
     if (query.has('bench') && (benchFollowTimer += elapsed) >= 0.5) { benchFollowTimer = 0; view.center(benchCluster(w)); }
@@ -133,7 +133,7 @@ if (query.has('bench')) {
   const maxBenchTime = 25 * 60;
   let bestTroops = 0;
   while (benchWorld.time < maxBenchTime && benchWorld.players.every(player => !player.eliminated)) {
-    step(benchWorld, RULES.tick);
+    step(benchWorld, benchWorld.balance.rules.tick);
     bestTroops = Math.max(bestTroops, benchTroops(benchWorld).length);
     if (benchTroops(benchWorld).length >= 120) break;
   }

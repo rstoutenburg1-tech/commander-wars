@@ -1,6 +1,6 @@
 import type { MatchSettings } from '../game/match';
-import type { Effect, World } from '../game/types';
-import type { Patch } from './delta';
+import type { Effect } from '../game/types';
+import type { Patch, WorldSnapshot } from './delta';
 import type { GameAction } from '../game/actions';
 export type { GameAction } from '../game/actions';
 export interface LobbyMember { id: string; seat: number; name: string; ready: boolean; connected: boolean }
@@ -24,8 +24,8 @@ export type ClientMessage =
 export type ServerMessage =
   | { type: 'welcome'; id: string; token: string; seat: number; lobby: LobbyState }
   | { type: 'lobby'; lobby: LobbyState }
-  | { type: 'start'; world: World; seat: number; ack?: number }
-  | { type: 'snapshot'; world: World; ack?: number; seq?: number }
+  | { type: 'start'; world: WorldSnapshot; seat: number; ack?: number }
+  | { type: 'snapshot'; world: WorldSnapshot; ack?: number; seq?: number }
   /** Changes since snapshot `base`. Effects created since then arrive once in fx. */
   | { type: 'delta'; seq: number; base: number; ack?: number; patch: Patch; fx: Effect[] }
   | { type: 'actionResult'; sequence: number; accepted: boolean }

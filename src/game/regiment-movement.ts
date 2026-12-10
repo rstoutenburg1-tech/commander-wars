@@ -1,4 +1,5 @@
-import { FORMATIONS, MAP, STATS, isTroop, isRangedTroop } from './config';
+import type { Balance } from './balance';
+import { MAP, isTroop, isRangedTroop } from './config';
 import { projectWalkable } from './navigation';
 import type { Formation, Point, Regiment, Unit, World } from './types';
 
@@ -21,8 +22,8 @@ export function escortOffset(layout: 'ring' | 'vanguard' | 'rearguard', index: n
   return { x: side * Math.cos(angle) + front * Math.sin(angle), z: -side * Math.sin(angle) + front * Math.cos(angle) };
 }
 
-export function formationSlot(formation: Formation, i: number, n: number, facing: number): Point {
-  const spacing = FORMATIONS[formation].spacing;
+export function formationSlot(formation: Formation, i: number, n: number, facing: number, balance: Balance): Point {
+  const spacing = balance.formations[formation].spacing;
   let side: number, back: number;
   if (formation === 'wedge') {
     let row = 0, index = i;
@@ -42,11 +43,11 @@ export function regimentTroops(w: World, r: Regiment) {
 }
 
 /** Separate weapon roles into complete ranks, even when the melee row is small. */
-export function troopFormationSlots(formation: Formation, troops: readonly Unit[], facing: number): Map<number, Point> {
+export function troopFormationSlots(formation: Formation, troops: readonly Unit[], facing: number, balance: Balance): Map<number, Point> {
   const ordered = [...troops].sort((a, b) => Number(isRangedTroop(a.kind)) - Number(isRangedTroop(b.kind)) || a.id - b.id);
   const meleeCount = ordered.filter(u => !isRangedTroop(u.kind)).length;
-  if (!meleeCount || meleeCount === ordered.length) return new Map(ordered.map((u, i) => [u.id, formationSlot(formation, i, ordered.length, facing)]));
-  const slots = new Map<number, Point>(), spacing = FORMATIONS[formation].spacing;
+  if (!meleeCount || meleeCount === ordered.length) return new Map(ordered.map((u, i) => [u.id, formationSlot(formation, i, ordered.length, facing, balance)]));
+  const slots = new Map<number, Point>(), spacing = balance.formations[formation].spacing;
   const width = Math.min(formation === 'wall' ? 6 : 8, ordered.length);
   let row = 0;
   for (const rank of [ordered.slice(0, meleeCount), ordered.slice(meleeCount)]) {
@@ -80,10 +81,10 @@ function escortFacing(hero: Unit) {
   return facing;
 }
 
-function escortFootprint(r: Regiment, troops: Unit[]): EscortFootprint {
-  const slots = [...troopFormationSlots(r.formation, troops, 0).values()];
+function escortFootprint(r: Regiment, troops: Unit[], balance: Balance): EscortFootprint {
+  const slots = [...troopFormationSlots(r.formation, troops, 0, balance).values()];
   const min = Math.min(...slots.map(slot => slot.x)), max = Math.max(...slots.map(slot => slot.x));
-  const radius = Math.max(...troops.map(u => STATS[u.kind].radius));
+  const radius = Math.max(...troops.map(u => balance.stats[u.kind].radius));
   return { width: max - min + radius * 2, depth: -Math.min(...slots.map(slot => slot.z)), center: (min + max) / 2 };
 }
 
@@ -95,7 +96,7 @@ export function updateRegimentGoals(w: World, r: Regiment, options: { reform?: b
   const hero = w.units.find(u => u.team === r.team && u.kind === 'hero' && u.hp > 0);
   if (r.movement === 'follow' && hero) {
     const escorts = w.regiments.filter(group => group.team === r.team && group.movement === 'follow' && regimentTroops(w, group).length);
-    const facing = escortFacing(hero), footprints = escorts.map(group => escortFootprint(group, regimentTroops(w, group)));
+    const facing = escortFacing(hero), footprints = escorts.map(group => escortFootprint(group, regimentTroops(w, group), w.balance));
     const offset = escortOffset(w.players[r.team].escortLayout, Math.max(0, escorts.indexOf(r)), escorts.length, facing, footprints);
     r.goal = projectWalkable({ x: hero.x + offset.x, z: hero.z + offset.z });
     r.facing = facing;
@@ -103,7 +104,7 @@ export function updateRegimentGoals(w: World, r: Regiment, options: { reform?: b
   const target = w.units.find(u => u.id === r.target && u.hp > 0 && u.team !== r.team);
   if (r.movement === 'attack' && target) r.goal = projectWalkable(target);
   if (!target) r.target = undefined;
-  const slots = troopFormationSlots(r.formation, troops, r.facing);
+  const slots = troopFormationSlots(r.formation, troops, r.facing, w.balance);
   troops.forEach(u => {
     // Hold stops each soldier where it stands. Only a new recruit or an explicit
     // formation change needs a slot in an already stationary regiment.

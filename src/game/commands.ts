@@ -39,7 +39,7 @@ export function command(w: World, ids: Set<number>, order: Order, point?: Point,
   const center = troops.length ? centroid(troops) : undefined;
   const facing = point && center ? Math.atan2(point.x - center.x, point.z - center.z) : 0;
   const slots = new Map([...new Set(troops.map(u => w.regiments.find(r => r.team === u.team && r.index === u.regiment)?.formation ?? 'line'))]
-    .map(formation => [formation, troopFormationSlots(formation, troops, facing)]));
+    .map(formation => [formation, troopFormationSlots(formation, troops, facing, w.balance)]));
   independent.forEach(u => {
     if (u.kind !== 'hero' && fullRegiments.has(u.regiment)) return;
     u.tactical = true;

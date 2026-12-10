@@ -1,4 +1,5 @@
 import type { Effect, World } from '../game/types';
+import { BALANCES } from '../game/balance';
 
 /**
  * Wire encoding for match snapshots.
@@ -10,6 +11,11 @@ import type { Effect, World } from '../game/types';
  */
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 type JsonObject = { [key: string]: Json };
+export type WorldSnapshot = Omit<World, 'balance'>;
+export function worldSnapshot(world: World): WorldSnapshot {
+  const { balance: _balance, ...snapshot } = world;
+  return snapshot;
+}
 /** Object patch: s = set whole values, p = nested patches, d = deleted keys.
  *  Arrays of `{ id }` objects are keyed by id (a = 1); ids gives a new order when membership/order changed. */
 export interface Patch { s?: JsonObject; p?: Record<string, Patch>; d?: string[]; a?: 1; ids?: number[] }
@@ -114,7 +120,7 @@ export class SnapshotEncoder {
 
   /** Prepare a new snapshot. Call once per broadcast; members then read full() or delta(). */
   next(world: World) {
-    const { effects, ...rest } = world;
+    const { effects, ...rest } = worldSnapshot(world);
     const wire = quantize(rest);
     const fresh = effects.filter(effect => !this.sent.has(effect));
     for (const effect of fresh) this.sent.add(effect);
@@ -143,7 +149,13 @@ export class SnapshotDecoder {
   seq?: number;
   reset() { this.world = undefined; this.seq = undefined; }
   /** Install a full world (from a `start` or `snapshot` message). */
-  full(world: World, seq?: number) { this.world = world; this.seq = seq; return world; }
+  full(snapshot: WorldSnapshot, seq?: number) {
+    const name = snapshot.settings?.balance ?? 'default';
+    const balance = BALANCES[name];
+    if (!balance) throw new Error(`Unknown local Balance: ${name}`);
+    const world = { ...snapshot, balance: structuredClone(balance) } as World;
+    this.world = world; this.seq = seq; return world;
+  }
   /** Apply a delta. Returns undefined when it does not build on the state we hold (resync needed). */
   delta(seq: number, base: number, patch: Patch, fx: Effect[]) {
     const world = this.world;

@@ -1,4 +1,5 @@
-import { GATES, ITEMS, MAP, RULES, SKILLS, TEAMS, SHOP_TOMES, TROOP_COSTS, TROOP_ROLES, TARGET_PRIORITIES, isTroop, ranks, troopKinds, type Ability, type Building, type SkillId, type TroopKind, type ItemId, type ItemSlot, type OutpostBuilding, type Support } from '../game/config';
+import { ITEMS, MAP, SKILLS, TEAMS, SHOP_TOMES, TARGET_PRIORITIES, isTroop, ranks, troopKinds, type Ability, type Building, type SkillId, type TroopKind, type ItemId, type ItemSlot, type OutpostBuilding, type Support } from '../game/config';
+import { troopRoleDescription } from '../game/balance-text';
 import { buildingLevel, cycleCost, costText, productionBurn, resourceIncome, unlocked } from '../game/economy';
 import { skillPoints, skillReason, activeSlots } from '../game/skills';
 import { buildingNames, selectedStructure } from '../game/structures';
@@ -11,6 +12,7 @@ import { supportReason } from '../game/support';
 import { localPlayer, allied } from '../game/match';
 import type { PanelId } from '../game/command-card';
 import type { World, Engagement, Priority, Order, Unit } from '../game/types';
+import type { Balance } from '../game/balance';
 import type { Input } from '../view/input';
 import type { Battlefield } from '../view/battlefield';
 import { heroProgressionPanel, equipmentPanel, merchantPanel, workshopPanel } from './hero-panels';
@@ -50,7 +52,8 @@ const BASE_BUTTONS: { attr: string; glyph: string; tip: string }[] = [
 ];
 
 /** The markup the HUD fills in. The battlefield canvas goes into #battlefield. */
-export function hudMarkup(online: boolean) {
+export function hudMarkup(online: boolean, balance: Balance) {
+  const regimentCount = balance.rules.regimentCount;
   return `
     <header id="top-strip">
       <div class="brand"><strong>COMMANDER WARS</strong><span id="network-status">${online ? 'Online match' : 'Practice match'}</span></div>
@@ -68,7 +71,7 @@ export function hudMarkup(online: boolean) {
       <section id="panel-window" hidden role="dialog" aria-labelledby="panel-title"><header><h2 id="panel-title"></h2><button type="button" data-close-panel aria-label="Close window">✕</button></header><div id="panel-body"></div></section>
       <div id="group-bar" role="toolbar" aria-label="Hero and regiments">
         <button type="button" data-action="hero" class="group-hero" data-tip="Select the hero (Tab) · press twice to center the camera"><span>${GLYPH.hero}</span><i class="mini-hp"><b id="hero-mini-hp"></b></i></button>
-        ${Array.from({ length: RULES.regimentCount }, (_, i) => `<button type="button" data-regiment="${i}"><kbd>${i + 1}</kbd><span></span></button>`).join('')}
+        ${Array.from({ length: regimentCount }, (_, i) => `<button type="button" data-regiment="${i}"><kbd>${i + 1}</kbd><span></span></button>`).join('')}
         <button type="button" data-action="army" data-tip="Select the whole army (0)"><kbd>0</kbd><span>All</span></button>
       </div>
       <div id="outcome" hidden></div>
@@ -103,6 +106,7 @@ export class HUD {
     this.minimap = new Minimap(document.querySelector('#minimap-slot')!, w, view, point => input.orderSelection('move', point));
     view.setQuality(savedQuality());
     this.menu = new GameMenu(app, document.querySelector('#battlefield')!, {
+      balance: w.balance,
       canPause: !opts.online,
       isPaused: () => w.paused,
       togglePause: () => { if (!w.networked && w.winner === null) input.dispatch({ type: 'pause' }); },
@@ -176,7 +180,7 @@ export class HUD {
     const site = this.outpostSite ?? s?.site;
     if (field.id === 'outpost-regiment' && site !== undefined && w.territories[site]?.captured) input.dispatch({ type: 'outpostRegiment', site, index: Number(field.value) });
     if (field.id === 'interval') input.dispatch({ type: 'production', field: 'interval', value: Number(field.value) });
-    if (field.id === 'reserve') input.dispatch({ type: 'production', field: 'reserve', value: Math.max(0, Math.min(5000, Number(field.value) || 0)) });
+    if (field.id === 'reserve') input.dispatch({ type: 'production', field: 'reserve', value: Math.max(0, Math.min(w.balance.rules.maxProductionReserve, Number(field.value) || 0)) });
     if (field.id === 'spawn-regiment') input.dispatch({ type: 'production', field: 'regiment', value: Number(field.value) });
     if (field.id === 'engagement') input.dispatch({ type: 'regimentSetting', indices: [r.index], field: 'engagement', value: field.value as Engagement });
     if (field.id === 'priority') input.dispatch({ type: 'regimentSetting', indices: [r.index], field: 'priority', value: field.value as Priority });
@@ -248,7 +252,7 @@ export class HUD {
       const g = w.gates.find(g => g.site === input.activeGateSite && g.owner === this.team), unit = g && w.units.find(u => u.id === g.id && u.hp > 0);
       if (unit) hpBar(unit); else { setBar('info-hp-fill', 0, 1); setText('info-hp', 'Breached'); }
       setText('info-stats', !g ? 'No longer yours' : unit ? `${g.open ? 'Open' : 'Closed'} · closed gates stop ground troops` : 'Breached · the approach is open');
-      setText('info-extra', !g ? '' : g.tower ? `Tower ready · ${g.garrison.length} / ${GATES.capacity} stationed` : g.towerRemaining > 0 ? `Tower construction · ${Math.ceil(g.towerRemaining)}s` : 'No tower yet');
+      setText('info-extra', !g ? '' : g.tower ? `Tower ready · ${g.garrison.length} / ${w.balance.gates.capacity} stationed` : g.towerRemaining > 0 ? `Tower construction · ${Math.ceil(g.towerRemaining)}s` : 'No tower yet');
     } else if (s && w.territories[s.site].captured) {
       const t = w.territories[s.site];
       setText('info-stats', `Buildings: ${Object.entries(t.buildings).filter(([, level]) => level).map(([b]) => buildingNames[b as OutpostBuilding]).join(', ') || 'none yet'}${t.buildings.barracks ? ` · next local wave ${Math.ceil(t.spawnTimer)}s` : ''}`);
@@ -258,15 +262,15 @@ export class HUD {
       setText('info-name', `${buildingNames[s.building]} · ${level ? `Level ${level}` : 'Undeveloped site'}`);
       const job = p.upgrades.find(j => j.building === s.building), wrap = document.getElementById('info-progress-wrap');
       if (wrap) { wrap.hidden = !job; if (job) { setBar('info-progress-fill', job.total - job.remaining, job.total); setText('info-progress', `Upgrading · ${Math.ceil(job.remaining)}s`); } }
-      if (s.building === 'base') { setText('info-stats', `${ranks[p.tier - 1]} · Tier ${p.tier} · hero level cap ${p.tier * 10}`); setText('info-extra', 'Each tier adds 8% to troop stats and 25% to keep stats.'); }
+      if (s.building === 'base') { setText('info-stats', `${ranks[p.tier - 1]} · Tier ${p.tier} · hero level cap ${p.tier * w.balance.tuning.hero.levelsPerTier}`); setText('info-extra', `Each tier adds ${Math.round(w.balance.tuning.hero.unitStatsPerTier * 100)}% to troop stats and ${Math.round(w.balance.tuning.hero.baseHpPerTier * 100)}% to keep stats.`); }
       else if (s.building === 'barracks') {
-        setText('info-stats', `Wave: ${troopKinds.filter(k => p.production.counts[k]).map(k => `${p.production.counts[k]} ${p.production.counts[k] === 1 ? k : PLURAL[k]}`).join(', ') || 'empty'} · ${costText(cycleCost(p))}`);
+        setText('info-stats', `Wave: ${troopKinds.filter(k => p.production.counts[k]).map(k => `${p.production.counts[k]} ${p.production.counts[k] === 1 ? k : PLURAL[k]}`).join(', ') || 'empty'} · ${costText(cycleCost(p, w.balance))}`);
         setText('info-extra', p.production.interval ? `${p.production.status} · next wave in ${Math.ceil(p.production.timer)}s` : 'Production paused');
       } else if (s.building === 'crafting') {
         setText('info-stats', p.craft ? `Crafting ${ITEMS[p.craft.item].name} · ${Math.ceil(p.craft.remaining)}s` : 'Ready to craft');
         setText('info-extra', p.siegeUntil > w.time ? `Siege ammunition active · ${Math.ceil(p.siegeUntil - w.time)}s left` : 'Army supplies are on the command card.');
       } else {
-        const rate = RULES.incomeRates[s.building as 'forest' | 'quarry' | 'goldmine'][level];
+        const rate = w.balance.rules.incomeRates[s.building as 'forest' | 'quarry' | 'goldmine'][level];
         setText('info-stats', `${rate} ${s.building === 'goldmine' ? 'gold' : s.building === 'forest' ? 'wood' : 'ore'} per second`);
         setText('info-extra', 'Upgrades keep producing at the old rate until complete.');
       }
@@ -274,15 +278,15 @@ export class HUD {
       const u = units[0]; hpBar(u);
       if (u.kind === 'hero') {
         setText('info-name', `${p.name} · ${ranks[p.tier - 1]} · Level ${p.level}`);
-        setBar('info-mana-fill', p.mana, maxMana(p)); setText('info-mana', `${Math.floor(p.mana)} / ${maxMana(p)} mana`);
-        const capped = p.level === p.tier * 10; setBar('info-xp-fill', capped ? 1 : p.xp, capped ? 1 : xpRequired(p.level)); setText('info-xp', capped ? `Level cap · upgrade the keep${p.bankedXP ? ` · ${Math.floor(p.bankedXP)} XP banked` : ''}` : `${Math.floor(p.xp)} / ${xpRequired(p.level)} XP`);
+        setBar('info-mana-fill', p.mana, maxMana(p, w.balance)); setText('info-mana', `${Math.floor(p.mana)} / ${maxMana(p, w.balance)} mana`);
+        const capped = p.level === p.tier * w.balance.tuning.hero.levelsPerTier; setBar('info-xp-fill', capped ? 1 : p.xp, capped ? 1 : xpRequired(p.level, w.balance)); setText('info-xp', capped ? `Level cap · upgrade the keep${p.bankedXP ? ` · ${Math.floor(p.bankedXP)} XP banked` : ''}` : `${Math.floor(p.xp)} / ${xpRequired(p.level, w.balance)} XP`);
         setText('info-stats', `Melee ${Math.round(u.meleeDamage)} · Ranged ${Math.round(u.damage)} · Range ${u.range} · Speed ${u.speed.toFixed(1)} · ${p.combatStyle === 'ranged' ? 'Bow' : 'Close combat'}`);
         const points = skillPoints(p); setText('info-extra', points ? `${points} unspent skill point${points === 1 ? '' : 's'} · open Skills & training` : 'Abilities are on the command card.');
       } else {
         const r = w.regiments.find(r => r.team === this.team && r.index === u.regiment);
         setText('info-name', `${UNIT_NAMES[u.kind] ?? u.kind} · Regiment ${u.regiment + 1}${u.tactical ? ' (detached)' : ''}`);
         setText('info-stats', `Damage ${Math.round(u.damage)} · Range ${u.range} · Speed ${u.speed.toFixed(1)}${u.garrison !== undefined ? ' · on a gate tower' : ''}`);
-        setText('info-extra', r ? `Cohesion ${Math.round(r.cohesion)}% · ${r.engagement} · targets ${TARGET_PRIORITIES[r.priority].toLowerCase()}` : TROOP_ROLES[u.kind as TroopKind] ?? '');
+        setText('info-extra', r ? `Cohesion ${Math.round(r.cohesion)}% · ${r.engagement} · targets ${TARGET_PRIORITIES[r.priority].toLowerCase()}` : troopRoleDescription(u.kind as TroopKind, w.balance) ?? '');
         this.editingRegiment = u.regiment;
       }
     } else if (units.length) {
@@ -318,18 +322,18 @@ export class HUD {
   }
   private renderPanel(panel: PanelId) {
     const w = this.w, p = w.players[this.team];
-    const regimentOptions = (id: string) => `<select id="${id}">${Array.from({ length: RULES.regimentCount }, (_, i) => `<option value="${i}">Regiment ${i + 1}</option>`).join('')}</select>`;
+    const regimentOptions = (id: string) => `<select id="${id}">${Array.from({ length: w.balance.rules.regimentCount }, (_, i) => `<option value="${i}">Regiment ${i + 1}</option>`).join('')}</select>`;
     let html = '';
-    if (panel === 'hero') html = `<h2>Hero command</h2><div class="buttons"><button data-action="gather">Gather army</button><button data-action="stop-escorts">Stop hero & escorts</button></div><p id="escort-status"></p><h3>Escort layout</h3><div class="buttons"><button data-escort-layout="ring">Ring</button><button data-escort-layout="vanguard">Vanguard</button><button data-escort-layout="rearguard">Rear guard</button></div><label>March at army speed<input id="march-army" type="checkbox"></label><label>Hero target priority<select id="hero-priority">${Object.entries(TARGET_PRIORITIES).map(([id, label]) => `<option value="${id}">${label}</option>`).join('')}</select></label><label>Automatic engagement<input id="auto-tracking" type="checkbox"></label>${heroProgressionPanel()}`;
-    else if (panel === 'items') html = equipmentPanel(p);
-    else if (panel === 'merchant') html = merchantPanel(p);
-    else if (panel === 'workshop') html = workshopPanel();
-    else if (panel === 'production') html = `<p id="production-cost"></p><p id="production-budget"></p><p id="production-status"></p><h2>Wave composition</h2><div class="troop-cards">${troopKinds.map(k => `<div class="troop-card"><strong>${UNIT_NAMES[k]}</strong><div class="buttons"><button data-minus="${k}" aria-label="Remove ${k} from wave">−</button><span id="count-${k}"></span><button data-troop="${k}" aria-label="Add ${k} to wave">+</button></div><small id="unlock-${k}"></small></div>`).join('')}</div><label>Wave interval <select id="interval">${[10, 15, 20, 30].map(n => `<option value="${n}">${n} seconds</option>`).join('')}<option value="0">Paused</option></select></label><label>Gold reserve <input id="reserve" type="number" min="0" max="5000" step="25"></label><label>New troops join ${regimentOptions('spawn-regiment')}</label><details><summary>Unit counters & siege</summary>${troopKinds.map(k => `<p><strong>${k}</strong>: ${TROOP_ROLES[k]}</p>`).join('')}<p>Archers deal 55% and musketeers 80% normal damage to keeps and gates. Workshop II siege ammunition raises their structure damage to 150% for 35s.</p></details>`;
+    if (panel === 'hero') html = `<h2>Hero command</h2><div class="buttons"><button data-action="gather">Gather army</button><button data-action="stop-escorts">Stop hero & escorts</button></div><p id="escort-status"></p><h3>Escort layout</h3><div class="buttons"><button data-escort-layout="ring">Ring</button><button data-escort-layout="vanguard">Vanguard</button><button data-escort-layout="rearguard">Rear guard</button></div><label>March at army speed<input id="march-army" type="checkbox"></label><label>Hero target priority<select id="hero-priority">${Object.entries(TARGET_PRIORITIES).map(([id, label]) => `<option value="${id}">${label}</option>`).join('')}</select></label><label>Automatic engagement<input id="auto-tracking" type="checkbox"></label>${heroProgressionPanel(w.balance)}`;
+    else if (panel === 'items') html = equipmentPanel(p, w.balance);
+    else if (panel === 'merchant') html = merchantPanel(p, w.balance);
+    else if (panel === 'workshop') html = workshopPanel(w.balance);
+    else if (panel === 'production') html = `<p id="production-cost"></p><p id="production-budget"></p><p id="production-status"></p><h2>Wave composition</h2><div class="troop-cards">${troopKinds.map(k => `<div class="troop-card"><strong>${UNIT_NAMES[k]}</strong><div class="buttons"><button data-minus="${k}" aria-label="Remove ${k} from wave">−</button><span id="count-${k}"></span><button data-troop="${k}" aria-label="Add ${k} to wave">+</button></div><small id="unlock-${k}"></small></div>`).join('')}</div><label>Wave interval <select id="interval">${w.balance.productionIntervals.filter(n => n > 0).map(n => `<option value="${n}">${n} seconds</option>`).join('')}<option value="0">Paused</option></select></label><label>Gold reserve <input id="reserve" type="number" min="0" max="${w.balance.rules.maxProductionReserve}" step="25"></label><label>New troops join ${regimentOptions('spawn-regiment')}</label><details><summary>Unit counters & siege</summary>${troopKinds.map(k => `<p><strong>${k}</strong>: ${troopRoleDescription(k, w.balance)}</p>`).join('')}<p>Archers deal ${Math.round(w.balance.attackModifiers.normal.archer.base * 100)}% and musketeers ${Math.round(w.balance.attackModifiers.normal.musketeer.base * 100)}% normal damage to keeps and gates. Workshop ${w.balance.support.siege.tier} siege ammunition raises their structure damage to ${Math.round(w.balance.attackModifiers.siege * 100)}% for ${w.balance.support.siege.duration} seconds.</p></details>`;
     else if (panel === 'regiment') html = `<label>Regiment ${regimentOptions('edit-regiment')}</label><p id="regiment-status"></p><button data-action="assign">Move selected troops into this regiment</button><label>Movement <select id="movement"><option value="hold">Hold</option><option value="follow">Follow commander</option><option value="advance">Advance</option><option value="move">Move</option><option value="retreat">Retreat</option><option value="attack">Attack target</option></select></label><label>Engagement <select id="engagement"><option value="aggressive">Aggressive</option><option value="defensive">Defensive</option><option value="charge">Charge</option></select></label><label>Priority <select id="priority">${Object.entries(TARGET_PRIORITIES).map(([id, label]) => `<option value="${id}">${label}</option>`).join('')}</select></label><p>Formation, engagement and priority are also on the command card. Ctrl+1–9 moves the selection into a regiment.</p>`;
     else if (panel === 'gate') html = gatePanel(w, this.input.activeGateSite);
-    else if (panel === 'outpost') { const site = this.outpostSiteNow(); html = site === null ? territoriesPanel(w) : outpostPanel(site); }
+    else if (panel === 'outpost') { const site = this.outpostSiteNow(); html = site === null ? territoriesPanel(w) : outpostPanel(w, site); }
     else if (panel === 'territories') html = territoriesPanel(w);
-    else if (panel === 'objectives') html = `<h2>Iron Golem</h2><p id="boss-status"></p><button data-action="boss">Attack the golem with the selection</button><p>The golem guards the central arena and pays gold and ore to whoever defeats it.</p><h2>Trader's Haven</h2><p id="merchant-status"></p><div class="buttons"><button data-trade="buy">Buy healing · 90 gold</button><button data-trade="sell-sword">Sell sword · 100 gold</button><button data-trade="sell-armor">Sell armor · 130 gold</button></div><button data-panel="merchant">Open the merchant</button>`;
+    else if (panel === 'objectives') html = `<h2>Iron Golem</h2><p id="boss-status"></p><button data-action="boss">Attack the golem with the selection</button><p>The golem guards the central arena and pays gold and ore to whoever defeats it.</p><h2>Trader's Haven</h2><p id="merchant-status"></p><div class="buttons"><button data-trade="buy">Buy healing · ${w.balance.potion.buy} gold</button><button data-trade="sell-sword">Sell sword · ${w.balance.items.sword.sell} gold</button><button data-trade="sell-armor">Sell armor · ${w.balance.items.armor.sell} gold</button></div><button data-panel="merchant">Open the merchant</button>`;
     document.querySelector('#panel-title')!.textContent = panel === 'regiment' ? `Regiment ${this.editingRegiment + 1} settings` : PANEL_TITLES[panel];
     document.querySelector('#panel-body')!.innerHTML = html;
     document.querySelector('#panel-body')!.scrollTop = 0;
@@ -343,12 +347,12 @@ export class HUD {
     if (panel === 'gate') updateGatePanel(w, this.input.activeGateSite);
     if (panel === 'outpost' && this.outpostSite !== null) updateOutpostPanel(w, this.outpostSite);
     if (panel === 'hero' || panel === 'items') {
-      setText('hero-progress', `${ranks[p.tier - 1]} · Level ${p.level} / ${p.tier * 10} · ${Math.floor(p.xp)} / ${xpRequired(p.level)} XP${p.bankedXP ? ` · ${Math.floor(p.bankedXP)} banked` : ''}`);
-      const bar = document.querySelector<HTMLProgressElement>('#xp-bar'); if (bar) { bar.max = xpRequired(p.level); bar.value = p.level === p.tier * 10 ? bar.max : p.xp; }
-      setText('hero-details', hero ? `HP ${Math.ceil(hero.hp)} / ${Math.ceil(hero.maxHp)} · Melee ${Math.round(hero.meleeDamage)} / Ranged ${Math.round(hero.damage)} · Range ${hero.range} · Speed ${hero.speed.toFixed(1)} · Mana ${Math.floor(p.mana)} / ${maxMana(p)}` : `Respawn in ${Math.ceil(p.respawn)}s`);
-      setText('skill-points', `${skillPoints(p)} unspent skill points · ${p.abilityOrder.length} / ${activeSlots(p.level)} normal ability slots · ultimate at level 20`);
-      document.querySelectorAll<HTMLButtonElement>('[data-skill]').forEach(b => { const id = b.dataset.skill as SkillId, reason = skillReason(p, id); b.textContent = `${SKILLS[id].name} ${SKILLS[id].active ? abilityRank(p, id as Ability) : p.skills[id]} / ${SKILLS[id].max} · + rank`; b.disabled = !!reason; setText(`skill-reason-${id}`, reason ?? 'Spend 1 skill point'); });
-      document.querySelectorAll<HTMLButtonElement>('[data-training]').forEach(b => { const kind = b.dataset.training as Training, next = p.training[kind] + 1; b.textContent = `${kind} ${p.training[kind]} / 3 · ${200 * next}g / ${30 * next}o`; b.disabled = !!trainingReason(p, kind); setText(`training-${kind}`, trainingReason(p, kind) ?? 'Train now'); });
+      setText('hero-progress', `${ranks[p.tier - 1]} · Level ${p.level} / ${p.tier * w.balance.tuning.hero.levelsPerTier} · ${Math.floor(p.xp)} / ${xpRequired(p.level, w.balance)} XP${p.bankedXP ? ` · ${Math.floor(p.bankedXP)} banked` : ''}`);
+      const bar = document.querySelector<HTMLProgressElement>('#xp-bar'); if (bar) { bar.max = xpRequired(p.level, w.balance); bar.value = p.level === p.tier * w.balance.tuning.hero.levelsPerTier ? bar.max : p.xp; }
+      setText('hero-details', hero ? `HP ${Math.ceil(hero.hp)} / ${Math.ceil(hero.maxHp)} · Melee ${Math.round(hero.meleeDamage)} / Ranged ${Math.round(hero.damage)} · Range ${hero.range} · Speed ${hero.speed.toFixed(1)} · Mana ${Math.floor(p.mana)} / ${maxMana(p, w.balance)}` : `Respawn in ${Math.ceil(p.respawn)}s`);
+      setText('skill-points', `${skillPoints(p)} unspent skill points · ${p.abilityOrder.length} / ${activeSlots(p.level, w.balance)} normal ability slots · ultimate at level ${w.balance.skills.ultimate.level}`);
+      document.querySelectorAll<HTMLButtonElement>('[data-skill]').forEach(b => { const id = b.dataset.skill as SkillId, reason = skillReason(p, id, w.balance); b.textContent = `${SKILLS[id].name} ${SKILLS[id].active ? abilityRank(p, id as Ability) : p.skills[id]} / ${w.balance.skills[id].max} · + rank`; b.disabled = !!reason; setText(`skill-reason-${id}`, reason ?? 'Spend 1 skill point'); });
+      document.querySelectorAll<HTMLButtonElement>('[data-training]').forEach(b => { const kind = b.dataset.training as Training, next = p.training[kind] + 1; b.textContent = `${kind} ${p.training[kind]} / ${w.balance.tuning.items.maxTrainingRank} · ${w.balance.tuning.items.trainingGoldPerRank * next}g / ${w.balance.tuning.items.trainingOrePerRank * next}o`; b.disabled = !!trainingReason(p, kind, w.balance); setText(`training-${kind}`, trainingReason(p, kind, w.balance) ?? 'Train now'); });
       document.querySelectorAll<HTMLButtonElement>('[data-style]').forEach(b => b.classList.toggle('active', b.dataset.style === p.combatStyle));
       document.querySelectorAll<HTMLButtonElement>('[data-escort-layout]').forEach(b => b.classList.toggle('active', b.dataset.escortLayout === p.escortLayout));
       const escorts = w.regiments.filter(r => r.team === this.team && r.movement === 'follow' && w.units.some(u => u.hp > 0 && u.team === this.team && u.regiment === r.index && isTroop(u.kind) && u.garrison === undefined && !u.tactical));
@@ -358,14 +362,14 @@ export class HUD {
     }
     if (panel === 'production') {
       for (const kind of troopKinds) {
-        const full = Object.values(p.production.counts).reduce((a, b) => a + b, 0) >= RULES.maxCycleUnits, locked = !unlocked(p, kind);
+        const full = Object.values(p.production.counts).reduce((a, b) => a + b, 0) >= w.balance.rules.maxCycleUnits, locked = !unlocked(p, kind, w.balance);
         const plus = document.querySelector<HTMLButtonElement>(`[data-troop="${kind}"]`); if (plus) plus.disabled = locked || full;
         const minus = document.querySelector<HTMLButtonElement>(`[data-minus="${kind}"]`); if (minus) minus.disabled = !p.production.counts[kind];
         setText(`count-${kind}`, `${p.production.counts[kind]} per wave`);
-        setText(`unlock-${kind}`, locked ? `Requires Barracks ${kind === 'knight' ? 3 : 2}` : `${costText(TROOP_COSTS[kind], true)} each`);
+        setText(`unlock-${kind}`, locked ? `Requires Barracks ${kind === 'knight' ? 3 : 2}` : `${costText(w.balance.troopCosts[kind], true)} each`);
       }
       const burn = productionBurn(w, p), income = resourceIncome(w, p), perMinute = { gold: income.gold * 60, wood: income.wood * 60, ore: income.ore * 60 };
-      setText('production-cost', `Wave: ${costText(cycleCost(p))} · Planned burn: ${costText(burn)}/min · Income: ${costText(perMinute)}/min (all bases)`);
+      setText('production-cost', `Wave: ${costText(cycleCost(p, w.balance))} · Planned burn: ${costText(burn)}/min · Income: ${costText(perMinute)}/min (all bases)`);
       const deficits = (['gold', 'wood', 'ore'] as const).filter(resource => burn[resource] > perMinute[resource] + 0.01);
       setText('production-budget', deficits.length ? `Stockpile draining: ${deficits.join(', ')}. Slow waves, change composition or improve extraction.` : 'Income covers this roster. Extra resources can fund gear, supplies and construction.');
       setText('production-status', p.production.interval ? `${p.production.status} · next wave in ${Math.ceil(p.production.timer)}s` : 'Production paused');
@@ -379,14 +383,14 @@ export class HUD {
       const title = `Regiment ${r.index + 1} settings`; setText('panel-title', title);
     }
     setText('items-status', p.craft ? `Crafting ${ITEMS[p.craft.item].name} · ${Math.ceil(p.craft.remaining)}s` : 'Ready to craft. Equipment slots prevent duplicate bonuses.');
-    document.querySelectorAll<HTMLButtonElement>('#panel-body [data-craft]').forEach(b => { const id = b.dataset.craft as ItemId; b.disabled = !!craftReason(p, id); setText(`craft-reason-${id}`, craftReason(p, id) ?? 'Ready'); });
+    document.querySelectorAll<HTMLButtonElement>('#panel-body [data-craft]').forEach(b => { const id = b.dataset.craft as ItemId; b.disabled = !!craftReason(p, id, w.balance); setText(`craft-reason-${id}`, craftReason(p, id, w.balance) ?? 'Ready'); });
     document.querySelectorAll<HTMLButtonElement>('#panel-body [data-support]').forEach(b => { const id = b.dataset.support as Support; b.disabled = !!supportReason(w, this.team, id); setText(`support-reason-${id}`, supportReason(w, this.team, id) ?? 'Ready'); });
     setText('siege-status', p.siegeUntil > w.time ? `Siege ammunition active · ${Math.ceil(p.siegeUntil - w.time)}s left` : 'Siege ammunition inactive');
-    document.querySelectorAll<HTMLButtonElement>('[data-buy-item]').forEach(b => { const id = b.dataset.buyItem as ItemId; b.disabled = !trading || !!p.items[id] || p.gold < ITEMS[id].buy; });
-    document.querySelectorAll<HTMLButtonElement>('[data-sell-item]').forEach(b => { const id = b.dataset.sellItem as ItemId; b.disabled = !trading || !p.items[id] || w.merchantGold < ITEMS[id].sell; });
-    document.querySelectorAll<HTMLButtonElement>('[data-consumable]').forEach(b => { const id = b.dataset.consumable!, cost = id === 'healing' ? 90 : id === 'mana' ? 120 : SHOP_TOMES[id as keyof typeof SHOP_TOMES].buy; b.disabled = !trading || p.gold < cost || (id === 'warcry' || id === 'standfast') && abilityRank(p, id) > 0; });
+    document.querySelectorAll<HTMLButtonElement>('[data-buy-item]').forEach(b => { const id = b.dataset.buyItem as ItemId; b.disabled = !trading || !!p.items[id] || p.gold < w.balance.items[id].buy; });
+    document.querySelectorAll<HTMLButtonElement>('[data-sell-item]').forEach(b => { const id = b.dataset.sellItem as ItemId; b.disabled = !trading || !p.items[id] || w.merchantGold < w.balance.items[id].sell; });
+    document.querySelectorAll<HTMLButtonElement>('[data-consumable]').forEach(b => { const id = b.dataset.consumable!, cost = id === 'healing' ? w.balance.potion.buy : id === 'mana' ? w.balance.tuning.items.manaPotionCost : w.balance.shopTomes[id as keyof typeof SHOP_TOMES].buy; b.disabled = !trading || p.gold < cost || (id === 'warcry' || id === 'standfast') && abilityRank(p, id) > 0; });
     setText('merchant-status', hero && inSafeZone(hero) ? 'Commander in trading range' : 'Move the hero into the merchant circle to trade');
-    document.querySelectorAll<HTMLButtonElement>('[data-trade]').forEach(b => { b.disabled = !hero || !inSafeZone(hero) || (b.dataset.trade === 'buy' ? p.gold < 90 : b.dataset.trade === 'sell-sword' ? !p.items.sword || w.merchantGold < 100 : !p.items.armor || w.merchantGold < 130); });
+    document.querySelectorAll<HTMLButtonElement>('[data-trade]').forEach(b => { b.disabled = !hero || !inSafeZone(hero) || (b.dataset.trade === 'buy' ? p.gold < w.balance.potion.buy : b.dataset.trade === 'sell-sword' ? !p.items.sword || w.merchantGold < w.balance.items.sword.sell : !p.items.armor || w.merchantGold < w.balance.items.armor.sell); });
     const boss = w.units.find(u => u.kind === 'boss'); setText('boss-status', boss ? `Iron Golem · ${Math.ceil(boss.hp)} HP · contestable arena` : 'Iron Golem defeated');
   }
 
@@ -414,7 +418,7 @@ export class HUD {
     setText('res-gold', String(Math.floor(p.gold))); setText('res-wood', String(Math.floor(p.wood))); setText('res-ore', String(Math.floor(p.ore)));
     setText('rate-gold', `+${Math.round(income.gold * 60)}/m`); setText('rate-wood', `+${Math.round(income.wood * 60)}/m`); setText('rate-ore', `+${Math.round(income.ore * 60)}/m`);
     const supply = w.units.filter(u => u.team === this.team && u.hp > 0 && isTroop(u.kind)).length;
-    setText('res-supply', `${supply} / ${RULES.armyCap}`); document.querySelector('.res.supply')?.classList.toggle('capped', supply >= RULES.armyCap);
+    setText('res-supply', `${supply} / ${w.balance.rules.armyCap}`); document.querySelector('.res.supply')?.classList.toggle('capped', supply >= w.balance.rules.armyCap);
     setText('time', `${Math.floor(w.time / 60)}:${String(Math.floor(w.time % 60)).padStart(2, '0')}`);
     (document.querySelector('#paused-banner') as HTMLElement).hidden = this.showcaseMode || !w.paused || w.networked || w.winner !== null;
 

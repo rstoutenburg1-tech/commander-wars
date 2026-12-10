@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { createWorld, spawn } from '../src/game/world';
 import { damageUnit, stepCombat } from '../src/game/combat';
 import { refreshStats } from '../src/game/hero';
-import { STATS, type Kind } from '../src/game/config';
+import { type Kind } from '../src/game/config';
+import { BALANCES } from '../src/game/balance';
 
 function attack(kind: Kind, target: Kind, siege = false) {
   const w = createWorld(), a = spawn(w, 0, kind, { x: 20, z: 20 }), b = spawn(w, 1, target, { x: 21.5, z: 20 });
@@ -15,22 +16,22 @@ function attack(kind: Kind, target: Kind, siege = false) {
 }
 
 test('ordinary troop attacks have distinct infantry, armor and ranged matchups', () => {
-  assert.ok(Math.abs(attack('archer', 'footman') - STATS.archer.damage * 1.3) < .001);
-  assert.ok(Math.abs(attack('archer', 'knight') - STATS.archer.damage * .75) < .001);
-  assert.ok(Math.abs(attack('musketeer', 'knight') - STATS.musketeer.damage * 1.35) < .001);
-  assert.ok(Math.abs(attack('musketeer', 'hero') - STATS.musketeer.damage * 1.15) < .001);
-  assert.ok(Math.abs(attack('musketeer', 'footman') - STATS.musketeer.damage * .85) < .001);
-  assert.ok(Math.abs(attack('footman', 'knight') - STATS.footman.damage * 1.4) < .001);
-  assert.ok(Math.abs(attack('knight', 'archer') - STATS.knight.damage * 1.35) < .001);
-  assert.ok(Math.abs(attack('knight', 'musketeer') - STATS.knight.damage * 1.35) < .001);
+  assert.ok(Math.abs(attack('archer', 'footman') - BALANCES.default.stats.archer.damage * 1.3) < .001);
+  assert.ok(Math.abs(attack('archer', 'knight') - BALANCES.default.stats.archer.damage * .75) < .001);
+  assert.ok(Math.abs(attack('musketeer', 'knight') - BALANCES.default.stats.musketeer.damage * 1.35) < .001);
+  assert.ok(Math.abs(attack('musketeer', 'hero') - BALANCES.default.stats.musketeer.damage * 1.15) < .001);
+  assert.ok(Math.abs(attack('musketeer', 'footman') - BALANCES.default.stats.musketeer.damage * .85) < .001);
+  assert.ok(Math.abs(attack('footman', 'knight') - BALANCES.default.stats.footman.damage * 1.4) < .001);
+  assert.ok(Math.abs(attack('knight', 'archer') - BALANCES.default.stats.knight.damage * 1.35) < .001);
+  assert.ok(Math.abs(attack('knight', 'musketeer') - BALANCES.default.stats.knight.damage * 1.35) < .001);
 });
 
 test('ranged siege penalties and paid ammunition change actual keep and gate damage', () => {
   for (const target of ['base', 'gate'] as const) {
-    assert.ok(Math.abs(attack('archer', target) - STATS.archer.damage * .55) < .001);
-    assert.ok(Math.abs(attack('musketeer', target) - STATS.musketeer.damage * .8) < .001);
-    assert.ok(Math.abs(attack('archer', target, true) - STATS.archer.damage * 1.5) < .001);
-    assert.ok(Math.abs(attack('musketeer', target, true) - STATS.musketeer.damage * 1.5) < .001);
+    assert.ok(Math.abs(attack('archer', target) - BALANCES.default.stats.archer.damage * .55) < .001);
+    assert.ok(Math.abs(attack('musketeer', target) - BALANCES.default.stats.musketeer.damage * .8) < .001);
+    assert.ok(Math.abs(attack('archer', target, true) - BALANCES.default.stats.archer.damage * 1.5) < .001);
+    assert.ok(Math.abs(attack('musketeer', target, true) - BALANCES.default.stats.musketeer.damage * 1.5) < .001);
   }
 });
 
@@ -54,15 +55,15 @@ function charge(side: number, cohesion: number, formation: 'wall' | 'line' = 'wa
 
 test('cohesive frontal shield walls stop charge bonuses and charge cohesion loss', () => {
   const frontal = charge(1, 100);
-  assert.ok(Math.abs(frontal.damage - STATS.knight.damage * .52) < .001);
+  assert.ok(Math.abs(frontal.damage - BALANCES.default.stats.knight.damage * .52) < .001);
   assert.equal(frontal.cohesion, 100); assert.equal(frontal.effects.includes('charge'), false);
-  const threshold = charge(1, 50); assert.ok(Math.abs(threshold.damage - STATS.knight.damage * .76) < .001);
+  const threshold = charge(1, 50); assert.ok(Math.abs(threshold.damage - BALANCES.default.stats.knight.damage * .76) < .001);
 });
 
 test('flanking, broken walls and ordinary lines remain vulnerable to cavalry charges', () => {
-  const flank = charge(-1, 100); assert.ok(Math.abs(flank.damage - STATS.knight.damage * 2.4) < .001); assert.equal(flank.cohesion, 78); assert.ok(flank.effects.includes('charge'));
-  const broken = charge(1, 49); assert.ok(Math.abs(broken.damage - STATS.knight.damage * 2.4 * (1 - .48 * .49)) < .001); assert.equal(broken.cohesion, 27);
-  const line = charge(1, 100, 'line'); assert.ok(Math.abs(line.damage - STATS.knight.damage * 2.4 * .9) < .001);
+  const flank = charge(-1, 100); assert.ok(Math.abs(flank.damage - BALANCES.default.stats.knight.damage * 2.4) < .001); assert.equal(flank.cohesion, 78); assert.ok(flank.effects.includes('charge'));
+  const broken = charge(1, 49); assert.ok(Math.abs(broken.damage - BALANCES.default.stats.knight.damage * 2.4 * (1 - .48 * .49)) < .001); assert.equal(broken.cohesion, 27);
+  const line = charge(1, 100, 'line'); assert.ok(Math.abs(line.damage - BALANCES.default.stats.knight.damage * 2.4 * .9) < .001);
 });
 
 test('a cheaper tier-one shield infantry group can defeat a tier-three cavalry charge', () => {
@@ -75,5 +76,5 @@ test('a cheaper tier-one shield infantry group can defeat a tier-three cavalry c
   for (const u of troops) { u.order = 'attack'; u.target = knight.id; }
   for (let i = 0; i < 1800 && knight.hp > 0 && troops.some(u => u.hp > 0); i++) { w.time += .05; stepCombat(w, .05); }
   assert.equal(knight.hp, 0); assert.ok(troops.some(u => u.hp > 0));
-  assert.ok(troops.length * STATS.footman.cost < STATS.knight.cost);
+  assert.ok(troops.length * BALANCES.default.stats.footman.cost < BALANCES.default.stats.knight.cost);
 });

@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, spawn } from '../src/game/world.ts';
-import { allied, enemies, defaultSettings, validateSettings, AI_DIFFICULTIES, localPlayer } from '../src/game/match.ts';
+import { allied, enemies, defaultSettings, validateSettings, localPlayer } from '../src/game/match.ts';
+import { BALANCES } from '../src/game/balance.ts';
 import { damageUnit, kill, stepCombat } from '../src/game/combat.ts';
 import { cast } from '../src/game/abilities.ts';
 import { stepAI } from '../src/game/ai.ts';
@@ -110,7 +111,7 @@ test('AI difficulty changes reaction and attack timing without changing starting
     assert.equal(w.units.find(u => u.team === 1 && u.kind === 'hero')!.damage, createWorld().units.find(u => u.team === 1 && u.kind === 'hero')!.damage);
     for (let i = 0; i < 12; i++) spawn(w, 1, 'footman', { x: -78, z: -78 });
     w.time = 120; stepAI(w, .05); states.push(p.aiState);
-    assert.equal(p.aiTimer, AI_DIFFICULTIES[difficulty].thinkInterval);
+    assert.equal(p.aiTimer, BALANCES.default.aiDifficulties[difficulty].thinkInterval);
   }
   assert.deepEqual(states, ['Muster', 'Muster', 'Attack']);
 });
