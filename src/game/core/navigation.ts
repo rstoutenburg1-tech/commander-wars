@@ -34,6 +34,7 @@ interface SearchScratch {
 }
 interface NavGrid {
   key: number;
+  signature: string;
   min: number;
   columns: number;
   rows: number;
@@ -78,6 +79,17 @@ const LAYER_CACHE_LIMIT = 4;
 let nextPlacementKey = 1;
 let nextGridKey = 1;
 let geometryBuildCount = 0;
+
+function stableSignature(value: string) {
+  let first = 0x811c9dc5, second = 0x9e3779b9;
+  for (let index = 0; index < value.length; index++) {
+    const code = value.charCodeAt(index);
+    first = Math.imul(first ^ code, 0x01000193);
+    second = Math.imul(second ^ code, 0x85ebca6b);
+  }
+  return `${(first >>> 0).toString(36)}.${(second >>> 0).toString(36)}`;
+}
+export const compactSignature = stableSignature;
 
 export function projectSegment(p: Point, a: Point, b: Point): Point {
   const dx = b.x - a.x, dz = b.z - a.z;
@@ -335,7 +347,7 @@ function gridFor(map: MapDefinition, placementData: PlacementData): NavGrid {
   const geometry = geometryLayerFor(map, geometryKey);
   const layer = walkabilityLayerFor(geometryKey, geometry, placementData);
   const grid: NavGrid = {
-    key: nextGridKey++, min: geometry.min, columns: geometry.columns, rows: geometry.rows,
+    key: nextGridKey++, signature: stableSignature(`${geometryKey}|${placementData.signature}`), min: geometry.min, columns: geometry.columns, rows: geometry.rows,
     walkable: layer.walkable, geometryEdge: geometry.geometryEdge, footprintCells: layer.footprintCells,
     component: layer.component, mainComponent: layer.mainComponent, placements: layer.placements,
     cellPaths: new Map<number, number[]>(),
@@ -725,22 +737,49 @@ function routeOnGrid(a: Point, destination: Point, map: MapDefinition, grid: Nav
 export function route(a: Point, destination: Point, map: MapDefinition, structures: readonly Structure[], units: readonly Unit[]): Point[] {
   return routeOnGrid(a, destination, map, runtimeGrid(map, structures, units));
 }
-export function clearRoute(a: Point) { routes.delete(a); }
-const routes = new WeakMap<Point, { target: Point; path: Point[]; map: MapDefinition; key: number }>();
-function moveOnGrid(a: Point, destination: Point, amount: number, map: MapDefinition, grid: NavGrid) {
+/** Stable across server and prediction processes; unlike cache keys it is safe to store in match state. */
+export function navigationSignature(map: MapDefinition, structures: readonly Structure[], units: readonly Unit[]) {
+  const active = activeNavigation.get(structures);
+  if (active?.map === map && active.units === units) return active.grid.signature;
+  return stableSignature(`${mapGeometryKey(map)}|${livePlacementData(structures, units).signature}`);
+}
+const transientRoutes = new WeakMap<Point, { target: Point; points: Point[]; signature: string }>();
+function isUnitPoint(a: Point): a is Unit { return 'id' in a && 'kind' in a; }
+export function clearRoute(a: Point) {
+  if (isUnitPoint(a)) a.navigationRoute = undefined;
+  else transientRoutes.delete(a);
+}
+function moveOnGrid(a: Point, destination: Point, amount: number, map: MapDefinition, grid: NavGrid, steering: Point = { x: 0, z: 0 }, steeringGain = 0) {
   if (!walkableOnGrid(a, map, grid)) Object.assign(a, projectStartingPoint(a, map, grid));
   if (distance(a, destination) < 0.05) return;
-  let cached = routes.get(a);
-  if (!cached || cached.map !== map || cached.key !== grid.key || distance(cached.target, destination) > 1.5) {
-    cached = { target: { ...destination }, path: routeOnGrid(a, destination, map, grid), map, key: grid.key };
-    routes.set(a, cached);
+  let cached = isUnitPoint(a) ? a.navigationRoute : transientRoutes.get(a);
+  if (!cached || cached.signature !== grid.signature || distance(cached.target, destination) > 1.5) {
+    cached = { target: { ...destination }, points: routeOnGrid(a, destination, map, grid), signature: grid.signature };
+    if (isUnitPoint(a)) a.navigationRoute = cached;
+    else transientRoutes.set(a, cached);
   }
-  while (cached.path.length > 1 && distance(a, cached.path[0]) < 1) cached.path.shift();
-  moveToward(a, cached.path[0] ?? projectStartingPoint(destination, map, grid), amount);
+  while (cached.points.length > 1 && distance(a, cached.points[0]) < 1) cached.points.shift();
+  const target = cached.points[0] ?? projectStartingPoint(destination, map, grid);
+  const dx = target.x - a.x, dz = target.z - a.z, length = Math.hypot(dx, dz);
+  if (steeringGain > 0 && length > 1e-6 && amount > 0) {
+    const fx = dx / length, fz = dz / length, along = steering.x * fx + steering.z * fz;
+    let sx = steering.x - along * fx, sz = steering.z - along * fz;
+    const magnitude = Math.hypot(sx, sz);
+    if (magnitude > 1) { sx /= magnitude; sz /= magnitude; }
+    let vx = fx + sx * steeringGain, vz = fz + sz * steeringGain;
+    const speed = Math.hypot(vx, vz) || 1;
+    vx /= speed; vz /= speed;
+    const step = Math.min(amount, length), candidate = { x: a.x + vx * step, z: a.z + vz * step };
+    if (segmentWalkable(a, candidate, map, grid)) { a.x = candidate.x; a.z = candidate.z; }
+    else moveToward(a, target, amount);
+  } else moveToward(a, target, amount);
   if (!walkableOnGrid(a, map, grid)) Object.assign(a, projectStartingPoint(a, map, grid));
 }
 export function moveOnMap(a: Point, destination: Point, amount: number, map: MapDefinition, structures: readonly Structure[], units: readonly Unit[]) {
   moveOnGrid(a, destination, amount, map, runtimeGrid(map, structures, units));
+}
+export function moveOnMapSteered(a: Point, destination: Point, amount: number, map: MapDefinition, structures: readonly Structure[], units: readonly Unit[], steering: Point, steeringGain: number) {
+  moveOnGrid(a, destination, amount, map, runtimeGrid(map, structures, units), steering, steeringGain);
 }
 export function moveOnMapStatic(a: Point, destination: Point, amount: number, map: MapDefinition) {
   moveOnGrid(a, destination, amount, map, staticGrid(map));

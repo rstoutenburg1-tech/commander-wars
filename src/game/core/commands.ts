@@ -1,15 +1,48 @@
-import type { Order, Point, World } from './types';
+import type { Order, Point, Unit, World } from './types';
 import { hasUnitFlag, isArmyUnit, isTroopDefinition } from '../units';
 import { leaveTower } from '../structures';
 import { centroid, troopFormationSlots, updateRegimentGoals } from '../combat';
 import { clearRoute, projectWalkable } from './navigation';
 import { enemies, localPlayer } from './match';
+import type { MovementGroup } from './types';
+
+function clearMovementGroups(w: World, memberIds: ReadonlySet<number>) {
+  const removed = new Set(w.movementGroups.filter(group => group.memberIds.some(id => memberIds.has(id))).map(group => group.id));
+  if (!removed.size) return;
+  for (const group of w.movementGroups) if (removed.has(group.id)) for (const id of group.memberIds) {
+    const unit = w.units.find(candidate => candidate.id === id);
+    if (unit) { unit.movementGroup = undefined; unit.marchProgress = undefined; clearRoute(unit); }
+  }
+  w.movementGroups = w.movementGroups.filter(group => !removed.has(group.id));
+}
+
+function createMovementGroup(w: World, troops: readonly Unit[], goal: Point) {
+  if (troops.length < 2 || new Set(troops.map(unit => unit.regiment)).size < 2) return;
+  const anchor = centroid([...troops]), facing = Math.atan2(goal.x - anchor.x, goal.z - anchor.z);
+  const slots = troopFormationSlots('line', troops, facing, w.balance), slotData: Record<number, Point> = {};
+  const id = Math.max(0, ...w.movementGroups.map(group => group.id)) + 1;
+  for (const troop of troops) {
+    const slot = slots.get(troop.id)!;
+    slotData[troop.id] = { ...slot };
+    troop.movementGroup = id; troop.marchProgress = undefined; troop.navigationStuck = undefined;
+    troop.goal = projectWalkable({ x: goal.x + slot.x, z: goal.z + slot.z }, w.map, w.structures, w.units, troop);
+    clearRoute(troop);
+  }
+  const group: MovementGroup = {
+    id, team: troops[0].team, memberIds: troops.map(unit => unit.id), anchor, goal: { ...goal }, facing,
+    slots: slotData, points: [], signature: '', navigationSignature: '',
+  };
+  w.movementGroups.push(group);
+}
+
 export function commandRegiment(w: World, team: number, index: number, order: Order, point?: Point, target?: number) {
   const r = w.regiments.find(r => r.team === team && r.index === index);
   if (!r) return;
   if (target !== undefined && !w.units.some(u => u.id === target && u.hp > 0 && enemies(w, team, u.team))) return;
   const troops = w.units.filter(u => u.hp > 0 && u.team === team && u.regiment === index && isTroopDefinition(u.kind) && u.garrison === undefined);
+  clearMovementGroups(w, new Set(troops.map(unit => unit.id)));
   if (troops.length) r.anchor = centroid(troops);
+  r.march = undefined;
   r.movement = order;
   r.target = target;
   if (point) r.goal = projectWalkable(point, w.map, w.structures, w.units, troops[0]);
@@ -17,7 +50,7 @@ export function commandRegiment(w: World, team: number, index: number, order: Or
   if (order === 'retreat') r.goal = { ...w.map.territories[team].rally };
   if (order !== 'hold' && order !== 'follow') r.facing = Math.atan2(r.goal.x - r.anchor.x, r.goal.z - r.anchor.z);
   for (const u of troops) {
-    u.tactical = false; u.order = order; u.target = target; u.autoTarget = undefined; clearRoute(u);
+    u.tactical = false; u.order = order; u.target = target; u.autoTarget = undefined; u.navigationStuck = undefined; u.marchProgress = undefined; clearRoute(u);
     if (order === 'hold') u.goal = { x: u.x, z: u.z };
   }
   updateRegimentGoals(w, r);
@@ -26,6 +59,7 @@ export function command(w: World, ids: Set<number>, order: Order, point?: Point,
   if (target !== undefined && !w.units.some(u => u.id === target && u.hp > 0 && enemies(w, team, u.team))) return;
   const units = w.units.filter(u => ids.has(u.id) && u.team === team && u.hp > 0 && isArmyUnit(u.kind));
   for (const u of units) leaveTower(w, u);
+  clearMovementGroups(w, new Set(units.map(unit => unit.id)));
   const fullRegiments = new Set<number>();
   // Number-key selections represent a regiment, including recruits born after
   // selection and empty groups whose future troops should inherit this order.
@@ -44,7 +78,7 @@ export function command(w: World, ids: Set<number>, order: Order, point?: Point,
     const hero = hasUnitFlag(u.kind, 'hero');
     if (!hero && fullRegiments.has(u.regiment)) return;
     u.tactical = true;
-    u.order = order; u.target = target; u.autoTarget = undefined; clearRoute(u);
+    u.order = order; u.target = target; u.autoTarget = undefined; u.navigationStuck = undefined; u.marchProgress = undefined; clearRoute(u);
     if (point) {
       const r = w.regiments.find(r => r.team === u.team && r.index === u.regiment);
       const offset = hero ? { x: 0, z: 0 } : slots.get(r?.formation ?? 'line')!.get(u.id)!;
@@ -53,10 +87,18 @@ export function command(w: World, ids: Set<number>, order: Order, point?: Point,
     if (order === 'hold') u.goal = { x: u.x, z: u.z };
     if (order === 'retreat') u.goal = { ...w.map.territories[team].retreat };
   });
+  if (order === 'move' && point) {
+    const groupTroops = units.filter(unit => isTroopDefinition(unit.kind) && unit.garrison === undefined);
+    if (groupTroops.length > 1 && new Set(groupTroops.map(unit => unit.regiment)).size > 1) {
+      const goal = projectWalkable(point, w.map, w.structures, w.units, groupTroops[0]);
+      createMovementGroup(w, groupTroops, goal);
+    }
+  }
 }
 /** Return detached soldiers to their regiment's current order and formation. */
 export function rejoinRegiment(w: World, team: number, ids: ReadonlySet<number>) {
   const troops = w.units.filter(u => ids.has(u.id) && u.team === team && u.hp > 0 && isTroopDefinition(u.kind) && u.garrison === undefined && u.tactical);
+  clearMovementGroups(w, new Set(troops.map(unit => unit.id)));
   for (const u of troops) {
     const r = w.regiments.find(r => r.team === team && r.index === u.regiment);
     if (!r) continue;

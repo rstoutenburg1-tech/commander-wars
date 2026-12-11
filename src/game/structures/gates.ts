@@ -1,5 +1,5 @@
 import { mapGate, mapLane, type MapDefinition } from '../maps';
-import { distance, localPlayer, moveOnMap, projectWalkable, notify, spawn, type Gate, type Point, type Unit, type World } from '../core';
+import { distance, localPlayer, moveOnMap, moveOnMapSteered, projectWalkable, walkable, notify, spawn, type Gate, type Point, type Unit, type World } from '../core';
 import { afford, pay } from '../economy';
 import { hasUnitFlag } from '../units';
 export const gatePosition = (site: number, map: MapDefinition): Point => { const gate = mapGate(map, site); return { x: gate.x, z: gate.z }; };
@@ -22,9 +22,27 @@ export function blockingGate(w: World, a: Point, b: Point, ignore?: number | num
   }
   return nearest;
 }
-export function moveWithGates(w: World, a: Point, destination: Point, amount: number) {
-  const before = { ...a }; moveOnMap(a, destination, amount, w.map, w.structures, w.units);
-  if (blockingGate(w, before, a)) { a.x = before.x; a.z = before.z; }
+export function moveWithGates(w: World, a: Point, destination: Point, amount: number, steering?: Point) {
+  const before = { ...a };
+  if (steering) moveOnMapSteered(a, destination, amount, w.map, w.structures, w.units, steering, w.balance.tuning.steering.lateralGain);
+  else moveOnMap(a, destination, amount, w.map, w.structures, w.units);
+  if (!blockingGate(w, before, a)) return;
+  a.x = before.x; a.z = before.z;
+  const dx = destination.x - before.x, dz = destination.z - before.z, length = Math.hypot(dx, dz);
+  if (length < 1e-6 || amount <= 0) return;
+  const forward = 1 - w.balance.tuning.steering.gateSlideFraction;
+  const lateral = w.balance.tuning.steering.gateSlideFraction;
+  let best: Point | undefined, bestDistance = Infinity;
+  for (const side of [1, -1]) {
+    const candidate = {
+      x: before.x + dx / length * amount * forward - dz / length * amount * lateral * side,
+      z: before.z + dz / length * amount * forward + dx / length * amount * lateral * side,
+    };
+    if (!walkable(candidate, w.map, w.structures, w.units) || blockingGate(w, before, candidate)) continue;
+    const remaining = distance(candidate, destination);
+    if (remaining < bestDistance) { best = candidate; bestDistance = remaining; }
+  }
+  if (best) { a.x = best.x; a.z = best.z; }
 }
 export function toggleGate(w: World, site: number, team = localPlayer(w)) {
   const g = w.gates.find(g => g.site === site), p = w.players[team];

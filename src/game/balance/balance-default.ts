@@ -954,6 +954,19 @@ const defaultBalance = {
       "movingDestinationThreshold": 0.75,
       "heroCohesionRadius": 16
     },
+    "steering": {
+      "separationDistanceFactor": 0.8,
+      "separationPushFactor": 0.3,
+      "lateralGain": 0.8,
+      "gateSlideFraction": 0.6,
+      "formationClearanceMargin": 2,
+      "formationRouteSpreadTolerance": 4,
+      "routeClearanceSearchStep": 1,
+      "routeLookaheadDistance": 2,
+      "formationReformDistance": 5,
+      "stuckTicksBeforeReroute": 12,
+      "stuckProgressEpsilon": 0.02
+    },
     "support": {
       "enemyDistance": 22
     },

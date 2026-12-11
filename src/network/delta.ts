@@ -15,7 +15,14 @@ type JsonObject = { [key: string]: Json };
 export type WorldSnapshot = Omit<World, 'balance' | 'map'>;
 export function worldSnapshot(world: World): WorldSnapshot {
   const { balance: _balance, map: _map, ...snapshot } = world;
-  return snapshot;
+  return {
+    ...snapshot,
+    units: snapshot.units.map(({ navigationRoute: _route, ...unit }) => unit),
+    regiments: snapshot.regiments.map(regiment => regiment.march
+      ? { ...regiment, march: { ...regiment.march, points: [] } }
+      : regiment),
+    movementGroups: snapshot.movementGroups.map(group => ({ ...group, points: [] })),
+  };
 }
 /** Object patch: s = set whole values, p = nested patches, d = deleted keys.
  *  Arrays of `{ id }` objects are keyed by id (a = 1); ids gives a new order when membership/order changed. */

@@ -1,9 +1,10 @@
-import { TEAMS, clamp, distance, notify, projectWalkable, spawn, walkable, allied, enemies, localPlayer, updateVictory, type World, type Unit } from '../core';
+import { TEAMS, clamp, clearRoute, compactSignature, distance, navigationSignature, notify, projectWalkable, route, spawn, walkable, allied, enemies, localPlayer, updateVictory, type Point, type Regiment, type World, type Unit } from '../core';
 import type { Priority } from './target-priorities';
 import { isTroopDefinition, refreshStats, hasUnitFlag, isRangedTroopDefinition, isStructureUnit, statsFor, unitDefinition } from '../units';
 import { inMerchantZone, equipmentBonuses } from '../items';
 import { blockingGate, moveWithGates, leaveTower, captureTerritory } from '../structures';
 import { skillDefinition, dispatchSkillHooks, type AuraTickResult } from '../abilities';
+import { regimentTroops, troopFormationSlots } from './regiment-movement';
 
 function activeAura(w: World, unit: Unit, modifier: 'movement' | 'attackSpeed' | 'attackDamage'): AuraTickResult | undefined {
   const active: AuraTickResult[] = [];
@@ -84,8 +85,255 @@ export function kill(w: World, victim: Unit, attacker: Unit) {
     updateVictory(w);
   }
 }
+
+interface UnitSpatialHash { cellSize: number; cells: Map<string, Unit[]>; radii: Map<number, number> }
+function cellKey(x: number, z: number, size: number) { return `${Math.floor(x / size)},${Math.floor(z / size)}`; }
+function separationCellSize(w: World, units: readonly Unit[]) {
+  const factor = w.balance.tuning.steering.separationDistanceFactor;
+  let largestRadius = 0;
+  for (const unit of units) if (unit.hp > 0 && unit.garrison === undefined && !isStructureUnit(unit.kind)) largestRadius = Math.max(largestRadius, statsFor(w, unit.kind).radius);
+  return Math.max(1, largestRadius * 2 * factor);
+}
+function unitSpatialHash(w: World, units: readonly Unit[]): UnitSpatialHash {
+  const factor = w.balance.tuning.steering.separationDistanceFactor;
+  let largestRadius = 0;
+  const radii = new Map<number, number>();
+  for (const unit of units) if (unit.hp > 0 && unit.garrison === undefined && !isStructureUnit(unit.kind)) {
+    const radius = statsFor(w, unit.kind).radius;
+    radii.set(unit.id, radius);
+    largestRadius = Math.max(largestRadius, radius);
+  }
+  const cellSize = Math.max(1, largestRadius * 2 * factor);
+  const cells = new Map<string, Unit[]>();
+  for (const unit of units) {
+    if (unit.hp <= 0 || unit.garrison !== undefined || isStructureUnit(unit.kind)) continue;
+    const key = cellKey(unit.x, unit.z, cellSize), cell = cells.get(key);
+    if (cell) cell.push(unit); else cells.set(key, [unit]);
+  }
+  return { cellSize, cells, radii };
+}
+function separationVector(w: World, unit: Unit, hash: UnitSpatialHash): Point {
+  const tune = w.balance.tuning.steering;
+  let x = 0, z = 0;
+  const cellX = Math.floor(unit.x / hash.cellSize), cellZ = Math.floor(unit.z / hash.cellSize), radius = hash.radii.get(unit.id)!;
+  for (let z = -1; z <= 1; z++) for (let xCell = -1; xCell <= 1; xCell++) {
+    const cell = hash.cells.get(`${cellX + xCell},${cellZ + z}`);
+    if (!cell) continue;
+    for (const other of cell) {
+      if (other.id === unit.id) continue;
+      const dx = unit.x - other.x, dz = unit.z - other.z, d = Math.hypot(dx, dz);
+      const minimum = (radius + hash.radii.get(other.id)!) * tune.separationDistanceFactor;
+      if (d >= minimum) continue;
+      const angle = d > 0.001 ? Math.atan2(dz, dx) : (unit.id * 1.618 + other.id * 0.754) % (Math.PI * 2);
+      const weight = (minimum - d) / minimum;
+      x += Math.cos(angle) * weight; z += Math.sin(angle) * weight;
+    }
+  }
+  const magnitude = Math.hypot(x, z);
+  if (magnitude > 1) { x /= magnitude; z /= magnitude; }
+  return { x, z };
+}
+function pathLengths(points: readonly Point[]) {
+  const lengths = [0];
+  for (let index = 1; index < points.length; index++) lengths.push(lengths[index - 1] + distance(points[index - 1], points[index]));
+  return lengths;
+}
+function projectOnPath(point: Point, points: readonly Point[], lengths: readonly number[]) {
+  let bestDistance = Infinity, bestProgress = 0;
+  for (let index = 1; index < points.length; index++) {
+    const a = points[index - 1], b = points[index], dx = b.x - a.x, dz = b.z - a.z, length = Math.hypot(dx, dz);
+    if (length < 1e-6) continue;
+    const t = Math.max(0, Math.min(1, ((point.x - a.x) * dx + (point.z - a.z) * dz) / (length * length)));
+    const x = a.x + dx * t, z = a.z + dz * t, error = Math.hypot(point.x - x, point.z - z);
+    if (error < bestDistance || error === bestDistance && lengths[index - 1] > bestProgress) {
+      bestDistance = error; bestProgress = lengths[index - 1] + length * t;
+    }
+  }
+  return bestProgress;
+}
+function pointOnPath(progress: number, points: readonly Point[], lengths: readonly number[]) {
+  const total = lengths.at(-1) ?? 0, at = Math.max(0, Math.min(total, progress));
+  for (let index = 1; index < points.length; index++) {
+    if (at > lengths[index] && index < points.length - 1) continue;
+    const a = points[index - 1], b = points[index], span = lengths[index] - lengths[index - 1];
+    const fraction = span > 1e-6 ? Math.max(0, Math.min(1, (at - lengths[index - 1]) / span)) : 1;
+    const dx = b.x - a.x, dz = b.z - a.z, length = Math.hypot(dx, dz) || 1;
+    return { point: { x: a.x + dx * fraction, z: a.z + dz * fraction }, normal: { x: -dz / length, z: dx / length }, tangent: { x: dx / length, z: dz / length } };
+  }
+  const last = points.at(-1) ?? { x: 0, z: 0 }, prior = points.at(-2) ?? last;
+  const dx = last.x - prior.x, dz = last.z - prior.z, length = Math.hypot(dx, dz) || 1;
+  return { point: { ...last }, normal: { x: -dz / length, z: dx / length }, tangent: { x: dx / length, z: dz / length } };
+}
+function offsetAlongPath(offset: Point, facing: number, tangent: Point): Point {
+  const forward = { x: Math.sin(facing), z: Math.cos(facing) }, side = { x: Math.cos(facing), z: -Math.sin(facing) };
+  const along = offset.x * forward.x + offset.z * forward.z, across = offset.x * side.x + offset.z * side.z;
+  return { x: along * tangent.x + across * tangent.z, z: along * tangent.z - across * tangent.x };
+}
+function formationRouteShift(w: World, center: Point, normal: Point, offsets: readonly Point[]) {
+  if (!offsets.length) return 0;
+  let extent = 0;
+  for (const offset of offsets) extent = Math.max(extent, Math.abs(offset.x) + Math.abs(offset.z));
+  const margin = w.balance.tuning.steering.formationClearanceMargin;
+  const increment = w.balance.tuning.steering.routeClearanceSearchStep, steps = Math.ceil((extent + margin) / increment);
+  let best = 0, bestCount = -1, bestMagnitude = Infinity;
+  for (let step = 0; step <= steps; step++) for (const side of step === 0 ? [1] : [1, -1]) {
+    const shift = step * increment * side, magnitude = Math.abs(shift);
+    let clear = 0;
+    for (const offset of offsets) {
+      const target = { x: center.x + normal.x * shift + offset.x, z: center.z + normal.z * shift + offset.z };
+      if ([target, { x: target.x + margin, z: target.z }, { x: target.x - margin, z: target.z }, { x: target.x, z: target.z + margin }, { x: target.x, z: target.z - margin }]
+        .every(point => walkable(point, w.map, w.structures, w.units))) clear++;
+    }
+    if (clear > bestCount || clear === bestCount && magnitude < bestMagnitude) { best = shift; bestCount = clear; bestMagnitude = magnitude; }
+    if (clear === offsets.length) return shift;
+  }
+  return best;
+}
+function formationAwareRoute(w: World, regiment: Pick<Regiment, 'anchor' | 'goal' | 'formation' | 'facing'>, troops: readonly Unit[]) {
+  const points = [{ ...regiment.anchor }, ...route(regiment.anchor, regiment.goal, w.map, w.structures, w.units)];
+  if (points.length <= 2) return points;
+  const adjusted = points.map(point => ({ ...point }));
+  for (let index = 1; index < points.length - 1; index++) {
+    const previous = points[index - 1], next = points[index + 1], dx = next.x - previous.x, dz = next.z - previous.z;
+    const length = Math.hypot(dx, dz) || 1, tangent = { x: dx / length, z: dz / length }, normal = { x: -tangent.z, z: tangent.x };
+    const slots = troopFormationSlots(regiment.formation, troops, regiment.facing, w.balance);
+    const offsets = [...slots.values()].map(slot => offsetAlongPath(slot, regiment.facing, tangent));
+    const shift = formationRouteShift(w, points[index], normal, offsets);
+    adjusted[index] = { x: points[index].x + normal.x * shift, z: points[index].z + normal.z * shift };
+  }
+  return adjusted;
+}
+function reformSlotAssignment(troops: readonly Unit[], destinations?: ReadonlyMap<number, Point>) {
+  const slots: Record<number, Point> = {};
+  for (const ranged of [false, true]) {
+    const members = troops.filter(unit => isRangedTroopDefinition(unit.kind) === ranged);
+    const pairs = members.flatMap((unit, unitIndex) => members.map((slot, slotIndex) => ({ unitIndex, slotIndex, distance: distance(unit, destinations?.get(slot.id) ?? slot.goal), unitId: unit.id })));
+    pairs.sort((a, b) => a.distance - b.distance || a.unitId - b.unitId || a.slotIndex - b.slotIndex);
+    const assignedUnits = new Set<number>(), assignedSlots = new Set<number>();
+    for (const pair of pairs) {
+      if (assignedUnits.has(pair.unitIndex) || assignedSlots.has(pair.slotIndex)) continue;
+      assignedUnits.add(pair.unitIndex); assignedSlots.add(pair.slotIndex);
+      slots[members[pair.unitIndex].id] = { ...(destinations?.get(members[pair.slotIndex].id) ?? members[pair.slotIndex].goal) };
+      if (assignedUnits.size === members.length) break;
+    }
+  }
+  return slots;
+}
+function regimentMarchGoals(w: World, navSignature: string) {
+  const goals = new Map<number, Point>();
+  for (const regiment of w.regiments) {
+    if (regiment.movement === 'hold') { regiment.march = undefined; continue; }
+    const troops = regimentTroops(w, regiment).filter(troop => troop.movementGroup === undefined);
+    if (!troops.length) continue;
+    let march = regiment.march;
+    const formationSignature = `${regiment.formation}|${troops.map(troop => `${troop.id}:${troop.kind}`).join(',')}`;
+    if (!march || march.navigationSignature !== navSignature || march.formationSignature !== formationSignature || distance(march.goal, regiment.goal) > 1 || !march.individual && !march.points.length) {
+      const slots = troopFormationSlots(regiment.formation, troops, regiment.facing, w.balance);
+      const spread = Math.max(...troops.map(troop => {
+        const slot = slots.get(troop.id)!;
+        return distance(troop, { x: regiment.anchor.x + slot.x, z: regiment.anchor.z + slot.z });
+      }));
+      const individual = spread > w.balance.tuning.steering.formationRouteSpreadTolerance;
+      const points = individual ? [] : formationAwareRoute(w, regiment, troops);
+      if (!individual && points.length === 1) points.push({ ...regiment.goal });
+      const signature = `${navSignature}.${compactSignature(`${regiment.goal.x},${regiment.goal.z}|${formationSignature}`)}`;
+      march = regiment.march = { goal: { ...regiment.goal }, points, signature, navigationSignature: navSignature, formationSignature, individual };
+    }
+    if (march.individual) continue;
+    const lengths = pathLengths(march.points), total = lengths.at(-1) ?? 0;
+    const groupProgress = projectOnPath(regiment.anchor, march.points, lengths);
+    const slots = troopFormationSlots(regiment.formation, troops, regiment.facing, w.balance);
+    for (const troop of troops) {
+      let progress = troop.marchProgress;
+      if (!progress || progress.signature !== march.signature) {
+        const slot = slots.get(troop.id)!;
+        const anchorPosition = { x: troop.x - slot.x, z: troop.z - slot.z };
+        const initial = projectOnPath(anchorPosition, march.points, lengths);
+        progress = troop.marchProgress = { signature: march.signature, offset: initial - groupProgress };
+      }
+      const memberProgress = Math.max(0, Math.min(total, groupProgress + progress.offset));
+      if (total - memberProgress <= w.balance.tuning.steering.formationReformDistance) {
+        march.reformSlots ??= reformSlotAssignment(troops);
+        troop.goal = march.reformSlots[troop.id] ?? troop.goal;
+        goals.set(troop.id, troop.goal);
+        continue;
+      }
+      const targetPath = pointOnPath(memberProgress + w.balance.tuning.steering.routeLookaheadDistance, march.points, lengths);
+      const offset = slots.get(troop.id)!;
+      const marchOffset = offsetAlongPath(offset, regiment.facing, targetPath.tangent);
+      const target = { x: targetPath.point.x + marchOffset.x, z: targetPath.point.z + marchOffset.z };
+      goals.set(troop.id, walkable(target, w.map, w.structures, w.units) ? target : projectWalkable(target, w.map, w.structures, w.units, troop));
+    }
+  }
+  return goals;
+}
+
+function movementGroupGoals(w: World, navSignature: string) {
+  const goals = new Map<number, Point>();
+  for (const group of w.movementGroups) {
+    const troops = group.memberIds.map(id => w.units.find(unit => unit.id === id))
+      .filter((unit): unit is Unit => !!unit && unit.hp > 0 && unit.team === group.team && isTroopDefinition(unit.kind) && unit.garrison === undefined);
+    if (!troops.length) continue;
+    if (group.complete) { for (const troop of troops) goals.set(troop.id, troop.goal); continue; }
+    group.anchor = { x: troops.reduce((sum, troop) => sum + troop.x, 0) / troops.length, z: troops.reduce((sum, troop) => sum + troop.z, 0) / troops.length };
+    if (group.reformSlots && troops.every(troop => distance(troop, group.reformSlots![troop.id] ?? troop.goal) <= w.balance.tuning.formations.movingDestinationThreshold)) {
+      group.complete = true;
+      for (const troop of troops) goals.set(troop.id, troop.goal);
+      continue;
+    }
+    if (group.navigationSignature !== navSignature || !group.points.length) {
+      const routeDefinition = { anchor: group.anchor, goal: group.goal, formation: 'line' as const, facing: group.facing };
+      group.points = formationAwareRoute(w, routeDefinition, troops);
+      if (group.points.length === 1) group.points.push({ ...group.goal });
+      group.signature = `${navSignature}.${compactSignature(`${group.goal.x},${group.goal.z}`)}`;
+      group.navigationSignature = navSignature;
+      for (const troop of troops) { troop.marchProgress = undefined; clearRoute(troop); }
+    }
+    const lengths = pathLengths(group.points), total = lengths.at(-1) ?? 0;
+    const groupProgress = projectOnPath(group.anchor, group.points, lengths);
+    const offsets = new Map(Object.entries(group.slots).map(([id, point]) => [Number(id), point]));
+    for (const troop of troops) {
+      let progress = troop.marchProgress;
+      if (!progress || progress.signature !== group.signature) {
+        const slot = offsets.get(troop.id)!;
+        const anchorPosition = { x: troop.x - slot.x, z: troop.z - slot.z };
+        progress = troop.marchProgress = { signature: group.signature, offset: projectOnPath(anchorPosition, group.points, lengths) - groupProgress };
+      }
+      const memberProgress = Math.max(0, Math.min(total, groupProgress + progress.offset));
+      if (total - memberProgress <= w.balance.tuning.steering.formationReformDistance) {
+        if (!group.reformSlots) {
+          const destinations = new Map(troops.map(member => {
+            const offset = offsets.get(member.id)!;
+            return [member.id, projectWalkable({ x: group.goal.x + offset.x, z: group.goal.z + offset.z }, w.map, w.structures, w.units, member)] as const;
+          }));
+          group.reformSlots = reformSlotAssignment(troops, destinations);
+        }
+        troop.goal = group.reformSlots[troop.id] ?? troop.goal;
+        goals.set(troop.id, troop.goal);
+        continue;
+      }
+      const targetPath = pointOnPath(memberProgress + w.balance.tuning.steering.routeLookaheadDistance, group.points, lengths);
+      const slot = offsets.get(troop.id)!, marchOffset = offsetAlongPath(slot, group.facing, targetPath.tangent);
+      const target = { x: targetPath.point.x + marchOffset.x, z: targetPath.point.z + marchOffset.z };
+      goals.set(troop.id, walkable(target, w.map, w.structures, w.units) ? target : projectWalkable(target, w.map, w.structures, w.units, troop));
+    }
+  }
+  return goals;
+}
+
 export function stepCombat(w: World, dt: number) {
   const living = w.units.filter(u => u.hp > 0);
+  const groupGoals = new Map<number, Point>();
+  const hasMarchingRegiment = w.regiments.some(regiment => regiment.movement !== 'hold' && living.some(unit =>
+    unit.team === regiment.team && unit.regiment === regiment.index && isTroopDefinition(unit.kind) &&
+    unit.garrison === undefined && !unit.tactical && unit.movementGroup === undefined));
+  if (hasMarchingRegiment || w.movementGroups.length) {
+    const navSignature = navigationSignature(w.map, w.structures, w.units);
+    if (hasMarchingRegiment) for (const [id, goal] of regimentMarchGoals(w, navSignature)) groupGoals.set(id, goal);
+    if (w.movementGroups.length) for (const [id, goal] of movementGroupGoals(w, navSignature)) groupGoals.set(id, goal);
+  }
+  let steeringHash: UnitSpatialHash | undefined;
+  const movementIntents = new Map<number, { goal: Point; beforeDistance: number }>();
   for (const u of living) {
     const definition = unitDefinition(u.kind);
     if (u.hp <= 0 || definition.flags.gate || definition.attack.style === 'none') continue;
@@ -166,7 +414,12 @@ export function stepCombat(w: World, dt: number) {
       // Stop at the target's hitbox plus weapon reach, even on a large movement tick.
       const amount = ranged && enemy && u.order !== 'hold' ? Math.min(speed * dt, Math.max(0, d - attackRange)) : speed * dt;
       u.travel = Math.min(w.balance.tuning.combat.maxTravelDistance, u.travel + Math.min(distance(u, goal), amount));
-      moveWithGates(w, u, goal, amount);
+      const beforeDistance = distance(u, goal);
+      const groupGoal = !enemy ? groupGoals.get(u.id) : undefined;
+      const movementGoal = groupGoal ?? goal;
+      steeringHash ??= unitSpatialHash(w, living);
+      moveWithGates(w, u, movementGoal, amount, separationVector(w, u, steeringHash));
+      movementIntents.set(u.id, { goal: { ...goal }, beforeDistance });
       if (!definition.flags.hero && distance(u, w.map.merchant) < w.map.merchant.radius + statsFor(w, u.kind).radius) {
         const angle = Math.atan2(u.z - w.map.merchant.z, u.x - w.map.merchant.x);
         u.x = w.map.merchant.x + Math.cos(angle) * (w.map.merchant.radius + statsFor(w, u.kind).radius);
@@ -176,21 +429,37 @@ export function stepCombat(w: World, dt: number) {
     }
   }
   for (const u of living) if (u.hp > 0 && !isStructureUnit(u.kind) && !walkable(u, w.map, w.structures, w.units)) Object.assign(u, projectWalkable(u, w.map, w.structures, w.units, u));
-  // Small local separation keeps units readable while allowing loose formation slots.
-  for (let i = 0; i < living.length; i++) for (let j = i + 1; j < living.length; j++) {
-    const a = living[i], b = living[j];
-    // Separation distance never exceeds (4 + 4) * 0.8 = 6.4, so pairs 7+ apart on either axis never interact.
-    if (Math.abs(a.x - b.x) >= 7 || Math.abs(a.z - b.z) >= 7) continue;
+  // The existing axis cull limits this deterministic pair pass to units that
+  // can be within the largest combined radius, without allocating another hash.
+  const separationRange = steeringHash?.cellSize ?? separationCellSize(w, living);
+  for (let first = 0; first < living.length; first++) for (let second = first + 1; second < living.length; second++) {
+    const a = living[first], b = living[second];
+    if (Math.abs(a.x - b.x) >= separationRange || Math.abs(a.z - b.z) >= separationRange) continue;
     if (a.hp <= 0 || b.hp <= 0 || isStructureUnit(a.kind) || isStructureUnit(b.kind) || a.garrison !== undefined || b.garrison !== undefined) continue;
-    const d = distance(a, b), min = (statsFor(w, a.kind).radius + statsFor(w, b.kind).radius) * 0.8;
+    const d = distance(a, b), min = (statsFor(w, a.kind).radius + statsFor(w, b.kind).radius) * w.balance.tuning.steering.separationDistanceFactor;
     if (d >= min) continue;
     const angle = d > 0.01 ? Math.atan2(b.z - a.z, b.x - a.x) : (a.id * 1.618) % (Math.PI * 2);
-    const push = (min - d) * 0.3;
+    const push = (min - d) * w.balance.tuning.steering.separationPushFactor;
     const beforeA = { x: a.x, z: a.z }, beforeB = { x: b.x, z: b.z };
     a.x -= Math.cos(angle) * push; a.z -= Math.sin(angle) * push;
     b.x += Math.cos(angle) * push; b.z += Math.sin(angle) * push;
     if (!walkable(a, w.map, w.structures, w.units)) Object.assign(a, projectWalkable(a, w.map, w.structures, w.units, a)); if (!walkable(b, w.map, w.structures, w.units)) Object.assign(b, projectWalkable(b, w.map, w.structures, w.units, b));
     if (blockingGate(w, beforeA, a)) Object.assign(a, beforeA); if (blockingGate(w, beforeB, b)) Object.assign(b, beforeB);
+  }
+  const steering = w.balance.tuning.steering;
+  for (const u of living) {
+    const intent = movementIntents.get(u.id);
+    if (!intent || distance(u, intent.goal) <= w.balance.tuning.formations.movingDestinationThreshold) { u.navigationStuck = undefined; continue; }
+    const state = u.navigationStuck;
+    const current = distance(u, intent.goal);
+    const progressed = intent.beforeDistance - current > steering.stuckProgressEpsilon;
+    if (progressed) { u.navigationStuck = undefined; continue; }
+    const sameGoal = !!state && distance(state.goal, intent.goal) <= 0.1;
+    const ticks = sameGoal ? state.ticks + 1 : 1;
+    if (ticks >= steering.stuckTicksBeforeReroute) {
+      clearRoute(u);
+      u.navigationStuck = undefined;
+    } else u.navigationStuck = { goal: { ...intent.goal }, ticks };
   }
   for (let index = w.units.length - 1; index >= 0; index--) if (w.units[index].hp <= 0) w.units.splice(index, 1);
   for (const boss of w.units.filter(u => hasUnitFlag(u.kind, 'boss'))) clampBoss(w, boss);

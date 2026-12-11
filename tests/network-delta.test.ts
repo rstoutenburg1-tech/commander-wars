@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, step, defaultSettings, type World } from '../src/game/core';
+import { createWorld, command, spawn, step, defaultSettings, type World } from '../src/game/core';
 import { applyPatch, diff, quantize, SnapshotDecoder, SnapshotEncoder, type Json } from '../src/network/delta';
 
 function aiMatch() {
@@ -10,6 +10,12 @@ function aiMatch() {
 const live = (w: World) => w.effects.filter(effect => effect.life > 1e-6).length;
 function sameState(client: World, server: World) {
   const { effects: _a, map: clientMap, ...a } = client, { effects: _b, map: serverMap, ...b } = server;
+  a.units = a.units.map(({ navigationRoute: _route, ...unit }) => unit);
+  b.units = b.units.map(({ navigationRoute: _route, ...unit }) => unit);
+  a.regiments = a.regiments.map(regiment => regiment.march ? { ...regiment, march: { ...regiment.march, points: [] } } : regiment);
+  b.regiments = b.regiments.map(regiment => regiment.march ? { ...regiment, march: { ...regiment.march, points: [] } } : regiment);
+  a.movementGroups = a.movementGroups.map(group => ({ ...group, points: [] }));
+  b.movementGroups = b.movementGroups.map(group => ({ ...group, points: [] }));
   assert.deepEqual(JSON.parse(JSON.stringify(a)), quantize(b));
   assert.deepEqual(clientMap, serverMap, 'both worlds resolve the same local Map definition');
   assert.equal(live(client), live(server), 'effects arrive once and age like the simulation');
@@ -43,6 +49,41 @@ test('full snapshots and deltas omit Balance tables and keep only the settings n
   const delta = encoder.delta()!;
   assert.equal(delta.includes('"balance"'), false);
   assert.equal(delta.includes('"stats"'), false);
+});
+
+test('a client rebuilt from a full snapshot without route caches predicts the same march positions', () => {
+  const source = createWorld(), encoder = new SnapshotEncoder(), authorityDecoder = new SnapshotDecoder(), client = new SnapshotDecoder();
+  const server = source;
+  server.aiEnabled = false;
+  const troops = Array.from({ length: 8 }, (_, index) => spawn(server, 0, 'footman', {
+    x: -28 - Math.floor(index / 4), z: (1.5 - index % 4) * 1.5,
+  }, Math.floor(index / 4)));
+  command(server, new Set(troops.map(unit => unit.id)), 'move', { x: 28, z: 0 }, undefined, [], 0);
+  for (let tick = 0; tick < 30; tick++) step(server, 0.05);
+
+  const seq = encoder.next(server), full = JSON.parse(encoder.full(server)) as Record<string, unknown>;
+  const serializedUnits = full.units as Array<Record<string, unknown>>;
+  assert.ok(serializedUnits.every(unit => !Object.hasOwn(unit, 'navigationRoute')), 'derived unit routes are omitted from the snapshot');
+  assert.ok((full.regiments as Array<{ march?: { points?: unknown[] } }>).every(regiment => !regiment.march || regiment.march.points?.length === 0), 'regiment route points are omitted from the snapshot');
+  assert.ok((full.movementGroups as Array<{ points?: unknown[] }>).every(group => group.points?.length === 0), 'selection group route points are omitted from the snapshot');
+  const routeCaches = new Map(server.units.map(unit => [unit.id, structuredClone(unit.navigationRoute)]));
+  const authority = authorityDecoder.full(full as Parameters<SnapshotDecoder['full']>[0], seq);
+  for (const unit of authority.units) unit.navigationRoute = routeCaches.get(unit.id);
+  for (let index = 0; index < authority.regiments.length; index++) {
+    const sourceMarch = server.regiments[index].march;
+    if (sourceMarch && authority.regiments[index].march) authority.regiments[index].march!.points = structuredClone(sourceMarch.points);
+  }
+  for (let index = 0; index < authority.movementGroups.length; index++) authority.movementGroups[index].points = structuredClone(server.movementGroups[index].points);
+  client.full(full as Parameters<SnapshotDecoder['full']>[0], seq);
+  for (let tick = 0; tick < 100; tick++) {
+    step(authority, 0.05);
+    step(client.world!, 0.05);
+    assert.deepEqual(
+      client.world!.units.map(unit => ({ id: unit.id, x: unit.x, z: unit.z })),
+      authority.units.map(unit => ({ id: unit.id, x: unit.x, z: unit.z })),
+      `prediction diverged at tick ${tick + 1}`,
+    );
+  }
 });
 
 test('generic ability aura timers survive full snapshots and delta updates', () => {
