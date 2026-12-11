@@ -12,6 +12,10 @@ export interface Unit extends Point {
   id: number; team: number; kind: Kind; hp: number; maxHp: number;
   damage: number; meleeDamage: number; speed: number; range: number; cooldown: number; attackTimer: number;
   order: Order; goal: Point; target?: number; autoTarget?: number; facing: number; regiment: number; travel: number; tactical: boolean; garrison?: number;
+  navigationStuck?: { goal: Point; ticks: number };
+  navigationRoute?: { target: Point; points: Point[]; signature: string };
+  marchProgress?: { signature: string; offset: number };
+  movementGroup?: number;
 }
 export interface ConstructionJob { to: number; remaining: number; total: number }
 export interface Effect extends Point {
@@ -37,11 +41,17 @@ export type Engagement = 'aggressive' | 'defensive' | 'charge';
 export interface Regiment {
   team: number; index: number; formation: Formation; movement: Order;
   engagement: Engagement; priority: Priority; cohesion: number; facing: number; anchor: Point; goal: Point; target?: number;
+  march?: { goal: Point; points: Point[]; signature: string; navigationSignature: string; formationSignature: string; reformSlots?: Record<number, Point>; individual?: boolean };
+}
+export interface MovementGroup {
+  id: number; team: number; memberIds: number[]; anchor: Point; goal: Point; facing: number;
+  slots: Record<number, Point>; points: Point[]; signature: string; navigationSignature: string;
+  reformSlots?: Record<number, Point>; complete?: boolean;
 }
 export interface World {
   localPlayer?: number; networked?: boolean; settings?: MatchSettings; balance: Balance; map: MapDefinition;
   time: number; units: Unit[]; players: Player[]; effects: Effect[]; events: string[];
-  nextId: number; winner: number | null; paused: boolean; regiments: Regiment[];
+  nextId: number; winner: number | null; paused: boolean; regiments: Regiment[]; movementGroups: MovementGroup[];
   aiEnabled: boolean; invulnerable: boolean; bossTimer: number; merchantGold: number;
   structures: Structure[]; gates: Gate[]; territories: Territory[];
 }

@@ -64,6 +64,16 @@ export function troopFormationSlots(formation: Formation, troops: readonly Unit[
   return slots;
 }
 
+const regimentSlotCache = new WeakMap<Regiment, { balance: Balance; signature: string; slots: Map<number, Point> }>();
+export function cachedRegimentSlots(regiment: Regiment, troops: readonly Unit[], balance: Balance) {
+  const signature = `${regiment.formation}|${regiment.facing}|${troops.map(unit => `${unit.id}:${unit.kind}`).join(',')}`;
+  const cached = regimentSlotCache.get(regiment);
+  if (cached?.balance === balance && cached.signature === signature) return cached.slots;
+  const slots = troopFormationSlots(regiment.formation, troops, regiment.facing, balance);
+  regimentSlotCache.set(regiment, { balance, signature, slots });
+  return slots;
+}
+
 export function centroid(troops: Unit[]): Point {
   return { x: troops.reduce((sum, u) => sum + u.x, 0) / troops.length, z: troops.reduce((sum, u) => sum + u.z, 0) / troops.length };
 }
@@ -98,19 +108,19 @@ export function updateRegimentGoals(w: World, r: Regiment, options: { reform?: b
     const escorts = w.regiments.filter(group => group.team === r.team && group.movement === 'follow' && regimentTroops(w, group).length);
     const facing = escortFacing(hero), footprints = escorts.map(group => escortFootprint(group, regimentTroops(w, group), w.balance));
     const offset = escortOffset(w.players[r.team].escortLayout, Math.max(0, escorts.indexOf(r)), escorts.length, facing, footprints);
-    r.goal = projectWalkable({ x: hero.x + offset.x, z: hero.z + offset.z }, w.map);
+    r.goal = projectWalkable({ x: hero.x + offset.x, z: hero.z + offset.z }, w.map, w.structures, w.units, hero);
     r.facing = facing;
   } else if (r.movement === 'retreat') r.goal = { ...w.map.territories[r.team].rally };
   const target = w.units.find(u => u.id === r.target && u.hp > 0 && u.team !== r.team);
-  if (r.movement === 'attack' && target) r.goal = projectWalkable(target, w.map);
+  if (r.movement === 'attack' && target) r.goal = projectWalkable(target, w.map, w.structures, w.units, target);
   if (!target) r.target = undefined;
-  const slots = troopFormationSlots(r.formation, troops, r.facing, w.balance);
+  const slots = cachedRegimentSlots(r, troops, w.balance);
   troops.forEach(u => {
     // Hold stops each soldier where it stands. Only a new recruit or an explicit
     // formation change needs a slot in an already stationary regiment.
-    if (r.movement !== 'hold' || options.reform || u === options.newMember) {
+    if (u.movementGroup === undefined && (r.movement !== 'hold' || options.reform || u === options.newMember)) {
       const offset = slots.get(u.id)!;
-      u.goal = projectWalkable({ x: r.goal.x + offset.x, z: r.goal.z + offset.z }, w.map);
+      u.goal = r.march?.reformSlots?.[u.id] ?? projectWalkable({ x: r.goal.x + offset.x, z: r.goal.z + offset.z }, w.map, w.structures, w.units, u);
     }
     u.order = r.movement;
     u.target = r.target;

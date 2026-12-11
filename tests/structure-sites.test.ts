@@ -2,9 +2,27 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, defaultSettings, commandCard } from '../src/game/core';
 import { cloneMap, MAPS, registerMap } from '../src/game/maps';
-import { selectedStructure } from '../src/game/structures';
+import { selectedStructure, STRUCTURES } from '../src/game/structures';
+import { isStructureUnit, registerUnitDefinition, unitDefinition, unitDefinitions } from '../src/game/units';
 import { startStructureUpgrade, resourceIncome, stepEconomy } from '../src/game/economy';
 import { structureHudState } from '../src/ui/structure-display';
+
+test('building collision footprints live in the correct definition registries', () => {
+  for (const [id, definition] of Object.entries(STRUCTURES)) {
+    assert.ok(definition.footprint.halfWidth > 0 && definition.footprint.halfDepth > 0, `${id} Structure footprint is positive`);
+  }
+  const keep = unitDefinition('base') as { category: string; footprint?: { halfWidth: number; halfDepth: number } };
+  assert.equal(keep.category, 'structure-unit');
+  assert.ok(keep.footprint, 'the Keep Unit, not STRUCTURES, owns its footprint');
+  assert.ok(keep.footprint.halfWidth >= 4.5 && keep.footprint.halfDepth >= 5);
+  for (const definition of unitDefinitions().filter(entry => entry.category === 'structure-unit' && entry.model.type !== 'gate')) {
+    assert.ok(definition.footprint && definition.footprint.halfWidth > 0 && definition.footprint.halfDepth > 0, `${definition.id} building Unit footprint is positive`);
+  }
+  const unregister = registerUnitDefinition({ ...unitDefinition('base'), id: 'test-building-unit', flags: { ...unitDefinition('base').flags, keep: false } });
+  try { assert.equal(isStructureUnit('test-building-unit'), true, 'building behavior follows the Unit category'); }
+  finally { unregister(); }
+  assert.equal(unitDefinition('gate').footprint, undefined, 'Gate clearance stays governed by the gate crossing rule');
+});
 
 test('one additional map Structure Site can be built, upgraded, shown in the HUD and counted in income', t => {
   const map = cloneMap(MAPS.default);

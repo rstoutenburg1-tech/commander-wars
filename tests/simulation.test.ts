@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, spawn, step, command, commandRegiment, stepObjectives, route, walkable, moveOnMap } from '../src/game/core';
+import { createWorld, spawn, step, command, commandRegiment, stepObjectives, routeOnMap, walkableOnMap, moveOnMapStatic } from '../src/game/core';
 import { stepEconomy, startKeepUpgrade, startStructureUpgrade } from '../src/game/economy';
 import { kill, damageUnit, stepCombat, formationSlot, stepRegiments } from '../src/game/combat';
 import { progressHero } from '../src/game/units';
@@ -168,9 +168,9 @@ test('boss is present, uses damaging AOE and grants a substantial kill reward', 
   const gold = w.players[0].gold; damageUnit(w, boss, hero, 10000); assert.equal(boss.hp <= 0, true); assert.equal(w.players[0].gold, gold + 650);
 });
 test('adjacent corner routes go through the arena and never cross the ravines', () => {
-  const a = { ...MAP.territories[0].base }, b = { ...MAP.territories[1].base }, path = route(a, b, MAP);
-  assert.ok(path.length > 1); assert.equal(walkable({ x: -96, z: 0 }, MAP), false);
-  for (let i = 0; i < 4000 && Math.hypot(a.x - b.x, a.z - b.z) > 0.5; i++) { moveOnMap(a, b, 0.1, MAP); assert.ok(walkable(a, MAP)); }
+  const a = { ...MAP.territories[0].base }, b = { ...MAP.territories[1].base }, path = routeOnMap(a, b, MAP);
+  assert.ok(path.length > 1); assert.equal(walkableOnMap({ x: -96, z: 0 }, MAP), false);
+  for (let i = 0; i < 4000 && Math.hypot(a.x - b.x, a.z - b.z) > 0.5; i++) { moveOnMapStatic(a, b, 0.1, MAP); assert.ok(walkableOnMap(a, MAP)); }
   assert.ok(Math.hypot(a.x - b.x, a.z - b.z) < 0.5);
 });
 test('AI opening leaves two minutes to set up and troop duels are slower', () => {

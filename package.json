@@ -10,7 +10,8 @@
     "build": "tsc --noEmit && vite build",
     "assets": "node scripts/build-assets.mjs",
     "preview": "vite preview --host 127.0.0.1",
-    "test": "tsx --test tests/*.test.ts"
+    "test": "tsx --test --test-concurrency=1 tests/*.test.ts",
+    "test:browser": "node tests/browser/run-browser.mjs"
   },
   "dependencies": {
     "three": "^0.180.0",

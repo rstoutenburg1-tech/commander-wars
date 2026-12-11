@@ -1,7 +1,7 @@
 import type { StructureId } from '../structures';
 import { cloneDefinition, deepFreeze, type Point } from '../core';
 
-export interface MapLane { territory: number; from: Point; to: Point; width: number; waypoints: [Point, Point] }
+export interface MapLane { territory: number; from: Point; to: Point; width: number }
 export interface MapStructureSite extends Point { structure: StructureId; startingLevel?: number; barracksSpawns?: Point[] }
 export interface MapTerritory {
   site: number;
@@ -48,10 +48,10 @@ const defaultMap: MapDefinition = {
   size: { half: 125 },
   arena: { x: 0, z: 0, half: 50 },
   lanes: [
-    { territory: 0, from: { x: -96, z: 96 }, to: { x: 0, z: 0 }, width: 24, waypoints: [{ x: -81.6, z: 81.6 }, { x: -43.2, z: 43.2 }] },
-    { territory: 1, from: { x: -96, z: -96 }, to: { x: 0, z: 0 }, width: 24, waypoints: [{ x: -81.6, z: -81.6 }, { x: -43.2, z: -43.2 }] },
-    { territory: 2, from: { x: 96, z: -96 }, to: { x: 0, z: 0 }, width: 24, waypoints: [{ x: 81.6, z: -81.6 }, { x: 43.2, z: -43.2 }] },
-    { territory: 3, from: { x: 96, z: 96 }, to: { x: 0, z: 0 }, width: 24, waypoints: [{ x: 81.6, z: 81.6 }, { x: 43.2, z: 43.2 }] },
+    { territory: 0, from: { x: -96, z: 96 }, to: { x: 0, z: 0 }, width: 24 },
+    { territory: 1, from: { x: -96, z: -96 }, to: { x: 0, z: 0 }, width: 24 },
+    { territory: 2, from: { x: 96, z: -96 }, to: { x: 0, z: 0 }, width: 24 },
+    { territory: 3, from: { x: 96, z: 96 }, to: { x: 0, z: 0 }, width: 24 },
   ],
   gates: [
     { territory: 0, x: -61.44, z: 61.44, facingDegrees: -45 },
