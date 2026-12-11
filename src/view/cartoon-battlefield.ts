@@ -8,11 +8,12 @@ import { animationClip, assetForStructure, assetForKeep, assetForKind, horseAnim
 import { createCartoonMap } from './cartoon-map';
 import { CartoonEffects, type EffectView } from './cartoon-effects';
 import { freezeStaticObject } from './static-scene';
-import { setSelectionLift } from './selection-material';
+import { setOrderTargetFlash, setSelectionLift } from './selection-material';
 import { collectMeshCandidates, collectVisiblePickableMeshes } from './picking';
 import { hasUnitFlag, unitDefinition, unitDefinitionWithFlag, type UnitModelType } from '../game/units';
 import { auraRingData, type AuraRingData } from '../game/abilities';
 import { STRUCTURES, hasTerritoryPanel } from '../game/structures';
+import { createOrderMarkerState, orderMarkerVisual, sampleGroundHeight, targetFlashIntensity, type OrderMarkerState } from './order-marker';
 
 interface UnitView {
   root: THREE.Group; pickCandidates: THREE.Mesh[]; ring: THREE.Mesh; bar: THREE.Group; fill: THREE.Mesh; rig?: UnitRig; state: string; label?: THREE.Sprite;
@@ -65,6 +66,8 @@ export class Battlefield {
   private pickScratch: THREE.Mesh[] = [];
   private pickHits: THREE.Intersection[] = [];
   private effects = new Map<Effect, EffectView>();
+  private orderMarkerState: OrderMarkerState = createOrderMarkerState();
+  private orderMarkerMeshes = new Map<number, { mesh: THREE.Mesh; material: THREE.MeshBasicMaterial }>();
   private deaths: { root: THREE.Group; until: number; start: number; ring: THREE.Material; fill: THREE.Material; aura: THREE.Material[]; mixer?: THREE.AnimationMixer; horseMixer?: THREE.AnimationMixer }[] = [];
   private art = new CartoonArt();
   private effectArt = new CartoonEffects(this.art);
@@ -238,6 +241,28 @@ export class Battlefield {
     const ring = new THREE.Mesh(this.ringGeometry, new THREE.MeshBasicMaterial({ color: '#c8ff7a', side: THREE.DoubleSide, transparent: true, opacity: 0.95, depthWrite: false }));
     ring.userData.pickable = false; ring.name = 'selection_ring';
     ring.rotation.x = -Math.PI / 2; ring.position.y = 0.17; ring.scale.setScalar(radius); return ring;
+  }
+  setOrderMarkerState(state: OrderMarkerState) {
+    this.orderMarkerState = state;
+  }
+  private syncOrderMarkers() {
+    for (const marker of this.orderMarkerState.markers) {
+      const visual = orderMarkerVisual(marker);
+      let view = this.orderMarkerMeshes.get(marker.id);
+      if (!view) {
+        const material = new THREE.MeshBasicMaterial({ color: visual.color, side: THREE.DoubleSide, transparent: true, opacity: visual.opacity, depthWrite: false, toneMapped: false });
+        const mesh = new THREE.Mesh(this.ringGeometry, material);
+        mesh.name = 'order_marker'; mesh.userData.pickable = false; mesh.rotation.x = -Math.PI / 2;
+        this.scene.add(mesh); view = { mesh, material }; this.orderMarkerMeshes.set(marker.id, view);
+      }
+      view.mesh.position.set(marker.point.x, sampleGroundHeight(marker.point) + 0.18, marker.point.z);
+      view.mesh.scale.setScalar(visual.scale);
+      view.material.opacity = visual.opacity;
+    }
+    for (const [id, view] of this.orderMarkerMeshes) {
+      if (this.orderMarkerState.markers.some(marker => marker.id === id)) continue;
+      this.scene.remove(view.mesh); view.material.dispose(); this.orderMarkerMeshes.delete(id);
+    }
   }
   private setSelectionLift(root: THREE.Group, selected: boolean) {
     setSelectionLift(root, selected);
@@ -470,6 +495,7 @@ export class Battlefield {
       if (!visible && !staticUnit) continue;
       v.ring.visible = selected.has(u.id) || u.id === cursorTarget;
       this.setSelectionLift(v.root, selected.has(u.id));
+      setOrderTargetFlash(v.root, selected.has(u.id), targetFlashIntensity(this.orderMarkerState, u.id));
       (v.ring.material as THREE.MeshBasicMaterial).color.set(u.id === cursorTarget ? '#ff9a6a' : '#c8ff7a');
       this.inverseRotation.copy(v.root.quaternion).invert();
       v.bar.quaternion.copy(this.inverseRotation.multiply(this.camera.quaternion));
@@ -491,6 +517,7 @@ export class Battlefield {
       }
       this.effectArt.update(v, e);
     }
+    this.syncOrderMarkers();
     this.renderer.render(this.scene, this.camera);
   }
 }
