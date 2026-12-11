@@ -105,6 +105,11 @@ if (!puppeteerPath || !chromePath) {
     }, { timeout: 12000 }, { ids, initial: start.initial, time: start.time });
   }
 
+  // Clicks use nearest-mesh picking, so a regiment-mate standing between the camera (+z)
+  // and a moving footman legitimately takes the click. Regiment-one footmen are spawned
+  // along +x, so moving toward -x/+z keeps the clicked footman in front of its neighbour.
+  const AWAY_FROM_NEIGHBOUR = { x: -14, z: 10 };
+
   for (const viewport of [{ width: 1366, height: 768 }, { width: 2560, height: 1440 }]) {
     describe(`selection at ${viewport.width}x${viewport.height}`, { concurrency: false }, () => {
       let browser;
@@ -152,7 +157,7 @@ if (!puppeteerPath || !chromePath) {
 
       test('click-selects exactly one own unit while it is moving', async () => {
         const id = testUnits.regimentOne[0];
-        await moveUnits(page, [id]);
+        await moveUnits(page, [id], AWAY_FROM_NEIGHBOUR);
         await centerOnUnits(page, [id]);
         await waitForVisibleMovement(page, [id]);
         const point = await screenFor(page, { kind: 'unit', id });
@@ -197,7 +202,7 @@ if (!puppeteerPath || !chromePath) {
 
       test('double-click selects the moving footman\'s regiment; Ctrl-click selects visible own footmen by kind', async () => {
         const id = testUnits.regimentOne[0];
-        await moveUnits(page, [id], { x: 14, z: -10 });
+        await moveUnits(page, [id], AWAY_FROM_NEIGHBOUR);
         await centerOnUnits(page, [id]);
         await waitForVisibleMovement(page, [id]);
         const target = await screenFor(page, { kind: 'unit', id });
