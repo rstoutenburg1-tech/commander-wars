@@ -3,6 +3,7 @@ import { selectedRegiments, type Formation } from '../game/combat';
 import { isTroopDefinition, hasUnitFlag, isArmyUnit } from '../game/units';
 import { canGarrison, gatePosition, structureIdsForRole, hasTerritoryPanel, type StructureId } from '../game/structures';
 import type { Battlefield } from './cartoon-battlefield';
+import { advanceOrderMarkerState, createOrderMarkerState, recordOrderCommand as recordOrderMarkerCommand, type OrderMarkerCommand, type OrderMarkerState } from './order-marker';
 
 /** A command waiting for a left-click on the battlefield. */
 export type Targeting = 'move' | 'attackMove';
@@ -12,12 +13,6 @@ export type SelectionView = 'selection' | 'gate';
 const DOUBLE_CLICK_MS = 350;
 const EDGE_PX = 8;
 type OrderAction = Extract<GameAction, { type: 'order' }>;
-const ORDER_MARKERS: Partial<Record<Order, { label: string; attack: boolean }>> = {
-  move: { label: 'Move', attack: false },
-  attack: { label: 'Attack', attack: true },
-  advance: { label: 'Attack-move', attack: true },
-  retreat: { label: 'Retreat', attack: false },
-};
 
 /**
  * Warcraft III–style mouse and keyboard controls.
@@ -45,14 +40,13 @@ export class Input {
   private lastClick?: { id: number; time: number };
   private lastNumber?: { key: string; time: number };
   private box = document.createElement('div');
-  private orderMarker = document.createElement('div');
-  private orderFeedback?: { point: Point; until: number };
+  private orderMarkerState: OrderMarkerState = createOrderMarkerState();
+  private orderMarkerUpdatedAt = performance.now();
   private get team() { return localPlayer(this.w); }
 
   constructor(private w: World, private view: Battlefield, private sender?: (action: GameAction) => unknown) {
     this.activeGateSite = this.team;
     this.box.className = 'selection-box'; document.body.append(this.box);
-    this.orderMarker.className = 'order-feedback'; this.orderMarker.hidden = true; view.canvas.parentElement!.append(this.orderMarker);
     const hero = w.units.find(u => u.team === this.team && hasUnitFlag(u.kind, 'hero')); if (hero) this.selected.add(hero.id);
     const canvas = view.canvas;
     canvas.addEventListener('contextmenu', e => e.preventDefault());
@@ -112,17 +106,13 @@ export class Input {
 
   dispatchOrder(action: OrderAction, markerPoint = action.point) {
     const accepted = this.dispatch(action);
-    if (accepted && markerPoint) this.showOrderMarker(action.order, markerPoint);
+    if (markerPoint) this.recordOrderMarker({ order: action.order, point: markerPoint, targetId: action.target }, accepted);
     return accepted;
   }
 
-  private showOrderMarker(order: Order, point: Point) {
-    const marker = ORDER_MARKERS[order];
-    if (!marker) return;
-    this.orderFeedback = { point: { ...point }, until: performance.now() + 750 };
-    this.orderMarker.textContent = marker.label;
-    this.orderMarker.classList.toggle('attack', marker.attack);
-    this.placeMarker();
+  private recordOrderMarker(command: OrderMarkerCommand, accepted: boolean) {
+    this.orderMarkerState = recordOrderMarkerCommand(this.orderMarkerState, command, accepted);
+    this.view.setOrderMarkerState(this.orderMarkerState);
   }
 
   // ── Keyboard ────────────────────────────────────────────────────────────
@@ -251,7 +241,7 @@ export class Input {
       ids: [...this.selected], regiments: [...this.regiments] });
     let accepted = false;
     for (const action of plan.actions) if (this.dispatch(action)) accepted = true;
-    if (accepted && plan.marker) this.showOrderMarker(plan.marker.order, plan.marker.point);
+    if (plan.marker) this.recordOrderMarker({ ...plan.marker, targetId: target }, accepted);
   }
   /** Stop: each group halts where it is but still fights anything that comes close. */
   stopSelection() {
@@ -412,14 +402,12 @@ export class Input {
     const pan = this.panStart; this.panStart = undefined; this.view.canvas.style.cursor = '';
     if (pan && this.view.canvas.hasPointerCapture(pan.pointerId)) this.view.canvas.releasePointerCapture(pan.pointerId);
   }
-  private placeMarker() {
-    if (!this.orderFeedback) return;
-    const point = this.view.screen(this.orderFeedback.point), box = this.view.getViewportRect();
-    this.orderMarker.style.left = `${point.x - box.left}px`; this.orderMarker.style.top = `${point.y - box.top}px`;
-  }
-
   /** Per-frame upkeep: selection, edge panning, hover highlight and order marker. */
   update() {
+    const now = performance.now();
+    this.orderMarkerState = advanceOrderMarkerState(this.orderMarkerState, (now - this.orderMarkerUpdatedAt) / 1000);
+    this.orderMarkerUpdatedAt = now;
+    this.view.setOrderMarkerState(this.orderMarkerState);
     this.refreshSelection();
     if (this.targeting && !this.hasCommandableUnits()) this.setTargeting(null);
     // Edge panning uses the window edges, as in Warcraft III, so the HUD bars don't block it.
@@ -429,8 +417,5 @@ export class Input {
     edge.y = pan ? Number(p!.y >= innerHeight - EDGE_PX) - Number(p!.y <= EDGE_PX) : 0;
     const inside = !!p && p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y <= r.bottom;
     this.hoverTarget = inside && this.targeting === 'attackMove' ? this.enemyAt(p!.x, p!.y)?.id : undefined;
-    const feedback = this.orderFeedback;
-    this.orderMarker.hidden = !feedback || performance.now() >= feedback.until;
-    if (!this.orderMarker.hidden) this.placeMarker();
   }
 }
