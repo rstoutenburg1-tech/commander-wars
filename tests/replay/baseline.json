@@ -64,9 +64,11 @@
         {
           "color": "#55d8db",
           "duration": 0.5,
+          "flightTime": 0.5,
           "height": 0,
           "kind": "arrow",
-          "life": 0.25,
+          "life": 0.3,
+          "projectileId": 95,
           "radius": 0.3,
           "source": 59,
           "target": 19,
@@ -110,6 +112,7 @@
       "merchantGold": 310,
       "movementGroups": [],
       "nextId": 62,
+      "nextProjectileId": 96,
       "paused": false,
       "players": [
         {
@@ -425,6 +428,52 @@
           "warcryUntil": 0,
           "wood": 40,
           "xp": 0
+        }
+      ],
+      "projectileHits": [
+        {
+          "attacker": {
+            "attackTimer": 1.8,
+            "cooldown": 1.8,
+            "damage": 19.44,
+            "facing": -3.10315,
+            "goal": {
+              "x": -61.44,
+              "z": -61.44
+            },
+            "hp": 156.6,
+            "id": 59,
+            "kind": "archer",
+            "maxHp": 156.6,
+            "meleeDamage": 19.44,
+            "navigationRoute": {
+              "points": [
+                {
+                  "x": -61.44,
+                  "z": -61.44
+                }
+              ],
+              "signature": "r3aoky.qqmqzq",
+              "target": {
+                "x": -61.44,
+                "z": -61.44
+              }
+            },
+            "order": "attack",
+            "range": 9,
+            "regiment": 6,
+            "speed": 3.3,
+            "tactical": true,
+            "target": 19,
+            "team": 0,
+            "travel": 0,
+            "x": -61.017236,
+            "z": -50.448127
+          },
+          "damage": 10.692,
+          "projectileId": 95,
+          "remaining": 0.3,
+          "target": 19
         }
       ],
       "regiments": [
@@ -1481,7 +1530,7 @@
             "x": -61.44,
             "z": -61.44
           },
-          "hp": 11384.724,
+          "hp": 11395.416,
           "id": 19,
           "kind": "gate",
           "maxHp": 12000,
@@ -1505,7 +1554,7 @@
             "x": -34,
             "z": -12
           },
-          "hp": 2874.95628,
+          "hp": 2874.525492,
           "id": 20,
           "kind": "hero",
           "maxHp": 3055,
@@ -2559,6 +2608,7 @@
     "merchantGold": 420,
     "movementGroups": [],
     "nextId": 169,
+    "nextProjectileId": 11,
     "paused": false,
     "players": [
       {
@@ -2886,6 +2936,7 @@
         "xp": 0
       }
     ],
+    "projectileHits": [],
     "regiments": [
       {
         "anchor": {
@@ -8142,6 +8193,7 @@
     "merchantGold": 420,
     "movementGroups": [],
     "nextId": 151,
+    "nextProjectileId": 2,
     "paused": false,
     "players": [
       {
@@ -8461,6 +8513,7 @@
         "xp": 0
       }
     ],
+    "projectileHits": [],
     "regiments": [
       {
         "anchor": {

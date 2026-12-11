@@ -5,6 +5,7 @@ import { inMerchantZone, equipmentBonuses } from '../items';
 import { blockingGate, moveWithGates, leaveTower, captureTerritory } from '../structures';
 import { skillDefinition, dispatchSkillHooks, type AuraTickResult } from '../abilities';
 import { regimentTroops, troopFormationSlots } from './regiment-movement';
+import { PROJECTILE_IMPACT_DURATION, projectileTiming } from './projectiles';
 
 function activeAura(w: World, unit: Unit, modifier: 'movement' | 'attackSpeed' | 'attackDamage'): AuraTickResult | undefined {
   const active: AuraTickResult[] = [];
@@ -364,8 +365,25 @@ function movementGroupGoals(w: World, navSignature: string) {
 }
 
 export function stepCombat(w: World, dt: number) {
-  const living = w.units.filter(u => u.hp > 0);
   const unitById = new Map(w.units.map(unit => [unit.id, unit]));
+  const dueHits = [] as typeof w.projectileHits;
+  const pendingHits = [] as typeof w.projectileHits;
+  for (const hit of w.projectileHits) {
+    hit.remaining -= dt;
+    if (hit.remaining <= 1e-9) dueHits.push(hit); else pendingHits.push(hit);
+  }
+  w.projectileHits = pendingHits;
+  for (const hit of dueHits) {
+    const effect = w.effects.find(candidate => candidate.projectileId === hit.projectileId);
+    const source = hit.attacker, target = unitById.get(hit.target);
+    const point = target?.hp && target.hp > 0 ? target : effect?.to ?? { x: 0, z: 0 };
+    const height = target?.hp && target.hp > 0 ? target.garrison !== undefined ? 6.5 : 0 : effect?.toHeight ?? 0;
+    if (source && target?.hp && target.hp > 0) damageUnit(w, target, source, hit.damage);
+    w.effects.push({ x: point.x, z: point.z, height, life: PROJECTILE_IMPACT_DURATION, duration: PROJECTILE_IMPACT_DURATION,
+      radius: 0.65, color: effect?.color ?? TEAMS[source?.team ?? 0]?.color ?? '#ffc872', kind: 'impact',
+      projectileId: hit.projectileId, source: hit.attacker.id, target: hit.target });
+  }
+  const living = w.units.filter(u => u.hp > 0);
   const heroByTeam = new Map(w.units.filter(unit => hasUnitFlag(unit.kind, 'hero')).map(unit => [unit.team, unit]));
   const targetingHash = targetSpatialHash(w, living);
   const groupGoals = new Map<number, Point>();
@@ -451,7 +469,8 @@ export function stepCombat(w: World, dt: number) {
         const aura = hero && isTroopDefinition(u.kind) && distance(u, hero) < w.balance.tuning.combat.commandAuraRadius ? 1 + w.players[u.team].training.command * w.balance.tuning.combat.commandAuraDamagePerRank : 1;
         const meleeAttack = definition.attack.style === 'melee' || definition.flags.hero && u.garrison === undefined && (melee || d < w.balance.tuning.combat.meleeReach);
         const damage = (definition.flags.hero && u.garrison === undefined && (melee || d < w.balance.tuning.combat.meleeReach) ? u.meleeDamage : u.damage) * ordinaryAttackModifier(w, u, enemy, meleeAttack) * (charge ? r?.formation === 'wedge' ? w.balance.tuning.combat.chargeWedgeMultiplier : w.balance.tuning.combat.chargeOtherMultiplier : 1) * (warcry?.attackDamage ?? 1) * aura * (u.garrison !== undefined ? w.balance.gates.damageBonus : 1);
-        damageUnit(w, enemy, u, damage);
+        const kind = meleeAttack ? 'melee' : definition.attack.projectile ?? 'arrow';
+        if (kind === 'melee') damageUnit(w, enemy, u, damage);
         if (charge) {
           const defender = w.regiments.find(r => r.team === enemy!.team && r.index === enemy!.regiment);
           if (defender) defender.cohesion = clamp(defender.cohesion - w.balance.cohesion.chargeLoss, 0, 100);
@@ -459,9 +478,14 @@ export function stepCombat(w: World, dt: number) {
         }
         u.travel = 0;
         u.attackTimer = u.cooldown / (rally?.attackSpeed ?? 1);
-        const kind = meleeAttack ? 'melee' : definition.attack.projectile ?? 'arrow';
-        const duration = kind === 'arrow' ? 0.5 : 0.3;
-        w.effects.push({ x: u.x, z: u.z, to: { x: enemy.x, z: enemy.z }, color: TEAMS[u.team]?.color ?? '#ffc872', life: duration, duration, radius: 0.3, kind, source: u.id, target: enemy.id,
+        if (kind !== 'melee') {
+          const { flightTime, duration } = projectileTiming(kind);
+          const projectileId = w.nextProjectileId++;
+          w.projectileHits.push({ projectileId, attacker: structuredClone(u), target: enemy.id, remaining: flightTime, damage });
+          w.effects.push({ x: u.x, z: u.z, to: { x: enemy.x, z: enemy.z }, color: TEAMS[u.team]?.color ?? '#ffc872', life: duration, duration, flightTime, projectileId, radius: 0.3, kind, source: u.id, target: enemy.id,
+            height: u.garrison !== undefined ? 6.5 : 0, toHeight: enemy.garrison !== undefined ? 6.5 : 0 });
+        }
+        if (kind === 'melee') w.effects.push({ x: u.x, z: u.z, to: { x: enemy.x, z: enemy.z }, color: TEAMS[u.team]?.color ?? '#ffc872', life: 0.3, duration: 0.3, radius: 0.3, kind, source: u.id, target: enemy.id,
           height: u.garrison !== undefined ? 6.5 : 0, toHeight: enemy.garrison !== undefined ? 6.5 : 0 });
       }
     } else if (u.speed > 0 && u.garrison === undefined) {

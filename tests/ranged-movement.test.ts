@@ -85,6 +85,7 @@ for (const kind of ['archer', 'musketeer'] as const) {
     const { w, ranged, enemy } = firingSetup(kind); enemy.z = ranged.range + w.balance.stats[enemy.kind].radius - .1; enemy.goal = { ...enemy };
     w.players[0].autoTracking = true; w.regiments[0].engagement = 'defensive';
     commandRegiment(w, 0, 0, 'advance', { x: 0, z: 35 }); stepCombat(w, .05);
+    stepCombat(w, ranged.kind === 'archer' ? .5 : .3);
     assert.equal(ranged.autoTarget, enemy.id); assert.ok(enemy.hp < enemy.maxHp);
     assert.deepEqual({ x: ranged.x, z: ranged.z }, { x: 0, z: 0 });
   });
@@ -94,7 +95,7 @@ test('a large movement tick stops a ranged soldier at reach rather than walking 
   const { w, ranged, enemy } = firingSetup('archer');
   commandRegiment(w, 0, 0, 'attack', enemy, enemy.id); stepCombat(w, 30);
   assert.ok(Math.abs(distance(ranged, enemy) - w.balance.stats[enemy.kind].radius - ranged.range) < 1e-6);
-  stepCombat(w, .05); assert.ok(enemy.hp < enemy.maxHp);
+  stepCombat(w, .05); stepCombat(w, .5); assert.ok(enemy.hp < enemy.maxHp);
 });
 
 test('a hero using a bow also stops at firing reach without changing melee combat behavior', () => {
@@ -108,12 +109,19 @@ test('a hero using a bow also stops at firing reach without changing melee comba
 
 test('plain move interrupts ranged combat and reaches the clicked ground point', () => {
   const { w, ranged, enemy } = firingSetup('archer'); ranged.z = 16;
+  w.regiments.find(regiment => regiment.team === enemy.team && regiment.index === enemy.regiment)!.cohesion = 0;
   commandRegiment(w, 0, 0, 'attack', enemy, enemy.id); stepCombat(w, .05);
   const health = enemy.hp;
+  const fired = w.effects.filter(effect => effect.source === ranged.id && effect.kind === 'arrow');
+  const firedIds = fired.map(effect => effect.projectileId);
+  const shotDamage = w.projectileHits.find(hit => hit.target === enemy.id)!.damage;
   commandRegiment(w, 0, 0, 'move', { x: 20, z: 16 });
   for (let i = 0; i < 160; i++) { stepRegiments(w, .05); stepCombat(w, .05); }
   assert.ok(distance(ranged, { x: 20, z: 16 }) < .1);
-  assert.equal(enemy.hp, health); assert.equal(ranged.target, undefined);
+  assert.ok(Math.abs(health - enemy.hp - shotDamage) < 1e-9, 'only the projectile already in flight should damage the target');
+  assert.deepEqual(w.effects.filter(effect => effect.source === ranged.id && effect.kind === 'arrow').map(effect => effect.projectileId), firedIds,
+    'the move order should not launch another arrow');
+  assert.equal(ranged.target, undefined);
 });
 
 test('an allied closed gate blocks ranged attacks until the owner opens it', () => {
@@ -124,5 +132,5 @@ test('an allied closed gate blocks ranged attacks until the owner opens it', () 
   commandRegiment(w, 0, 0, 'attack', enemy, enemy.id);
   for (let i = 0; i < 20; i++) stepCombat(w, .05);
   assert.equal(enemy.hp, hp); assert.ok(gateSide(0, ranged, MAPS.default) > 0);
-  w.gates[0].open = true; stepCombat(w, .05); assert.ok(enemy.hp < hp);
+  w.gates[0].open = true; stepCombat(w, .05); stepCombat(w, .3); assert.ok(enemy.hp < hp);
 });

@@ -82,12 +82,17 @@ test('basic combat emits melee strikes, arrows and musket shots from actual atta
     if (c.style) w.players[0].combatStyle = c.style;
     const hp = target.hp;
     stepCombat(w, .05);
-    assert.ok(target.hp < hp, `${c.kind}/${c.style ?? 'default'} must actually deal damage`);
     const effect = w.effects.find(e => e.source === attacker.id && e.target === target.id)!;
     assert.ok(effect); assert.equal(effect.kind, c.effect);
     assert.deepEqual(effect.to, { x: c.separation, z: 0 });
     assert.equal(effect.height, 0); assert.equal(effect.toHeight, 0);
     assert.equal(effect.life, effect.duration); assert.ok(effect.duration! > 0);
+    if (c.effect === 'melee') assert.ok(target.hp < hp, `${c.kind}/${c.style ?? 'default'} should deal melee damage immediately`);
+    else {
+      assert.equal(target.hp, hp, `${c.kind}/${c.style ?? 'default'} should wait for projectile impact`);
+      stepCombat(w, effect.flightTime!);
+      assert.ok(target.hp < hp, `${c.kind}/${c.style ?? 'default'} should deal damage at projectile impact`);
+    }
     w.effects = []; stepCombat(w, .05);
     assert.equal(w.effects.filter(e => e.source === attacker.id).length, 0, 'cooldown must prevent duplicate swing/projectile events');
   }
@@ -122,11 +127,13 @@ test('tower projectiles preserve elevated origin and destination heights', () =>
     attacker.order = 'attack'; attacker.target = target.id; target.attackTimer = 100;
     const hp = target.hp;
     stepCombat(w, .05);
-    assert.ok(target.hp < hp);
     const effect = w.effects.find(e => e.source === attacker.id && e.target === target.id)!;
     assert.ok(effect); assert.equal(effect.kind, elevatedShooter ? 'arrow' : 'shot');
     assert.equal(effect.height, elevatedShooter ? 6.5 : 0);
     assert.equal(effect.toHeight, elevatedShooter ? 0 : 6.5);
+    assert.equal(target.hp, hp);
+    stepCombat(w, effect.flightTime!);
+    assert.ok(target.hp < hp);
   }
 });
 

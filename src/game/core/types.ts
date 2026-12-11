@@ -20,9 +20,10 @@ export interface Unit extends Point {
 export interface ConstructionJob { to: number; remaining: number; total: number }
 export interface Effect extends Point {
   to?: Point; color: string; life: number; radius: number; duration?: number;
-  kind?: 'melee' | 'arrow' | 'shot' | 'charge' | 'boss-warning' | 'boss-smash' | Ability;
-  source?: number; target?: number; height?: number; toHeight?: number;
+  kind?: 'melee' | 'arrow' | 'shot' | 'impact' | 'charge' | 'boss-warning' | 'boss-smash' | Ability;
+  source?: number; target?: number; height?: number; toHeight?: number; flightTime?: number; projectileId?: number;
 }
+export interface PendingProjectileHit { projectileId: number; attacker: Unit; target: number; remaining: number; damage: number }
 export interface Player {
   controller: MatchController; alliance: number; difficulty: AIDifficulty; name: string;
   id: number; gold: number; wood: number; ore: number; level: number; xp: number; respawn: number; eliminated: boolean;
@@ -50,8 +51,8 @@ export interface MovementGroup {
 }
 export interface World {
   localPlayer?: number; networked?: boolean; settings?: MatchSettings; balance: Balance; map: MapDefinition;
-  time: number; units: Unit[]; players: Player[]; effects: Effect[]; events: string[];
-  nextId: number; winner: number | null; paused: boolean; regiments: Regiment[]; movementGroups: MovementGroup[];
+  time: number; units: Unit[]; players: Player[]; effects: Effect[]; projectileHits: PendingProjectileHit[]; events: string[];
+  nextId: number; nextProjectileId: number; winner: number | null; paused: boolean; regiments: Regiment[]; movementGroups: MovementGroup[];
   aiEnabled: boolean; invulnerable: boolean; bossTimer: number; merchantGold: number;
   structures: Structure[]; gates: Gate[]; territories: Territory[];
 }

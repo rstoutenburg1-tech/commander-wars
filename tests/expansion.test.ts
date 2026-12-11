@@ -44,7 +44,10 @@ test('hero close attacks deal three times basic ranged damage', () => {
   const dealt = (x: number, style: 'melee' | 'ranged') => {
     const w = createWorld(), h = w.units.find(u => u.team === 0 && u.kind === 'hero')!, enemy = w.units.find(u => u.team === 1 && u.kind === 'footman')!;
     w.units = [h, enemy]; h.x = 0; h.z = 0; enemy.x = x; enemy.z = 0; h.target = enemy.id; h.order = 'attack'; w.players[0].combatStyle = style;
-    const hp = enemy.hp; stepCombat(w, 0.05); return hp - enemy.hp;
+    const hp = enemy.hp; stepCombat(w, 0.05);
+    const hit = w.projectileHits.find(pending => pending.target === enemy.id);
+    if (hit) stepCombat(w, hit.remaining);
+    return hp - enemy.hp;
   };
   assert.equal(dealt(1.8, 'melee'), 135); assert.equal(dealt(5, 'ranged'), 45);
 });

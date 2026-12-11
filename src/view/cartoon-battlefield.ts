@@ -637,9 +637,9 @@ export class Battlefield {
       let v = this.effects.get(e);
       if (!v) {
         v = this.effectArt.create(e); this.scene.add(v.root); this.effects.set(e, v);
-        if (e.source !== undefined) { const source = this.views.get(e.source); if (source) { const sourceUnit = w.units.find(u => u.id === e.source), sourceDefinition = sourceUnit && unitDefinition(sourceUnit.kind); source.attackUntil = w.time + (e.kind === 'boss-warning' ? 1 : e.kind === 'boss-smash' ? 1.1 : sourceDefinition?.flags.boss ? sourceDefinition.model.attackDuration ?? 0.55 : 0.36); source.attackKind = e.kind; } }
+        if (e.source !== undefined && e.kind !== 'impact') { const source = this.views.get(e.source); if (source) { const sourceUnit = w.units.find(u => u.id === e.source), sourceDefinition = sourceUnit && unitDefinition(sourceUnit.kind); source.attackUntil = w.time + (e.kind === 'boss-warning' ? 1 : e.kind === 'boss-smash' ? 1.1 : sourceDefinition?.flags.boss ? sourceDefinition.model.attackDuration ?? 0.55 : 0.36); source.attackKind = e.kind; } }
       }
-      this.effectArt.update(v, e);
+      this.effectArt.update(v, e, w);
     }
     this.syncOrderMarkers();
     this.renderDamageNumbers();

@@ -11,7 +11,10 @@ function attack(kind: Kind, target: Kind, siege = false) {
   a.target = b.id; a.order = 'attack'; b.attackTimer = 100;
   if (target === 'gate') w.gates = []; // This matchup test does not exercise lane collision.
   if (siege) w.players[0].siegeUntil = 35;
-  const hp = b.hp; stepCombat(w, .05); return hp - b.hp;
+  const hp = b.hp; stepCombat(w, .05);
+  const hit = w.projectileHits.find(pending => pending.target === b.id);
+  if (hit) stepCombat(w, hit.remaining);
+  return hp - b.hp;
 }
 
 test('ordinary troop attacks have distinct infantry, armor and ranged matchups', () => {
@@ -43,6 +46,7 @@ test('siege ammunition does not improve a ranged hero attack against a gate', ()
   hero.target = gate.id; hero.order = 'attack'; gate.attackTimer = 100;
   const before = gate.hp;
   stepCombat(w, .05);
+  stepCombat(w, w.projectileHits.find(hit => hit.target === gate.id)!.remaining);
   assert.equal(before - gate.hp, hero.damage * w.balance.attackModifiers.normal.hero.gate);
   assert.notEqual(before - gate.hp, hero.damage * w.balance.attackModifiers.siege);
   assert.equal(ordinaryAttackModifier(w, hero, gate, false), w.balance.attackModifiers.normal.hero.gate);
@@ -61,7 +65,7 @@ test('the boss can target a garrisoned archer because its attack range exceeds m
 test('siege ammunition expires and does not alter ordinary unit or spell damage', () => {
   const w = createWorld(), a = spawn(w, 0, 'archer', { x: 20, z: 20 }), base = spawn(w, 1, 'base', { x: 22, z: 20 });
   w.units = [a, base]; base.attackTimer = 100; a.target = base.id; a.order = 'attack'; w.players[0].siegeUntil = 35;
-  w.time = 35; const before = base.hp; stepCombat(w, .05); assert.ok(Math.abs(before - base.hp - a.damage * .55) < .001);
+  w.time = 35; const before = base.hp; stepCombat(w, .05); stepCombat(w, w.projectileHits.find(hit => hit.target === base.id)!.remaining); assert.ok(Math.abs(before - base.hp - a.damage * .55) < .001);
   const hp = base.hp; damageUnit(w, base, a, 100); assert.equal(hp - base.hp, 100);
   assert.equal(attack('archer', 'hero', true), attack('archer', 'hero'));
 });
@@ -85,7 +89,7 @@ test('cohesive frontal shield walls stop charge bonuses and charge cohesion loss
 
 test('flanking, broken walls and ordinary lines remain vulnerable to cavalry charges', () => {
   const flank = charge(-1, 100); assert.ok(Math.abs(flank.damage - BALANCES.default.stats.knight.damage * 2.4) < .001); assert.equal(flank.cohesion, 78); assert.ok(flank.effects.includes('charge'));
-  const broken = charge(1, 49); assert.ok(Math.abs(broken.damage - BALANCES.default.stats.knight.damage * 2.4 * (1 - .48 * .49)) < .001); assert.equal(broken.cohesion, 27);
+  const broken = charge(1, 49); assert.ok(Math.abs(broken.damage - BALANCES.default.stats.knight.damage * 2.4 * (1 - .48 * .49)) < .001, `expected broken-wall charge damage, got ${broken.damage}`); assert.equal(broken.cohesion, 27);
   const line = charge(1, 100, 'line'); assert.ok(Math.abs(line.damage - BALANCES.default.stats.knight.damage * 2.4 * .9) < .001);
 });
 
