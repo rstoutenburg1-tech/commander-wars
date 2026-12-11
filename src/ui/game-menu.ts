@@ -7,6 +7,26 @@ const TABS: [MenuTab, string][] = [['controls', 'Controls'], ['tips', 'Tips'], [
 
 const QUALITY_KEY = 'commander-wars.quality';
 const HINT_KEY = 'commander-wars.f10-hint-dismissed';
+export const DAMAGE_NUMBERS_KEY = 'commander-wars.damage-numbers';
+
+export type DamageNumbersStorage = Pick<Storage, 'getItem' | 'setItem'>;
+
+export function readDamageNumbersPreference(storage: Pick<DamageNumbersStorage, 'getItem'> | undefined): boolean {
+  try { return storage?.getItem(DAMAGE_NUMBERS_KEY) === '1'; } catch { return false; }
+}
+
+export function saveDamageNumbersPreference(enabled: boolean, storage: Pick<DamageNumbersStorage, 'setItem'> | undefined = browserStorage()): void {
+  try { storage?.setItem(DAMAGE_NUMBERS_KEY, enabled ? '1' : '0'); } catch { /* The current match setting still works. */ }
+}
+
+function browserStorage(): DamageNumbersStorage | undefined {
+  try { return localStorage; } catch { return undefined; }
+}
+
+export function savedDamageNumbers(): boolean {
+  return readDamageNumbersPreference(browserStorage());
+}
+
 export function savedQuality(): Quality {
   const q = localStorage.getItem(QUALITY_KEY);
   return q === 'low' || q === 'medium' || q === 'high' ? q : 'medium';
@@ -58,6 +78,8 @@ export interface GameMenuHooks {
   togglePause(): void;
   leave(): void;
   setQuality(q: Quality): void;
+  damageNumbersEnabled(): boolean;
+  setDamageNumbersEnabled(enabled: boolean): void;
   /** Fill the Match tab (scores, log, developer controls). */
   renderMatch(body: HTMLElement): void;
   /** Called as the menu opens or closes. */
@@ -80,9 +102,15 @@ export class GameMenu {
     parent.append(this.root);
     this.root.addEventListener('click', e => {
       if (e.target === this.root) { this.close(); return; }
-      const b = (e.target as Element).closest<HTMLElement>('[data-menu],[data-menu-tab],[data-quality]'); if (!b) return;
+      const b = (e.target as Element).closest<HTMLElement>('[data-menu],[data-menu-tab],[data-quality],[data-damage-numbers]'); if (!b) return;
       if (b.dataset.menuTab) { this.tab = b.dataset.menuTab as MenuTab; this.render(); }
       if (b.dataset.quality) { localStorage.setItem(QUALITY_KEY, b.dataset.quality); hooks.setQuality(b.dataset.quality as Quality); this.render(); }
+      if (b.dataset.damageNumbers !== undefined) {
+        const enabled = (b as HTMLInputElement).checked;
+        saveDamageNumbersPreference(enabled);
+        hooks.setDamageNumbersEnabled(enabled);
+        this.update();
+      }
       if (b.dataset.menu === 'close') this.close();
       if (b.dataset.menu === 'pause') { hooks.togglePause(); this.update(); }
       if (b.dataset.menu === 'leave') { if (this.confirmLeave) hooks.leave(); else { this.confirmLeave = true; this.update(); } }
@@ -118,7 +146,7 @@ export class GameMenu {
     const quality = savedQuality();
     this.body.innerHTML = this.tab === 'controls' ? `<table class="controls-table">${CONTROLS.map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join('')}</table>`
       : this.tab === 'tips' ? `<ul class="tips">${tips(this.hooks.balance).map(t => `<li>${t}</li>`).join('')}</ul>`
-      : this.tab === 'graphics' ? `<h2>Graphics quality</h2><div class="quality-options">${(['low', 'medium', 'high'] as const).map(q => `<button type="button" data-quality="${q}" class="${q === quality ? 'active' : ''}" aria-pressed="${q === quality}"><strong>${q[0].toUpperCase()}${q.slice(1)}</strong><small>${q === 'low' ? '0.75× resolution, blob shadows and fewer particles' : q === 'medium' ? '1× resolution, 1024px sun shadows' : 'Up to 1.5× resolution, 2048px shadows and full detail'}</small></button>`).join('')}</div><p>Saved on this computer.</p><p>Credits: <a href="/models/asset-credits.md" target="_blank" rel="noreferrer">KayKit + Quaternius CC0 asset credits</a></p>`
+      : this.tab === 'graphics' ? `<h2>Graphics quality</h2><div class="quality-options">${(['low', 'medium', 'high'] as const).map(q => `<button type="button" data-quality="${q}" class="${q === quality ? 'active' : ''}" aria-pressed="${q === quality}"><strong>${q[0].toUpperCase()}${q.slice(1)}</strong><small>${q === 'low' ? '0.75× resolution, blob shadows and fewer particles' : q === 'medium' ? '1× resolution, 1024px sun shadows' : 'Up to 1.5× resolution, 2048px shadows and full detail'}</small></button>`).join('')}</div><label class="damage-numbers-option"><input type="checkbox" data-damage-numbers aria-label="Damage numbers"><span><strong>Damage numbers</strong><small>Show damage above units. Saved on this computer.</small></span></label><p>Credits: <a href="/models/asset-credits.md" target="_blank" rel="noreferrer">KayKit + Quaternius CC0 asset credits</a></p>`
       : '<div id="menu-match"></div>';
     if (this.tab === 'match') this.hooks.renderMatch(this.body.querySelector('#menu-match')!);
     this.update();
@@ -130,6 +158,8 @@ export class GameMenu {
     if (pause) pause.textContent = this.hooks.isPaused() ? 'Resume' : 'Pause';
     const leave = this.root.querySelector<HTMLButtonElement>('[data-menu="leave"]')!;
     leave.textContent = this.confirmLeave ? 'Really leave? Click again' : 'Leave match'; leave.classList.toggle('danger', this.confirmLeave);
+    const damageNumbers = this.body.querySelector<HTMLInputElement>('[data-damage-numbers]');
+    if (damageNumbers) damageNumbers.checked = this.hooks.damageNumbersEnabled();
     const match = this.body.querySelector<HTMLElement>('#menu-match'); if (match) this.hooks.renderMatch(match);
   }
 }

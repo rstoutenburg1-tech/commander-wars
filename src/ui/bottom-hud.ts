@@ -14,7 +14,7 @@ import { CommandCardView } from './command-card';
 import { Minimap } from './minimap';
 import { Tooltip, escapeHtml } from './tooltip';
 import { structureSelectionHudState } from './structure-display';
-import { GameMenu, savedQuality } from './game-menu';
+import { GameMenu, savedDamageNumbers, savedQuality } from './game-menu';
 
 const setText = (id: string, value: string) => { const e = document.getElementById(id); if (e && e.textContent !== value) e.textContent = value; };
 const setBar = (id: string, value: number, max: number) => { const e = document.getElementById(id); if (e) e.style.width = `${Math.max(0, Math.min(100, max ? value / max * 100 : 0)).toFixed(1)}%`; };
@@ -90,6 +90,8 @@ export class HUD {
     this.tooltip = new Tooltip(app);
     this.card = new CommandCardView(document.querySelector('#card-slot')!, input, this.tooltip);
     this.minimap = new Minimap(document.querySelector('#minimap-slot')!, w, view, point => input.orderSelection('move', point));
+    let damageNumbersEnabled = savedDamageNumbers();
+    view.setDamageNumbersEnabled(damageNumbersEnabled);
     view.setQuality(savedQuality());
     this.menu = new GameMenu(app, document.querySelector('#battlefield')!, {
       balance: w.balance,
@@ -98,6 +100,8 @@ export class HUD {
       togglePause: () => { if (!w.networked && w.winner === null) input.dispatch({ type: 'pause' }); },
       leave: opts.leave,
       setQuality: q => view.setQuality(q),
+      damageNumbersEnabled: () => damageNumbersEnabled,
+      setDamageNumbersEnabled: enabled => { damageNumbersEnabled = enabled; view.setDamageNumbersEnabled(enabled); },
       renderMatch: body => this.matchInfo(body),
     });
     document.querySelector('#menu-button')!.addEventListener('click', () => this.menu.show());

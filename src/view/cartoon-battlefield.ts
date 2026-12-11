@@ -14,6 +14,7 @@ import { hasUnitFlag, unitDefinition, unitDefinitionWithFlag, type UnitModelType
 import { auraRingData, type AuraRingData } from '../game/abilities';
 import { STRUCTURES, hasTerritoryPanel } from '../game/structures';
 import { createOrderMarkerState, orderMarkerVisual, sampleGroundHeight, targetFlashIntensity, type OrderMarkerState } from './order-marker';
+import { advanceDamageNumbers, createDamageNumberState, DAMAGE_NUMBER_DURATION, DAMAGE_NUMBER_LIMIT, DAMAGE_NUMBER_RISE, observeDamage, setDamageNumbersEnabled as setDamageNumberStateEnabled, type DamageNumberState } from './damage-numbers';
 
 interface UnitView {
   root: THREE.Group; pickCandidates: THREE.Mesh[]; ring: THREE.Mesh; bar: THREE.Group; fill: THREE.Mesh; rig?: UnitRig; state: string; label?: THREE.Sprite;
@@ -101,6 +102,16 @@ export class Battlefield {
   private effects = new Map<Effect, EffectView>();
   private orderMarkerState: OrderMarkerState = createOrderMarkerState();
   private orderMarkerMeshes = new Map<number, { mesh: THREE.Mesh; material: THREE.MeshBasicMaterial }>();
+  private damageNumberState: DamageNumberState = createDamageNumberState();
+  private damageNumberLayer: HTMLDivElement;
+  private damageNumberElements: HTMLSpanElement[] = [];
+  private damageNumberIds = new Int32Array(DAMAGE_NUMBER_LIMIT);
+  private damageNumberVisibleSlots = new Uint8Array(DAMAGE_NUMBER_LIMIT);
+  private damageNumberAnimations: (Animation | undefined)[] = new Array(DAMAGE_NUMBER_LIMIT);
+  private damageNumberX = new Float32Array(DAMAGE_NUMBER_LIMIT);
+  private damageNumberY = new Float32Array(DAMAGE_NUMBER_LIMIT);
+  private damageProjectionPoint = new THREE.Vector3();
+  private damageVisibilityPoint = new THREE.Vector3();
   private deaths: { root: THREE.Group; until: number; start: number; ring: THREE.Material; fill: THREE.Material; aura: THREE.Material[]; mixer?: THREE.AnimationMixer; horseMixer?: THREE.AnimationMixer }[] = [];
   private art = new CartoonArt();
   private effectArt = new CartoonEffects(this.art);
@@ -128,6 +139,15 @@ export class Battlefield {
     const sun = new THREE.DirectionalLight('#fff0d0', 1.85); sun.position.set(-55, 85, 35); sun.castShadow = true; this.sun = sun; this.scene.add(sun);
     const rim = new THREE.DirectionalLight('#c4e8ff', 0.45); rim.position.set(40, 35, -50); this.scene.add(rim);
     container.append(this.canvas);
+    this.damageNumberLayer = document.createElement('div');
+    this.damageNumberLayer.id = 'damage-number-layer';
+    this.damageNumberLayer.setAttribute('aria-hidden', 'true');
+    for (let index = 0; index < DAMAGE_NUMBER_LIMIT; index++) {
+      const element = document.createElement('span');
+      element.className = 'damage-number'; element.hidden = true;
+      this.damageNumberElements.push(element); this.damageNumberLayer.append(element);
+    }
+    container.append(this.damageNumberLayer);
     const map = createCartoonMap(this.art, this.mapDefinition, this.assets); this.gltfDecor = map.userData.gltfDecor; this.scene.add(map); this.freezeStatic(map);
     this.label('TRADER’S HAVEN', this.mapDefinition.labels.merchant.x, this.mapDefinition.labels.merchant.z, 1, 12);
     this.label('IRON GOLEM ARENA', this.mapDefinition.labels.boss.x, this.mapDefinition.labels.boss.z, 0.8, 14);
@@ -188,6 +208,61 @@ export class Battlefield {
   }
   setZoom(zoom: number) { this.zoom = clamp(zoom, Battlefield.MIN_ZOOM, Battlefield.MAX_ZOOM); this.updateCamera(); }
   setShowcase(enabled: boolean) { this.showcase = enabled; }
+  setDamageNumbersEnabled(enabled: boolean) {
+    setDamageNumberStateEnabled(this.damageNumberState, enabled);
+    if (!enabled) for (let index = 0; index < this.damageNumberElements.length; index++) {
+      this.damageNumberElements[index].hidden = true;
+      this.damageNumberAnimations[index]?.cancel();
+      this.damageNumberAnimations[index] = undefined;
+    }
+  }
+  private renderDamageNumbers() {
+    const numbers = this.damageNumberState.numbers, viewport = this.viewport;
+    this.damageNumberVisibleSlots.fill(0);
+    for (let index = 0; index < numbers.length; index++) {
+      const number = numbers[index], slot = (number.id - 1) % DAMAGE_NUMBER_LIMIT, element = this.damageNumberElements[slot];
+      this.damageProjectionPoint.set(number.x, number.height, number.z).project(this.camera);
+      if (this.damageProjectionPoint.z < -1 || this.damageProjectionPoint.z > 1 || this.damageProjectionPoint.x < -1 || this.damageProjectionPoint.x > 1 || this.damageProjectionPoint.y < -1 || this.damageProjectionPoint.y > 1) {
+        element.hidden = true;
+        continue;
+      }
+      let x = Math.round((this.damageProjectionPoint.x + 1) * viewport.width / 2);
+      let y = Math.round((1 - this.damageProjectionPoint.y) * viewport.height / 2);
+      const largeViewport = viewport.width >= 2200 && viewport.height >= 1250;
+      const collisionWidth = largeViewport ? 78 : 58;
+      const collisionHeight = largeViewport ? 35 : 28;
+      for (let attempt = 0; attempt < numbers.length; attempt++) {
+        let overlaps = false;
+        for (let other = 0; other < this.damageNumberVisibleSlots.length; other++) {
+          if (!this.damageNumberVisibleSlots[other]) continue;
+          if (Math.abs(x - this.damageNumberX[other]) < collisionWidth && Math.abs(y - this.damageNumberY[other]) < collisionHeight) { overlaps = true; break; }
+        }
+        if (!overlaps) break;
+        if (y > 18) y -= collisionHeight;
+        else {
+          const direction = attempt % 2 === 0 ? -1 : 1;
+          const distance = Math.ceil((attempt + 1) / 2) * collisionWidth;
+          x = Math.max(18, Math.min(viewport.width - 18, x + direction * distance));
+        }
+      }
+      this.damageNumberVisibleSlots[slot] = 1;
+      element.hidden = false;
+      if (this.damageNumberIds[slot] !== number.id) {
+        this.damageNumberIds[slot] = number.id;
+        element.textContent = String(number.amount);
+        element.style.color = number.color;
+        element.style.setProperty('--float-distance', `${largeViewport ? 48 : DAMAGE_NUMBER_RISE}px`);
+        this.damageNumberAnimations[slot]?.cancel();
+        this.damageNumberAnimations[slot] = element.animate([
+          { opacity: 1, transform: 'translate(-50%, -100%)' },
+          { opacity: 0, transform: 'translate(-50%, calc(-100% - var(--float-distance)))' },
+        ], { duration: DAMAGE_NUMBER_DURATION * 1000, easing: 'linear', fill: 'both' });
+      }
+      if (this.damageNumberX[slot] !== x) { this.damageNumberX[slot] = x; element.style.left = `${x}px`; }
+      if (this.damageNumberY[slot] !== y) { this.damageNumberY[slot] = y; element.style.top = `${y}px`; }
+    }
+    for (let index = 0; index < this.damageNumberElements.length; index++) if (!this.damageNumberVisibleSlots[index]) this.damageNumberElements[index].hidden = true;
+  }
   private updateCamera() {
     const distance = this.zoom / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2));
     this.camera.position.set(this.focus.x, distance * Math.sin(Battlefield.TILT), this.focus.z + distance * Math.cos(Battlefield.TILT));
@@ -463,6 +538,20 @@ export class Battlefield {
   render(w: World, selected: ReadonlySet<number>, cursorTarget?: number, selectedTerritorySite?: number | null) {
     this.camera.updateMatrixWorld();
     this.frustumMatrix.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse); this.frustum.setFromProjectionMatrix(this.frustumMatrix);
+    const damageNow = performance.now() / 1000;
+    advanceDamageNumbers(this.damageNumberState, damageNow);
+    const viewerTeam = w.localPlayer ?? 0;
+    const viewerAlliance = w.players[viewerTeam]?.alliance;
+    for (const u of w.units) {
+      this.damageVisibilityPoint.set(u.x, 1, u.z).project(this.camera);
+      const visible = this.damageVisibilityPoint.z >= -1 && this.damageVisibilityPoint.z <= 1
+        && this.damageVisibilityPoint.x >= -1 && this.damageVisibilityPoint.x <= 1
+        && this.damageVisibilityPoint.y >= -1 && this.damageVisibilityPoint.y <= 1;
+      const view = this.views.get(u.id);
+      const height = (view?.root.position.y ?? 0.24) + (view?.bar.position.y ?? 3) + 0.65;
+      const relation = viewerAlliance === undefined ? (u.team === viewerTeam ? 'friendly' : 'enemy') : w.players[u.team]?.alliance === viewerAlliance ? 'friendly' : 'enemy';
+      observeDamage(this.damageNumberState, u.id, u.hp, u.x, u.z, height, relation, visible, damageNow);
+    }
     if (++this.decorFrame % 8 === 0) {
       if (this.gltfDecor) for (const child of this.gltfDecor.children) child.visible = child.position.distanceTo(this.focus) <= QUALITY[this.quality].decorDistance;
     }
@@ -553,6 +642,7 @@ export class Battlefield {
       this.effectArt.update(v, e);
     }
     this.syncOrderMarkers();
+    this.renderDamageNumbers();
     this.renderer.render(this.scene, this.camera);
   }
 }
