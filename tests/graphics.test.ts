@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import * as THREE from 'three';
 import { type Kind, unitDefinitions } from '../src/game/units';
-import { TEAMS, walkable } from '../src/game/core';
+import { TEAMS, walkableOnMap } from '../src/game/core';
 import type { StructureId } from '../src/game/structures';
 import { cloneRuntimeModel, mergeSkinnedMeshes } from '../src/view/asset-loader';
 import { freezeStaticObject } from '../src/view/static-scene';
@@ -378,7 +378,7 @@ test('boss helmet stays non-emissive while the dedicated visor owns the glow', (
 });
 
 test('GLTF dressing points are kept off walkable terrain', () => {
-  for (const { x, z } of MAPS.default.dressing.filter(point => !walkable(point, MAPS.default))) assert.equal(walkable({ x, z }, MAPS.default), false, `dressing point ${x},${z} is walkable`);
+  for (const { x, z } of MAPS.default.dressing.filter(point => !walkableOnMap(point, MAPS.default))) assert.equal(walkableOnMap({ x, z }, MAPS.default), false, `dressing point ${x},${z} is walkable`);
 });
 
 test('static map label positions stay attached to their intended landmarks', () => {

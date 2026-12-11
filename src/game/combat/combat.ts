@@ -175,7 +175,7 @@ export function stepCombat(w: World, dt: number) {
       u.x = clamp(u.x, -w.map.size.half + 1, w.map.size.half - 1); u.z = clamp(u.z, -w.map.size.half + 1, w.map.size.half - 1);
     }
   }
-  for (const u of living) if (u.hp > 0 && !walkable(u, w.map)) Object.assign(u, projectWalkable(u, w.map));
+  for (const u of living) if (u.hp > 0 && !isStructureUnit(u.kind) && !walkable(u, w.map, w.structures, w.units)) Object.assign(u, projectWalkable(u, w.map, w.structures, w.units, u));
   // Small local separation keeps units readable while allowing loose formation slots.
   for (let i = 0; i < living.length; i++) for (let j = i + 1; j < living.length; j++) {
     const a = living[i], b = living[j];
@@ -189,10 +189,10 @@ export function stepCombat(w: World, dt: number) {
     const beforeA = { x: a.x, z: a.z }, beforeB = { x: b.x, z: b.z };
     a.x -= Math.cos(angle) * push; a.z -= Math.sin(angle) * push;
     b.x += Math.cos(angle) * push; b.z += Math.sin(angle) * push;
-    if (!walkable(a, w.map)) Object.assign(a, projectWalkable(a, w.map)); if (!walkable(b, w.map)) Object.assign(b, projectWalkable(b, w.map));
+    if (!walkable(a, w.map, w.structures, w.units)) Object.assign(a, projectWalkable(a, w.map, w.structures, w.units, a)); if (!walkable(b, w.map, w.structures, w.units)) Object.assign(b, projectWalkable(b, w.map, w.structures, w.units, b));
     if (blockingGate(w, beforeA, a)) Object.assign(a, beforeA); if (blockingGate(w, beforeB, b)) Object.assign(b, beforeB);
   }
-  w.units = w.units.filter(u => u.hp > 0);
+  for (let index = w.units.length - 1; index >= 0; index--) if (w.units[index].hp <= 0) w.units.splice(index, 1);
   for (const boss of w.units.filter(u => hasUnitFlag(u.kind, 'boss'))) clampBoss(w, boss);
   for (const p of w.players) {
     if (p.eliminated) continue;

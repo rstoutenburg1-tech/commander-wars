@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { TEAMS, projectSegment, walkable, distance, type Point } from '../game/core';
+import { TEAMS, projectSegment, walkableOnMap, distance, type Point } from '../game/core';
 import type { MapDefinition } from '../game/maps';
 import { CartoonArt, PALETTE as C } from './cartoon-art';
 import type { RuntimeAssets } from './asset-loader';
@@ -61,8 +61,8 @@ export function createCartoonMap(art: CartoonArt, mapDefinition: MapDefinition, 
   // Shallow cliff strata reveal why the four approaches are separated.
   for (let i = 0; i < 180; i++) {
     const x = -size.half + 3 + noise(i * 3) * (size.half * 2 - 6), z = -size.half + 3 + noise(i * 3 + 1) * (size.half * 2 - 6);
-    if (walkable({ x, z }, mapDefinition)) continue;
-    const nearLand = walkable({ x: x + 3, z }, mapDefinition) || walkable({ x: x - 3, z }, mapDefinition) || walkable({ x, z: z + 3 }, mapDefinition) || walkable({ x, z: z - 3 }, mapDefinition);
+    if (walkableOnMap({ x, z }, mapDefinition)) continue;
+    const nearLand = walkableOnMap({ x: x + 3, z }, mapDefinition) || walkableOnMap({ x: x - 3, z }, mapDefinition) || walkableOnMap({ x, z: z + 3 }, mapDefinition) || walkableOnMap({ x, z: z - 3 }, mapDefinition);
     if (nearLand) art.shape(decor, art.rock, i % 3 ? '#8e9c8b' : '#b6b3a0', [x, -1.42, z], [1.4 + noise(i) * 1.2, 1.7, 1.5], [0, i, 0]);
     else if (i % 8 === 0) art.shape(decor, art.disc, '#94cdcb', [x, -2.06, z], [1.9, 1.9, 1.9], [-Math.PI / 2, 0, 0]);
   }
@@ -85,7 +85,7 @@ export function createCartoonMap(art: CartoonArt, mapDefinition: MapDefinition, 
     }
   }
   if (assets) {
-    mapDefinition.dressing.filter(({ x, z }) => !walkable({ x, z }, mapDefinition)).forEach(({ x, z }, i) => {
+    mapDefinition.dressing.filter(({ x, z }) => !walkableOnMap({ x, z }, mapDefinition)).forEach(({ x, z }, i) => {
       const model = cloneSkinned(assets.nature[i % assets.nature.length]);
       model.position.set(x, -0.18, z); model.scale.setScalar(i % 3 === 0 ? 2.2 : 1.35); gltfDecor.add(model);
     });

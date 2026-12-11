@@ -5,14 +5,20 @@ import { stepAI } from '../ai';
 import { progressHero } from '../units';
 import { stepObjectives } from './objectives';
 import { stepGates } from '../structures';
+import { beginNavigationTick, endNavigationTick } from './navigation';
 export function step(w: World, dt: number) {
   if (w.paused || w.winner !== null) return;
   w.time += dt;
   stepEconomy(w, dt);
   stepGates(w, dt);
   stepAI(w, dt);
-  stepRegiments(w, dt);
-  stepCombat(w, dt);
+  beginNavigationTick(w.map, w.structures, w.units);
+  try {
+    stepRegiments(w, dt);
+    stepCombat(w, dt);
+  } finally {
+    endNavigationTick(w.structures);
+  }
   progressHero(w, dt);
   stepObjectives(w, dt);
   w.effects = w.effects.filter(e => (e.life -= dt) > 0);

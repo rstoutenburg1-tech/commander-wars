@@ -23,7 +23,7 @@ export function blockingGate(w: World, a: Point, b: Point, ignore?: number | num
   return nearest;
 }
 export function moveWithGates(w: World, a: Point, destination: Point, amount: number) {
-  const before = { ...a }; moveOnMap(a, destination, amount, w.map);
+  const before = { ...a }; moveOnMap(a, destination, amount, w.map, w.structures, w.units);
   if (blockingGate(w, before, a)) { a.x = before.x; a.z = before.z; }
 }
 export function toggleGate(w: World, site: number, team = localPlayer(w)) {
@@ -52,7 +52,7 @@ export function leaveTower(w: World, u: Unit) {
   if (u.garrison === undefined) return;
   const g = w.gates.find(g => g.id === u.garrison);
   if (g) g.garrison = g.garrison.filter(id => id !== u.id);
-  if (g && u.hp > 0) { const center = gatePosition(g.site, w.map), facing = mapGate(w.map, g.site).facingDegrees * Math.PI / 180; Object.assign(u, projectWalkable({ x: center.x + Math.sin(facing) * 3, z: center.z + Math.cos(facing) * 3 }, w.map)); }
+  if (g && u.hp > 0) { const center = gatePosition(g.site, w.map), facing = mapGate(w.map, g.site).facingDegrees * Math.PI / 180; Object.assign(u, projectWalkable({ x: center.x + Math.sin(facing) * 3, z: center.z + Math.cos(facing) * 3 }, w.map, w.structures, w.units, u)); }
   u.garrison = undefined; u.order = 'hold'; u.goal = { x: u.x, z: u.z }; u.target = undefined; u.autoTarget = undefined; u.tactical = true;
 }
 export function garrisonUnit(w: World, site: number, id: number, team = localPlayer(w)) {
@@ -63,7 +63,7 @@ export function garrisonUnit(w: World, site: number, id: number, team = localPla
 }
 function positionGarrison(w: World, g: Gate, u: Unit) {
   const center = gatePosition(g.site, w.map), angle = mapGate(w.map, g.site).facingDegrees * Math.PI / 180, offset = (g.garrison.indexOf(u.id) - 1) * 2.2;
-  Object.assign(u, projectWalkable({ x: center.x + Math.cos(angle) * offset, z: center.z - Math.sin(angle) * offset }, w.map)); u.goal = { x: u.x, z: u.z };
+  Object.assign(u, projectWalkable({ x: center.x + Math.cos(angle) * offset, z: center.z - Math.sin(angle) * offset }, w.map, w.structures, w.units, u)); u.goal = { x: u.x, z: u.z };
 }
 export function stepGates(w: World, dt: number) {
   for (const g of w.gates) {

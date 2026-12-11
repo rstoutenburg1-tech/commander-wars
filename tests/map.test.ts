@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { cloneMap, MAPS, mapTerritory, registerMap } from '../src/game/maps';
-import { defaultSettings, navigationWaypoints, projectWalkable, walkable, createWorld, spawn, command, step } from '../src/game/core';
+import { MAPS, mapTerritory, registerMap } from '../src/game/maps';
+import { defaultSettings, projectWalkableOnMap, walkableOnMap, walkable, createWorld, spawn, command, step } from '../src/game/core';
 import { SnapshotDecoder, worldSnapshot } from '../src/network/delta';
+import { navigationFixtureMap } from './fixtures/navigation-map';
 
 test('default Map and derived battlefield positions match the original values', () => {
   const map = MAPS.default;
@@ -19,7 +20,6 @@ test('default Map and derived battlefield positions match the original values', 
     })),
     merchant: map.merchant, boss: map.boss, labels: map.labels, dressing: map.dressing, ravines: map.ravines, obstacles: map.obstacles,
     minimap: map.minimap, cartoon: map.cartoon,
-    navigation: navigationWaypoints(map),
     spawned: {
       bases: world.units.filter(unit => unit.kind === 'base').map(({ x, z }) => ({ x, z })),
       structures: world.map.territories.flatMap(({ site, base, structures }) => [
@@ -35,10 +35,10 @@ test('default Map and derived battlefield positions match the original values', 
   }, {
     size: { half: 125 }, arena: { x: 0, z: 0, half: 50 },
     lanes: [
-      { territory: 0, from: { x: -96, z: 96 }, to: { x: 0, z: 0 }, width: 24, waypoints: [{ x: -81.6, z: 81.6 }, { x: -43.2, z: 43.2 }] },
-      { territory: 1, from: { x: -96, z: -96 }, to: { x: 0, z: 0 }, width: 24, waypoints: [{ x: -81.6, z: -81.6 }, { x: -43.2, z: -43.2 }] },
-      { territory: 2, from: { x: 96, z: -96 }, to: { x: 0, z: 0 }, width: 24, waypoints: [{ x: 81.6, z: -81.6 }, { x: 43.2, z: -43.2 }] },
-      { territory: 3, from: { x: 96, z: 96 }, to: { x: 0, z: 0 }, width: 24, waypoints: [{ x: 81.6, z: 81.6 }, { x: 43.2, z: 43.2 }] },
+      { territory: 0, from: { x: -96, z: 96 }, to: { x: 0, z: 0 }, width: 24 },
+      { territory: 1, from: { x: -96, z: -96 }, to: { x: 0, z: 0 }, width: 24 },
+      { territory: 2, from: { x: 96, z: -96 }, to: { x: 0, z: 0 }, width: 24 },
+      { territory: 3, from: { x: 96, z: 96 }, to: { x: 0, z: 0 }, width: 24 },
     ],
     gates: [
       { territory: 0, x: -61.44, z: 61.44, facingDegrees: -45 }, { territory: 1, x: -61.44, z: -61.44, facingDegrees: -135 },
@@ -71,7 +71,6 @@ test('default Map and derived battlefield positions match the original values', 
     dressing: [{ x: -112, z: 112 }, { x: -112, z: -112 }, { x: 112, z: -112 }, { x: 112, z: 112 }, { x: -55, z: 55 }, { x: -55, z: -55 }, { x: 55, z: -55 }, { x: 55, z: 55 }, { x: -42, z: 35 }, { x: 42, z: 35 }, { x: -42, z: -35 }, { x: 42, z: -35 }], ravines: [], obstacles: [],
     minimap: { arena: { x: -50, z: -50, width: 50, height: 50 }, territoryRects: [{ territory: 0, xOffset: -26, zOffset: -26, width: 26, height: 26 }, { territory: 1, xOffset: -26, zOffset: -26, width: 26, height: 26 }, { territory: 2, xOffset: -26, zOffset: -26, width: 26, height: 26 }, { territory: 3, xOffset: -26, zOffset: -26, width: 26, height: 26 }], lanes: [{ from: { x: 20, z: 20 }, to: { x: 140, z: 140 } }, { from: { x: 140, z: 20 }, to: { x: 20, z: 140 } }], laneWidth: 7, capturedTerritoryHalf: 15 },
     cartoon: { nearLaneMargin: 17 / Math.SQRT2, tuftLaneMargin: 7 / Math.SQRT2 },
-    navigation: [{ x: 0, z: 0 }, { x: -81.6, z: 81.6 }, { x: -43.2, z: 43.2 }, { x: -81.6, z: -81.6 }, { x: -43.2, z: -43.2 }, { x: 81.6, z: -81.6 }, { x: 43.2, z: -43.2 }, { x: 81.6, z: 81.6 }, { x: 43.2, z: 43.2 }],
     spawned: {
       bases: [{ x: -96, z: 96 }, { x: -96, z: -96 }, { x: 96, z: -96 }, { x: 96, z: 96 }],
       structures: [
@@ -94,40 +93,15 @@ test('default Map and derived battlefield positions match the original values', 
   });
   assert.deepEqual(map.territories.map(territory => territory.base), [{ x: -96, z: 96, half: 26 }, { x: -96, z: -96, half: 26 }, { x: 96, z: -96, half: 26 }, { x: 96, z: 96, half: 26 }]);
   assert.equal(map.territories[0].structures.some(site => site.structure === 'base'), false, 'the Keep coordinate remains separate from the five Structure Sites');
-  assert.deepEqual(projectWalkable({ x: -69, z: 123 }, map), { x: -70.4, z: 121.6 }, 'projection chooses the nearest walkable candidate');
+  const projected = projectWalkableOnMap({ x: -69, z: 123 }, map);
+  assert.ok(Math.abs(projected.x + 70.4) < 0.01 && Math.abs(projected.z - 121.6) < 0.01, 'projection follows the continuous base edge');
 });
 
 test('a selected fixture Map controls spawning and lane movement during simulation', () => {
-  const fixture = cloneMap(MAPS.default);
-  fixture.size.half = 220;
-  fixture.arena = { x: 72, z: -17, half: 18 };
-  const shifts = new Map([[0, { x: -64, z: 64 }], [1, { x: 20, z: -16 }], [2, { x: 20, z: -16 }], [3, { x: 20, z: -16 }]]);
-  for (const territory of fixture.territories) {
-    const shift = shifts.get(territory.site)!;
-    const move = (point: { x: number; z: number }) => ({ x: point.x + shift.x, z: point.z + shift.z });
-    territory.base = { ...move(territory.base), half: territory.site === 0 ? 35 : territory.base.half };
-    territory.regimentAnchor = move(territory.regimentAnchor);
-    territory.heroSpawn = move(territory.heroSpawn);
-    territory.troopSpawn = move(territory.troopSpawn);
-    territory.startingTroops = territory.startingTroops.map(move);
-    territory.productionSpawns = territory.productionSpawns.map(move);
-    territory.debugSpawns = territory.debugSpawns.map(move);
-    territory.rally = move(territory.rally); territory.retreat = move(territory.retreat);
-    territory.flagPositions = territory.flagPositions.map(move);
-    territory.structures = territory.structures.map(site => ({ ...site, ...move(site), barracksSpawns: site.barracksSpawns?.map(move) }));
-    const gate = fixture.gates.find(entry => entry.territory === territory.site)!;
-    Object.assign(gate, move(gate));
-  }
-  fixture.lanes = fixture.territories.map(({ site, base }) => ({
-    territory: site, from: { x: base.x, z: base.z }, to: { x: fixture.arena.x, z: fixture.arena.z }, width: 28,
-    waypoints: [
-      { x: base.x + (fixture.arena.x - base.x) * 0.15, z: base.z + (fixture.arena.z - base.z) * 0.15 },
-      { x: base.x + (fixture.arena.x - base.x) * 0.55, z: base.z + (fixture.arena.z - base.z) * 0.55 },
-    ],
-  }));
+  const fixture = navigationFixtureMap();
   const fixtureOnly = { x: 88, z: -17 };
-  assert.equal(walkable(fixtureOnly, fixture), true);
-  assert.equal(walkable(fixtureOnly, MAPS.default), false);
+  assert.equal(walkableOnMap(fixtureOnly, fixture), true);
+  assert.equal(walkableOnMap(fixtureOnly, MAPS.default), false);
   const unregister = registerMap('fixture', fixture);
   try {
     assert.equal(Object.isFrozen(MAPS.fixture), true);
@@ -149,17 +123,17 @@ test('a selected fixture Map controls spawning and lane movement during simulati
     assert.deepEqual({ x: hero.x, z: hero.z }, fixtureTerritory.heroSpawn);
     assert.deepEqual(footmen.map(({ x, z }) => ({ x, z })), fixtureTerritory.startingTroops.slice(0, world.balance.rules.startingFootmen));
     assert.deepEqual(fixtureTerritory.regimentAnchor, { x: -142.72, z: 142.72 });
-    assert.ok(footmen.every(unit => walkable(unit, world.map)));
+    assert.ok(footmen.every(unit => walkable(unit, world.map, world.structures, world.units)));
 
     world.aiEnabled = false;
     world.players.forEach(player => { player.production.interval = 0; });
     world.gates.forEach(gate => { gate.open = true; });
     const traveler = spawn(world, 0, 'footman', fixtureTerritory.troopSpawn);
-    const target = fixture.lanes[0].waypoints[0];
+    const target = { x: fixture.lanes[0].from.x + (fixture.arena.x - fixture.lanes[0].from.x) * 0.15, z: fixture.lanes[0].from.z + (fixture.arena.z - fixture.lanes[0].from.z) * 0.15 };
     command(world, new Set([traveler.id]), 'move', target);
     for (let i = 0; i < 240 && Math.hypot(traveler.x - target.x, traveler.z - target.z) > 0.75; i++) step(world, 0.05);
-    assert.ok(Math.hypot(traveler.x - target.x, traveler.z - target.z) <= 0.75, 'unit arrives at its fixture lane waypoint through step');
-    assert.equal(walkable(target, world.map), true);
+    assert.ok(Math.hypot(traveler.x - target.x, traveler.z - target.z) <= 0.75, 'unit arrives at its fixture lane point through step');
+    assert.equal(walkable(target, world.map, world.structures, world.units), true);
   } finally {
     unregister();
   }

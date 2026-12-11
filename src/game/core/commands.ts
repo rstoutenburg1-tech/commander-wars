@@ -12,7 +12,7 @@ export function commandRegiment(w: World, team: number, index: number, order: Or
   if (troops.length) r.anchor = centroid(troops);
   r.movement = order;
   r.target = target;
-  if (point) r.goal = projectWalkable(point, w.map);
+  if (point) r.goal = projectWalkable(point, w.map, w.structures, w.units, troops[0]);
   if (order === 'hold') r.goal = { ...r.anchor };
   if (order === 'retreat') r.goal = { ...w.map.territories[team].rally };
   if (order !== 'hold' && order !== 'follow') r.facing = Math.atan2(r.goal.x - r.anchor.x, r.goal.z - r.anchor.z);
@@ -48,7 +48,7 @@ export function command(w: World, ids: Set<number>, order: Order, point?: Point,
     if (point) {
       const r = w.regiments.find(r => r.team === u.team && r.index === u.regiment);
       const offset = hero ? { x: 0, z: 0 } : slots.get(r?.formation ?? 'line')!.get(u.id)!;
-      u.goal = projectWalkable({ x: point.x + offset.x, z: point.z + offset.z }, w.map);
+      u.goal = projectWalkable({ x: point.x + offset.x, z: point.z + offset.z }, w.map, w.structures, w.units, u);
     }
     if (order === 'hold') u.goal = { x: u.x, z: u.z };
     if (order === 'retreat') u.goal = { ...w.map.territories[team].retreat };

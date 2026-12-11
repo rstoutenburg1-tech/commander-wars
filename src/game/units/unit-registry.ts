@@ -6,6 +6,8 @@ export type AttackStyle = 'melee' | 'ranged' | 'variable' | 'none';
 export interface UnitDefinition {
   id: string;
   category: UnitCategory;
+  /** Collision footprint around a static building Unit, in world units. */
+  footprint?: { halfWidth: number; halfDepth: number };
   statsKey: string;
   trainable: boolean;
   attack: { style: AttackStyle; projectile?: 'arrow' | 'shot' };
@@ -55,7 +57,7 @@ export const UNIT_DEFINITION_DATA = {
   archer: { id: 'archer', category: 'troop', statsKey: 'archer', trainable: true, attack: { style: 'ranged', projectile: 'arrow' }, model: { type: 'character', asset: 'character_rogue_hooded', props: ['crossbow'], visibleProps: ['1H_Crossbow'], weapon: 'bow', discScale: 0.8, healthBarWidth: 1.75 }, hud: { name: 'Archer', noun: 'archer', plural: 'archers', portrait: '➶', role: '+{bonus:footman} damage to footmen; weak against knights and structures.' }, flags: { canGarrison: true, rangedTroop: true, aiGarrison: true } },
   musketeer: { id: 'musketeer', category: 'troop', statsKey: 'musketeer', trainable: true, attack: { style: 'ranged', projectile: 'shot' }, model: { type: 'character', asset: 'character_rogue', props: ['procedural_musket'], visibleProps: [], weapon: 'musket', discScale: 0.8, healthBarWidth: 1.75 }, hud: { name: 'Musketeer', noun: 'musketeer', plural: 'musketeers', portrait: '✸', role: '+{bonus:knight} damage to knights, +{bonus:hero} to heroes; vulnerable to cavalry.' }, flags: { canGarrison: true, rangedTroop: true, aiGarrison: true }, unlock: 'musketeerBarracksTier' },
   knight: { id: 'knight', category: 'troop', statsKey: 'knight', trainable: true, attack: { style: 'melee' }, model: { type: 'character', asset: 'character_knight', scale: 1.08, props: ['2h_sword', 'cape'], visibleProps: ['2H_Sword', 'Knight_Cape'], weapon: 'sword', twoHanded: true, discScale: 1.3, healthBarWidth: 1.75, walkPhaseRate: 4.5 }, hud: { name: 'Knight', noun: 'knight', plural: 'knights', portrait: '♞', role: '+{bonus:archer} damage to archers and +{bonus:musketeer} to musketeers. Flank shield walls to land charges.' }, flags: { canGarrison: false, rangedTroop: false, mounted: true, cavalry: true }, unlock: 'knightBarracksTier' },
-  base: { id: 'base', category: 'structure-unit', statsKey: 'base', trainable: false, attack: { style: 'ranged', projectile: 'arrow' }, model: { type: 'keep', asset: 'building_castle', shadowRadius: 5.9, healthBarWidth: 6 }, hud: { name: 'Keep', portrait: '♜', role: 'The Keep anchors the home base.', claimedTerritoryLabel: 'CLAIMED OUTPOST', claimedTerritoryLabelHeight: 5.85 }, flags: { canGarrison: false, rangedTroop: false, keep: true } },
+  base: { id: 'base', category: 'structure-unit', statsKey: 'base', trainable: false, attack: { style: 'ranged', projectile: 'arrow' }, footprint: { halfWidth: 5, halfDepth: 5.6 }, model: { type: 'keep', asset: 'building_castle', shadowRadius: 5.9, healthBarWidth: 6 }, hud: { name: 'Keep', portrait: '♜', role: 'The Keep anchors the home base.', claimedTerritoryLabel: 'CLAIMED OUTPOST', claimedTerritoryLabelHeight: 5.85 }, flags: { canGarrison: false, rangedTroop: false, keep: true } },
   boss: { id: 'boss', category: 'boss', statsKey: 'boss', trainable: false, attack: { style: 'melee' }, model: { type: 'character', asset: 'character_knight', scale: 3, props: ['2h_sword'], visibleProps: [], weapon: 'sword', twoHanded: true, shadowRadius: 3.3, healthBarWidth: 5.7, walkPhaseRate: 1.8, attackDuration: 0.55, bodyBob: 0.09, legSwing: 0.18, strikeLunge: 0.3, bossArmStrike: 1.8 }, hud: { name: 'Iron Golem', portrait: '☗', role: 'A powerful neutral boss guards the central arena.' }, flags: { canGarrison: false, rangedTroop: false, boss: true } },
   gate: { id: 'gate', category: 'structure-unit', statsKey: 'gate', trainable: false, attack: { style: 'none' }, model: { type: 'gate', asset: 'wall_straight_gate', variantAssets: { closed: 'wall', open: 'gate' }, shadowRadius: 13, shadowHeight: 2.2, rotateWithFacing: true, healthBarWidth: 10 }, hud: { name: 'Gate', portrait: '⛫', role: 'A gate blocks attacks and ground movement while closed.' }, flags: { canGarrison: false, rangedTroop: false, gate: true } },
 } satisfies Record<string, UnitDefinition>;
@@ -101,7 +103,7 @@ export const isHeroKind = (kind: string) => definitions.get(kind)?.flags.hero ==
 export const isBossKind = (kind: string) => definitions.get(kind)?.flags.boss === true;
 export const isKeepKind = (kind: string) => definitions.get(kind)?.flags.keep === true;
 export const isGateKind = (kind: string) => definitions.get(kind)?.flags.gate === true;
-export const isStructureUnit = (kind: string) => isKeepKind(kind) || isGateKind(kind);
+export const isStructureUnit = (kind: string) => definitions.get(kind)?.category === 'structure-unit';
 export const isArmyUnit = (kind: string) => isTroopDefinition(kind) || isHeroKind(kind);
 export function statsFor(worldOrBalance: Pick<World, 'balance'> | Balance, kind: string) {
   const balance = 'balance' in worldOrBalance ? worldOrBalance.balance : worldOrBalance;
