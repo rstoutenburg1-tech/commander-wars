@@ -23,7 +23,29 @@ export function assetForKeep(level: number, claimedTerritory = false): AssetChoi
   return { asset: unitDefinitionWithFlag('keep').model.asset, procedural: false, props: level > 1 ? ['tier_flags', 'tier_towers'] : [] };
 }
 
+/** Smooth noisy ground-speed samples without adding a per-frame allocation. */
+export function smoothObservedSpeed(previousSpeed: number, observedSpeed: number, dt: number, timeConstant = 0.12): number {
+  const previous = Number.isFinite(previousSpeed) ? Math.max(0, previousSpeed) : 0;
+  const observed = Number.isFinite(observedSpeed) ? Math.max(0, observedSpeed) : previous;
+  if (!Number.isFinite(dt) || dt <= 0) return previous;
+  const alpha = timeConstant > 0 ? 1 - Math.exp(-dt / timeConstant) : 1;
+  return previous + (observed - previous) * alpha;
+}
+
+export const MIN_LOCOMOTION_TIME_SCALE = 0.1;
+export const MAX_LOCOMOTION_TIME_SCALE = 3;
+/** Match a clip's ground speed at timeScale 1, with guardrails for unusual samples. */
+export function locomotionTimeScale(speed: number, referenceSpeed: number): number {
+  const safeSpeed = Number.isFinite(speed) ? Math.max(0, speed) : 0;
+  const safeReference = Number.isFinite(referenceSpeed) && referenceSpeed > 0 ? referenceSpeed : 1;
+  return Math.min(MAX_LOCOMOTION_TIME_SCALE, Math.max(MIN_LOCOMOTION_TIME_SCALE, safeSpeed / safeReference));
+}
+
 export type AnimationInput = { moving: boolean; attacking: boolean; attackKind?: string; hit: boolean; dead: boolean; combatStyle: 'melee' | 'ranged'; twoHanded?: boolean };
+export type AnimationBlendState = 'idle' | 'walk' | 'run' | 'attack' | 'hit' | 'death';
+export const ANIMATION_BLEND_SECONDS = 0.2;
+export function animationBlendDuration(_from: AnimationBlendState, _to: AnimationBlendState): number { return ANIMATION_BLEND_SECONDS; }
+
 export function animationClip(state: AnimationInput): string {
   if (state.dead) return 'Death_A';
   if (state.hit) return 'Hit_A';
@@ -36,15 +58,55 @@ export function animationClip(state: AnimationInput): string {
   return state.moving ? 'Running_A' : 'Idle';
 }
 
-export type HorseAnimationInput = { moving: boolean; speed: number; attacking: boolean; hit: boolean; dead: boolean; attackStyle?: 'kick' | 'headbutt' };
+export type HorseAnimationInput = { moving: boolean; speed: number; attacking: boolean; hit: boolean; dead: boolean; attackStyle?: 'kick' | 'headbutt'; gait?: LocomotionGait };
 /** Both the KayKit unit facing convention and Horse.gltf use +Z as forward. */
 export const HORSE_MODEL_SCALE = 0.43;
 export const HORSE_YAW_CORRECTION = 0;
+export const HORSE_GAIT_THRESHOLD = 4;
+export const HORSE_GAIT_HYSTERESIS = 0.4;
+type LocomotionClipData = { referenceSpeed: number; duration: number };
+// Contact speed is the foot/hoof's backward sweep while close to the ground divided by contact time.
+// Character values are in native model units; horse values were measured at HORSE_MODEL_SCALE below.
+const LOCOMOTION_CLIPS: Record<string, Record<string, LocomotionClipData>> = {
+  character_barbarian: { Running_A: { referenceSpeed: 3.53, duration: 0.8 } },
+  character_knight: { Running_A: { referenceSpeed: 3.53, duration: 0.8 } },
+  character_rogue: { Running_A: { referenceSpeed: 3.53, duration: 0.8 } },
+  character_rogue_hooded: { Running_A: { referenceSpeed: 3.53, duration: 0.8 } },
+  horse: {
+    Walk: { referenceSpeed: 1.1 / HORSE_MODEL_SCALE, duration: 1.1666666269302368 },
+    Gallop: { referenceSpeed: 3.75 / HORSE_MODEL_SCALE, duration: 0.6000000238418579 },
+  },
+};
+export function locomotionReferenceSpeed(asset: string, clip: string, scale = 1): number {
+  const base = LOCOMOTION_CLIPS[asset]?.[clip]?.referenceSpeed;
+  const safeScale = Number.isFinite(scale) && scale > 0 ? scale : 1;
+  return base === undefined ? safeScale : base * safeScale;
+}
+export function locomotionClipDuration(asset: string, clip: string): number {
+  return LOCOMOTION_CLIPS[asset]?.[clip]?.duration ?? 0;
+}
+/** Radians of procedural gait phase per ground unit, equivalent to the clip at timeScale 1. */
+export function locomotionCyclePhaseRate(referenceSpeed: number, clipDuration: number): number {
+  return Number.isFinite(referenceSpeed) && referenceSpeed > 0 && Number.isFinite(clipDuration) && clipDuration > 0
+    ? (Math.PI * 2) / (referenceSpeed * clipDuration)
+    : 0;
+}
+
+export type LocomotionGait = 'walk' | 'run';
+export function selectLocomotionGait(speed: number, previous: LocomotionGait, threshold: number, hysteresis: number): LocomotionGait {
+  const safeSpeed = Number.isFinite(speed) ? Math.max(0, speed) : 0;
+  const safeThreshold = Number.isFinite(threshold) ? Math.max(0, threshold) : 0;
+  const band = Number.isFinite(hysteresis) ? Math.max(0, hysteresis) : 0;
+  if (previous === 'run') return safeSpeed < safeThreshold - band ? 'walk' : 'run';
+  return safeSpeed >= safeThreshold ? 'run' : 'walk';
+}
+
 export function horseAnimationClip(state: HorseAnimationInput): string {
   if (state.dead) return 'Death';
   if (state.hit) return 'Idle_HitReact1';
-  if (state.attacking) return state.attackStyle === 'kick' || state.attackStyle === 'headbutt' ? `Attack_${state.attackStyle === 'kick' ? 'Kick' : 'Headbutt'}` : state.speed >= 4.8 ? 'Attack_Kick' : 'Attack_Headbutt';
-  if (state.moving) return state.speed >= 4.8 ? 'Gallop' : 'Walk';
+  const gait = state.gait ?? selectLocomotionGait(state.speed, 'walk', HORSE_GAIT_THRESHOLD, HORSE_GAIT_HYSTERESIS);
+  if (state.attacking) return state.attackStyle === 'kick' || state.attackStyle === 'headbutt' ? `Attack_${state.attackStyle === 'kick' ? 'Kick' : 'Headbutt'}` : gait === 'run' ? 'Attack_Kick' : 'Attack_Headbutt';
+  if (state.moving) return gait === 'run' ? 'Gallop' : 'Walk';
   return 'Idle';
 }
 
