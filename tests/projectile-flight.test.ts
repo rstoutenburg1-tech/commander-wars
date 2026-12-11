@@ -191,3 +191,28 @@ test('snapshot deltas deliver pending hits and impacts on the authoritative dama
   assert.ok(client.effects.some(effect => effect.kind === 'impact'));
   assert.equal(client.projectileHits.length, 0);
 });
+
+test('snapshot deltas preserve a pending melee swing until its damage frame', () => {
+  const server = isolatedWorld();
+  const footman = spawn(server, 0, 'footman', { x: 0, z: 0 });
+  const target = spawn(server, 1, 'hero', { x: 2, z: 0 });
+  footman.order = 'attack'; footman.target = target.id; target.attackTimer = 100;
+  const encoder = new SnapshotEncoder(), decoder = new SnapshotDecoder();
+  const firstSeq = encoder.next(server);
+  decoder.full(JSON.parse(encoder.full(server)) as WorldSnapshot, firstSeq);
+  const deliver = () => {
+    const seq = encoder.next(server), delta = JSON.parse(encoder.delta()!);
+    return decoder.delta(seq, delta.base, delta.patch, delta.fx)!;
+  };
+
+  stepCombat(server, 0);
+  let client = deliver();
+  assert.equal(client.meleeHits.length, 1);
+  assert.equal(client.units.find(unit => unit.id === target.id)!.hp, target.hp);
+
+  step(server, 0.2);
+  client = deliver();
+  assert.equal(client.meleeHits.length, 0);
+  assert.equal(client.units.find(unit => unit.id === target.id)!.hp, target.hp);
+  assert.ok(target.hp < target.maxHp, 'the delayed melee hit reached the client on its damage frame');
+});

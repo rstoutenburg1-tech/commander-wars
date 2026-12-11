@@ -6,6 +6,7 @@ import { blockingGate, moveWithGates, leaveTower, captureTerritory } from '../st
 import { skillDefinition, dispatchSkillHooks, type AuraTickResult } from '../abilities';
 import { regimentTroops, troopFormationSlots } from './regiment-movement';
 import { PROJECTILE_IMPACT_DURATION, projectileTiming } from './projectiles';
+import { meleeHitDelay } from './melee';
 
 function activeAura(w: World, unit: Unit, modifier: 'movement' | 'attackSpeed' | 'attackDamage'): AuraTickResult | undefined {
   const active: AuraTickResult[] = [];
@@ -383,6 +384,21 @@ export function stepCombat(w: World, dt: number) {
       radius: 0.65, color: effect?.color ?? TEAMS[source?.team ?? 0]?.color ?? '#ffc872', kind: 'impact',
       projectileId: hit.projectileId, source: hit.attacker.id, target: hit.target });
   }
+  let meleePending = 0;
+  for (let i = 0; i < w.meleeHits.length; i++) {
+    const hit = w.meleeHits[i];
+    hit.remaining -= dt;
+    if (hit.remaining > 1e-9) { w.meleeHits[meleePending++] = hit; continue; }
+    const attacker = unitById.get(hit.attacker), target = unitById.get(hit.target);
+    if (attacker?.hp && attacker.hp > 0 && target?.hp && target.hp > 0 && distance(attacker, target) - statsFor(w, target.kind).radius <= hit.reach + 1e-6) {
+      damageUnit(w, target, attacker, hit.damage);
+      if (hit.chargeCohesionLoss) {
+        const defender = w.regiments.find(regiment => regiment.team === target.team && regiment.index === target.regiment);
+        if (defender) defender.cohesion = clamp(defender.cohesion - hit.chargeCohesionLoss, 0, 100);
+      }
+    }
+  }
+  w.meleeHits.length = meleePending;
   const living = w.units.filter(u => u.hp > 0);
   const heroByTeam = new Map(w.units.filter(unit => hasUnitFlag(unit.kind, 'hero')).map(unit => [unit.team, unit]));
   const targetingHash = targetSpatialHash(w, living);
@@ -470,10 +486,9 @@ export function stepCombat(w: World, dt: number) {
         const meleeAttack = definition.attack.style === 'melee' || definition.flags.hero && u.garrison === undefined && (melee || d < w.balance.tuning.combat.meleeReach);
         const damage = (definition.flags.hero && u.garrison === undefined && (melee || d < w.balance.tuning.combat.meleeReach) ? u.meleeDamage : u.damage) * ordinaryAttackModifier(w, u, enemy, meleeAttack) * (charge ? r?.formation === 'wedge' ? w.balance.tuning.combat.chargeWedgeMultiplier : w.balance.tuning.combat.chargeOtherMultiplier : 1) * (warcry?.attackDamage ?? 1) * aura * (u.garrison !== undefined ? w.balance.gates.damageBonus : 1);
         const kind = meleeAttack ? 'melee' : definition.attack.projectile ?? 'arrow';
-        if (kind === 'melee') damageUnit(w, enemy, u, damage);
+        if (kind === 'melee') w.meleeHits.push({ attacker: u.id, target: enemy.id, remaining: meleeHitDelay(u.kind), damage, reach: attackRange,
+          chargeCohesionLoss: charge ? w.balance.cohesion.chargeLoss : undefined });
         if (charge) {
-          const defender = w.regiments.find(r => r.team === enemy!.team && r.index === enemy!.regiment);
-          if (defender) defender.cohesion = clamp(defender.cohesion - w.balance.cohesion.chargeLoss, 0, 100);
           w.effects.push({ x: enemy.x, z: enemy.z, radius: 3, life: 0.5, duration: 0.5, color: '#ffd676', kind: 'charge', source: u.id, target: enemy.id });
         }
         u.travel = 0;

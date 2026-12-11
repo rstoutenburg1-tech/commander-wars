@@ -24,6 +24,7 @@ export interface Effect extends Point {
   source?: number; target?: number; height?: number; toHeight?: number; flightTime?: number; projectileId?: number;
 }
 export interface PendingProjectileHit { projectileId: number; attacker: Unit; target: number; remaining: number; damage: number }
+export interface PendingMeleeHit { attacker: number; target: number; remaining: number; damage: number; reach: number; chargeCohesionLoss?: number }
 export interface Player {
   controller: MatchController; alliance: number; difficulty: AIDifficulty; name: string;
   id: number; gold: number; wood: number; ore: number; level: number; xp: number; respawn: number; eliminated: boolean;
@@ -51,7 +52,7 @@ export interface MovementGroup {
 }
 export interface World {
   localPlayer?: number; networked?: boolean; settings?: MatchSettings; balance: Balance; map: MapDefinition;
-  time: number; units: Unit[]; players: Player[]; effects: Effect[]; projectileHits: PendingProjectileHit[]; events: string[];
+  time: number; units: Unit[]; players: Player[]; effects: Effect[]; projectileHits: PendingProjectileHit[]; meleeHits: PendingMeleeHit[]; events: string[];
   nextId: number; nextProjectileId: number; winner: number | null; paused: boolean; regiments: Regiment[]; movementGroups: MovementGroup[];
   aiEnabled: boolean; invulnerable: boolean; bossTimer: number; merchantGold: number;
   structures: Structure[]; gates: Gate[]; territories: Territory[];

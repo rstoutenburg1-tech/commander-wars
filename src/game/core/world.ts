@@ -21,7 +21,7 @@ export function createWorld(settings?: MatchSettings): World {
   const match = validateSettings(settings ?? defaultSettings());
   const balance = cloneDefinition(BALANCES[match.balance ?? 'default']);
   const map = cloneMap(MAPS[match.map ?? 'default']);
-  const w: World = { time: 0, units: [], players: [], effects: [], projectileHits: [], events: ['Choose an opening: wood for archers, ore for musketeers, or workshop gear for your hero.'], nextId: 1, nextProjectileId: 1, winner: null, paused: false,
+  const w: World = { time: 0, units: [], players: [], effects: [], projectileHits: [], meleeHits: [], events: ['Choose an opening: wood for archers, ore for musketeers, or workshop gear for your hero.'], nextId: 1, nextProjectileId: 1, winner: null, paused: false,
     balance, map, regiments: [], movementGroups: [], structures: [], gates: [], territories: map.territories.map(({ site }) => ({ site, owner: match.slots[site].controller === 'closed' ? null : site, kind: 'home', regiment: 0 })), aiEnabled: true, invulnerable: false, bossTimer: 0, merchantGold: balance.tuning.world.merchantGold, settings: match };
   map.territories.forEach((territory, team) => {
     const base = territory.base;

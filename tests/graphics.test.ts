@@ -8,7 +8,7 @@ import { TEAMS, walkableOnMap } from '../src/game/core';
 import type { StructureId } from '../src/game/structures';
 import { cloneRuntimeModel, mergeSkinnedMeshes } from '../src/view/asset-loader';
 import { freezeStaticObject } from '../src/view/static-scene';
-import { setSelectionEmissive, setSelectionLift } from '../src/view/selection-material';
+import { setOrderTargetFlash, setSelectionEmissive, setSelectionLift } from '../src/view/selection-material';
 import { createAssetBuilding, createAssetGate, createAssetTroop, createBoss, createCavalry } from '../src/view/cartoon-models';
 import { collectMeshCandidates, collectVisiblePickableMeshes } from '../src/view/picking';
 import { MAPS } from '../src/game/maps';
@@ -389,6 +389,24 @@ test('selection lift restores the exact base emissive after repeated toggles', (
   const originalColor = material.emissive.getHex(), originalIntensity = material.emissiveIntensity;
   setSelectionEmissive(material, true); setSelectionEmissive(material, false); setSelectionEmissive(material, true); setSelectionEmissive(material, false);
   assert.equal(material.emissive.getHex(), originalColor); assert.equal(material.emissiveIntensity, originalIntensity);
+});
+
+test('hit flash composes with target flash and selection lift, then restores the base emissive', () => {
+  const root = new THREE.Group(), material = new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#101820', emissiveIntensity: 0.1 });
+  root.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), material));
+  const baseColor = material.emissive.getHex(), baseIntensity = material.emissiveIntensity;
+
+  setSelectionLift(root, true);
+  setOrderTargetFlash(root, true, 0, 1);
+  assert.equal(material.emissive.getHex(), new THREE.Color('#fff1c8').getHex(), 'the hit pulse overrides the selected emissive briefly');
+  setOrderTargetFlash(root, true, 0.5, 0);
+  const targetColor = material.emissive.getHex();
+  assert.notEqual(targetColor, baseColor, 'the target flash reappears after the hit pulse');
+  setOrderTargetFlash(root, true, 0, 0);
+  assert.equal(material.emissive.getHex(), new THREE.Color('#3d6b45').getHex(), 'selection lift remains active');
+  setSelectionLift(root, false);
+  assert.equal(material.emissive.getHex(), baseColor);
+  assert.equal(material.emissiveIntensity, baseIntensity);
 });
 
 test('selection lift does not add meshes and is a no-op when the state is unchanged', () => {

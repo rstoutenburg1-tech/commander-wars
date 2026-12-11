@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, spawn, step, command, commandRegiment, stepObjectives, routeOnMap, walkableOnMap, moveOnMapStatic } from '../src/game/core';
 import { stepEconomy, startKeepUpgrade, startStructureUpgrade } from '../src/game/economy';
-import { kill, damageUnit, stepCombat, formationSlot, stepRegiments } from '../src/game/combat';
+import { kill, damageUnit, meleeHitDelay, stepCombat, formationSlot, stepRegiments } from '../src/game/combat';
 import { progressHero } from '../src/game/units';
 import { cast, trainSkill, skillPoints, skillReason, grantLevelPoints } from '../src/game/abilities';
 import { merchant, startCraft, inMerchantZone } from '../src/game/items';
@@ -80,7 +80,9 @@ test('ranged target priority changes which in-range enemy is attacked', () => {
   w.units = [friendly, enemyHero, archer]; friendly.x = 0; friendly.z = 0; friendly.order = 'advance';
   enemyHero.x = 1; enemyHero.z = 0; enemyHero.attackTimer = 10; archer.attackTimer = 10;
   w.regiments[0].anchor = { x: 0, z: 0 }; w.regiments[0].priority = 'ranged';
-  const before = archer.hp; stepCombat(w, 0.05); assert.ok(archer.hp < before);
+  const before = archer.hp; stepCombat(w, 0.05);
+  assert.ok(w.meleeHits.some(hit => hit.attacker === friendly.id && hit.target === archer.id), 'ranged priority selects the archer for the melee swing');
+  stepCombat(w, meleeHitDelay(friendly.kind)); assert.ok(archer.hp < before);
 });
 test('mana and cooldowns gate abilities, Rally restores cohesion', () => {
   const w = createWorld(), p = w.players[0], hero = w.units.find(u => u.team === 0 && u.kind === 'hero')!;

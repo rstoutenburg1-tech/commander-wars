@@ -46,6 +46,43 @@ export type AnimationBlendState = 'idle' | 'walk' | 'run' | 'attack' | 'hit' | '
 export const ANIMATION_BLEND_SECONDS = 0.2;
 export function animationBlendDuration(_from: AnimationBlendState, _to: AnimationBlendState): number { return ANIMATION_BLEND_SECONDS; }
 
+export const HIT_FEEDBACK_DURATION = 0.18;
+export const KNOCKBACK_DURATION = 0.2;
+export const KNOCKBACK_DISTANCE = 0.28;
+export const MAX_CORPSES = 24;
+
+function decayProgress(elapsed: number, duration: number) {
+  if (!Number.isFinite(elapsed) || !Number.isFinite(duration) || duration <= 0) return 1;
+  return Math.max(0, Math.min(1, elapsed / duration));
+}
+
+/** A hit is brightest on impact, then eases away without a tail. */
+export function hitFlashIntensity(elapsed: number, duration: number): number {
+  const remaining = 1 - decayProgress(elapsed, duration);
+  return remaining * remaining;
+}
+
+/** View-only displacement amount; the unit's simulated coordinates never change. */
+export function knockbackOffset(elapsed: number, duration: number, distance: number): number {
+  const remaining = 1 - decayProgress(elapsed, duration);
+  return Math.max(0, Number.isFinite(distance) ? distance : 0) * remaining * remaining;
+}
+
+export function deathPresentation(kind: string, hasCharacterDeath: boolean, hasHorseDeath: boolean) {
+  const flags = unitDefinition(kind).flags;
+  return {
+    character: hasCharacterDeath ? 'Death_A' as const : undefined,
+    horse: flags.cavalry && hasHorseDeath ? 'Death' as const : undefined,
+    toppleBoss: flags.boss === true && !hasCharacterDeath,
+  };
+}
+
+export function corpseOverflowCount(current: number, limit = MAX_CORPSES): number {
+  const count = Number.isFinite(current) ? Math.max(0, Math.floor(current)) : 0;
+  const cap = Number.isFinite(limit) ? Math.max(0, Math.floor(limit)) : 0;
+  return Math.max(0, count - cap);
+}
+
 export function animationClip(state: AnimationInput): string {
   if (state.dead) return 'Death_A';
   if (state.hit) return 'Hit_A';

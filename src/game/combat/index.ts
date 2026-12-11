@@ -4,3 +4,4 @@ export * from './regiment-movement';
 export * from './formation-definitions';
 export * from './target-priorities';
 export * from './projectiles';
+export * from './melee';

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, spawn } from '../src/game/core';
-import { damageUnit, ordinaryAttackModifier, stepCombat } from '../src/game/combat';
+import { damageUnit, meleeHitDelay, ordinaryAttackModifier, stepCombat } from '../src/game/combat';
 import { refreshStats, type Kind } from '../src/game/units';
 import { BALANCES } from '../src/game/balance';
 
@@ -14,6 +14,8 @@ function attack(kind: Kind, target: Kind, siege = false) {
   const hp = b.hp; stepCombat(w, .05);
   const hit = w.projectileHits.find(pending => pending.target === b.id);
   if (hit) stepCombat(w, hit.remaining);
+  const melee = w.meleeHits.find(pending => pending.target === b.id);
+  if (melee) stepCombat(w, meleeHitDelay(kind));
   return hp - b.hp;
 }
 
@@ -59,6 +61,7 @@ test('the boss can target a garrisoned archer because its attack range exceeds m
   boss.target = archer.id; boss.order = 'attack'; archer.attackTimer = 100;
   stepCombat(w, .05);
   assert.equal(boss.target, archer.id);
+  stepCombat(w, meleeHitDelay(boss.kind));
   assert.ok(archer.hp < archer.maxHp);
 });
 
@@ -76,7 +79,7 @@ function charge(side: number, cohesion: number, formation: 'wall' | 'line' = 'wa
   const attacker = w.regiments.find(r => r.team === 1 && r.index === 0)!, defender = w.regiments[0];
   attacker.formation = 'wedge'; attacker.engagement = 'charge'; defender.formation = formation; defender.facing = 0; defender.cohesion = cohesion;
   knight.travel = 12; knight.order = 'attack'; knight.target = foot.id; foot.attackTimer = 100;
-  const hp = foot.hp; stepCombat(w, .05);
+  const hp = foot.hp; stepCombat(w, .05); stepCombat(w, meleeHitDelay(knight.kind));
   return { damage: hp - foot.hp, cohesion: defender.cohesion, effects: w.effects.map(e => e.kind) };
 }
 

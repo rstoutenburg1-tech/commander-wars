@@ -37,6 +37,21 @@ test('jitter, missing packets and reconnects never rewind or extrapolate through
   assert.equal(resumed.time, 30); assert.equal(resumed.units.find(unit => unit.id === hero.id)!.x, 80);
 });
 
+test('health changes follow the delayed playback time without changing authoritative health', () => {
+  const playback = new SnapshotPlayback(), world = createWorld(), hero = world.units.find(unit => unit.kind === 'hero')!;
+  hero.hp = 100; hero.attackTimer = 0; world.time = 1; playback.push(world, 0); playback.sample(world, 0);
+  world.time = 1.1; playback.push(world, 100); playback.sample(world, 100);
+  hero.hp = 60; hero.attackTimer = 1.2; world.time = 1.2; playback.push(world, 200);
+
+  const beforeImpact = playback.sample(world, 200).units.find(unit => unit.id === hero.id)!;
+  assert.equal(beforeImpact.hp, 100, 'the hit must stay hidden until playback reaches its server frame');
+  assert.equal(beforeImpact.attackTimer, 0, 'the swing start must stay on the same delayed playback timeline');
+  assert.equal(hero.hp, 60, 'authoritative health remains current');
+  const atImpact = playback.sample(world, 275).units.find(unit => unit.id === hero.id)!;
+  assert.equal(atImpact.hp, 60, 'health changes when delayed playback reaches the impact snapshot');
+  assert.equal(atImpact.attackTimer, 1.2);
+});
+
 test('spell/projectile playback advances between packets, preserves identity and ends once', () => {
   const playback = new SnapshotPlayback(), world = createWorld();
   world.time = 1; world.effects = [{ x: 0, z: 0, to: { x: 5, z: 5 }, source: 1, target: 2, kind: 'arrow', life: .4, duration: .5, radius: .3, color: '#ffffff' }];
