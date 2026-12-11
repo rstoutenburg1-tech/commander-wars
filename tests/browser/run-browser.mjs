@@ -83,7 +83,7 @@ try {
   }
   if (!serverReady) throw new Error('Lobby server did not become ready within 20 seconds');
 
-  const tests = spawnSync(process.execPath, ['--test', 'tests/browser/title.browser.mjs', 'tests/browser/setup.browser.mjs', 'tests/browser/selection.browser.mjs', 'tests/browser/damage-numbers.browser.mjs'], {
+  const tests = spawnSync(process.execPath, ['--test', 'tests/browser/title.browser.mjs', 'tests/browser/setup.browser.mjs', 'tests/browser/selection.browser.mjs', 'tests/browser/damage-numbers.browser.mjs', 'tests/browser/hud.browser.mjs'], {
     stdio: 'inherit',
     windowsHide: true,
     env: { ...process.env, CW_BROWSER_BASE_URL: baseUrl, CW_BROWSER_SERVER_URL: serverUrl },

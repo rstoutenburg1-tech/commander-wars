@@ -18,6 +18,8 @@
   --color-scrim: oklch(17% 0.02 55 / 0.55); --color-scrim-clear: oklch(17% 0.02 55 / 0); --color-drop: oklch(12% 0.02 55 / 0.45); --color-plank-edge: oklch(22% 0.04 55); --color-paper-hover: oklch(41% 0.06 58); --color-accent-edge: oklch(66% 0.13 75); --color-chip: oklch(17% 0.02 55 / 0.78); --color-chip-hover: oklch(24% 0.03 55 / 0.9);
   --color-brass-hi: oklch(92% 0.11 92); --color-brass: oklch(78% 0.14 82); --color-brass-lo: oklch(52% 0.1 70);
   --color-rivet: oklch(45% 0.06 65); --color-rivet-hi: oklch(90% 0.09 90);
+  --color-resource-gold: #ffd34e; --color-resource-wood: #8bcf6b; --color-resource-ore: #b9c7d6; --color-resource-supply: #f1a37b;
+  --color-mana: #7bb8ff; --color-mana-deep: #3a72c4;
   --color-wood: oklch(36% 0.06 52); --color-wood-dark: oklch(24% 0.045 50); --color-wood-light: oklch(46% 0.07 56); --color-seam: oklch(16% 0.03 50);
   --color-grain: oklch(14% 0.03 45); --color-well: oklch(15% 0.025 50);
   --color-stone-hi: oklch(92% 0.012 85); --color-stone-lo: oklch(58% 0.015 75); --color-carve: oklch(30% 0.02 60); --color-stone-grain: oklch(40% 0.015 70);
