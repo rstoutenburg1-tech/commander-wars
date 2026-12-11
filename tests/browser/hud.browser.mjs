@@ -24,7 +24,8 @@ if (!puppeteerPath || !chromePath) {
         });
         page = await browser.newPage();
         await page.setViewport({ ...viewport, deviceScaleFactor: 1 });
-        await page.goto(`${baseUrl}/?testhooks`, { waitUntil: 'networkidle0', timeout: 60000 });
+        await page.goto(`${baseUrl}/?testhooks`, { waitUntil: 'domcontentloaded', timeout: 60000 });
+        await page.waitForSelector('[data-setup="solo"]', { timeout: 15000 });
         await page.click('[data-setup="solo"]');
         await page.waitForSelector('[data-setup="play"]', { timeout: 10000 });
         await page.click('[data-setup="play"]');

@@ -11,6 +11,7 @@ if (!puppeteerPath || !chromePath) {
   const puppeteer = await loadPuppeteer(puppeteerPath);
   const baseUrl = process.env.CW_BROWSER_BASE_URL ?? 'http://127.0.0.1:4173';
   async function enterMatch(page) {
+    await page.waitForSelector('[data-setup="solo"]', { timeout: 15000 });
     await page.click('[data-setup="solo"]');
     await page.waitForSelector('[data-setup="play"]', { timeout: 10000 });
     await page.click('[data-setup="play"]');
@@ -20,7 +21,7 @@ if (!puppeteerPath || !chromePath) {
   }
 
   async function startMatch(page) {
-    await page.goto(`${baseUrl}/?testhooks`, { waitUntil: 'networkidle0', timeout: 60000 });
+    await page.goto(`${baseUrl}/?testhooks`, { waitUntil: 'domcontentloaded', timeout: 60000 });
     await enterMatch(page);
   }
 
@@ -91,7 +92,7 @@ if (!puppeteerPath || !chromePath) {
 
         await page.keyboard.press('F10');
         assert.equal(await page.$eval('#game-menu', menu => menu.hidden), true, 'F10 closes the menu');
-        await page.reload({ waitUntil: 'networkidle0', timeout: 60000 });
+        await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
         await enterMatch(page);
         await page.keyboard.press('F10');
         await page.click('[data-menu-tab="graphics"]');

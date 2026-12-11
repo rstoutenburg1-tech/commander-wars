@@ -127,7 +127,8 @@ if (!puppeteerPath || !chromePath) {
         page.on('pageerror', error => pageErrors.push(error.message));
         page.on('console', message => { if (message.type() === 'error') pageErrors.push(message.text()); });
         await page.setViewport({ ...viewport, deviceScaleFactor: 1 });
-        await page.goto(`${baseUrl}/?testhooks`, { waitUntil: 'networkidle0', timeout: 60000 });
+        await page.goto(`${baseUrl}/?testhooks`, { waitUntil: 'domcontentloaded', timeout: 60000 });
+        await page.waitForSelector('[data-setup="solo"]', { timeout: 15000 });
         await page.click('[data-setup="solo"]');
         await page.waitForSelector('[data-setup="play"]', { timeout: 10000 });
         await page.click('[data-setup="play"]');
@@ -176,14 +177,14 @@ if (!puppeteerPath || !chromePath) {
         ]);
         await centerOnUnits(page, ids);
         await waitForVisibleMovement(page, ids, true);
-        const points = await read(page, selectedIds => {
-          const { world, view } = window.__cw;
-          return selectedIds.map(id => view.screen(world.units.find(unit => unit.id === id)));
-        }, ids);
-        const leftGroup = points.slice(0, 2);
-        const rightGroup = points.slice(2);
-        const drag = async (group, shift = false) => {
-          const xs = group.map(point => point.x), ys = group.map(point => point.y);
+        const leftGroup = testUnits.regimentOne;
+        const rightGroup = testUnits.regimentTwo;
+        const drag = async (groupIds, shift = false) => {
+          const points = await read(page, selectedIds => {
+            const { world, view } = window.__cw;
+            return selectedIds.map(id => view.screen(world.units.find(unit => unit.id === id)));
+          }, groupIds);
+          const xs = points.map(point => point.x), ys = points.map(point => point.y);
           await page.mouse.move(Math.min(...xs) - 12, Math.min(...ys) - 12);
           await page.mouse.down({ button: 'left' });
           await page.mouse.move(Math.max(...xs) + 12, Math.max(...ys) + 12, { steps: 4 });
