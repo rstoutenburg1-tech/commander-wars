@@ -1,0 +1,37 @@
+/* Hallmark · shape: app screen · genre: playful · theme: custom · idea: "the menu is a timber command post cut from the same low-poly stone and wood as the armies on the live battlefield behind it" · vibe: "warm timber, carved stone, gold trim, bright cartoon field"
+ * paper: oklch(17% 0.02 55) · accent: oklch(83% 0.15 88) · display: Marcellus · body: Figtree
+ * nav: none, a reference sheet · signature: the chamfered stone slab and gold-trimmed timber, shown as materials · states: default, hover, busy, disabled, error
+ * axes: dark/roman-serif/chromatic-gold · posture: committed · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R5 V3 · weakest: V, a token sheet is a fixed genre; kept it to the materials, type and the states the game uses */
+@import url("./title.css");
+
+.kit { display: grid; gap: var(--space-2xl); padding-block: var(--space-2xl); max-width: 64rem; }
+.kit section { display: grid; gap: var(--space-md); }
+.kit h2 { font-size: var(--text-display-s); font-weight: 400; }
+.kit h3 { font-family: var(--font-body); font-size: var(--text-md); font-weight: 700; color: var(--color-ink-2); }
+.kit-head { display: grid; gap: var(--space-md); justify-items: start; }
+.kit-head .slab h1 { max-width: none; }
+
+.swatches { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-md); }
+.swatches.teams { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.swatches li { display: grid; gap: var(--space-xs); font-size: var(--text-sm); color: var(--color-ink-2); }
+.chip { display: block; height: 72px; background: var(--s); --c: var(--chamfer-s); }
+
+.specimen { margin: 0; display: grid; gap: var(--space-xs); }
+.specimen dt { font-size: var(--text-sm); color: var(--color-muted); }
+.specimen dd { margin: 0 0 var(--space-md); }
+.spec-display { font-family: var(--font-display); font-size: var(--text-display); line-height: 1; }
+.spec-body { max-width: 60ch; color: var(--color-ink-2); }
+
+.states { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-sm); align-items: start; }
+.states .btn-quiet { justify-self: start; }
+.btn-primary.is-hover::before { background: var(--color-accent-2); }
+.btn-primary.is-hover { transform: translateY(-1px); }
+.fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-md); align-items: start; }
+.hint.error { color: var(--color-ink); }
+.input[aria-invalid="true"] { border-color: var(--color-error-on-dark); }
+
+@media (max-width: 60rem) { .swatches, .swatches.teams, .states, .fields { grid-template-columns: minmax(0, 1fr); } }
+.chip-edge { border: 1px solid var(--color-rule); }
+.back { font-size: var(--text-sm); color: var(--color-ink-2); min-height: 44px; display: inline-flex; align-items: center; }
+.back:hover { color: var(--color-ink); }

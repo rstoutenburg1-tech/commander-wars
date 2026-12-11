@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="The Commander Wars interface kit: colours, type, frames and controls for every menu and the in-match HUD.">
+  <title>Commander Wars: interface kit</title>
+  <meta name="claude:search" content="The interface kit for a fantasy strategy game: timber, stone and gold colours, team colours, the Marcellus and Figtree type pairing, and buttons and fields in their states. Also called a design token sheet or style guide.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;700&family=Marcellus&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./kit.css">
+</head>
+<body>
+  <main class="kit container">
+    <header class="kit-head">
+      <a class="back" href="./index.html">Back to the title screen</a>
+      <div class="slab cut"><h1>Interface kit</h1></div>
+      <p class="lead">Timber, stone and gold, cut with the same flat chamfers as the battlefield models. Gold marks the one action to take.</p>
+    </header>
+
+    <section aria-labelledby="k-colour">
+      <h2 id="k-colour">Materials and colour</h2>
+      <ul class="swatches">
+        <li><span class="chip chip-edge" style="--s: var(--color-paper)"></span>Shadow timber, the page</li>
+        <li><span class="chip cut" style="--s: var(--color-paper-2)"></span>Timber plank, panels</li>
+        <li><span class="chip cut" style="--s: var(--color-paper-3)"></span>Light plank, secondary buttons</li>
+        <li><span class="chip cut" style="--s: var(--color-stone)"></span>Arena stone, titles and slabs</li>
+        <li><span class="chip cut" style="--s: var(--color-accent)"></span>Gold, trim and the primary action</li>
+        <li><span class="chip cut" style="--s: var(--color-ink)"></span>Ink on timber</li>
+      </ul>
+      <h3>Team colours, for armies only</h3>
+      <ul class="swatches teams">
+        <li><span class="chip cut" style="--s: var(--color-team-azure)"></span>Azure</li>
+        <li><span class="chip cut" style="--s: var(--color-team-crimson)"></span>Crimson</li>
+        <li><span class="chip cut" style="--s: var(--color-team-amber)"></span>Amber</li>
+        <li><span class="chip cut" style="--s: var(--color-team-violet)"></span>Violet</li>
+      </ul>
+    </section>
+
+    <section aria-labelledby="k-type">
+      <h2 id="k-type">Type</h2>
+      <dl class="specimen">
+        <dt>Marcellus, titles and choices</dt>
+        <dd class="spec-display">Hold the crossroads</dd>
+        <dt>Figtree, everything you read</dt>
+        <dd class="spec-body">Train footmen at the Barracks, upgrade the Gold Mine, then send your regiments down the lanes.</dd>
+      </dl>
+    </section>
+
+    <section aria-labelledby="k-controls">
+      <h2 id="k-controls">Controls</h2>
+      <div class="states">
+        <button type="button" class="btn btn-primary"><strong>Start match</strong><small>Default</small></button>
+        <button type="button" class="btn btn-primary is-hover"><strong>Start match</strong><small>Hover</small></button>
+        <button type="button" class="btn btn-primary" aria-busy="true"><strong>Start match</strong><small>Connecting</small></button>
+        <button type="button" class="btn" ><strong>Host a lobby</strong><small>Secondary</small></button>
+        <button type="button" class="btn" disabled><strong>Host a lobby</strong><small>Unavailable offline</small></button>
+        <button type="button" class="btn btn-quiet"><strong>Join</strong></button>
+      </div>
+      <div class="fields">
+        <div class="field"><label for="k-name">Your name</label><input class="input" id="k-name" name="k-name" autocomplete="nickname" value="Commander"></div>
+        <div class="field"><label for="k-code">Lobby code</label><input class="input code" id="k-code" name="k-code" autocomplete="off" value="QX4M" aria-invalid="true" aria-describedby="k-code-err"><p class="hint error" id="k-code-err">No lobby with that code. Check it with your host.</p></div>
+        <div class="field"><label for="k-off">Server address</label><input class="input" id="k-off" name="k-off" autocomplete="off" value="Default server" disabled></div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
