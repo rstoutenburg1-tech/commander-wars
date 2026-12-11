@@ -120,13 +120,13 @@ export function applyAction(w: World, seat: number, input: unknown): boolean {
       else if (a.field === 'escortLayout' && ['ring', 'vanguard', 'rearguard'].includes(a.value as string)) p.escortLayout = a.value as typeof p.escortLayout;
       else if (a.field === 'heroPriority' && ownKey(targetPriorities(), a.value)) p.heroPriority = a.value as Priority;
       else return false;
-      for (const u of w.units.filter(u => u.team === seat && hasUnitFlag(u.kind, 'hero'))) u.autoTarget = undefined; return true;
+      for (const u of w.units.filter(u => u.team === seat && hasUnitFlag(u.kind, 'hero'))) { u.autoTarget = undefined; u.autoTargetAnchor = undefined; u.reacquireAfter = undefined; } return true;
     }
     case 'regimentSetting': {
       if (!groups(a.indices) || !Array.isArray(a.indices)) return false;
       if (a.field === 'priority' ? !ownKey(targetPriorities(), a.value) : a.field !== 'engagement' || !['aggressive', 'defensive', 'charge'].includes(a.value)) return false;
       for (const r of w.regiments.filter(r => r.team === seat && a.indices.includes(r.index))) { if (a.field === 'priority') r.priority = a.value as Priority; else r.engagement = a.value as Engagement; }
-      for (const u of w.units.filter(u => u.team === seat)) u.autoTarget = undefined; return true;
+      for (const u of w.units.filter(u => u.team === seat)) { u.autoTarget = undefined; u.autoTargetAnchor = undefined; u.reacquireAfter = undefined; } return true;
     }
     case 'skill': return hasSkillDefinition(a.skill) && trainSkill(w, seat, a.skill);
     case 'training': return ['warfare', 'vitality', 'command'].includes(a.training) && trainHero(w, a.training, seat);

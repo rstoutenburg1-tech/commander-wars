@@ -4,7 +4,7 @@ import type { MapDefinition } from '../game/maps';
 import { CartoonArt } from './cartoon-art';
 import { createAssetBuilding, createAssetGate, createAssetTroop, createBoss, createCavalry, poseCavalryRider, syncCavalryMount, type UnitRig } from './cartoon-models';
 import { type RuntimeAssets } from './asset-loader';
-import { animationBlendDuration, animationClip, assetForStructure, assetForKeep, assetForKind, HORSE_GAIT_HYSTERESIS, HORSE_GAIT_THRESHOLD, HORSE_MODEL_SCALE, horseAnimationClip, locomotionClipDuration, locomotionCyclePhaseRate, locomotionReferenceSpeed, locomotionTimeScale, QUALITY, selectLocomotionGait, smoothObservedSpeed, type AnimationBlendState, type LocomotionGait } from './graphics';
+import { animationBlendDuration, animationClip, assetForStructure, assetForKeep, assetForKind, corpseOverflowCount, deathPresentation, HIT_FEEDBACK_DURATION, hitFlashIntensity, HORSE_GAIT_HYSTERESIS, HORSE_GAIT_THRESHOLD, HORSE_MODEL_SCALE, horseAnimationClip, KNOCKBACK_DISTANCE, KNOCKBACK_DURATION, knockbackOffset, locomotionClipDuration, locomotionCyclePhaseRate, locomotionReferenceSpeed, locomotionTimeScale, MAX_CORPSES, QUALITY, selectLocomotionGait, smoothObservedSpeed, type AnimationBlendState, type LocomotionGait } from './graphics';
 import { createCartoonMap } from './cartoon-map';
 import { CartoonEffects, type EffectView } from './cartoon-effects';
 import { freezeStaticObject } from './static-scene';
@@ -14,13 +14,15 @@ import { hasUnitFlag, unitDefinition, unitDefinitionWithFlag, type UnitModelType
 import { auraRingData, type AuraRingData } from '../game/abilities';
 import { STRUCTURES, hasTerritoryPanel } from '../game/structures';
 import { createOrderMarkerState, orderMarkerVisual, sampleGroundHeight, targetFlashIntensity, type OrderMarkerState } from './order-marker';
+import { advanceDamageNumbers, createDamageNumberState, DAMAGE_NUMBER_DURATION, DAMAGE_NUMBER_LIMIT, DAMAGE_NUMBER_RISE, observeDamage, setDamageNumbersEnabled as setDamageNumberStateEnabled, type DamageNumberState } from './damage-numbers';
 
 interface UnitView {
-  root: THREE.Group; pickCandidates: THREE.Mesh[]; ring: THREE.Mesh; bar: THREE.Group; fill: THREE.Mesh; rig?: UnitRig; state: string; label?: THREE.Sprite;
-  lastX: number; lastZ: number; lastTimer: number; lastHp: number; lastAnimTime: number; walkPhase: number; movingUntil: number; attackUntil: number; hitUntil: number; smoothedSpeed: number; gait: LocomotionGait; attackKind?: string;
+  root: THREE.Group; pickCandidates: THREE.Mesh[]; ring: THREE.Mesh; bar: THREE.Group; fill: THREE.Mesh; rig?: UnitRig; state: string; kind: string; label?: THREE.Sprite;
+  lastX: number; lastZ: number; lastTimer: number; lastHp: number; lastAnimTime: number; walkPhase: number; movingUntil: number; attackUntil: number; hitUntil: number; hitStarted: number; knockbackX: number; knockbackZ: number; feedbackMaterials: THREE.MeshStandardMaterial[]; smoothedSpeed: number; gait: LocomotionGait; attackKind?: string;
   aura?: THREE.Group; buffAuras?: { id: string; ring: THREE.Mesh; emblem: THREE.Group }[];
 }
 interface StructureView { root: THREE.Group; model: THREE.Group; pickCandidates: THREE.Mesh[]; ring: THREE.Mesh; level: number; team: number; label: THREE.Sprite; smoke?: THREE.Group }
+interface DeathView { root: THREE.Group; rootY: number; until: number; fadeStart: number; start: number; lastMixerUpdate: number; ring: THREE.Material; fill: THREE.Material; aura: THREE.Material[]; fadeMaterials: THREE.Material[]; mixer?: THREE.AnimationMixer; horseMixer?: THREE.AnimationMixer; toppleBoss: boolean }
 type AuraEmblemStyle = AuraRingData['emblem']['style'];
 const AURA_EMBLEM_BUILDERS: Record<AuraEmblemStyle, (art: CartoonArt, group: THREE.Group, color: string) => void> = {
   flag: (art, group, color) => art.flag(group, color, -0.2, 0, 0, 0.8),
@@ -101,7 +103,17 @@ export class Battlefield {
   private effects = new Map<Effect, EffectView>();
   private orderMarkerState: OrderMarkerState = createOrderMarkerState();
   private orderMarkerMeshes = new Map<number, { mesh: THREE.Mesh; material: THREE.MeshBasicMaterial }>();
-  private deaths: { root: THREE.Group; until: number; start: number; ring: THREE.Material; fill: THREE.Material; aura: THREE.Material[]; mixer?: THREE.AnimationMixer; horseMixer?: THREE.AnimationMixer }[] = [];
+  private damageNumberState: DamageNumberState = createDamageNumberState();
+  private damageNumberLayer: HTMLDivElement;
+  private damageNumberElements: HTMLSpanElement[] = [];
+  private damageNumberIds = new Int32Array(DAMAGE_NUMBER_LIMIT);
+  private damageNumberVisibleSlots = new Uint8Array(DAMAGE_NUMBER_LIMIT);
+  private damageNumberAnimations: (Animation | undefined)[] = new Array(DAMAGE_NUMBER_LIMIT);
+  private damageNumberX = new Float32Array(DAMAGE_NUMBER_LIMIT);
+  private damageNumberY = new Float32Array(DAMAGE_NUMBER_LIMIT);
+  private damageProjectionPoint = new THREE.Vector3();
+  private damageVisibilityPoint = new THREE.Vector3();
+  private deaths: DeathView[] = [];
   private art = new CartoonArt();
   private effectArt = new CartoonEffects(this.art);
   private ringGeometry = new THREE.RingGeometry(0.85, 1, 32);
@@ -128,6 +140,15 @@ export class Battlefield {
     const sun = new THREE.DirectionalLight('#fff0d0', 1.85); sun.position.set(-55, 85, 35); sun.castShadow = true; this.sun = sun; this.scene.add(sun);
     const rim = new THREE.DirectionalLight('#c4e8ff', 0.45); rim.position.set(40, 35, -50); this.scene.add(rim);
     container.append(this.canvas);
+    this.damageNumberLayer = document.createElement('div');
+    this.damageNumberLayer.id = 'damage-number-layer';
+    this.damageNumberLayer.setAttribute('aria-hidden', 'true');
+    for (let index = 0; index < DAMAGE_NUMBER_LIMIT; index++) {
+      const element = document.createElement('span');
+      element.className = 'damage-number'; element.hidden = true;
+      this.damageNumberElements.push(element); this.damageNumberLayer.append(element);
+    }
+    container.append(this.damageNumberLayer);
     const map = createCartoonMap(this.art, this.mapDefinition, this.assets); this.gltfDecor = map.userData.gltfDecor; this.scene.add(map); this.freezeStatic(map);
     this.label('TRADER’S HAVEN', this.mapDefinition.labels.merchant.x, this.mapDefinition.labels.merchant.z, 1, 12);
     this.label('IRON GOLEM ARENA', this.mapDefinition.labels.boss.x, this.mapDefinition.labels.boss.z, 0.8, 14);
@@ -188,6 +209,61 @@ export class Battlefield {
   }
   setZoom(zoom: number) { this.zoom = clamp(zoom, Battlefield.MIN_ZOOM, Battlefield.MAX_ZOOM); this.updateCamera(); }
   setShowcase(enabled: boolean) { this.showcase = enabled; }
+  setDamageNumbersEnabled(enabled: boolean) {
+    setDamageNumberStateEnabled(this.damageNumberState, enabled);
+    if (!enabled) for (let index = 0; index < this.damageNumberElements.length; index++) {
+      this.damageNumberElements[index].hidden = true;
+      this.damageNumberAnimations[index]?.cancel();
+      this.damageNumberAnimations[index] = undefined;
+    }
+  }
+  private renderDamageNumbers() {
+    const numbers = this.damageNumberState.numbers, viewport = this.viewport;
+    this.damageNumberVisibleSlots.fill(0);
+    for (let index = 0; index < numbers.length; index++) {
+      const number = numbers[index], slot = (number.id - 1) % DAMAGE_NUMBER_LIMIT, element = this.damageNumberElements[slot];
+      this.damageProjectionPoint.set(number.x, number.height, number.z).project(this.camera);
+      if (this.damageProjectionPoint.z < -1 || this.damageProjectionPoint.z > 1 || this.damageProjectionPoint.x < -1 || this.damageProjectionPoint.x > 1 || this.damageProjectionPoint.y < -1 || this.damageProjectionPoint.y > 1) {
+        element.hidden = true;
+        continue;
+      }
+      let x = Math.round((this.damageProjectionPoint.x + 1) * viewport.width / 2);
+      let y = Math.round((1 - this.damageProjectionPoint.y) * viewport.height / 2);
+      const largeViewport = viewport.width >= 2200 && viewport.height >= 1250;
+      const collisionWidth = largeViewport ? 78 : 58;
+      const collisionHeight = largeViewport ? 35 : 28;
+      for (let attempt = 0; attempt < numbers.length; attempt++) {
+        let overlaps = false;
+        for (let other = 0; other < this.damageNumberVisibleSlots.length; other++) {
+          if (!this.damageNumberVisibleSlots[other]) continue;
+          if (Math.abs(x - this.damageNumberX[other]) < collisionWidth && Math.abs(y - this.damageNumberY[other]) < collisionHeight) { overlaps = true; break; }
+        }
+        if (!overlaps) break;
+        if (y > 18) y -= collisionHeight;
+        else {
+          const direction = attempt % 2 === 0 ? -1 : 1;
+          const distance = Math.ceil((attempt + 1) / 2) * collisionWidth;
+          x = Math.max(18, Math.min(viewport.width - 18, x + direction * distance));
+        }
+      }
+      this.damageNumberVisibleSlots[slot] = 1;
+      element.hidden = false;
+      if (this.damageNumberIds[slot] !== number.id) {
+        this.damageNumberIds[slot] = number.id;
+        element.textContent = String(number.amount);
+        element.style.color = number.color;
+        element.style.setProperty('--float-distance', `${largeViewport ? 48 : DAMAGE_NUMBER_RISE}px`);
+        this.damageNumberAnimations[slot]?.cancel();
+        this.damageNumberAnimations[slot] = element.animate([
+          { opacity: 1, transform: 'translate(-50%, -100%)' },
+          { opacity: 0, transform: 'translate(-50%, calc(-100% - var(--float-distance)))' },
+        ], { duration: DAMAGE_NUMBER_DURATION * 1000, easing: 'linear', fill: 'both' });
+      }
+      if (this.damageNumberX[slot] !== x) { this.damageNumberX[slot] = x; element.style.left = `${x}px`; }
+      if (this.damageNumberY[slot] !== y) { this.damageNumberY[slot] = y; element.style.top = `${y}px`; }
+    }
+    for (let index = 0; index < this.damageNumberElements.length; index++) if (!this.damageNumberVisibleSlots[index]) this.damageNumberElements[index].hidden = true;
+  }
   private updateCamera() {
     const distance = this.zoom / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2));
     this.camera.position.set(this.focus.x, distance * Math.sin(Battlefield.TILT), this.focus.z + distance * Math.cos(Battlefield.TILT));
@@ -300,6 +376,12 @@ export class Battlefield {
   private setSelectionLift(root: THREE.Group, selected: boolean) {
     setSelectionLift(root, selected);
   }
+  private disposeDeath(death: DeathView) {
+    this.scene.remove(death.root);
+    death.mixer?.stopAllAction(); if (death.mixer) death.mixer.uncacheRoot(death.mixer.getRoot());
+    death.horseMixer?.stopAllAction(); if (death.horseMixer) death.horseMixer.uncacheRoot(death.horseMixer.getRoot());
+    this.art.disposeObject(death.root); death.ring.dispose(); death.fill.dispose(); death.aura.forEach(material => material.dispose());
+  }
   private unitState(u: Unit, w: World, gate?: Gate) {
     const definition = unitDefinition(u.kind);
     return definition.flags.gate ? `${u.team}:${gate?.open}:${gate?.tower}` : definition.flags.keep ? `${u.team}:${w.players[u.team].tier}` : u.kind;
@@ -348,8 +430,17 @@ export class Battlefield {
     }
     this.scene.add(root);
     const pickCandidates = collectMeshCandidates(root, []);
-    return { root, pickCandidates, ring, bar, fill, rig, state: this.unitState(u, w, gate), lastX: u.x, lastZ: u.z, lastTimer: u.attackTimer, lastHp: u.hp,
-      lastAnimTime: w.time, walkPhase: u.id * 1.6, movingUntil: 0, attackUntil: 0, hitUntil: 0, smoothedSpeed: 0, gait: 'walk', aura, buffAuras, label };
+    const feedbackMaterials: THREE.MeshStandardMaterial[] = [], seenMaterials = new Set<THREE.MeshStandardMaterial>();
+    root.traverse(object => {
+      if (!(object instanceof THREE.Mesh)) return;
+      const materials = Array.isArray(object.material) ? object.material : [object.material];
+      for (const material of materials) if (material instanceof THREE.MeshStandardMaterial && !material.userData.sharedRuntimeMaterial && !seenMaterials.has(material)) {
+        seenMaterials.add(material); feedbackMaterials.push(material);
+      }
+    });
+    return { root, pickCandidates, ring, bar, fill, rig, state: this.unitState(u, w, gate), kind: u.kind, lastX: u.x, lastZ: u.z, lastTimer: u.attackTimer, lastHp: u.hp,
+      lastAnimTime: w.time, walkPhase: u.id * 1.6, movingUntil: 0, attackUntil: 0, hitUntil: 0, hitStarted: Number.NEGATIVE_INFINITY, knockbackX: 0, knockbackZ: 0,
+      feedbackMaterials, smoothedSpeed: 0, gait: 'walk', aura, buffAuras, label };
   }
   private createStructure(s: Structure, level: number): StructureView {
     const root = new THREE.Group(); root.userData.id = s.id; root.userData.shadowClass = 'building'; root.position.set(s.x, 0.24, s.z);
@@ -397,7 +488,21 @@ export class Battlefield {
     const runDuration = locomotionClipDuration(modelSpec.asset, 'Running_A');
     v.walkPhase += traveled * locomotionCyclePhaseRate(runReferenceSpeed, runDuration);
     if (u.attackTimer > v.lastTimer + 0.1) v.attackUntil = w.time + (modelSpec.attackDuration ?? 0.36);
-    if (u.hp < v.lastHp - 0.01) v.hitUntil = w.time + 0.18;
+    if (u.hp < v.lastHp - 0.01) {
+      v.hitStarted = w.time; v.hitUntil = w.time + HIT_FEEDBACK_DURATION;
+      let source: Unit | undefined;
+      for (let i = w.effects.length - 1; i >= 0; i--) {
+        const effect = w.effects[i];
+        if (effect.target === u.id && effect.source !== undefined && (effect.kind === 'melee' || effect.kind === 'impact')) {
+          source = w.units.find(candidate => candidate.id === effect.source);
+          if (source) break;
+        }
+      }
+      let dx = source ? u.x - source.x : -Math.sin(u.facing), dz = source ? u.z - source.z : -Math.cos(u.facing);
+      const length = Math.hypot(dx, dz);
+      if (length > 0.001) { v.knockbackX = dx / length; v.knockbackZ = dz / length; }
+      else { v.knockbackX = -Math.sin(u.facing); v.knockbackZ = -Math.cos(u.facing); }
+    }
     v.lastX = u.x; v.lastZ = u.z; v.lastTimer = u.attackTimer; v.lastHp = u.hp;
     const rig = v.rig;
     if (!rig) return;
@@ -459,10 +564,29 @@ export class Battlefield {
       });
       v.aura!.rotation.y = -u.facing;
     }
+    if (modelSpec.type === 'character') {
+      const displacement = knockbackOffset(w.time - v.hitStarted, KNOCKBACK_DURATION, KNOCKBACK_DISTANCE);
+      v.root.position.x = u.x + v.knockbackX * displacement;
+      v.root.position.z = u.z + v.knockbackZ * displacement;
+    }
   }
   render(w: World, selected: ReadonlySet<number>, cursorTarget?: number, selectedTerritorySite?: number | null) {
     this.camera.updateMatrixWorld();
     this.frustumMatrix.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse); this.frustum.setFromProjectionMatrix(this.frustumMatrix);
+    const damageNow = performance.now() / 1000;
+    advanceDamageNumbers(this.damageNumberState, damageNow);
+    const viewerTeam = w.localPlayer ?? 0;
+    const viewerAlliance = w.players[viewerTeam]?.alliance;
+    for (const u of w.units) {
+      this.damageVisibilityPoint.set(u.x, 1, u.z).project(this.camera);
+      const visible = this.damageVisibilityPoint.z >= -1 && this.damageVisibilityPoint.z <= 1
+        && this.damageVisibilityPoint.x >= -1 && this.damageVisibilityPoint.x <= 1
+        && this.damageVisibilityPoint.y >= -1 && this.damageVisibilityPoint.y <= 1;
+      const view = this.views.get(u.id);
+      const height = (view?.root.position.y ?? 0.24) + (view?.bar.position.y ?? 3) + 0.65;
+      const relation = viewerAlliance === undefined ? (u.team === viewerTeam ? 'friendly' : 'enemy') : w.players[u.team]?.alliance === viewerAlliance ? 'friendly' : 'enemy';
+      observeDamage(this.damageNumberState, u.id, u.hp, u.x, u.z, height, relation, visible, damageNow);
+    }
     if (++this.decorFrame % 8 === 0) {
       if (this.gltfDecor) for (const child of this.gltfDecor.children) child.visible = child.position.distanceTo(this.focus) <= QUALITY[this.quality].decorDistance;
     }
@@ -495,20 +619,50 @@ export class Battlefield {
     const living = w.units.filter(u => u.hp > 0);
     const ids = new Set(living.map(u => u.id));
     for (const [id, v] of this.views) if (!ids.has(id)) {
-      if (v.rig?.actions?.has('Death_A')) {
-        blendClip(v.rig.actions, v.rig.activeClip, 'Death_A', animationBlendDuration(animationBlendState(v.rig.activeClip ?? 'Idle'), 'death'), true); v.rig.activeClip = 'Death_A'; v.rig.mixer?.update(0);
+      const deadUnit = w.units.find(unit => unit.id === id);
+      if (deadUnit) {
+        v.root.position.x = deadUnit.x; v.root.position.z = deadUnit.z; v.root.rotation.y = deadUnit.facing;
+        v.root.position.y = deadUnit.garrison !== undefined ? 6.76 : 0.24;
       }
-      if (v.rig?.horseActions?.has('Death')) {
-        blendClip(v.rig.horseActions, v.rig.horseActiveClip, 'Death', animationBlendDuration(animationBlendState(v.rig.horseActiveClip ?? 'Idle'), 'death'), true); v.rig.horseActiveClip = 'Death'; v.rig.horseMixer?.update(0);
-      }
+      const death = deathPresentation(v.kind, !!v.rig?.actions?.has('Death_A'), !!v.rig?.horseActions?.has('Death'));
+      if (death.character && v.rig?.actions) {
+        blendClip(v.rig.actions, v.rig.activeClip, death.character, animationBlendDuration(animationBlendState(v.rig.activeClip ?? 'Idle'), 'death'), true); v.rig.activeClip = death.character; v.rig.mixer?.update(0);
+      } else v.rig?.mixer?.stopAllAction();
+      if (death.horse && v.rig?.horseActions) {
+        blendClip(v.rig.horseActions, v.rig.horseActiveClip, death.horse, animationBlendDuration(animationBlendState(v.rig.horseActiveClip ?? 'Idle'), 'death'), true); v.rig.horseActiveClip = death.horse; v.rig.horseMixer?.update(0);
+      } else v.rig?.horseMixer?.stopAllAction();
       v.ring.visible = false; v.bar.visible = false; if (v.aura) v.aura.visible = false;
-      this.deaths.push({ root: v.root, start: w.time, until: w.time + 1.5, ring: v.ring.material as THREE.Material, fill: v.fill.material as THREE.Material, aura: v.buffAuras?.map(a => a.ring.material as THREE.Material) ?? [], mixer: v.rig?.mixer, horseMixer: v.rig?.horseMixer }); this.views.delete(id);
+      const fadeMaterials: THREE.Material[] = [], seen = new Set<THREE.Material>();
+      v.root.traverse(object => {
+        if (!(object instanceof THREE.Mesh)) return;
+        const materials = Array.isArray(object.material) ? object.material : [object.material];
+        for (const material of materials) if (material.userData.ownedRuntimeMaterial && !material.userData.sharedRuntimeMaterial && !seen.has(material)) {
+          seen.add(material); fadeMaterials.push(material);
+          material.userData.corpseOpacity ??= material.opacity;
+          material.transparent = true; material.depthWrite = false; material.needsUpdate = true;
+        }
+      });
+      const clipDuration = Math.max(death.character ? v.rig?.actions?.get(death.character)?.getClip().duration ?? 0 : 0,
+        death.horse ? v.rig?.horseActions?.get(death.horse)?.getClip().duration ?? 0 : 0, death.toppleBoss ? 0.8 : 0.6);
+      const fadeStart = w.time + clipDuration, corpse: DeathView = { root: v.root, rootY: v.root.position.y, start: w.time, fadeStart, until: fadeStart + 0.8, lastMixerUpdate: w.time,
+        ring: v.ring.material as THREE.Material, fill: v.fill.material as THREE.Material,
+        aura: v.buffAuras?.map(a => a.ring.material as THREE.Material) ?? [], fadeMaterials, mixer: v.rig?.mixer, horseMixer: v.rig?.horseMixer, toppleBoss: death.toppleBoss };
+      const overflow = corpseOverflowCount(this.deaths.length + 1, MAX_CORPSES);
+      for (let count = 0; count < overflow; count++) { const oldest = this.deaths.shift(); if (oldest) this.disposeDeath(oldest); }
+      this.deaths.push(corpse); this.views.delete(id);
     }
     for (let i = this.deaths.length - 1; i >= 0; i--) {
-      const d = this.deaths[i], t = clamp((w.time - d.start) / 1.5, 0, 1);
-      d.mixer?.update(1 / 60); d.horseMixer?.update(1 / 60);
-      d.root.scale.setScalar(1 - t * 0.15); d.root.position.y = 0.24 - t * 0.7;
-      if (w.time >= d.until) { this.scene.remove(d.root); this.art.disposeObject(d.root); d.ring.dispose(); d.fill.dispose(); d.aura.forEach(m => m.dispose()); this.deaths.splice(i, 1); }
+      const d = this.deaths[i], topple = d.toppleBoss ? clamp((w.time - d.start) / 0.8, 0, 1) : 0;
+      if (d.toppleBoss) d.root.rotation.z = topple * 1.25;
+      const distance = d.root.position.distanceTo(this.camera.position), interval = distance > 150 ? (1 / 60) / QUALITY[this.quality].distantAnimationRate : 1 / 60;
+      const mixerDelta = clamp(w.time - d.lastMixerUpdate, 0, 0.1);
+      if (mixerDelta >= interval) { d.mixer?.update(mixerDelta); d.horseMixer?.update(mixerDelta); d.lastMixerUpdate = w.time; }
+      const t = clamp((w.time - d.fadeStart) / (d.until - d.fadeStart), 0, 1);
+      if (t > 0) {
+        d.root.scale.setScalar(1 - t * 0.15); d.root.position.y = d.rootY - t * 0.7;
+        for (const material of d.fadeMaterials) material.opacity = material.userData.corpseOpacity * (1 - t);
+      }
+      if (w.time >= d.until) { this.disposeDeath(d); this.deaths.splice(i, 1); }
     }
     for (const u of living) {
       let v = this.views.get(u.id);
@@ -530,7 +684,6 @@ export class Battlefield {
       if (!visible && !staticUnit) continue;
       v.ring.visible = selected.has(u.id) || u.id === cursorTarget;
       this.setSelectionLift(v.root, selected.has(u.id));
-      setOrderTargetFlash(v.root, selected.has(u.id), targetFlashIntensity(this.orderMarkerState, u.id));
       (v.ring.material as THREE.MeshBasicMaterial).color.set(u.id === cursorTarget ? '#ff9a6a' : '#c8ff7a');
       this.inverseRotation.copy(v.root.quaternion).invert();
       v.bar.quaternion.copy(this.inverseRotation.multiply(this.camera.quaternion));
@@ -541,6 +694,8 @@ export class Battlefield {
       v.bar.visible = selected.has(u.id) || u.id === cursorTarget || ratio < 0.995 || hasUnitFlag(u.kind, 'hero') || hasUnitFlag(u.kind, 'boss') || hasUnitFlag(u.kind, 'keep');
       (v.fill.material as THREE.MeshBasicMaterial).color.set(w.time < v.hitUntil ? '#fff5d0' : ratio < 0.25 ? '#f47d5c' : ratio < 0.55 ? '#f7c861' : '#9bdc58');
       this.animateUnit(v, u, w);
+      setOrderTargetFlash(v.root, selected.has(u.id), targetFlashIntensity(this.orderMarkerState, u.id),
+        hitFlashIntensity(w.time - v.hitStarted, HIT_FEEDBACK_DURATION), v.feedbackMaterials);
     }
     const liveEffects = new Set(w.effects);
     for (const [e, v] of this.effects) if (!liveEffects.has(e)) { this.scene.remove(v.root); this.effectArt.dispose(v); this.effects.delete(e); }
@@ -548,11 +703,12 @@ export class Battlefield {
       let v = this.effects.get(e);
       if (!v) {
         v = this.effectArt.create(e); this.scene.add(v.root); this.effects.set(e, v);
-        if (e.source !== undefined) { const source = this.views.get(e.source); if (source) { const sourceUnit = w.units.find(u => u.id === e.source), sourceDefinition = sourceUnit && unitDefinition(sourceUnit.kind); source.attackUntil = w.time + (e.kind === 'boss-warning' ? 1 : e.kind === 'boss-smash' ? 1.1 : sourceDefinition?.flags.boss ? sourceDefinition.model.attackDuration ?? 0.55 : 0.36); source.attackKind = e.kind; } }
+        if (e.source !== undefined && e.kind !== 'impact') { const source = this.views.get(e.source); if (source) { const sourceUnit = w.units.find(u => u.id === e.source), sourceDefinition = sourceUnit && unitDefinition(sourceUnit.kind); source.attackUntil = w.time + (e.kind === 'boss-warning' ? 1 : e.kind === 'boss-smash' ? 1.1 : sourceDefinition?.model.attackDuration ?? 0.36); source.attackKind = e.kind; } }
       }
-      this.effectArt.update(v, e);
+      this.effectArt.update(v, e, w);
     }
     this.syncOrderMarkers();
+    this.renderDamageNumbers();
     this.renderer.render(this.scene, this.camera);
   }
 }

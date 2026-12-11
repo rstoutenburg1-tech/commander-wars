@@ -4,7 +4,7 @@ import { abilityDefinitions, type Ability, cast } from '../src/game/abilities';
 import { type Kind } from '../src/game/units';
 import { MAPS } from '../src/game/maps';
 const MAP = MAPS.default;
-import { stepCombat } from '../src/game/combat';
+import { meleeHitDelay, stepCombat } from '../src/game/combat';
 import { gatePosition, garrisonUnit } from '../src/game/structures';
 import { distance, stepObjectives, step, createWorld, spawn } from '../src/game/core';
 
@@ -82,12 +82,22 @@ test('basic combat emits melee strikes, arrows and musket shots from actual atta
     if (c.style) w.players[0].combatStyle = c.style;
     const hp = target.hp;
     stepCombat(w, .05);
-    assert.ok(target.hp < hp, `${c.kind}/${c.style ?? 'default'} must actually deal damage`);
     const effect = w.effects.find(e => e.source === attacker.id && e.target === target.id)!;
     assert.ok(effect); assert.equal(effect.kind, c.effect);
     assert.deepEqual(effect.to, { x: c.separation, z: 0 });
     assert.equal(effect.height, 0); assert.equal(effect.toHeight, 0);
     assert.equal(effect.life, effect.duration); assert.ok(effect.duration! > 0);
+    if (c.effect === 'melee') {
+      assert.equal(target.hp, hp, `${c.kind}/${c.style ?? 'default'} should start its swing before damage`);
+      assert.equal(attacker.attackTimer, attacker.cooldown, 'the existing cooldown still starts with the swing');
+      stepCombat(w, meleeHitDelay(c.kind));
+      assert.ok(target.hp < hp, `${c.kind}/${c.style ?? 'default'} should deal melee damage at its hit frame`);
+    }
+    else {
+      assert.equal(target.hp, hp, `${c.kind}/${c.style ?? 'default'} should wait for projectile impact`);
+      stepCombat(w, effect.flightTime!);
+      assert.ok(target.hp < hp, `${c.kind}/${c.style ?? 'default'} should deal damage at projectile impact`);
+    }
     w.effects = []; stepCombat(w, .05);
     assert.equal(w.effects.filter(e => e.source === attacker.id).length, 0, 'cooldown must prevent duplicate swing/projectile events');
   }
@@ -100,6 +110,8 @@ test('charged cavalry creates an impact event as well as its melee strike', () =
   attacker.order = 'attack'; attacker.target = target.id; attacker.travel = 10;
   const hp = target.hp, cohesion = w.regiments.find(r => r.team === 1 && r.index === target.regiment)!.cohesion;
   stepCombat(w, .05);
+  assert.equal(target.hp, hp, 'the cavalry swing must show before charge damage lands');
+  stepCombat(w, meleeHitDelay(attacker.kind));
   assert.ok(hp - target.hp > attacker.damage * 2);
   assert.ok(w.regiments.find(r => r.team === 1 && r.index === target.regiment)!.cohesion < cohesion);
   const impact = w.effects.find(e => e.kind === 'charge')!;
@@ -122,11 +134,13 @@ test('tower projectiles preserve elevated origin and destination heights', () =>
     attacker.order = 'attack'; attacker.target = target.id; target.attackTimer = 100;
     const hp = target.hp;
     stepCombat(w, .05);
-    assert.ok(target.hp < hp);
     const effect = w.effects.find(e => e.source === attacker.id && e.target === target.id)!;
     assert.ok(effect); assert.equal(effect.kind, elevatedShooter ? 'arrow' : 'shot');
     assert.equal(effect.height, elevatedShooter ? 6.5 : 0);
     assert.equal(effect.toHeight, elevatedShooter ? 0 : 6.5);
+    assert.equal(target.hp, hp);
+    stepCombat(w, effect.flightTime!);
+    assert.ok(target.hp < hp);
   }
 });
 

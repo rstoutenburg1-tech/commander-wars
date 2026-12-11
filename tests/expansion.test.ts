@@ -7,7 +7,7 @@ const MAP = MAPS.default;
 import { equipItem, grantItem, unequipItem, buyItem, buyConsumable, sellItem, startCraft, trainHero } from '../src/game/items';
 import { abilityRank, cast, learnedAbilities, trainSkill, skillPoints, grantLevelPoints } from '../src/game/abilities';
 import { maxMana } from '../src/game/units';
-import { damageUnit, stepCombat, gatherArmy, stepRegiments } from '../src/game/combat';
+import { damageUnit, meleeHitDelay, stepCombat, gatherArmy, stepRegiments } from '../src/game/combat';
 test('equipment slots apply real bonuses, replace gear without stacking, and unequip cleanly', () => {
   const w = createWorld(), p = w.players[0], h = w.units.find(u => u.team === 0 && u.kind === 'hero')!;
   const base = h.meleeDamage; grantItem(w, 0, 'sword'); assert.equal(h.meleeDamage, base + 40);
@@ -44,7 +44,11 @@ test('hero close attacks deal three times basic ranged damage', () => {
   const dealt = (x: number, style: 'melee' | 'ranged') => {
     const w = createWorld(), h = w.units.find(u => u.team === 0 && u.kind === 'hero')!, enemy = w.units.find(u => u.team === 1 && u.kind === 'footman')!;
     w.units = [h, enemy]; h.x = 0; h.z = 0; enemy.x = x; enemy.z = 0; h.target = enemy.id; h.order = 'attack'; w.players[0].combatStyle = style;
-    const hp = enemy.hp; stepCombat(w, 0.05); return hp - enemy.hp;
+    const hp = enemy.hp; stepCombat(w, 0.05);
+    const hit = w.projectileHits.find(pending => pending.target === enemy.id);
+    if (hit) stepCombat(w, hit.remaining);
+    if (w.meleeHits.some(pending => pending.target === enemy.id)) stepCombat(w, meleeHitDelay(h.kind));
+    return hp - enemy.hp;
   };
   assert.equal(dealt(1.8, 'melee'), 135); assert.equal(dealt(5, 'ranged'), 45);
 });
@@ -68,7 +72,7 @@ test('automatic engagement resumes once a plain move reaches its destination', (
 test('paid command training buffs nearby troops and the hero march toggle controls actual speed', () => {
   const w = createWorld(), p = w.players[0], h = w.units.find(u => u.team === 0 && u.kind === 'hero')!, a = w.units.find(u => u.team === 0 && u.kind === 'footman')!, b = spawn(w, 1, 'footman', { x: 2, z: 0 });
   w.units = [h, a, b]; Object.assign(h, { x: -5, z: 0, order: 'hold', goal: { x: -5, z: 0 } }); Object.assign(a, { x: 0, z: 0, target: b.id, order: 'attack' }); b.facing = Math.PI; b.attackTimer = 100; w.regiments.find(r => r.team === 1 && r.index === 0)!.facing = Math.PI;
-  p.gold = 1000; p.ore = 1000; assert.equal(trainHero(w, 'command'), true); const hp = b.hp; stepCombat(w, .05); assert.ok(Math.abs(hp - b.hp - a.damage * 1.05) < .001);
+  p.gold = 1000; p.ore = 1000; assert.equal(trainHero(w, 'command'), true); const hp = b.hp; stepCombat(w, .05); stepCombat(w, meleeHitDelay(a.kind)); assert.ok(Math.abs(hp - b.hp - a.damage * 1.05) < .001);
   w.units = [h, a]; Object.assign(h, { x: 0, z: 0, order: 'move', goal: { x: 20, z: 0 } }); Object.assign(a, { x: -8, z: 0, goal: { x: -8, z: 0 }, order: 'hold', target: undefined }); w.regiments[0].movement = 'follow';
   p.marchWithArmy = true; stepCombat(w, .05); const march = h.x;
   h.x = 0; p.marchWithArmy = false; stepCombat(w, .05); assert.ok(h.x > march * 1.5);

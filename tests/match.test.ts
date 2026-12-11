@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createWorld, spawn, allied, enemies, defaultSettings, validateSettings, localPlayer, step } from '../src/game/core';
 import { homeStructure } from '../src/game/structures';
 import { BALANCES } from '../src/game/balance';
-import { damageUnit, kill, stepCombat } from '../src/game/combat';
+import { damageUnit, kill, meleeHitDelay, stepCombat } from '../src/game/combat';
 import { cast } from '../src/game/abilities';
 import { stepAI } from '../src/game/ai';
 import { useSupport, supportReason } from '../src/game/economy';
@@ -50,7 +50,7 @@ test('allied direct damage, kills and exact or automatic attack targets are reje
   assert.equal(ally.hp, hp); assert.equal(hero.hp, hero.maxHp); assert.equal(w.players[0].gold, gold); assert.equal(w.players[1].respawn, 0);
   assert.equal(hero.autoTarget, undefined);
   const enemy = spawn(w, 2, 'hero', { x: 0, z: 28 }); enemy.attackTimer = 100;
-  stepCombat(w, .05); assert.ok(enemy.hp < enemy.maxHp); assert.equal(hero.autoTarget, enemy.id);
+  stepCombat(w, .05); stepCombat(w, meleeHitDelay(hero.kind)); assert.ok(enemy.hp < enemy.maxHp); assert.equal(hero.autoTarget, enemy.id);
 });
 
 test('cleave excludes allied seats while ultimate and supplies heal nearby teammates', () => {
@@ -79,6 +79,7 @@ test('allied timed combat auras work across seats and do not stack', () => {
   w.players[0].skills.warcry = 1; w.players[0].auraTimers.warcry = 10;
   ally.target = attacker.id; attacker.attackTimer = 100; hero0.attackTimer = hero1.attackTimer = 100;
   ally.x = attacker.x - 1; const targetHp = attacker.hp; stepCombat(w, .05);
+  stepCombat(w, meleeHitDelay(ally.kind));
   assert.ok(attacker.hp < targetHp - ally.damage); assert.ok(ally.attackTimer < ally.cooldown);
 });
 

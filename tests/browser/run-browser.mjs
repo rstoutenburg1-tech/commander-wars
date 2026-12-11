@@ -58,7 +58,7 @@ try {
   }
   if (!ready) throw new Error('Vite preview did not become ready within 20 seconds');
 
-  const tests = spawnSync(process.execPath, ['--test', 'tests/browser/selection.browser.mjs'], {
+  const tests = spawnSync(process.execPath, ['--test', 'tests/browser/selection.browser.mjs', 'tests/browser/damage-numbers.browser.mjs'], {
     stdio: 'inherit',
     windowsHide: true,
     env: { ...process.env, CW_BROWSER_BASE_URL: baseUrl },

@@ -8,6 +8,7 @@ import { stepGates } from '../structures';
 import { beginNavigationTick, endNavigationTick } from './navigation';
 export function step(w: World, dt: number) {
   if (w.paused || w.winner !== null) return;
+  const effectsAtStart = new Set(w.effects);
   w.time += dt;
   stepEconomy(w, dt);
   stepGates(w, dt);
@@ -21,5 +22,8 @@ export function step(w: World, dt: number) {
   }
   progressHero(w, dt);
   stepObjectives(w, dt);
-  w.effects = w.effects.filter(e => (e.life -= dt) > 0);
+  w.effects = w.effects.filter(e => {
+    const projectileVisual = e.kind === 'arrow' || e.kind === 'shot' || e.kind === 'impact';
+    return projectileVisual && !effectsAtStart.has(e) || (e.life -= dt) > 0;
+  });
 }

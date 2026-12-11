@@ -56,10 +56,13 @@ export class SnapshotPlayback {
     const t = span > 0 ? Math.max(0, Math.min(1, (this.time - before.time) / span)) : 1;
     const units = world.units.map(unit => {
       const a = before.units.get(unit.id), b = after.units.get(unit.id);
+      const hp = a?.hp ?? unit.hp;
+      const attackTimer = a?.attackTimer ?? unit.attackTimer;
       // Real teleports (including tower mounting) must not slide through terrain.
-      if (!a || !b || a.garrison !== b.garrison || Math.hypot(b.x - a.x, b.z - a.z) > Math.max(3, unit.speed * span * 3)) return unit;
+      if (!a || !b || a.garrison !== b.garrison || Math.hypot(b.x - a.x, b.z - a.z) > Math.max(3, unit.speed * span * 3))
+        return hp === unit.hp && attackTimer === unit.attackTimer ? unit : { ...unit, hp, attackTimer };
       const angle = Math.atan2(Math.sin(b.facing - a.facing), Math.cos(b.facing - a.facing));
-      return { ...unit, x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, facing: a.facing + angle * t };
+      return { ...unit, hp, attackTimer, x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, facing: a.facing + angle * t };
     });
     const effects: Effect[] = [];
     for (const [id, entry] of this.effects) {

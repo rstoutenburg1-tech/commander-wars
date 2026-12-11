@@ -2,6 +2,7 @@ import type { Order, Point, Unit, World } from './types';
 import { hasUnitFlag, isArmyUnit, isTroopDefinition } from '../units';
 import { leaveTower } from '../structures';
 import { centroid, troopFormationSlots, updateRegimentGoals } from '../combat';
+import { copyPoint } from './math';
 import { clearRoute, projectWalkable } from './navigation';
 import { enemies, localPlayer } from './match';
 import type { MovementGroup } from './types';
@@ -23,13 +24,13 @@ function createMovementGroup(w: World, troops: readonly Unit[], goal: Point) {
   const id = Math.max(0, ...w.movementGroups.map(group => group.id)) + 1;
   for (const troop of troops) {
     const slot = slots.get(troop.id)!;
-    slotData[troop.id] = { ...slot };
+    slotData[troop.id] = copyPoint(slot);
     troop.movementGroup = id; troop.marchProgress = undefined; troop.navigationStuck = undefined;
     troop.goal = projectWalkable({ x: goal.x + slot.x, z: goal.z + slot.z }, w.map, w.structures, w.units, troop);
     clearRoute(troop);
   }
   const group: MovementGroup = {
-    id, team: troops[0].team, memberIds: troops.map(unit => unit.id), anchor, goal: { ...goal }, facing,
+    id, team: troops[0].team, memberIds: troops.map(unit => unit.id), anchor: copyPoint(anchor), goal: copyPoint(goal), facing,
     slots: slotData, points: [], signature: '', navigationSignature: '',
   };
   w.movementGroups.push(group);
@@ -50,7 +51,7 @@ export function commandRegiment(w: World, team: number, index: number, order: Or
   if (order === 'retreat') r.goal = { ...w.map.territories[team].rally };
   if (order !== 'hold' && order !== 'follow') r.facing = Math.atan2(r.goal.x - r.anchor.x, r.goal.z - r.anchor.z);
   for (const u of troops) {
-    u.tactical = false; u.order = order; u.target = target; u.autoTarget = undefined; u.navigationStuck = undefined; u.marchProgress = undefined; clearRoute(u);
+    u.tactical = false; u.order = order; u.target = target; u.autoTarget = undefined; u.autoTargetAnchor = undefined; u.reacquireAfter = undefined; u.navigationStuck = undefined; u.marchProgress = undefined; clearRoute(u);
     if (order === 'hold') u.goal = { x: u.x, z: u.z };
   }
   updateRegimentGoals(w, r);
@@ -78,7 +79,7 @@ export function command(w: World, ids: Set<number>, order: Order, point?: Point,
     const hero = hasUnitFlag(u.kind, 'hero');
     if (!hero && fullRegiments.has(u.regiment)) return;
     u.tactical = true;
-    u.order = order; u.target = target; u.autoTarget = undefined; u.navigationStuck = undefined; u.marchProgress = undefined; clearRoute(u);
+    u.order = order; u.target = target; u.autoTarget = undefined; u.autoTargetAnchor = undefined; u.reacquireAfter = undefined; u.navigationStuck = undefined; u.marchProgress = undefined; clearRoute(u);
     if (point) {
       const r = w.regiments.find(r => r.team === u.team && r.index === u.regiment);
       const offset = hero ? { x: 0, z: 0 } : slots.get(r?.formation ?? 'line')!.get(u.id)!;
@@ -102,7 +103,7 @@ export function rejoinRegiment(w: World, team: number, ids: ReadonlySet<number>)
   for (const u of troops) {
     const r = w.regiments.find(r => r.team === team && r.index === u.regiment);
     if (!r) continue;
-    u.tactical = false; u.order = r.movement; u.target = r.target; u.autoTarget = undefined; clearRoute(u);
+    u.tactical = false; u.order = r.movement; u.target = r.target; u.autoTarget = undefined; u.autoTargetAnchor = undefined; u.reacquireAfter = undefined; clearRoute(u);
   }
   for (const index of new Set(troops.map(u => u.regiment))) {
     const r = w.regiments.find(r => r.team === team && r.index === index);

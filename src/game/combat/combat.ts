@@ -1,10 +1,12 @@
-import { TEAMS, clamp, clearRoute, compactSignature, distance, navigationSignature, notify, projectWalkable, route, spawn, walkable, allied, enemies, localPlayer, updateVictory, type Point, type Regiment, type World, type Unit } from '../core';
+import { TEAMS, clamp, clearRoute, compactSignature, copyPoint, distance, navigationSignature, notify, projectWalkable, route, spawn, walkable, allied, enemies, localPlayer, updateVictory, type Point, type Regiment, type World, type Unit } from '../core';
 import type { Priority } from './target-priorities';
 import { isTroopDefinition, refreshStats, hasUnitFlag, isRangedTroopDefinition, isStructureUnit, statsFor, unitDefinition } from '../units';
 import { inMerchantZone, equipmentBonuses } from '../items';
 import { blockingGate, moveWithGates, leaveTower, captureTerritory } from '../structures';
 import { skillDefinition, dispatchSkillHooks, type AuraTickResult } from '../abilities';
 import { regimentTroops, troopFormationSlots } from './regiment-movement';
+import { PROJECTILE_IMPACT_DURATION, projectileTiming } from './projectiles';
+import { meleeHitDelay } from './melee';
 
 function activeAura(w: World, unit: Unit, modifier: 'movement' | 'attackSpeed' | 'attackDamage'): AuraTickResult | undefined {
   const active: AuraTickResult[] = [];
@@ -87,6 +89,7 @@ export function kill(w: World, victim: Unit, attacker: Unit) {
 }
 
 interface UnitSpatialHash { cellSize: number; cells: Map<string, Unit[]>; radii: Map<number, number> }
+interface TargetSpatialHash { cellSize: number; cells: Map<string, Unit[]>; maxRadius: number; keys: Map<number, string> }
 function cellKey(x: number, z: number, size: number) { return `${Math.floor(x / size)},${Math.floor(z / size)}`; }
 function separationCellSize(w: World, units: readonly Unit[]) {
   const factor = w.balance.tuning.steering.separationDistanceFactor;
@@ -111,6 +114,47 @@ function unitSpatialHash(w: World, units: readonly Unit[]): UnitSpatialHash {
     if (cell) cell.push(unit); else cells.set(key, [unit]);
   }
   return { cellSize, cells, radii };
+}
+function targetSpatialHash(w: World, units: readonly Unit[]): TargetSpatialHash {
+  const tune = w.balance.tuning.combat;
+  let maxRadius = 0, maxWeaponRange = 0;
+  for (const unit of units) {
+    maxRadius = Math.max(maxRadius, statsFor(w, unit.kind).radius);
+    maxWeaponRange = Math.max(maxWeaponRange, unit.range + w.balance.gates.rangeBonus + tune.garrisonAwarenessBonus, unit.range + tune.holdAwarenessBonus);
+  }
+  const maxDoctrineAggro = Math.max(...Object.values(w.balance.doctrine).map(doctrine => doctrine.aggro));
+  const maxAcquireRange = Math.max(maxWeaponRange, Math.max(maxDoctrineAggro, tune.defaultAwareness, tune.bossAwareness, maxWeaponRange) + tune.acquireRangeMargin);
+  const cellSize = Math.max(1, (maxAcquireRange + maxRadius) / 2);
+  const cells = new Map<string, Unit[]>();
+  const keys = new Map<number, string>();
+  for (const unit of units) {
+    const key = cellKey(unit.x, unit.z, cellSize), cell = cells.get(key);
+    if (cell) cell.push(unit); else cells.set(key, [unit]);
+    keys.set(unit.id, key);
+  }
+  return { cellSize, cells, maxRadius, keys };
+}
+function updateTargetSpatialHash(hash: TargetSpatialHash, unit: Unit) {
+  const previous = hash.keys.get(unit.id), next = cellKey(unit.x, unit.z, hash.cellSize);
+  if (previous === next) return;
+  const oldCell = previous === undefined ? undefined : hash.cells.get(previous);
+  if (oldCell) {
+    const index = oldCell.findIndex(candidate => candidate.id === unit.id);
+    if (index >= 0) oldCell.splice(index, 1);
+    if (!oldCell.length) hash.cells.delete(previous!);
+  }
+  const nextCell = hash.cells.get(next);
+  if (nextCell) nextCell.push(unit); else hash.cells.set(next, [unit]);
+  hash.keys.set(unit.id, next);
+}
+function visitTargetCandidates(hash: TargetSpatialHash, unit: Unit, range: number, visit: (target: Unit) => void) {
+  const reach = range + hash.maxRadius, size = hash.cellSize;
+  const minX = Math.floor((unit.x - reach) / size), maxX = Math.floor((unit.x + reach) / size);
+  const minZ = Math.floor((unit.z - reach) / size), maxZ = Math.floor((unit.z + reach) / size);
+  for (let cellZ = minZ; cellZ <= maxZ; cellZ++) for (let cellX = minX; cellX <= maxX; cellX++) {
+    const cell = hash.cells.get(`${cellX},${cellZ}`);
+    if (cell) for (const target of cell) visit(target);
+  }
 }
 function separationVector(w: World, unit: Unit, hash: UnitSpatialHash): Point {
   const tune = w.balance.tuning.steering;
@@ -190,7 +234,7 @@ function formationRouteShift(w: World, center: Point, normal: Point, offsets: re
   return best;
 }
 function formationAwareRoute(w: World, regiment: Pick<Regiment, 'anchor' | 'goal' | 'formation' | 'facing'>, troops: readonly Unit[]) {
-  const points = [{ ...regiment.anchor }, ...route(regiment.anchor, regiment.goal, w.map, w.structures, w.units)];
+  const points = [copyPoint(regiment.anchor), ...route(regiment.anchor, regiment.goal, w.map, w.structures, w.units).map(copyPoint)];
   if (points.length <= 2) return points;
   const adjusted = points.map(point => ({ ...point }));
   for (let index = 1; index < points.length - 1; index++) {
@@ -213,7 +257,7 @@ function reformSlotAssignment(troops: readonly Unit[], destinations?: ReadonlyMa
     for (const pair of pairs) {
       if (assignedUnits.has(pair.unitIndex) || assignedSlots.has(pair.slotIndex)) continue;
       assignedUnits.add(pair.unitIndex); assignedSlots.add(pair.slotIndex);
-      slots[members[pair.unitIndex].id] = { ...(destinations?.get(members[pair.slotIndex].id) ?? members[pair.slotIndex].goal) };
+      slots[members[pair.unitIndex].id] = copyPoint(destinations?.get(members[pair.slotIndex].id) ?? members[pair.slotIndex].goal);
       if (assignedUnits.size === members.length) break;
     }
   }
@@ -234,10 +278,10 @@ function regimentMarchGoals(w: World, navSignature: string) {
         return distance(troop, { x: regiment.anchor.x + slot.x, z: regiment.anchor.z + slot.z });
       }));
       const individual = spread > w.balance.tuning.steering.formationRouteSpreadTolerance;
-      const points = individual ? [] : formationAwareRoute(w, regiment, troops);
-      if (!individual && points.length === 1) points.push({ ...regiment.goal });
+      const points = individual ? [] : formationAwareRoute(w, regiment, troops).map(copyPoint);
+      if (!individual && points.length === 1) points.push(copyPoint(regiment.goal));
       const signature = `${navSignature}.${compactSignature(`${regiment.goal.x},${regiment.goal.z}|${formationSignature}`)}`;
-      march = regiment.march = { goal: { ...regiment.goal }, points, signature, navigationSignature: navSignature, formationSignature, individual };
+      march = regiment.march = { goal: copyPoint(regiment.goal), points, signature, navigationSignature: navSignature, formationSignature, individual };
     }
     if (march.individual) continue;
     const lengths = pathLengths(march.points), total = lengths.at(-1) ?? 0;
@@ -283,8 +327,8 @@ function movementGroupGoals(w: World, navSignature: string) {
     }
     if (group.navigationSignature !== navSignature || !group.points.length) {
       const routeDefinition = { anchor: group.anchor, goal: group.goal, formation: 'line' as const, facing: group.facing };
-      group.points = formationAwareRoute(w, routeDefinition, troops);
-      if (group.points.length === 1) group.points.push({ ...group.goal });
+      group.points = formationAwareRoute(w, routeDefinition, troops).map(copyPoint);
+      if (group.points.length === 1) group.points.push(copyPoint(group.goal));
       group.signature = `${navSignature}.${compactSignature(`${group.goal.x},${group.goal.z}`)}`;
       group.navigationSignature = navSignature;
       for (const troop of troops) { troop.marchProgress = undefined; clearRoute(troop); }
@@ -322,7 +366,42 @@ function movementGroupGoals(w: World, navSignature: string) {
 }
 
 export function stepCombat(w: World, dt: number) {
+  const unitById = new Map(w.units.map(unit => [unit.id, unit]));
+  const dueHits = [] as typeof w.projectileHits;
+  const pendingHits = [] as typeof w.projectileHits;
+  for (const hit of w.projectileHits) {
+    hit.remaining -= dt;
+    if (hit.remaining <= 1e-9) dueHits.push(hit); else pendingHits.push(hit);
+  }
+  w.projectileHits = pendingHits;
+  for (const hit of dueHits) {
+    const effect = w.effects.find(candidate => candidate.projectileId === hit.projectileId);
+    const source = hit.attacker, target = unitById.get(hit.target);
+    const point = target?.hp && target.hp > 0 ? target : effect?.to ?? { x: 0, z: 0 };
+    const height = target?.hp && target.hp > 0 ? target.garrison !== undefined ? 6.5 : 0 : effect?.toHeight ?? 0;
+    if (source && target?.hp && target.hp > 0) damageUnit(w, target, source, hit.damage);
+    w.effects.push({ x: point.x, z: point.z, height, life: PROJECTILE_IMPACT_DURATION, duration: PROJECTILE_IMPACT_DURATION,
+      radius: 0.65, color: effect?.color ?? TEAMS[source?.team ?? 0]?.color ?? '#ffc872', kind: 'impact',
+      projectileId: hit.projectileId, source: hit.attacker.id, target: hit.target });
+  }
+  let meleePending = 0;
+  for (let i = 0; i < w.meleeHits.length; i++) {
+    const hit = w.meleeHits[i];
+    hit.remaining -= dt;
+    if (hit.remaining > 1e-9) { w.meleeHits[meleePending++] = hit; continue; }
+    const attacker = unitById.get(hit.attacker), target = unitById.get(hit.target);
+    if (attacker?.hp && attacker.hp > 0 && target?.hp && target.hp > 0 && distance(attacker, target) - statsFor(w, target.kind).radius <= hit.reach + 1e-6) {
+      damageUnit(w, target, attacker, hit.damage);
+      if (hit.chargeCohesionLoss) {
+        const defender = w.regiments.find(regiment => regiment.team === target.team && regiment.index === target.regiment);
+        if (defender) defender.cohesion = clamp(defender.cohesion - hit.chargeCohesionLoss, 0, 100);
+      }
+    }
+  }
+  w.meleeHits.length = meleePending;
   const living = w.units.filter(u => u.hp > 0);
+  const heroByTeam = new Map(w.units.filter(unit => hasUnitFlag(unit.kind, 'hero')).map(unit => [unit.team, unit]));
+  const targetingHash = targetSpatialHash(w, living);
   const groupGoals = new Map<number, Point>();
   const hasMarchingRegiment = w.regiments.some(regiment => regiment.movement !== 'hold' && living.some(unit =>
     unit.team === regiment.team && unit.regiment === regiment.index && isTroopDefinition(unit.kind) &&
@@ -340,43 +419,59 @@ export function stepCombat(w: World, dt: number) {
     u.attackTimer = Math.max(0, u.attackTimer - dt);
     if (u.order === 'move' && distance(u, u.goal) < w.balance.tuning.formations.movingDestinationThreshold) u.order = 'advance';
     const r = isTroopDefinition(u.kind) ? w.regiments.find(r => r.team === u.team && r.index === u.regiment) : undefined;
-    // Attack-moving reinforcements can engage locally while traveling. Once in
-    // place, the destination slot defines their defended area.
-    const withinLeash = (t: Unit) => !r || u.tactical || distance(u, u.goal) > w.balance.cohesion.separationDistance && u.order !== 'hold' || distance(t, u.goal) <= w.balance.doctrine[r.engagement].leash + u.range;
-    const hero = w.units.find(h => h.team === u.team && hasUnitFlag(h.kind, 'hero'));
+    const hero = heroByTeam.get(u.team);
     const rally = activeAura(w, u, 'movement');
     const groundMelee = u.garrison === undefined && (definition.flags.hero ? w.players[u.team].combatStyle === 'melee' : u.range < w.balance.tuning.combat.meleeReach);
     const melee = definition.flags.hero && u.garrison === undefined && w.players[u.team].combatStyle === 'melee';
     const attackRange = melee ? w.balance.tuning.combat.meleeReach : u.range + (u.garrison !== undefined ? w.balance.gates.rangeBonus : 0);
+    const movingAnchor = r && u.order !== 'hold' && distance(u, u.goal) > w.balance.cohesion.separationDistance ? { x: u.x, z: u.z } : u.goal;
+    const withinLeash = (t: Unit) => !r || distance(u, t) - statsFor(w, t.kind).radius <= attackRange || distance(t, t.id === u.autoTarget ? u.autoTargetAnchor ?? movingAnchor : movingAnchor) <= w.balance.doctrine[r.engagement].leash;
     const ranged = isRangedTroopDefinition(u.kind) || definition.flags.hero && !melee;
     const targetValid = (t: Unit) => t.hp > 0 && enemies(w, u.team, t.team) && !inMerchantZone(t, w.map) && !(groundMelee && t.garrison !== undefined) && (!definition.flags.boss || !isStructureUnit(t.kind) && distance(t, w.map.boss) <= w.map.boss.radius);
-    if (definition.flags.boss) { clampBoss(w, u); if (u.target && !living.some(t => t.id === u.target && targetValid(t))) u.target = undefined; }
-    const explicit = !inMerchantZone(u, w.map) ? living.find(t => t.id === u.target && targetValid(t)) : undefined;
+    if (definition.flags.boss) {
+      clampBoss(w, u);
+      updateTargetSpatialHash(targetingHash, u);
+      const target = unitById.get(u.target ?? -1);
+      if (u.target !== undefined && (!target || !targetValid(target))) u.target = undefined;
+    }
+    const explicitTarget = unitById.get(u.target ?? -1);
+    const explicit = !inMerchantZone(u, w.map) && explicitTarget && targetValid(explicitTarget) ? explicitTarget : undefined;
+    const tracked = unitById.get(u.autoTarget ?? -1);
+    if (!explicit && tracked && targetValid(tracked) && !withinLeash(tracked)) {
+      u.autoTarget = undefined;
+      u.autoTargetAnchor = undefined;
+      u.reacquireAfter = w.time + w.balance.tuning.combat.returnCooldown;
+    }
+    if (u.reacquireAfter !== undefined && w.time >= u.reacquireAfter) u.reacquireAfter = undefined;
     let enemy = explicit;
     if (!enemy && !inMerchantZone(u, w.map) && u.order !== 'move' && u.order !== 'retreat' && (definition.flags.boss || definition.flags.keep || w.players[u.team].autoTracking)) {
       const awareness = u.garrison !== undefined ? u.range + w.balance.gates.rangeBonus + w.balance.tuning.combat.garrisonAwarenessBonus : definition.flags.keep ? u.range : definition.flags.boss ? w.balance.tuning.combat.bossAwareness : u.order === 'hold' ? u.range + w.balance.tuning.combat.holdAwarenessBonus : r ? w.balance.doctrine[r.engagement].aggro : w.balance.tuning.combat.defaultAwareness;
       // Defensive doctrine must still notice enemies already within firing range.
-      const aggro = ranged ? Math.max(awareness, attackRange) : awareness;
+      const aggro = Math.max(attackRange, (ranged ? Math.max(awareness, attackRange) : awareness) + w.balance.tuning.combat.acquireRangeMargin);
       const priority = definition.flags.hero ? w.players[u.team].heroPriority : r?.priority ?? 'closest';
-      const retained = living.find(t => t.id === u.autoTarget && targetValid(t) && !(hasUnitFlag(t.kind, 'gate') && w.gates.find(g => g.id === t.id)?.open) && !blockingGate(w, u, t, [u.garrison ?? -1, t.garrison ?? -1, hasUnitFlag(t.kind, 'gate') ? t.id : -1]) && distance(u, t) <= aggro * w.balance.tuning.combat.targetRetentionMultiplier && withinLeash(t));
+      const retained = tracked && targetValid(tracked) && !(hasUnitFlag(tracked.kind, 'gate') && w.gates.find(g => g.id === tracked.id)?.open) && !blockingGate(w, u, tracked, [u.garrison ?? -1, tracked.garrison ?? -1, hasUnitFlag(tracked.kind, 'gate') ? tracked.id : -1]) && distance(u, tracked) <= aggro * w.balance.tuning.combat.targetRetentionMultiplier && withinLeash(tracked) ? tracked : undefined;
       enemy = retained;
       let best = Infinity;
-      for (const t of living) {
+      visitTargetCandidates(targetingHash, u, aggro, t => {
         // Cheap range checks first: gate tests are the expensive part of this loop.
         // An axis gap beyond the range already proves the distance is out of range.
         const reach = aggro + statsFor(w, t.kind).radius;
-        if (Math.abs(u.x - t.x) > reach || Math.abs(u.z - t.z) > reach) continue;
+        if (Math.abs(u.x - t.x) > reach || Math.abs(u.z - t.z) > reach) return;
         const d = distance(u, t) - statsFor(w, t.kind).radius;
-        if (d > aggro || !targetValid(t)) continue;
+        if (d > aggro || !targetValid(t)) return;
+        if (u.reacquireAfter !== undefined && d > attackRange) return;
         // Neutral boss responds to nearby attackers; ordinary units need an explicit boss order.
-        if (hasUnitFlag(t.kind, 'boss') && !definition.flags.keep) continue;
-        if (!withinLeash(t)) continue;
-        if (hasUnitFlag(t.kind, 'gate') && w.gates.find(g => g.id === t.id)?.open || blockingGate(w, u, t, [u.garrison ?? -1, t.garrison ?? -1, hasUnitFlag(t.kind, 'gate') ? t.id : -1])) continue;
+        if (hasUnitFlag(t.kind, 'boss') && !definition.flags.keep) return;
+        if (!withinLeash(t)) return;
+        if (hasUnitFlag(t.kind, 'gate') && w.gates.find(g => g.id === t.id)?.open || blockingGate(w, u, t, [u.garrison ?? -1, t.garrison ?? -1, hasUnitFlag(t.kind, 'gate') ? t.id : -1])) return;
         const preferred = matchesPriority(t, priority);
         const score = d - (preferred ? w.balance.tuning.combat.targetPriorityBias : 0);
-        if (score < best && (!retained || preferred && !matchesPriority(retained, priority))) { enemy = t; best = score; }
-      }
+        if ((!retained || preferred && !matchesPriority(retained, priority)) && (score < best || score === best && t.id < (enemy?.id ?? Infinity))) { enemy = t; best = score; }
+      });
+      if (enemy && enemy.id !== u.autoTarget) u.autoTargetAnchor = copyPoint(movingAnchor);
       u.autoTarget = enemy?.id;
+      if (enemy) u.reacquireAfter = undefined;
+      else u.autoTargetAnchor = undefined;
     }
     const barrier = blockingGate(w, u, enemy ?? u.goal, [u.garrison ?? -1, enemy?.garrison ?? -1, enemy && hasUnitFlag(enemy.kind, 'gate') ? enemy.id : -1]);
     if (barrier && enemy) enemy = enemies(w, u.team, barrier.team) ? barrier : undefined;
@@ -390,17 +485,22 @@ export function stepCombat(w: World, dt: number) {
         const aura = hero && isTroopDefinition(u.kind) && distance(u, hero) < w.balance.tuning.combat.commandAuraRadius ? 1 + w.players[u.team].training.command * w.balance.tuning.combat.commandAuraDamagePerRank : 1;
         const meleeAttack = definition.attack.style === 'melee' || definition.flags.hero && u.garrison === undefined && (melee || d < w.balance.tuning.combat.meleeReach);
         const damage = (definition.flags.hero && u.garrison === undefined && (melee || d < w.balance.tuning.combat.meleeReach) ? u.meleeDamage : u.damage) * ordinaryAttackModifier(w, u, enemy, meleeAttack) * (charge ? r?.formation === 'wedge' ? w.balance.tuning.combat.chargeWedgeMultiplier : w.balance.tuning.combat.chargeOtherMultiplier : 1) * (warcry?.attackDamage ?? 1) * aura * (u.garrison !== undefined ? w.balance.gates.damageBonus : 1);
-        damageUnit(w, enemy, u, damage);
+        const kind = meleeAttack ? 'melee' : definition.attack.projectile ?? 'arrow';
+        if (kind === 'melee') w.meleeHits.push({ attacker: u.id, target: enemy.id, remaining: meleeHitDelay(u.kind), damage, reach: attackRange,
+          chargeCohesionLoss: charge ? w.balance.cohesion.chargeLoss : undefined });
         if (charge) {
-          const defender = w.regiments.find(r => r.team === enemy!.team && r.index === enemy!.regiment);
-          if (defender) defender.cohesion = clamp(defender.cohesion - w.balance.cohesion.chargeLoss, 0, 100);
           w.effects.push({ x: enemy.x, z: enemy.z, radius: 3, life: 0.5, duration: 0.5, color: '#ffd676', kind: 'charge', source: u.id, target: enemy.id });
         }
         u.travel = 0;
         u.attackTimer = u.cooldown / (rally?.attackSpeed ?? 1);
-        const kind = meleeAttack ? 'melee' : definition.attack.projectile ?? 'arrow';
-        const duration = kind === 'arrow' ? 0.5 : 0.3;
-        w.effects.push({ x: u.x, z: u.z, to: { x: enemy.x, z: enemy.z }, color: TEAMS[u.team]?.color ?? '#ffc872', life: duration, duration, radius: 0.3, kind, source: u.id, target: enemy.id,
+        if (kind !== 'melee') {
+          const { flightTime, duration } = projectileTiming(kind);
+          const projectileId = w.nextProjectileId++;
+          w.projectileHits.push({ projectileId, attacker: structuredClone(u), target: enemy.id, remaining: flightTime, damage });
+          w.effects.push({ x: u.x, z: u.z, to: { x: enemy.x, z: enemy.z }, color: TEAMS[u.team]?.color ?? '#ffc872', life: duration, duration, flightTime, projectileId, radius: 0.3, kind, source: u.id, target: enemy.id,
+            height: u.garrison !== undefined ? 6.5 : 0, toHeight: enemy.garrison !== undefined ? 6.5 : 0 });
+        }
+        if (kind === 'melee') w.effects.push({ x: u.x, z: u.z, to: { x: enemy.x, z: enemy.z }, color: TEAMS[u.team]?.color ?? '#ffc872', life: 0.3, duration: 0.3, radius: 0.3, kind, source: u.id, target: enemy.id,
           height: u.garrison !== undefined ? 6.5 : 0, toHeight: enemy.garrison !== undefined ? 6.5 : 0 });
       }
     } else if (u.speed > 0 && u.garrison === undefined) {
@@ -419,13 +519,14 @@ export function stepCombat(w: World, dt: number) {
       const movementGoal = groupGoal ?? goal;
       steeringHash ??= unitSpatialHash(w, living);
       moveWithGates(w, u, movementGoal, amount, separationVector(w, u, steeringHash));
-      movementIntents.set(u.id, { goal: { ...goal }, beforeDistance });
+      movementIntents.set(u.id, { goal: copyPoint(goal), beforeDistance });
       if (!definition.flags.hero && distance(u, w.map.merchant) < w.map.merchant.radius + statsFor(w, u.kind).radius) {
         const angle = Math.atan2(u.z - w.map.merchant.z, u.x - w.map.merchant.x);
         u.x = w.map.merchant.x + Math.cos(angle) * (w.map.merchant.radius + statsFor(w, u.kind).radius);
         u.z = w.map.merchant.z + Math.sin(angle) * (w.map.merchant.radius + statsFor(w, u.kind).radius);
       }
       u.x = clamp(u.x, -w.map.size.half + 1, w.map.size.half - 1); u.z = clamp(u.z, -w.map.size.half + 1, w.map.size.half - 1);
+      updateTargetSpatialHash(targetingHash, u);
     }
   }
   for (const u of living) if (u.hp > 0 && !isStructureUnit(u.kind) && !walkable(u, w.map, w.structures, w.units)) Object.assign(u, projectWalkable(u, w.map, w.structures, w.units, u));
@@ -459,7 +560,7 @@ export function stepCombat(w: World, dt: number) {
     if (ticks >= steering.stuckTicksBeforeReroute) {
       clearRoute(u);
       u.navigationStuck = undefined;
-    } else u.navigationStuck = { goal: { ...intent.goal }, ticks };
+    } else u.navigationStuck = { goal: copyPoint(intent.goal), ticks };
   }
   for (let index = w.units.length - 1; index >= 0; index--) if (w.units[index].hp <= 0) w.units.splice(index, 1);
   for (const boss of w.units.filter(u => hasUnitFlag(u.kind, 'boss'))) clampBoss(w, boss);

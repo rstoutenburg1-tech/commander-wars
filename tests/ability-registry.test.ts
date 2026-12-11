@@ -3,7 +3,7 @@ import test from 'node:test';
 import { abilityDefinitions, cast, hasAbilityDefinition, hasSkillDefinition, isShopTomeId, registerAbilityDefinition, registerAbilityHook, shopTomeDefinition, skillDefinition, activeAura, auraRingData, skillReason, trainSkill } from '../src/game/abilities';
 import { registerBalance, BALANCES } from '../src/game/balance';
 import { commandCard, defaultSettings, createWorld, spawn, applyAction } from '../src/game/core';
-import { damageUnit, stepCombat } from '../src/game/combat';
+import { damageUnit, meleeHitDelay, stepCombat } from '../src/game/combat';
 import { refreshStats } from '../src/game/units';
 
 function castFixture(id: string, rank: number) {
@@ -89,6 +89,7 @@ test('War Cry and Stand Fast preserve exact rank-scaled damage in combat hooks',
     const before = target.hp;
     assert.equal(cast(w, 0, ability), true);
     stepCombat(w, 0.05);
+    stepCombat(w, meleeHitDelay(attacker.kind));
     return before - target.hp;
   };
   assert.equal(dealt('warcry', 1), 16.900000000000006);
