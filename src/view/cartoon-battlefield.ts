@@ -4,19 +4,20 @@ import type { MapDefinition } from '../game/maps';
 import { CartoonArt } from './cartoon-art';
 import { createAssetBuilding, createAssetGate, createAssetTroop, createBoss, createCavalry, poseCavalryRider, syncCavalryMount, type UnitRig } from './cartoon-models';
 import { type RuntimeAssets } from './asset-loader';
-import { animationClip, assetForStructure, assetForKeep, assetForKind, horseAnimationClip, QUALITY } from './graphics';
+import { animationBlendDuration, animationClip, assetForStructure, assetForKeep, assetForKind, HORSE_GAIT_HYSTERESIS, HORSE_GAIT_THRESHOLD, HORSE_MODEL_SCALE, horseAnimationClip, locomotionClipDuration, locomotionCyclePhaseRate, locomotionReferenceSpeed, locomotionTimeScale, QUALITY, selectLocomotionGait, smoothObservedSpeed, type AnimationBlendState, type LocomotionGait } from './graphics';
 import { createCartoonMap } from './cartoon-map';
 import { CartoonEffects, type EffectView } from './cartoon-effects';
 import { freezeStaticObject } from './static-scene';
-import { setSelectionLift } from './selection-material';
+import { setOrderTargetFlash, setSelectionLift } from './selection-material';
 import { collectMeshCandidates, collectVisiblePickableMeshes } from './picking';
 import { hasUnitFlag, unitDefinition, unitDefinitionWithFlag, type UnitModelType } from '../game/units';
 import { auraRingData, type AuraRingData } from '../game/abilities';
 import { STRUCTURES, hasTerritoryPanel } from '../game/structures';
+import { createOrderMarkerState, orderMarkerVisual, sampleGroundHeight, targetFlashIntensity, type OrderMarkerState } from './order-marker';
 
 interface UnitView {
   root: THREE.Group; pickCandidates: THREE.Mesh[]; ring: THREE.Mesh; bar: THREE.Group; fill: THREE.Mesh; rig?: UnitRig; state: string; label?: THREE.Sprite;
-  lastX: number; lastZ: number; lastTimer: number; lastHp: number; lastAnimTime: number; walkPhase: number; movingUntil: number; attackUntil: number; hitUntil: number; attackKind?: string;
+  lastX: number; lastZ: number; lastTimer: number; lastHp: number; lastAnimTime: number; walkPhase: number; movingUntil: number; attackUntil: number; hitUntil: number; smoothedSpeed: number; gait: LocomotionGait; attackKind?: string;
   aura?: THREE.Group; buffAuras?: { id: string; ring: THREE.Mesh; emblem: THREE.Group }[];
 }
 interface StructureView { root: THREE.Group; model: THREE.Group; pickCandidates: THREE.Mesh[]; ring: THREE.Mesh; level: number; team: number; label: THREE.Sprite; smoke?: THREE.Group }
@@ -32,6 +33,39 @@ const AURA_EMBLEM_BUILDERS: Record<AuraEmblemStyle, (art: CartoonArt, group: THR
   },
 };
 const AURA_EMBLEM_OFFSETS = [{ x: -1.2, y: 3.8 }, { x: 0, y: 4.3 }, { x: 1.2, y: 3.9 }];
+
+function animationBlendState(clip: string): AnimationBlendState {
+  switch (clip) {
+    case 'Idle': return 'idle';
+    case 'Walk': return 'walk';
+    case 'Running_A': case 'Gallop': return 'run';
+    case 'Hit_A': case 'Idle_HitReact1': return 'hit';
+    case 'Death_A': case 'Death': return 'death';
+    default: return 'attack';
+  }
+}
+
+function blendClip(actions: Map<string, THREE.AnimationAction>, fromClip: string | undefined, toClip: string, duration: number, oneShot = false): boolean {
+  const next = actions.get(toClip);
+  if (!next) return false;
+  const alreadyRunning = next.isRunning();
+  const previous = fromClip ? actions.get(fromClip) : undefined;
+  if (!alreadyRunning) {
+    next.reset();
+    const fromState = fromClip ? animationBlendState(fromClip) : 'idle';
+    const toState = animationBlendState(toClip);
+    const oldDuration = previous?.getClip().duration ?? 0;
+    const newDuration = next.getClip().duration;
+    if ((fromState === 'walk' || fromState === 'run') && (toState === 'walk' || toState === 'run') && oldDuration > 0 && newDuration > 0) {
+      next.time = (previous!.time / oldDuration) * newDuration;
+    }
+  }
+  if (oneShot) { next.setLoop(THREE.LoopOnce, 1); next.clampWhenFinished = true; }
+  next.fadeIn(duration).play();
+  if (previous && previous !== next) previous.fadeOut(duration);
+  return true;
+}
+
 export type PickTarget = { id?: number; territorySite?: number };
 
 export function claimedKeepOwners(w: World) {
@@ -65,6 +99,8 @@ export class Battlefield {
   private pickScratch: THREE.Mesh[] = [];
   private pickHits: THREE.Intersection[] = [];
   private effects = new Map<Effect, EffectView>();
+  private orderMarkerState: OrderMarkerState = createOrderMarkerState();
+  private orderMarkerMeshes = new Map<number, { mesh: THREE.Mesh; material: THREE.MeshBasicMaterial }>();
   private deaths: { root: THREE.Group; until: number; start: number; ring: THREE.Material; fill: THREE.Material; aura: THREE.Material[]; mixer?: THREE.AnimationMixer; horseMixer?: THREE.AnimationMixer }[] = [];
   private art = new CartoonArt();
   private effectArt = new CartoonEffects(this.art);
@@ -239,6 +275,28 @@ export class Battlefield {
     ring.userData.pickable = false; ring.name = 'selection_ring';
     ring.rotation.x = -Math.PI / 2; ring.position.y = 0.17; ring.scale.setScalar(radius); return ring;
   }
+  setOrderMarkerState(state: OrderMarkerState) {
+    this.orderMarkerState = state;
+  }
+  private syncOrderMarkers() {
+    for (const marker of this.orderMarkerState.markers) {
+      const visual = orderMarkerVisual(marker);
+      let view = this.orderMarkerMeshes.get(marker.id);
+      if (!view) {
+        const material = new THREE.MeshBasicMaterial({ color: visual.color, side: THREE.DoubleSide, transparent: true, opacity: visual.opacity, depthWrite: false, toneMapped: false });
+        const mesh = new THREE.Mesh(this.ringGeometry, material);
+        mesh.name = 'order_marker'; mesh.userData.pickable = false; mesh.rotation.x = -Math.PI / 2;
+        this.scene.add(mesh); view = { mesh, material }; this.orderMarkerMeshes.set(marker.id, view);
+      }
+      view.mesh.position.set(marker.point.x, sampleGroundHeight(marker.point) + 0.18, marker.point.z);
+      view.mesh.scale.setScalar(visual.scale);
+      view.material.opacity = visual.opacity;
+    }
+    for (const [id, view] of this.orderMarkerMeshes) {
+      if (this.orderMarkerState.markers.some(marker => marker.id === id)) continue;
+      this.scene.remove(view.mesh); view.material.dispose(); this.orderMarkerMeshes.delete(id);
+    }
+  }
   private setSelectionLift(root: THREE.Group, selected: boolean) {
     setSelectionLift(root, selected);
   }
@@ -291,7 +349,7 @@ export class Battlefield {
     this.scene.add(root);
     const pickCandidates = collectMeshCandidates(root, []);
     return { root, pickCandidates, ring, bar, fill, rig, state: this.unitState(u, w, gate), lastX: u.x, lastZ: u.z, lastTimer: u.attackTimer, lastHp: u.hp,
-      lastAnimTime: w.time, walkPhase: u.id * 1.6, movingUntil: 0, attackUntil: 0, hitUntil: 0, aura, buffAuras, label };
+      lastAnimTime: w.time, walkPhase: u.id * 1.6, movingUntil: 0, attackUntil: 0, hitUntil: 0, smoothedSpeed: 0, gait: 'walk', aura, buffAuras, label };
   }
   private createStructure(s: Structure, level: number): StructureView {
     const root = new THREE.Group(); root.userData.id = s.id; root.userData.shadowClass = 'building'; root.position.set(s.x, 0.24, s.z);
@@ -330,10 +388,14 @@ export class Battlefield {
     const definition = unitDefinition(u.kind), modelSpec = definition.model;
     const traveled = Math.hypot(u.x - v.lastX, u.z - v.lastZ);
     const animationDt = Math.max(w.time - v.lastAnimTime, 1 / 60), observedSpeed = traveled / animationDt; v.lastAnimTime = w.time;
+    v.smoothedSpeed = smoothObservedSpeed(v.smoothedSpeed, observedSpeed, animationDt);
+    v.gait = selectLocomotionGait(v.smoothedSpeed, v.gait, HORSE_GAIT_THRESHOLD, HORSE_GAIT_HYSTERESIS);
     if (traveled > 0.001) v.movingUntil = w.time + 0.12;
     const showcasePhase = this.showcase ? Math.floor(w.time / 3) % 5 : -1;
     const moving = showcasePhase >= 0 ? showcasePhase === 1 : w.time < v.movingUntil;
-    v.walkPhase += traveled * (modelSpec.walkPhaseRate ?? 5.8);
+    const runReferenceSpeed = locomotionReferenceSpeed(modelSpec.asset, 'Running_A', modelSpec.scale ?? 1);
+    const runDuration = locomotionClipDuration(modelSpec.asset, 'Running_A');
+    v.walkPhase += traveled * locomotionCyclePhaseRate(runReferenceSpeed, runDuration);
     if (u.attackTimer > v.lastTimer + 0.1) v.attackUntil = w.time + (modelSpec.attackDuration ?? 0.36);
     if (u.hp < v.lastHp - 0.01) v.hitUntil = w.time + 0.18;
     v.lastX = u.x; v.lastZ = u.z; v.lastTimer = u.attackTimer; v.lastHp = u.hp;
@@ -347,9 +409,9 @@ export class Battlefield {
     const distance = v.root.position.distanceTo(this.camera.position);
     if (rig.mixer && rig.actions) {
       if (rig.activeClip !== selectedClip) {
-        const next = rig.actions.get(selectedClip);
-        if (next) { next.reset(); if (showcaseDead) { next.setLoop(THREE.LoopOnce, 1); next.clampWhenFinished = true; } next.fadeIn(0.12).play(); if (rig.activeClip) rig.actions.get(rig.activeClip)?.fadeOut(0.12); rig.activeClip = selectedClip; }
+        if (blendClip(rig.actions, rig.activeClip, selectedClip, animationBlendDuration(animationBlendState(rig.activeClip ?? 'Idle'), animationBlendState(selectedClip)), showcaseDead)) rig.activeClip = selectedClip;
       }
+      if (selectedClip === 'Running_A') rig.actions.get(selectedClip)?.setEffectiveTimeScale(locomotionTimeScale(v.smoothedSpeed, runReferenceSpeed));
       const interval = distance > 150 ? (1 / 60) / QUALITY[this.quality].distantAnimationRate : 1 / 60;
       const lastMixer = v.root.userData.lastMixerUpdate ?? w.time;
       const mixerDelta = clamp(w.time - lastMixer, 0, 0.1);
@@ -357,11 +419,11 @@ export class Battlefield {
     }
     if (rig.horseMixer && rig.horseActions) {
       let horseAdvanced = false;
-      const horseClip = horseAnimationClip({ moving, speed: observedSpeed, attackStyle: attack > 0 ? (u.id % 2 ? 'kick' : 'headbutt') : undefined, attacking: attack > 0, hit, dead: showcaseDead });
+      const horseClip = horseAnimationClip({ moving, speed: v.smoothedSpeed, gait: v.gait, attackStyle: attack > 0 ? (u.id % 2 ? 'kick' : 'headbutt') : undefined, attacking: attack > 0, hit, dead: showcaseDead });
       if (rig.horseActiveClip !== horseClip) {
-        const next = rig.horseActions.get(horseClip);
-        if (next) { next.reset(); if (showcaseDead) { next.setLoop(THREE.LoopOnce, 1); next.clampWhenFinished = true; } next.fadeIn(0.12).play(); if (rig.horseActiveClip) rig.horseActions.get(rig.horseActiveClip)?.fadeOut(0.12); rig.horseActiveClip = horseClip; }
+        if (blendClip(rig.horseActions, rig.horseActiveClip, horseClip, animationBlendDuration(animationBlendState(rig.horseActiveClip ?? 'Idle'), animationBlendState(horseClip)), showcaseDead)) rig.horseActiveClip = horseClip;
       }
+      if (horseClip === 'Walk' || horseClip === 'Gallop') rig.horseActions.get(horseClip)?.setEffectiveTimeScale(locomotionTimeScale(v.smoothedSpeed, locomotionReferenceSpeed('horse', horseClip, HORSE_MODEL_SCALE)));
       const lastHorse = v.root.userData.lastHorseMixerUpdate ?? w.time;
       const horseDelta = clamp(w.time - lastHorse, 0, 0.1);
       const horseInterval = distance > 150 ? (1 / 60) / QUALITY[this.quality].distantAnimationRate : 1 / 60;
@@ -434,12 +496,10 @@ export class Battlefield {
     const ids = new Set(living.map(u => u.id));
     for (const [id, v] of this.views) if (!ids.has(id)) {
       if (v.rig?.actions?.has('Death_A')) {
-        if (v.rig.activeClip) v.rig.actions.get(v.rig.activeClip)?.fadeOut(0.08);
-        const death = v.rig.actions.get('Death_A')!; death.reset().setLoop(THREE.LoopOnce, 1); death.clampWhenFinished = true; death.fadeIn(0.08).play(); v.rig.activeClip = 'Death_A'; v.rig.mixer?.update(0);
+        blendClip(v.rig.actions, v.rig.activeClip, 'Death_A', animationBlendDuration(animationBlendState(v.rig.activeClip ?? 'Idle'), 'death'), true); v.rig.activeClip = 'Death_A'; v.rig.mixer?.update(0);
       }
       if (v.rig?.horseActions?.has('Death')) {
-        if (v.rig.horseActiveClip) v.rig.horseActions.get(v.rig.horseActiveClip)?.fadeOut(0.08);
-        const death = v.rig.horseActions.get('Death')!; death.reset().setLoop(THREE.LoopOnce, 1); death.clampWhenFinished = true; death.fadeIn(0.08).play(); v.rig.horseActiveClip = 'Death'; v.rig.horseMixer?.update(0);
+        blendClip(v.rig.horseActions, v.rig.horseActiveClip, 'Death', animationBlendDuration(animationBlendState(v.rig.horseActiveClip ?? 'Idle'), 'death'), true); v.rig.horseActiveClip = 'Death'; v.rig.horseMixer?.update(0);
       }
       v.ring.visible = false; v.bar.visible = false; if (v.aura) v.aura.visible = false;
       this.deaths.push({ root: v.root, start: w.time, until: w.time + 1.5, ring: v.ring.material as THREE.Material, fill: v.fill.material as THREE.Material, aura: v.buffAuras?.map(a => a.ring.material as THREE.Material) ?? [], mixer: v.rig?.mixer, horseMixer: v.rig?.horseMixer }); this.views.delete(id);
@@ -470,6 +530,7 @@ export class Battlefield {
       if (!visible && !staticUnit) continue;
       v.ring.visible = selected.has(u.id) || u.id === cursorTarget;
       this.setSelectionLift(v.root, selected.has(u.id));
+      setOrderTargetFlash(v.root, selected.has(u.id), targetFlashIntensity(this.orderMarkerState, u.id));
       (v.ring.material as THREE.MeshBasicMaterial).color.set(u.id === cursorTarget ? '#ff9a6a' : '#c8ff7a');
       this.inverseRotation.copy(v.root.quaternion).invert();
       v.bar.quaternion.copy(this.inverseRotation.multiply(this.camera.quaternion));
@@ -491,6 +552,7 @@ export class Battlefield {
       }
       this.effectArt.update(v, e);
     }
+    this.syncOrderMarkers();
     this.renderer.render(this.scene, this.camera);
   }
 }
