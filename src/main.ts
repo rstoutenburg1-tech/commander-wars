@@ -1,5 +1,5 @@
 import './style.css';
-import { createWorld, localPlayer, spawn, step, type MatchSettings, type World } from './game/core';
+import { createWorld, localPlayer, projectWalkable, spawn, step, walkable, type MatchSettings, type World } from './game/core';
 import { hasUnitFlag, isStructureUnit, isTroopDefinition, trainableTroopKinds, unitDefinitions, type Kind } from './game/units';
 import { Battlefield } from './view/cartoon-battlefield';
 import { preloadAssets } from './view/asset-loader';
@@ -12,7 +12,22 @@ import type { NetworkClient } from './network/client';
 const app = document.querySelector<HTMLDivElement>('#app')!;
 const query = new URLSearchParams(location.search);
 let setup: SetupScreen | undefined;
-declare global { interface Window { __bench?: { fps: number; frameMs: { p50: number; p95: number }; quality: string; drawCalls: number; triangles: number; units: number; unitsOnScreen: number } } }
+declare global {
+  interface Window {
+    __bench?: { fps: number; frameMs: { p50: number; p95: number }; quality: string; drawCalls: number; triangles: number; units: number; unitsOnScreen: number };
+    __cw?: {
+      world: World;
+      input: Input;
+      view: Battlefield;
+      step: typeof step;
+      spawnTestFootmen?: (count: number, position: { x: number; z: number }, regiment?: number, spacing?: number) => number[];
+      navigation?: {
+        walkable: (point: { x: number; z: number }) => boolean;
+        projectWalkable: (point: { x: number; z: number }) => { x: number; z: number };
+      };
+    };
+  }
+}
 
 function benchTroops(w: World) { return w.units.filter(unit => unit.hp > 0 && isTroopDefinition(unit.kind)); }
 function benchCluster(w: World) {
@@ -63,6 +78,26 @@ async function startGame(w: World, client?: NetworkClient) {
   const leave = () => { client?.disconnect(); location.assign(location.pathname + '?setup=1'); };
   const hud = new HUD(w, input, view, { online: !!client, leave, showcase: query.has('showcase') });
   input.onChange = () => hud.update();
+  // Browser selection tests opt in explicitly; normal game pages expose no test state.
+  if (query.has('testhooks')) {
+    const spawnTestFootmen = (count: number, position: { x: number; z: number }, regiment = 1, spacing = 3) => {
+      if (!Number.isInteger(count) || count < 1 || count > 40 || !Number.isFinite(spacing) || spacing <= 0) throw new RangeError('Invalid browser test footman fixture');
+      const group = w.regiments.find(candidate => candidate.team === localPlayer(w) && candidate.index === regiment);
+      if (!group) throw new RangeError(`Unknown browser test regiment ${regiment}`);
+      group.movement = 'hold'; group.anchor = { ...position }; group.goal = { ...position }; group.target = undefined;
+      return Array.from({ length: count }, (_, index) => spawn(w, localPlayer(w), 'footman', {
+        x: position.x + index % 4 * spacing,
+        z: position.z + Math.floor(index / 4) * spacing,
+      }, regiment).id);
+    };
+    window.__cw = {
+      world: w, input, view, step, spawnTestFootmen,
+      navigation: {
+        walkable: point => walkable(point, w.map, w.structures, w.units),
+        projectWalkable: point => projectWalkable(point, w.map, w.structures, w.units),
+      },
+    };
+  }
   let refreshConnection: (() => void) | undefined;
   if (client) {
     const connection = document.querySelector<HTMLElement>('#network-status')!;

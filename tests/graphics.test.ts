@@ -12,7 +12,7 @@ import { setSelectionEmissive, setSelectionLift } from '../src/view/selection-ma
 import { createAssetBuilding, createAssetGate, createAssetTroop, createBoss, createCavalry } from '../src/view/cartoon-models';
 import { collectMeshCandidates, collectVisiblePickableMeshes } from '../src/view/picking';
 import { MAPS } from '../src/game/maps';
-import { animationClip, assetForStructure, assetForKeep, assetForKind, characterPropNodes, GATE_ASSETS, horseAnimationClip, HORSE_MODEL_SCALE, HORSE_YAW_CORRECTION, QUALITY, teamColour } from '../src/view/graphics';
+import { animationBlendDuration, animationClip, assetForStructure, assetForKeep, assetForKind, characterPropNodes, GATE_ASSETS, horseAnimationClip, HORSE_MODEL_SCALE, HORSE_YAW_CORRECTION, locomotionCyclePhaseRate, locomotionReferenceSpeed, locomotionTimeScale, QUALITY, selectLocomotionGait, smoothObservedSpeed, teamColour } from '../src/view/graphics';
 
 test('every gameplay kind has an explicit runtime asset mapping', () => {
   const kinds: Kind[] = ['hero', 'footman', 'archer', 'musketeer', 'knight', 'base', 'boss', 'gate'];
@@ -237,6 +237,56 @@ test('horse animation selection follows cavalry state and speed', () => {
   assert.equal(horseAnimationClip({ moving: false, speed: 5, attacking: true, hit: false, dead: false }), 'Attack_Kick');
   assert.equal(horseAnimationClip({ moving: false, speed: 0, attacking: false, hit: true, dead: false }), 'Idle_HitReact1');
   assert.equal(horseAnimationClip({ moving: false, speed: 0, attacking: false, hit: false, dead: true }), 'Death');
+});
+
+test('observed movement speed smoothing damps a noisy speed series', () => {
+  let smoothed = 0;
+  smoothed = smoothObservedSpeed(smoothed, 4, 0.05);
+  assert.ok(smoothed > 1 && smoothed < 2, `first sample should be damped, got ${smoothed}`);
+  const beforeSpike = smoothed;
+  smoothed = smoothObservedSpeed(smoothed, 0, 0.05);
+  assert.ok(smoothed > 0 && smoothed < beforeSpike, `a zero-speed sample should decay gradually, got ${smoothed}`);
+  const afterDrop = smoothed;
+  smoothed = smoothObservedSpeed(smoothed, 4, 0.05);
+  assert.ok(smoothed > afterDrop && smoothed < 3, `a noisy spike should not jump straight to the raw speed, got ${smoothed}`);
+});
+
+test('locomotion playback rate matches ground speed and stays within its safe range', () => {
+  for (const speed of [1.765, 3.53, 7.06]) {
+    const timeScale = locomotionTimeScale(speed, 3.53);
+    assert.ok(Math.abs(timeScale * 3.53 - speed) < 1e-12, `clip foot speed should equal ground speed ${speed}`);
+  }
+  assert.equal(locomotionTimeScale(0.01, 3.53), 0.1);
+  assert.equal(locomotionTimeScale(30, 3.53), 3);
+});
+
+test('locomotion gait selection uses hysteresis around its speed threshold', () => {
+  let gait = selectLocomotionGait(4.79, 'walk', 4.8, 0.4);
+  assert.equal(gait, 'walk');
+  gait = selectLocomotionGait(4.81, gait, 4.8, 0.4);
+  assert.equal(gait, 'run');
+  gait = selectLocomotionGait(4.79, gait, 4.8, 0.4);
+  assert.equal(gait, 'run', 'small fluctuations at the threshold should not switch gait');
+  gait = selectLocomotionGait(4.39, gait, 4.8, 0.4);
+  assert.equal(gait, 'walk');
+});
+
+test('animation state transitions all receive a visible crossfade duration', () => {
+  const states = ['idle', 'walk', 'run', 'attack', 'hit', 'death'] as const;
+  for (const from of states) for (const to of states) if (from !== to) {
+    const duration = animationBlendDuration(from, to);
+    assert.ok(duration >= 0.15 && duration <= 0.25, `${from} to ${to} used ${duration}s`);
+  }
+});
+
+test('locomotion reference speeds follow character scale and measured horse gaits', () => {
+  assert.ok(Math.abs(locomotionReferenceSpeed('character_barbarian', 'Running_A', 1.35) - 4.7655) < 1e-12);
+  assert.equal(locomotionReferenceSpeed('character_knight', 'Running_A', 1), 3.53);
+  assert.ok(Math.abs(locomotionReferenceSpeed('character_knight', 'Running_A', 1.08) - 3.8124) < 1e-12);
+  assert.ok(Math.abs(locomotionReferenceSpeed('character_knight', 'Running_A', 3) - 10.59) < 1e-12);
+  assert.ok(Math.abs(locomotionReferenceSpeed('horse', 'Walk', HORSE_MODEL_SCALE) - 1.1) < 1e-12);
+  assert.ok(Math.abs(locomotionReferenceSpeed('horse', 'Gallop', HORSE_MODEL_SCALE) - 3.75) < 1e-12);
+  assert.ok(Math.abs(locomotionCyclePhaseRate(3.53, 0.8) - 2.225) < 0.001, 'procedural cycles should advance at the same rate as the clip at reference speed');
 });
 
 test('horse presentation scale and yaw align its forward axis with KayKit units', () => {

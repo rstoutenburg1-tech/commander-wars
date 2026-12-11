@@ -170,6 +170,24 @@ test('screen-rectangle selection picks own soldiers and filters by type', () => 
   assert.deepEqual(unitsInRect(w.units, 0, { left: 0, top: 0, right: 2, bottom: 2 }, screen).map(u => u.kind), ['archer']);
 });
 
+test('Ctrl-click kind selection excludes dead, enemy, other-kind and off-screen units', () => {
+  const w = createWorld(), own = footmen(w);
+  const visible = [own[0], own[1]];
+  const dead = own[2]; dead.hp = 0;
+  const enemy = w.units.find(u => u.team === 1 && u.kind === 'footman')!;
+  const archer = spawn(w, 0, 'archer', { x: 4, z: 4 });
+  const offscreen = spawn(w, 0, 'footman', { x: 40, z: 40 });
+  const screen = (u: { id: number }) => {
+    if (u.id === visible[0].id) return { x: 20, y: 20 };
+    if (u.id === visible[1].id) return { x: 80, y: 80 };
+    if (u.id === enemy.id || u.id === archer.id) return { x: 40, y: 40 };
+    if (u.id === offscreen.id) return { x: 140, y: 140 };
+    return { x: 200, y: 200 };
+  };
+
+  assert.deepEqual(unitsInRect(w.units, 0, { left: 0, top: 0, right: 100, bottom: 100 }, screen, 'footman').map(u => u.id), visible.map(u => u.id));
+});
+
 test('every command card button has a tooltip description', () => {
   const w = createWorld(), hero = w.units.find(u => u.team === 0 && u.kind === 'hero')!;
   const ids = (kind: StructureId) => new Set([w.structures.find(s => s.team === 0 && s.structure === kind)!.id]);
