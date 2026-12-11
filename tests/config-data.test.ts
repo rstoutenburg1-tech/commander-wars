@@ -207,8 +207,9 @@ test('every feature and runtime entry point imports in a fresh process', async (
 
   const mainScript = [
     `import { createServer } from 'vite';`,
-    `const root = { classList: { add() {}, remove() {} }, addEventListener() {}, removeEventListener() {}, querySelector() { return null; }, set innerHTML(value) {} };`,
-    `globalThis.document = { querySelector() { return root; } };`,
+    `const makeElement = () => ({ classList: { toggle() {} }, setAttribute() {}, append() {}, set innerHTML(value) {} });`,
+    `const root = { classList: { add() {}, remove() {} }, addEventListener() {}, removeEventListener() {}, replaceChildren() {}, querySelector() { return null; }, set innerHTML(value) {} };`,
+    `globalThis.document = { querySelector() { return root; }, createElement() { return makeElement(); } };`,
     `globalThis.location = { search: '?setup=1', href: 'http://localhost/?setup=1', pathname: '/' };`,
     `globalThis.localStorage = { getItem() { return null; }, setItem() {} };`,
     `const vite = await createServer({ configFile: false, root: process.cwd(), server: { middlewareMode: true }, appType: 'custom' });`,

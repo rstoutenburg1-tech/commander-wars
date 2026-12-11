@@ -1,0 +1,107 @@
+import assert from 'node:assert/strict';
+import { after, before, describe, test } from 'node:test';
+import { loadPuppeteer, resolveChrome, resolvePuppeteerCore } from './browser-runtime.mjs';
+
+const puppeteerPath = resolvePuppeteerCore();
+const chromePath = resolveChrome();
+
+if (!puppeteerPath || !chromePath) {
+  test('title screen browser checks', { skip: `SKIP: ${!puppeteerPath ? 'puppeteer-core was not found in the project or global npm root' : `Chrome was not found${process.env.CHROME_PATH ? ` at CHROME_PATH=${process.env.CHROME_PATH}` : ' at the standard Windows path'}`}` }, () => {});
+} else {
+  const puppeteer = await loadPuppeteer(puppeteerPath);
+  const baseUrl = process.env.CW_BROWSER_BASE_URL ?? 'http://127.0.0.1:4173';
+
+  for (const viewport of [{ width: 1366, height: 768 }, { width: 2560, height: 1440 }]) {
+    describe(`title screen at ${viewport.width}x${viewport.height}`, { concurrency: false }, () => {
+      let browser;
+      let page;
+
+      before(async () => {
+        browser = await puppeteer.launch({ executablePath: chromePath, args: ['--use-angle=d3d11', '--enable-gpu'], headless: 'new' });
+        page = await browser.newPage();
+        await page.setViewport({ ...viewport, deviceScaleFactor: 1 });
+      });
+
+      after(async () => { await browser?.close(); });
+
+      test('renders the brass frame, stone title and accessible setup hooks', async () => {
+        await page.goto(`${baseUrl}/?testhooks`, { waitUntil: 'domcontentloaded', timeout: 60000 });
+        await page.waitForSelector('.setup-screen--home .setup-card', { timeout: 10000 });
+        await page.waitForFunction(() => {
+          const image = document.querySelector('.setup-backdrop > img');
+          return image?.complete && image.naturalWidth > 0;
+        }, { timeout: 15000 });
+
+        const result = await page.evaluate(() => {
+          const card = document.querySelector('.setup-card');
+          const rect = card.getBoundingClientRect();
+          return {
+            fittings: card.querySelectorAll('.theme-frame__fitting').length,
+            stoneTitle: !!card.querySelector('.theme-stone h1'),
+            liveOrFallbackBackdrop: !!document.querySelector('.setup-backdrop-live') && document.querySelector('.setup-backdrop > img').naturalWidth > 0,
+            solo: !!document.querySelector('[data-setup="solo"]'),
+            host: !!document.querySelector('[data-setup="host"]'),
+            join: !!document.querySelector('[data-setup="join"]'),
+            name: !!document.querySelector('#setup-name'),
+            code: !!document.querySelector('#setup-code'),
+            server: !!document.querySelector('#setup-server'),
+            withinViewport: rect.left >= 0 && rect.right <= innerWidth && rect.width > 0 && rect.height > 0,
+          };
+        });
+        assert.equal(result.fittings, 4);
+        assert.equal(result.stoneTitle, true);
+        assert.equal(result.liveOrFallbackBackdrop, true);
+        assert.equal(result.solo && result.host && result.join && result.name && result.code && result.server, true);
+        assert.equal(result.withinViewport, true);
+
+        await page.keyboard.press('Tab');
+        assert.equal(await page.evaluate(() => document.activeElement?.id), 'setup-name');
+        assert.notEqual(await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle), 'none', 'keyboard focus is visible');
+      });
+
+      test('Solo still starts a match and releases the title WebGL canvas', async () => {
+        await page.goto(`${baseUrl}/?testhooks`, { waitUntil: 'domcontentloaded', timeout: 60000 });
+        await page.waitForFunction(() => window.__titleBackdropTest?.lifecycleState === 'running' && window.__titleBackdropTest.renderedFrames > 0, { timeout: 60000 });
+        assert.equal(await page.$eval('[data-title-backdrop-host] canvas[data-title-backdrop-canvas]', canvas => canvas instanceof HTMLCanvasElement), true);
+        await page.click('[data-setup="solo"]');
+        await page.waitForSelector('[data-setup="play"]', { timeout: 10000 });
+        await page.click('[data-setup="play"]');
+        await page.waitForSelector('#battlefield canvas', { timeout: 60000 });
+        assert.equal(await page.$('[data-title-backdrop-host]'), null, 'the title backdrop container is removed');
+        assert.equal(await page.$('canvas[data-title-backdrop-canvas]'), null, 'the title WebGL canvas is removed');
+        const webglCanvases = await page.$$eval('canvas', canvases => canvases
+          .filter(canvas => !!(canvas.getContext('webgl2') || canvas.getContext('webgl')))
+          .map(canvas => canvas.closest('#battlefield') ? '#battlefield canvas' : 'unexpected WebGL canvas'));
+        assert.deepEqual(webglCanvases, ['#battlefield canvas'], 'the match battlefield is the only remaining WebGL canvas');
+
+        const disposed = await page.evaluate(() => ({ state: window.__titleBackdropTest.lifecycleState, frames: window.__titleBackdropTest.renderedFrames }));
+        assert.equal(disposed.state, 'disposed');
+        const framesAfterDispose = disposed.frames;
+        await new Promise(resolve => setTimeout(resolve, 250));
+        assert.equal(await page.evaluate(() => window.__titleBackdropTest.renderedFrames), framesAfterDispose, 'the title render loop stays stopped');
+      });
+
+      test('Host and Join keep their existing actions and Enter submits the code field', async () => {
+        await page.goto(`${baseUrl}/?testhooks`, { waitUntil: 'domcontentloaded', timeout: 60000 });
+        await page.evaluate(() => {
+          const server = document.querySelector('#setup-server');
+          server.value = 'ws://127.0.0.1:1';
+          server.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+        await page.click('[data-setup="host"]');
+        await page.waitForFunction(() => {
+          const button = document.querySelector('[data-setup="host"]');
+          return button && !button.disabled;
+        }, { timeout: 10000 });
+
+        await page.click('[data-setup="join"]');
+        assert.match(await page.$eval('.setup-error', element => element.textContent), /Enter a lobby code/);
+        await page.$eval('#setup-code', field => { field.value = 'abc123'; });
+        await page.focus('#setup-code');
+        await page.keyboard.press('Enter');
+        await page.waitForFunction(() => document.querySelector('[data-setup="join"]')?.disabled || !!document.querySelector('.setup-error')?.textContent, { timeout: 10000 });
+        assert.equal(await page.$eval('#setup-code', field => field.value), 'ABC123');
+      });
+    });
+  }
+}

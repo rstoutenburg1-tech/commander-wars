@@ -1,0 +1,32 @@
+:root {
+  --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px; --space-3xl: 96px; --space-4xl: 144px;
+  --text-xs: 0.75rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.2rem; --text-xl: 1.44rem; --text-2xl: 1.728rem; --text-3xl: 2.074rem;
+  --text-display: 3rem; --text-display-s: 2rem; --text-section: 1.5rem; --text-title: 1.125rem; --text-lead: 1.0625rem;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1); --ease-in: cubic-bezier(0.7, 0, 0.84, 0); --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-micro: 120ms; --dur-short: 220ms; --dur-long: 420ms;
+  --color-error: oklch(52% 0.19 27); --color-error-on-dark: oklch(72% 0.16 27); --color-success: oklch(50% 0.12 150);
+  --container: 1440px; --gutter: 64px; --gap-columns: 32px; --section-gap-s: 120px; --section-gap: 144px; --section-gap-l: 176px;
+  --z-base: 1; --z-raised: 10; --z-dropdown: 100; --z-sticky: 200; --z-sticky-nav: 300; --z-modal: 400; --z-toast: 500; --z-tooltip: 600;
+  --color-paper: oklch(17% 0.02 55); --color-paper-2: oklch(29% 0.045 55); --color-paper-3: oklch(36% 0.055 58);
+  --color-ink: oklch(95% 0.015 85); --color-ink-2: oklch(87% 0.02 80); --color-muted: oklch(76% 0.025 75);
+  --color-rule: oklch(48% 0.05 62);
+  --color-stone: oklch(82% 0.014 80); --color-stone-2: oklch(72% 0.016 78); --color-stone-ink: oklch(25% 0.025 60);
+  --color-field: oklch(96% 0.012 85); --color-field-ink: oklch(24% 0.03 60);
+  --color-accent: oklch(83% 0.15 88); --color-accent-2: oklch(88% 0.14 90); --color-accent-ink: oklch(23% 0.04 62); --color-focus: oklch(86% 0.19 90);
+  --color-team-azure: oklch(83% 0.11 198); --color-team-crimson: oklch(68% 0.16 24); --color-team-amber: oklch(81% 0.11 76); --color-team-violet: oklch(73% 0.12 300);
+  --team-azure: var(--color-team-azure); --team-crimson: var(--color-team-crimson); --team-amber: var(--color-team-amber); --team-violet: var(--color-team-violet);
+  --color-scrim: oklch(17% 0.02 55 / 0.55); --color-scrim-clear: oklch(17% 0.02 55 / 0); --color-drop: oklch(12% 0.02 55 / 0.45); --color-plank-edge: oklch(22% 0.04 55); --color-paper-hover: oklch(41% 0.06 58); --color-accent-edge: oklch(66% 0.13 75); --color-chip: oklch(17% 0.02 55 / 0.78); --color-chip-hover: oklch(24% 0.03 55 / 0.9);
+  --color-brass-hi: oklch(92% 0.11 92); --color-brass: oklch(78% 0.14 82); --color-brass-lo: oklch(52% 0.1 70);
+  --color-rivet: oklch(45% 0.06 65); --color-rivet-hi: oklch(90% 0.09 90);
+  --color-wood: oklch(36% 0.06 52); --color-wood-dark: oklch(24% 0.045 50); --color-wood-light: oklch(46% 0.07 56); --color-seam: oklch(16% 0.03 50);
+  --color-grain: oklch(14% 0.03 45); --color-well: oklch(15% 0.025 50);
+  --color-stone-hi: oklch(92% 0.012 85); --color-stone-lo: oklch(58% 0.015 75); --color-carve: oklch(30% 0.02 60); --color-stone-grain: oklch(40% 0.015 70);
+  --color-glow-shadow: oklch(10% 0.02 50 / 0.55);
+  --texture-wood: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000/svg'%20width%3D'600'%20height%3D'300'%3E%3Cfilter%20id%3D'n'%3E%3CfeTurbulence%20type%3D'fractalNoise'%20baseFrequency%3D'0.004%200.14'%20numOctaves%3D'3'%20seed%3D'7'%20stitchTiles%3D'stitch'%2F%3E%3CfeColorMatrix%20values%3D'0%200%200%200%200%200%200%200%200%200%200%200%200%200%200%201.8%200%200%200%20-0.62'%2F%3E%3C%2Ffilter%3E%3Crect%20width%3D'100%25'%20height%3D'100%25'%20filter%3D'url(%23n)'%2F%3E%3C%2Fsvg%3E");
+  --texture-stone: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http://www.w3.org/2000/svg'%20width%3D'300'%20height%3D'300'%3E%3Cfilter%20id%3D'n'%3E%3CfeTurbulence%20type%3D'fractalNoise'%20baseFrequency%3D'0.22'%20numOctaves%3D'4'%20seed%3D'3'%20stitchTiles%3D'stitch'%2F%3E%3CfeColorMatrix%20values%3D'0%200%200%200%200%200%200%200%200%200%200%200%200%200%200%201.5%200%200%200%20-0.5'%2F%3E%3C%2Ffilter%3E%3Crect%20width%3D'100%25'%20height%3D'100%25'%20filter%3D'url(%23n)'%2F%3E%3C%2Fsvg%3E");
+  --texture-wood-opacity: 0.5; --texture-stone-opacity: 0.18;
+  --font-display: "Marcellus", "Palatino Linotype", Georgia, serif; --font-body: "Figtree", "Segoe UI", system-ui, sans-serif; --font-outlier: var(--font-body);
+  --chamfer: 14px; --chamfer-s: 8px; --trim: 2px;
+  --radius-card: 0; --radius-pill: 999px; --rule-hair: 1px; --shadow-card: 0 1px 2px oklch(12% 0.02 55 / 0.35);
+  --tracking-display: -0.01em;
+}

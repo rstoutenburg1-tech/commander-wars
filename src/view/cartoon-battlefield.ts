@@ -15,6 +15,7 @@ import { auraRingData, type AuraRingData } from '../game/abilities';
 import { STRUCTURES, hasTerritoryPanel } from '../game/structures';
 import { createOrderMarkerState, orderMarkerVisual, sampleGroundHeight, targetFlashIntensity, type OrderMarkerState } from './order-marker';
 import { advanceDamageNumbers, createDamageNumberState, DAMAGE_NUMBER_DURATION, DAMAGE_NUMBER_LIMIT, DAMAGE_NUMBER_RISE, observeDamage, setDamageNumbersEnabled as setDamageNumberStateEnabled, type DamageNumberState } from './damage-numbers';
+import { orbitCameraPosition } from './camera-orbit';
 
 interface UnitView {
   root: THREE.Group; pickCandidates: THREE.Mesh[]; ring: THREE.Mesh; bar: THREE.Group; fill: THREE.Mesh; rig?: UnitRig; state: string; kind: string; label?: THREE.Sprite;
@@ -128,6 +129,10 @@ export class Battlefield {
   private frustum = new THREE.Frustum();
   private frustumMatrix = new THREE.Matrix4();
   private visibilityPoint = new THREE.Vector3();
+  private resizeObserver?: ResizeObserver;
+  private orbitAngle = 0;
+  private disposed = false;
+  private onScroll = () => this.refreshViewport();
 
   constructor(private container: HTMLElement, private assets: RuntimeAssets | undefined, private mapDefinition: MapDefinition) {
     this.focus.set(this.mapDefinition.territories[0].base.x, 0, this.mapDefinition.territories[0].base.z);
@@ -153,8 +158,9 @@ export class Battlefield {
     this.label('TRADER’S HAVEN', this.mapDefinition.labels.merchant.x, this.mapDefinition.labels.merchant.z, 1, 12);
     this.label('IRON GOLEM ARENA', this.mapDefinition.labels.boss.x, this.mapDefinition.labels.boss.z, 0.8, 14);
     this.mapDefinition.labels.villages.forEach((position, i) => this.label(`${TEAMS[i].name.toUpperCase()} VILLAGE`, position.x, position.z, 0.7, 12, TEAMS[i].color));
-    new ResizeObserver(() => this.resize()).observe(container);
-    window.addEventListener('scroll', () => this.refreshViewport(), { passive: true });
+    this.resizeObserver = new ResizeObserver(() => this.resize());
+    this.resizeObserver.observe(container);
+    window.addEventListener('scroll', this.onScroll, { passive: true });
     this.resize();
   }
   private makeLabel(text: string, width = 8, color = '#fff2cd') {
@@ -171,6 +177,7 @@ export class Battlefield {
     const sprite = this.makeLabel(text, width, color); sprite.position.set(x, y, z); sprite.updateMatrix(); sprite.matrixAutoUpdate = false; this.scene.add(sprite); sprite.updateMatrixWorld(true); sprite.matrixWorldAutoUpdate = false;
   }
   resize() {
+    if (this.disposed) return;
     const { width, height } = this.container.getBoundingClientRect();
     this.renderer.setSize(width, height);
     this.refreshViewport();
@@ -208,7 +215,21 @@ export class Battlefield {
     this.resize();
   }
   setZoom(zoom: number) { this.zoom = clamp(zoom, Battlefield.MIN_ZOOM, Battlefield.MAX_ZOOM); this.updateCamera(); }
+  setOrbit(angle: number) { this.orbitAngle = Number.isFinite(angle) ? angle : 0; this.updateCamera(); }
   setShowcase(enabled: boolean) { this.showcase = enabled; }
+  dispose() {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.resizeObserver?.disconnect(); this.resizeObserver = undefined;
+    window.removeEventListener('scroll', this.onScroll);
+    for (const animation of this.damageNumberAnimations) animation?.cancel();
+    this.damageNumberLayer.remove();
+    this.canvas.remove();
+    this.renderer.dispose();
+    this.renderer.forceContextLoss();
+    this.scene.clear();
+    this.views.clear(); this.structures.clear(); this.claimedKeeps.clear(); this.effects.clear(); this.deaths.length = 0; this.orderMarkerMeshes.clear();
+  }
   setDamageNumbersEnabled(enabled: boolean) {
     setDamageNumberStateEnabled(this.damageNumberState, enabled);
     if (!enabled) for (let index = 0; index < this.damageNumberElements.length; index++) {
@@ -266,7 +287,8 @@ export class Battlefield {
   }
   private updateCamera() {
     const distance = this.zoom / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2));
-    this.camera.position.set(this.focus.x, distance * Math.sin(Battlefield.TILT), this.focus.z + distance * Math.cos(Battlefield.TILT));
+    const position = orbitCameraPosition(this.focus, distance, Battlefield.TILT, this.orbitAngle);
+    this.camera.position.set(position.x, position.y, position.z);
     this.camera.lookAt(this.focus); this.camera.updateMatrixWorld(); this.updateShadowCamera();
   }
   private sun!: THREE.DirectionalLight;
@@ -571,6 +593,7 @@ export class Battlefield {
     }
   }
   render(w: World, selected: ReadonlySet<number>, cursorTarget?: number, selectedTerritorySite?: number | null) {
+    if (this.disposed) return;
     this.camera.updateMatrixWorld();
     this.frustumMatrix.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse); this.frustum.setFromProjectionMatrix(this.frustumMatrix);
     const damageNow = performance.now() / 1000;

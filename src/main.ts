@@ -1,20 +1,29 @@
 import './style.css';
 import { createWorld, localPlayer, projectWalkable, spawn, step, walkable, type MatchSettings, type World } from './game/core';
 import { hasUnitFlag, isStructureUnit, isTroopDefinition, trainableTroopKinds, unitDefinitions, type Kind } from './game/units';
-import { Battlefield } from './view/cartoon-battlefield';
-import { preloadAssets } from './view/asset-loader';
+import { Battlefield, type Quality } from './view/cartoon-battlefield';
+import { preloadAssets, type RuntimeAssets } from './view/asset-loader';
 import { Input } from './view/input';
 import { HUD, hudMarkup } from './ui/bottom-hud';
 import { SetupScreen } from './ui/setup';
+import { TitleBackdrop } from './ui/title-backdrop';
 import { savedQuality } from './ui/game-menu';
 import type { NetworkClient } from './network/client';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
 const query = new URLSearchParams(location.search);
 let setup: SetupScreen | undefined;
+let titleBackdrop: TitleBackdrop | undefined;
+let runtimeAssets: Promise<RuntimeAssets> | undefined;
+
+function loadRuntimeAssets(onProgress?: (done: number, total: number) => void) {
+  if (!runtimeAssets) runtimeAssets = preloadAssets(onProgress).catch(error => { runtimeAssets = undefined; throw error; });
+  return runtimeAssets;
+}
 declare global {
   interface Window {
     __bench?: { fps: number; frameMs: { p50: number; p95: number }; quality: string; drawCalls: number; triangles: number; units: number; unitsOnScreen: number };
+    __titleBackdropTest?: TitleBackdrop;
     __cw?: {
       world: World;
       input: Input;
@@ -55,12 +64,13 @@ function createShowcaseWorld() {
 }
 
 async function startGame(w: World, client?: NetworkClient) {
+  titleBackdrop?.dispose(); titleBackdrop = undefined;
   setup?.destroy();
   app.innerHTML = '<div class="loading-screen"><strong>Preparing battlefield…</strong><span id="asset-progress">Loading models</span></div>';
   const progress = document.querySelector<HTMLElement>('#asset-progress');
   let assets;
   try {
-    assets = await preloadAssets((done, total) => { if (progress) progress.textContent = `Loading models ${done}/${total}`; });
+    assets = await loadRuntimeAssets((done, total) => { if (progress) progress.textContent = `Loading models ${done}/${total}`; });
   } catch (error) {
     client?.disconnect();
     app.innerHTML = `<div class="loading-screen"><strong>Could not load battlefield graphics</strong><span>${String(error)}</span><button id="asset-retry" type="button">Back to setup</button></div>`;
@@ -175,4 +185,14 @@ if (query.has('bench')) {
   startGame(benchWorld);
 } else if (query.has('showcase')) startGame(createShowcaseWorld());
 else if (query.has('debug') && !query.has('setup') && !query.has('room') && !query.has('lobby')) startGame(createWorld());
-else setup = new SetupScreen({ root: app, onSolo: (settings: MatchSettings) => startGame(createWorld(settings)), onMatch: startGame });
+else {
+  setup = new SetupScreen({ root: app, onSolo: (settings: MatchSettings) => startGame(createWorld(settings)), onMatch: startGame });
+  const requestedQuality = query.get('quality');
+  let titleQuality: Quality = requestedQuality === 'low' || requestedQuality === 'medium' || requestedQuality === 'high' ? requestedQuality : 'medium';
+  if (!query.has('quality')) { try { titleQuality = savedQuality(); } catch { /* Default to a safe balanced preview when storage is unavailable. */ } }
+  const canvasHost = app.querySelector<HTMLElement>('.setup-backdrop-live');
+  if (canvasHost) {
+    titleBackdrop = new TitleBackdrop({ canvasHost, createWorld: createShowcaseWorld, loadAssets: loadRuntimeAssets, quality: titleQuality });
+    if (query.has('testhooks')) window.__titleBackdropTest = titleBackdrop;
+  }
+}

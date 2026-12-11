@@ -27,6 +27,8 @@ export class SetupScreen {
   private server = '';
   private joinCode = (new URLSearchParams(location.search).get('room') ?? new URLSearchParams(location.search).get('lobby'))?.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) ?? '';
   private active = true;
+  private backdrop = document.createElement('div');
+  private screen = document.createElement('div');
   private click = (event: Event) => this.onClick(event);
   private change = (event: Event) => this.onChange(event);
   private keydown = (event: KeyboardEvent) => {
@@ -38,6 +40,14 @@ export class SetupScreen {
   constructor(private options: SetupOptions) {
     this.server = new URLSearchParams(location.search).get('server') ?? '';
     options.root.classList.add('setup-active');
+    this.backdrop.className = 'setup-backdrop';
+    this.backdrop.setAttribute('aria-hidden', 'true');
+    const fallback = document.createElement('img');
+    fallback.src = '/title/battlefield.jpg'; fallback.alt = ''; fallback.decoding = 'async';
+    const live = document.createElement('div'); live.className = 'setup-backdrop-live'; live.setAttribute('data-title-backdrop-host', 'true');
+    this.backdrop.append(fallback, live);
+    this.screen.className = 'setup-screen';
+    options.root.replaceChildren(this.backdrop, this.screen);
     options.root.addEventListener('click', this.click);
     options.root.addEventListener('change', this.change);
     options.root.addEventListener('keydown', this.keydown);
@@ -176,7 +186,7 @@ export class SetupScreen {
     if (!this.active) return;
     const home = this.mode === 'home';
     let content = '';
-    if (home) content = `<h1>Gather your commanders</h1><p class="setup-lead">Defend your keep, field an army and defeat the opposing teams.</p><label class="setup-name">Your name<input id="setup-name" maxlength="24" autocomplete="nickname" value="${escape(this.name)}"></label><div class="setup-home-actions"><button data-setup="solo" ${this.busy ? 'disabled' : ''}><strong>Play against AI</strong><span>Choose teams and difficulty</span></button><button data-setup="host" ${this.busy ? 'disabled' : ''}><strong>Host a lobby</strong><span>Invite friends with a lobby code</span></button></div><div class="setup-join"><label for="setup-code">Join a friend's lobby</label><div><input id="setup-code" maxlength="8" placeholder="LOBBY CODE" autocomplete="off" value="${escape(this.joinCode)}"><button data-setup="join" ${this.busy ? 'disabled' : ''}>Join lobby</button></div></div>${NetworkClient.savedSession() ? '<button class="setup-resume" data-setup="resume">Reconnect to your last lobby or match</button>' : ''}<details class="setup-server"><summary>Connection settings</summary><label>Lobby server<input id="setup-server" type="url" placeholder="Use this website's server" value="${escape(this.server)}"></label><p>Leave blank to use this website. Use a custom server only when your host provides its address.</p></details>`;
+    if (home) content = `<div class="setup-titleplate theme-stone theme-chamfer"><h1 id="setup-title">Commander Wars</h1></div><p class="setup-lead">Defend your keep, field an army and defeat the opposing teams.</p><label class="setup-name" for="setup-name">Your name<input class="theme-input" id="setup-name" maxlength="24" autocomplete="nickname" value="${escape(this.name)}"></label><div class="setup-home-actions"><button class="theme-button theme-button--primary" data-setup="solo" ${this.busy ? 'disabled' : ''}><strong>Play against AI</strong><small>Choose teams and difficulty</small></button><button class="theme-button" data-setup="host" ${this.busy ? 'disabled' : ''}><strong>Host a lobby</strong><small>Invite friends with a lobby code</small></button></div><fieldset class="setup-join theme-divider"><legend>Join a friend's lobby</legend><div><input class="theme-input theme-input--code" id="setup-code" aria-label="Lobby code" maxlength="8" placeholder="Lobby code" autocomplete="off" value="${escape(this.joinCode)}"><button class="theme-button theme-button--quiet" data-setup="join" ${this.busy ? 'disabled' : ''}><strong>Join</strong></button></div></fieldset>${NetworkClient.savedSession() ? '<button class="setup-resume theme-button theme-button--quiet" data-setup="resume"><strong>Reconnect to your last lobby or match</strong></button>' : ''}<details class="setup-server"><summary>Connection settings</summary><label for="setup-server">Server address<input class="theme-input" id="setup-server" type="url" placeholder="Use this website's server" value="${escape(this.server)}"></label><p>Leave blank to use this website. Use a custom server only when your host provides its address.</p></details>`;
     else {
       const solo = this.mode === 'solo', settings = solo ? this.solo : this.lobby!.settings;
       const host = solo || this.lobby?.hostId === this.client?.id;
@@ -185,6 +195,8 @@ export class SetupScreen {
       const online = solo || this.client?.status === 'connected';
       content = `<div class="setup-topline"><button data-setup="${solo ? 'back' : 'leave'}">${solo ? '← Back' : 'Leave lobby'}</button><h1>${solo ? 'Game setup' : 'Your lobby'}</h1></div>${!solo ? `<div class="setup-invite"><div><small>Lobby code</small><strong id="lobby-code">${escape(this.lobby!.code)}</strong></div><div class="buttons"><button data-setup="copy">Copy code</button><button data-setup="share">Copy invite link</button></div></div><input class="setup-share-url" aria-label="Invite link" readonly value="${escape(this.shareUrl())}">` : ''}<p class="setup-lead">Players on the same team fight together. Closed sections sit out.</p><div class="setup-presets"><span>Teams</span><button data-setup="ffa" ${host && online ? '' : 'disabled'}>Free for all</button><button data-setup="2v2" ${host && online ? '' : 'disabled'}>2 vs 2</button></div><div class="setup-seats">${this.slots(settings, solo)}</div><p class="setup-difficulty-note">Easy AI builds and attacks more slowly. Hard AI acts earlier and adapts faster. Every player uses the same combat and resource rules.</p><div class="setup-launch">${solo ? `<button class="setup-primary" data-setup="play" ${reason ? 'disabled' : ''}>Start game</button>` : `<button data-setup="ready" class="${self?.ready ? 'active' : ''}" ${online ? '' : 'disabled'}>${self?.ready ? 'Ready ✓ · Unready' : 'Ready'}</button>${host ? `<button data-setup="start" class="setup-primary" ${reason || !online ? 'disabled' : ''}>Start match</button>` : '<span>The host starts the match when everyone is ready.</span>'}`}<p id="setup-start-reason">${escape(reason || (solo ? 'Ready to play.' : 'All commanders are ready.'))}</p></div>`;
     }
-    this.options.root.innerHTML = `<div class="setup-screen"><section class="setup-card"><div class="setup-brand"><span aria-hidden="true">⚔</span><strong>COMMANDER WARS</strong><small>Four sections · Your teams · Your strategy</small></div>${content}<div class="setup-feedback" aria-live="polite"><p class="setup-status">${escape(this.status)}</p><p class="setup-error" role="alert">${escape(this.error)}</p>${this.client?.status === 'disconnected' ? '<button data-setup="reconnect">Reconnect</button>' : ''}</div></section></div>`;
+    this.screen.classList.toggle('setup-screen--home', home);
+    this.screen.classList.toggle('setup-screen--sub', !home);
+    this.screen.innerHTML = `<section class="setup-card theme-frame"><span class="theme-frame__fitting theme-frame__fitting--tl" aria-hidden="true"></span><span class="theme-frame__fitting theme-frame__fitting--tr" aria-hidden="true"></span><span class="theme-frame__fitting theme-frame__fitting--bl" aria-hidden="true"></span><span class="theme-frame__fitting theme-frame__fitting--br" aria-hidden="true"></span><img class="setup-crest" src="/crest.svg" width="76" height="76" alt=""><div class="setup-card-body theme-timber">${content}<div class="setup-feedback" aria-live="polite"><p class="setup-status">${escape(this.status)}</p><p class="setup-error" role="alert">${escape(this.error)}</p>${this.client?.status === 'disconnected' ? '<button data-setup="reconnect">Reconnect</button>' : ''}</div></div></section>`;
   }
 }
