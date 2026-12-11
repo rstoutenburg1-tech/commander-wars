@@ -895,6 +895,8 @@ const defaultBalance = {
       "frontalCosThreshold": 0.45,
       "bossAwareness": 11,
       "defaultAwareness": 13,
+      "acquireRangeMargin": 4,
+      "returnCooldown": 0.75,
       "meleeReach": 2.5,
       "commandAuraRadius": 18,
       "commandAuraDamagePerRank": 0.05,

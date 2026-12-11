@@ -71,13 +71,13 @@ export function leaveTower(w: World, u: Unit) {
   const g = w.gates.find(g => g.id === u.garrison);
   if (g) g.garrison = g.garrison.filter(id => id !== u.id);
   if (g && u.hp > 0) { const center = gatePosition(g.site, w.map), facing = mapGate(w.map, g.site).facingDegrees * Math.PI / 180; Object.assign(u, projectWalkable({ x: center.x + Math.sin(facing) * 3, z: center.z + Math.cos(facing) * 3 }, w.map, w.structures, w.units, u)); }
-  u.garrison = undefined; u.order = 'hold'; u.goal = { x: u.x, z: u.z }; u.target = undefined; u.autoTarget = undefined; u.tactical = true;
+  u.garrison = undefined; u.order = 'hold'; u.goal = { x: u.x, z: u.z }; u.target = undefined; u.autoTarget = undefined; u.autoTargetAnchor = undefined; u.reacquireAfter = undefined; u.tactical = true;
 }
 export function garrisonUnit(w: World, site: number, id: number, team = localPlayer(w)) {
   const g = w.gates.find(g => g.site === site), u = w.units.find(u => u.id === id && u.hp > 0);
   const gate = g && w.units.find(u => u.id === g.id && u.hp > 0);
   if (!g || !gate || g.owner !== team || !g.tower || !u || u.team !== team || !canGarrison(u) || u.garrison !== undefined || g.garrison.length >= w.balance.gates.capacity || distance(u, gate) > w.balance.tuning.gates.garrisonDistance) return false;
-  u.garrison = g.id; g.garrison.push(u.id); u.order = 'hold'; u.target = undefined; u.autoTarget = undefined; u.tactical = true; positionGarrison(w, g, u); return true;
+  u.garrison = g.id; g.garrison.push(u.id); u.order = 'hold'; u.target = undefined; u.autoTarget = undefined; u.autoTargetAnchor = undefined; u.reacquireAfter = undefined; u.tactical = true; positionGarrison(w, g, u); return true;
 }
 function positionGarrison(w: World, g: Gate, u: Unit) {
   const center = gatePosition(g.site, w.map), angle = mapGate(w.map, g.site).facingDegrees * Math.PI / 180, offset = (g.garrison.indexOf(u.id) - 1) * 2.2;

@@ -11,7 +11,7 @@ export type Order = 'move' | 'advance' | 'hold' | 'attack' | 'follow' | 'retreat
 export interface Unit extends Point {
   id: number; team: number; kind: Kind; hp: number; maxHp: number;
   damage: number; meleeDamage: number; speed: number; range: number; cooldown: number; attackTimer: number;
-  order: Order; goal: Point; target?: number; autoTarget?: number; facing: number; regiment: number; travel: number; tactical: boolean; garrison?: number;
+  order: Order; goal: Point; target?: number; autoTarget?: number; autoTargetAnchor?: Point; reacquireAfter?: number; facing: number; regiment: number; travel: number; tactical: boolean; garrison?: number;
   navigationStuck?: { goal: Point; ticks: number };
   navigationRoute?: { target: Point; points: Point[]; signature: string };
   marchProgress?: { signature: string; offset: number };

@@ -1,7 +1,7 @@
 import type { MapDefinition } from '../maps';
 import { STRUCTURES } from '../structures';
 import { unitDefinition } from '../units';
-import { clamp, distance, moveToward } from './math';
+import { clamp, copyPoint, distance, moveToward } from './math';
 import type { Point, Structure, Unit } from './types';
 
 // One-unit cells leave usable clearance through narrow map passages while
@@ -754,7 +754,7 @@ function moveOnGrid(a: Point, destination: Point, amount: number, map: MapDefini
   if (distance(a, destination) < 0.05) return;
   let cached = isUnitPoint(a) ? a.navigationRoute : transientRoutes.get(a);
   if (!cached || cached.signature !== grid.signature || distance(cached.target, destination) > 1.5) {
-    cached = { target: { ...destination }, points: routeOnGrid(a, destination, map, grid), signature: grid.signature };
+    cached = { target: copyPoint(destination), points: routeOnGrid(a, destination, map, grid).map(copyPoint), signature: grid.signature };
     if (isUnitPoint(a)) a.navigationRoute = cached;
     else transientRoutes.set(a, cached);
   }

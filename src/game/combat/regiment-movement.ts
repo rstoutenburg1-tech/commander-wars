@@ -1,6 +1,6 @@
 import type { Balance } from '../balance';
 import { isTroopDefinition, isRangedTroopDefinition, hasUnitFlag, statsFor } from '../units';
-import { projectWalkable, type Point, type Regiment, type Unit, type World } from '../core';
+import { copyPoint, projectWalkable, type Point, type Regiment, type Unit, type World } from '../core';
 import type { Formation } from './formation-definitions';
 
 interface EscortFootprint { width: number; depth: number; center: number }
@@ -87,7 +87,7 @@ function escortFacing(hero: Unit) {
   if ((marching || hero.order === 'attack' && hero.target !== undefined) && goalChanged && Math.hypot(hero.goal.x - hero.x, hero.goal.z - hero.z) > 0.75) facing = Math.atan2(hero.goal.x - hero.x, hero.goal.z - hero.z);
   else if (marching && old && hero.target === undefined && hero.autoTarget === undefined && Math.hypot(hero.x - old.position.x, hero.z - old.position.z) > 0.04) facing = Math.atan2(hero.x - old.position.x, hero.z - old.position.z);
   // Weapon swings and nearby auto-target changes must not spin every escort slot.
-  escortHeadings.set(hero, { position: { x: hero.x, z: hero.z }, goal: { ...hero.goal }, order: hero.order, target: hero.target, facing });
+  escortHeadings.set(hero, { position: { x: hero.x, z: hero.z }, goal: copyPoint(hero.goal), order: hero.order, target: hero.target, facing });
   return facing;
 }
 
