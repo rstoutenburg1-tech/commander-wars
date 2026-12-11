@@ -55,7 +55,7 @@ const CONTROLS: [string, string][] = [
   ['F10', 'Open or close this menu'],
 ];
 
-function tips(balance: Balance) {
+export function gameplayTips(balance: Balance) {
   return [
     'Win by destroying every opposing keep with your team. Destroying a keep also captures its territory.',
     'Ordered soldiers leave their regiment formation until you give the whole regiment an order or press Rejoin (V).',
@@ -145,7 +145,7 @@ export class GameMenu {
     this.root.querySelectorAll<HTMLElement>('[data-menu-tab]').forEach(b => b.classList.toggle('active', b.dataset.menuTab === this.tab));
     const quality = savedQuality();
     this.body.innerHTML = this.tab === 'controls' ? `<table class="controls-table">${CONTROLS.map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join('')}</table>`
-      : this.tab === 'tips' ? `<ul class="tips">${tips(this.hooks.balance).map(t => `<li>${t}</li>`).join('')}</ul>`
+      : this.tab === 'tips' ? `<ul class="tips">${gameplayTips(this.hooks.balance).map(t => `<li>${t}</li>`).join('')}</ul>`
       : this.tab === 'graphics' ? `<h2>Graphics quality</h2><div class="quality-options">${(['low', 'medium', 'high'] as const).map(q => `<button type="button" data-quality="${q}" class="${q === quality ? 'active' : ''}" aria-pressed="${q === quality}"><strong>${q[0].toUpperCase()}${q.slice(1)}</strong><small>${q === 'low' ? '0.75× resolution, blob shadows and fewer particles' : q === 'medium' ? '1× resolution, 1024px sun shadows' : 'Up to 1.5× resolution, 2048px shadows and full detail'}</small></button>`).join('')}</div><label class="damage-numbers-option"><input type="checkbox" data-damage-numbers aria-label="Damage numbers"><span><strong>Damage numbers</strong><small>Show damage above units. Saved on this computer.</small></span></label><p>Credits: <a href="/models/asset-credits.md" target="_blank" rel="noreferrer">KayKit + Quaternius CC0 asset credits</a></p>`
       : '<div id="menu-match"></div>';
     if (this.tab === 'match') this.hooks.renderMatch(this.body.querySelector('#menu-match')!);

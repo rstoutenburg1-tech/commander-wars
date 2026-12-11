@@ -12,12 +12,70 @@ export interface UnitRig {
   horseBack?: THREE.Object3D; riderMount?: THREE.Group; rider?: THREE.Group;
 }
 
-export function createAssetTroop(assets: RuntimeAssets, u: Unit): UnitRig {
+function fallbackMesh(parent: THREE.Object3D, geometry: THREE.BufferGeometry, color: string, position: [number, number, number], scale: [number, number, number]) {
+  const material = new THREE.MeshStandardMaterial({ color, roughness: 0.78 });
+  material.userData.ownedRuntimeMaterial = true;
+  geometry.userData.ownedRuntimeGeometry = true;
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.position.set(...position); mesh.scale.set(...scale); mesh.userData.ownedGeometry = true; parent.add(mesh);
+  return mesh;
+}
+
+/** Readable low-poly troop art used when the runtime model pack cannot load. */
+export function createFallbackTroop(u: Unit): UnitRig {
+  const definition = unitDefinition(u.kind), root = new THREE.Group();
+  const team = TEAMS[u.team]?.color ?? TEAMS[0].color;
+  const scale = definition.flags.boss ? 2.5 : (definition.model.scale ?? 1);
+  const body = new THREE.Group(), head = new THREE.Group(), leftArm = new THREE.Group(), rightArm = new THREE.Group();
+  const legs = [new THREE.Group(), new THREE.Group()];
+  root.add(body, head, leftArm, rightArm, ...legs);
+  fallbackMesh(body, new THREE.BoxGeometry(0.72, 0.88, 0.42), team, [0, 1.22, 0], [1, 1, 1]);
+  fallbackMesh(head, new THREE.SphereGeometry(0.27, 10, 7), '#d5a174', [0, 1.92, 0], [1, 1.05, 0.9]);
+  fallbackMesh(head, new THREE.BoxGeometry(0.62, 0.14, 0.54), '#5a4333', [0, 2.1, 0], [1, 1, 1]);
+  leftArm.position.set(-0.46, 1.65, 0); rightArm.position.set(0.46, 1.65, 0);
+  fallbackMesh(leftArm, new THREE.BoxGeometry(0.22, 0.76, 0.24), team, [0, -0.36, 0], [1, 1, 1]);
+  fallbackMesh(rightArm, new THREE.BoxGeometry(0.22, 0.76, 0.24), team, [0, -0.36, 0], [1, 1, 1]);
+  for (let index = 0; index < legs.length; index++) {
+    legs[index].position.set(index ? 0.2 : -0.2, 0.74, 0);
+    fallbackMesh(legs[index], new THREE.BoxGeometry(0.23, 0.76, 0.28), '#4b5360', [0, -0.35, 0], [1, 1, 1]);
+    fallbackMesh(legs[index], new THREE.BoxGeometry(0.38, 0.16, 0.48), '#4b3b2d', [0, -0.72, 0.07], [1, 1, 1]);
+  }
+  root.scale.setScalar(scale);
+  return { root, body, head, leftArm, rightArm, legs };
+}
+
+/** Low-poly structure art keeps the match readable when the runtime pack is unavailable. */
+export function createFallbackBuilding(team: number, scale = 1) {
+  const root = new THREE.Group(), color = TEAMS[team]?.color ?? TEAMS[0].color;
+  fallbackMesh(root, new THREE.BoxGeometry(1.35, 0.72, 1.2), '#7c654d', [0, 0.42, 0], [1, 1, 1]);
+  fallbackMesh(root, new THREE.BoxGeometry(1.08, 0.68, 0.94), '#b99867', [0, 1.08, 0], [1, 1, 1]);
+  fallbackMesh(root, new THREE.ConeGeometry(0.9, 0.64, 4), color, [0, 1.74, 0], [1, 1, 1]).rotation.y = Math.PI / 4;
+  fallbackMesh(root, new THREE.BoxGeometry(0.2, 0.42, 0.08), '#49362e', [0, 0.67, 0.49], [1, 1, 1]);
+  fallbackMesh(root, new THREE.BoxGeometry(0.09, 0.72, 0.09), color, [-0.45, 2.03, 0], [1, 1, 1]);
+  fallbackMesh(root, new THREE.BoxGeometry(0.52, 0.27, 0.05), color, [-0.19, 2.22, 0], [1, 1, 1]);
+  root.scale.setScalar(scale);
+  return root;
+}
+
+export function createFallbackGate(open: boolean, team: number, tower = false) {
+  const root = new THREE.Group(), teamColor = TEAMS[team]?.color ?? TEAMS[0].color;
+  const addWall = (x: number, width: number) => fallbackMesh(root, new THREE.BoxGeometry(width, 3.4, 1.2), '#75818a', [x, 1.7, 0], [1, 1, 1]);
+  if (open) { addWall(-9, 8); addWall(9, 8); }
+  else addWall(0, 26);
+  if (tower) for (const x of [-11, 11]) {
+    fallbackMesh(root, new THREE.BoxGeometry(3.8, 7.5, 3.4), '#8b9294', [x, 3.75, 0], [1, 1, 1]);
+    fallbackMesh(root, new THREE.ConeGeometry(2.6, 2, 4), teamColor, [x, 8.5, 0], [1, 1, 1]);
+  }
+  root.userData.open = open; root.userData.tower = tower;
+  return root;
+}
+
+export function createAssetTroop(assets: RuntimeAssets | undefined, u: Unit): UnitRig {
   const definition = unitDefinition(u.kind);
   if (definition.model.type !== 'character') throw new Error(`Unit kind "${u.kind}" does not use a character model`);
   const key = definition.model.asset;
-  const source = assets.characters[key];
-  if (!source) throw new Error(`Missing character runtime asset "${key}" for unit kind "${u.kind}"`);
+  const source = assets?.characters[key];
+  if (!source || !assets) return createFallbackTroop(u);
   const choice = assetForKind(u.kind);
   const root = cloneRuntimeModel(source, TEAMS[u.team]?.color ?? TEAMS[0].color, choice.scale ?? 1, undefined, assets.characterTeamMeshes[key]);
   root.traverse(object => {
@@ -29,7 +87,7 @@ export function createAssetTroop(assets: RuntimeAssets, u: Unit): UnitRig {
   });
   if (definition.model.weapon === 'musket') {
     const hand = root.getObjectByName('handslotr') ?? root.getObjectByName('handr');
-    if (!hand) throw new Error('Missing sanitized musket hand bone (expected handslotr or handr)');
+    if (!hand) return createFallbackTroop(u);
     const musket = new THREE.Group(); musket.name = 'procedural_musket'; musket.position.set(0.15, -0.15, 0.28); musket.rotation.set(0, 0, -0.18);
     const stock = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 1.25), new THREE.MeshStandardMaterial({ color: '#70472f' })); stock.position.z = 0.52;
     const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 1.3, 8), new THREE.MeshStandardMaterial({ color: '#b7c1c7', metalness: 0.55, roughness: 0.35 })); barrel.rotation.x = Math.PI / 2; barrel.position.z = -0.1;
@@ -48,14 +106,15 @@ export function createAssetTroop(assets: RuntimeAssets, u: Unit): UnitRig {
 }
 
 /** Cavalry seam: Phase 4B seats this rig on the Quaternius horse. */
-export function createCavalry(assets: RuntimeAssets, u: Unit): UnitRig {
+export function createCavalry(assets: RuntimeAssets | undefined, u: Unit): UnitRig {
+  if (!assets?.horse) return createFallbackTroop(u);
   const rider = createAssetTroop(assets, u);
   const horse = cloneRuntimeModel(assets.horse, '#ffffff', HORSE_MODEL_SCALE);
   const horseBody = new THREE.Box3();
   horse.traverse(object => { if (object instanceof THREE.SkinnedMesh) horseBody.union(new THREE.Box3().setFromObject(object)); });
   if (Number.isFinite(horseBody.min.y)) horse.position.y -= horseBody.min.y;
   const back = horse.getObjectByName('Torso3') ?? horse.getObjectByName('Torso2') ?? horse.getObjectByName('Back');
-  if (!back) throw new Error('Missing horse rider bone (expected Torso3, Torso2, or Back)');
+  if (!back) return createFallbackTroop(u);
   const mount = new THREE.Group(); mount.name = 'rider_mount'; mount.add(rider.root);
   rider.root.visible = true; rider.root.matrixAutoUpdate = true; rider.root.matrixWorldAutoUpdate = true;
   rider.root.position.set(0, -0.1, 0.05); mount.rotation.set(0, 0, 0);
@@ -104,9 +163,9 @@ function localMeshBounds(root: THREE.Object3D) {
   return bounds;
 }
 
-export function createAssetBuilding(assets: RuntimeAssets, asset: string, team: number, scale = 1, props: string[] = []) {
-  const source = assets.buildings[asset];
-  if (!source) throw new Error(`Missing building runtime asset "${asset}"`);
+export function createAssetBuilding(assets: RuntimeAssets | undefined, asset: string, team: number, scale = 1, props: string[] = []) {
+  const source = assets?.buildings[asset];
+  if (!source || !assets) return createFallbackBuilding(team, scale);
   const color = TEAMS[team]?.color ?? TEAMS[0].color;
   const root = cloneRuntimeModel(source, color, scale, assets.teamUvRegions[asset]);
   const buildingRoof = localMeshBounds(root).max.y;
@@ -132,10 +191,10 @@ export function createAssetBuilding(assets: RuntimeAssets, asset: string, team: 
   return root;
 }
 
-export function createAssetGate(assets: RuntimeAssets, open: boolean, team: number, tower = false) {
+export function createAssetGate(assets: RuntimeAssets | undefined, open: boolean, team: number, tower = false) {
   const gateModel = unitDefinitionWithFlag('gate').model;
-  const key = gateModel.variantAssets?.[open ? 'open' : 'closed'] ?? (open ? GATE_ASSETS.gate : GATE_ASSETS.wall), source = assets.gates[key];
-  if (!source) throw new Error(`Missing gate runtime asset "${key}"`);
+  const key = gateModel.variantAssets?.[open ? 'open' : 'closed'] ?? (open ? GATE_ASSETS.gate : GATE_ASSETS.wall), source = assets?.gates[key];
+  if (!source || !assets) return createFallbackGate(open, team, tower);
   const color = TEAMS[team]?.color ?? TEAMS[0].color;
   const wall = cloneRuntimeModel(source, color, 1);
   // KayKit's wall segment is two world units wide and 1.1 high; the
@@ -153,12 +212,13 @@ export function createAssetGate(assets: RuntimeAssets, open: boolean, team: numb
 }
 
 /** The boss uses the oversized Knight presentation until a dedicated golem pack is added. */
-export function createBoss(assets: RuntimeAssets, u: Unit): UnitRig {
+export function createBoss(assets: RuntimeAssets | undefined, u: Unit): UnitRig {
   const definition = unitDefinition(u.kind);
   if (!definition.flags.boss) throw new Error(`Unit kind "${u.kind}" is not configured as a boss`);
+  if (!assets) return createFallbackTroop(u);
   const choice = assetForKind(u.kind);
   const source = assets.characters[choice.asset];
-  if (!source) throw new Error(`Missing character runtime asset "${choice.asset}" for boss`);
+  if (!source) return createFallbackTroop(u);
   const root = cloneRuntimeModel(source, '#7f8990', choice.scale ?? 3, undefined, assets.characterTeamMeshes[choice.asset]);
   root.traverse(object => {
     if (!(object instanceof THREE.Mesh)) return;
@@ -171,7 +231,7 @@ export function createBoss(assets: RuntimeAssets, u: Unit): UnitRig {
     }
   });
   const headBone = root.getObjectByName('head');
-  if (!headBone) throw new Error('Missing boss head bone (expected head)');
+  if (!headBone) return createFallbackTroop(u);
   const visorMaterial = new THREE.MeshBasicMaterial({ color: '#ff8a24', toneMapped: false });
   const visor = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.16, 0.06), visorMaterial);
   visor.name = 'boss_orange_visor'; visor.position.set(0, 0.02, 0.38); visor.frustumCulled = true; visor.userData.ownedGeometry = true; visorMaterial.userData.ownedRuntimeMaterial = true; headBone.add(visor);

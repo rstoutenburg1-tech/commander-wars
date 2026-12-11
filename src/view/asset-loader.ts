@@ -15,41 +15,127 @@ export interface RuntimeAssets {
   horseAnimations: THREE.AnimationClip[];
 }
 
-const load = (loader: GLTFLoader, url: string, name: string) => loader.loadAsync(`/${url}`).then(gltf => {
+export interface RuntimeAssetProgress {
+  done: number;
+  total: number;
+  fraction: number;
+  loadedBytes: number;
+  totalBytes: number;
+  failed: number;
+}
+
+const emptyProgress = (): RuntimeAssetProgress => ({ done: 0, total: 0, fraction: 0, loadedBytes: 0, totalBytes: 0, failed: 0 });
+const resourceKey = (url: string) => typeof location === 'undefined' ? url : new URL(url, location.href).href;
+const resourceSize = (url: string) => {
+  if (typeof performance === 'undefined' || typeof location === 'undefined') return 0;
+  try {
+    const href = new URL(url, location.href).href;
+    const entry = performance.getEntriesByName(href, 'resource').at(-1) as PerformanceResourceTiming | undefined;
+    return entry?.encodedBodySize || entry?.decodedBodySize || entry?.transferSize || 0;
+  } catch { return 0; }
+};
+
+const load = (loader: GLTFLoader, url: string, name: string, onProgress: (event: ProgressEvent<EventTarget>) => void) => loader.loadAsync(`/${url}`, onProgress).then(gltf => {
   if (!gltf.scene) throw new Error(`Runtime asset "${name}" loaded without a scene from ${url}`);
   return gltf;
 }).catch(error => { throw new Error(`Failed to load runtime asset "${name}" from ${url}: ${String(error)}`); });
 const sharedPropMaterials = new Map<string, THREE.Material>();
-export async function preloadAssets(onProgress?: (done: number, total: number) => void): Promise<RuntimeAssets> {
-  const manifest = await fetch('/models/manifest.json').then(async response => {
-    if (!response.ok) throw new Error(`Failed to load runtime asset manifest: HTTP ${response.status}`);
-    return response.json();
-  });
-  const loader = new GLTFLoader();
-  const jobs: [string, string][] = [
-    ...Object.entries(manifest.characters).filter(([key]) => key !== 'animations') as [string, string][],
-    ...Object.entries(manifest.buildings) as [string, string][],
-    ...Object.entries(manifest.gates) as [string, string][],
-    ...manifest.nature.map((url: string) => [url, url] as [string, string]),
-    ['animations', manifest.characters.animations],
-    ['horse', manifest.horse],
-  ];
-  let done = 0;
-  const loaded = new Map<string, Awaited<ReturnType<typeof load>>>();
-  await Promise.all(jobs.map(async ([key, url]) => { loaded.set(key, await load(loader, url, key)); onProgress?.(++done, jobs.length); }));
-  const required = (key: string) => { const asset = loaded.get(key); if (!asset?.scene) throw new Error(`Runtime asset "${key}" was not loaded`); return asset; };
-  const clone = (key: string, skinned = false) => (skinned ? cloneSkinned(required(key).scene) : required(key).scene.clone(true)) as THREE.Group;
-  return {
-    characters: Object.fromEntries(Object.keys(manifest.characters).filter(k => k !== 'animations').map(k => [k, clone(k, true)])),
-    buildings: Object.fromEntries(Object.keys(manifest.buildings).map(k => [k, clone(k)])),
-    gates: Object.fromEntries(Object.keys(manifest.gates).map(k => [k, clone(k)])),
-    nature: manifest.nature.map((url: string) => clone(url)),
-    animations: required('animations').animations,
-    teamUvRegions: manifest.teamUvRegions ?? {},
-    characterTeamMeshes: manifest.characterTeamMeshes ?? {},
-    horse: clone('horse', true),
-    horseAnimations: required('horse').animations,
+export async function preloadAssets(onProgress?: (progress: RuntimeAssetProgress) => void): Promise<RuntimeAssets | undefined> {
+  let manifestLoaded = false;
+  let manifestBytes = 0;
+  let managerLoaded = 0;
+  let managerTotal = 0;
+  let jobCount = 0;
+  const failures = new Set<string>();
+  let bestFraction = 0;
+  const activeRoots = new Map<string, { fraction: number; loaded: number; total: number }>();
+  const knownBytes = new Map<string, number>();
+  const manager = new THREE.LoadingManager();
+  const report = (complete = false) => {
+    const total = 1 + Math.max(jobCount, managerTotal);
+    const active = [...activeRoots.values()];
+    const activeProgress = active.reduce((sum, file) => sum + Math.min(0.8, file.fraction * 0.8), 0);
+    const done = complete ? total : (manifestLoaded ? 1 : 0) + managerLoaded;
+    const raw = complete ? 1 : total ? Math.min(0.98, (done + activeProgress) / total) : 0;
+    bestFraction = Math.max(bestFraction, raw);
+    const loadedBytes = manifestBytes + [...knownBytes.values()].reduce((sum, size) => sum + size, 0)
+      + active.reduce((sum, file) => sum + file.loaded, 0);
+    const totalBytes = [...knownBytes.values()].reduce((sum, size) => sum + size, 0)
+      + active.reduce((sum, file) => sum + file.total, 0);
+    onProgress?.({ done: Math.min(done, total), total, fraction: bestFraction, loadedBytes, totalBytes, failed: failures.size });
   };
+  manager.onProgress = (url, loaded, total) => {
+    managerLoaded = loaded; managerTotal = total;
+    const key = resourceKey(url), root = activeRoots.get(key);
+    if (root) activeRoots.delete(key);
+    const size = resourceSize(url) || root?.loaded || 0;
+    if (size) knownBytes.set(key, size);
+    report();
+  };
+  manager.onError = url => { failures.add(url); report(); };
+
+  try {
+    onProgress?.(emptyProgress());
+    const response = await fetch('/models/manifest.json');
+    if (!response.ok) throw new Error(`Failed to load runtime asset manifest: HTTP ${response.status}`);
+    const text = await response.text();
+    manifestBytes = new TextEncoder().encode(text).byteLength;
+    const manifest = JSON.parse(text);
+    manifestLoaded = true;
+    const jobs: [string, string][] = [
+      ...Object.entries(manifest.characters).filter(([key]) => key !== 'animations') as [string, string][],
+      ...Object.entries(manifest.buildings) as [string, string][],
+      ...Object.entries(manifest.gates) as [string, string][],
+      ...manifest.nature.map((url: string) => [url, url] as [string, string]),
+      ['animations', manifest.characters.animations],
+      ['horse', manifest.horse],
+    ];
+    jobCount = jobs.length;
+    report();
+    const loader = new GLTFLoader(manager);
+    const loaded = new Map<string, Awaited<ReturnType<typeof load>>>();
+    const outcomes = await Promise.allSettled(jobs.map(async ([key, url]) => {
+      const progress = (event: ProgressEvent<EventTarget>) => {
+        const total = event.lengthComputable ? event.total : 0;
+        const key = resourceKey(`/${url}`), previous = activeRoots.get(key);
+        activeRoots.set(key, {
+          fraction: total ? event.loaded / total : 0,
+          loaded: Math.max(previous?.loaded ?? 0, event.loaded),
+          total: Math.max(previous?.total ?? 0, total),
+        });
+        report();
+      };
+      loaded.set(key, await load(loader, url, key, progress));
+    }));
+    const rejected = outcomes.filter((outcome): outcome is PromiseRejectedResult => outcome.status === 'rejected');
+    for (let index = 0; index < rejected.length; index++) failures.add(`asset-${index}`);
+    const clone = (key: string, skinned = false) => {
+      const asset = loaded.get(key);
+      if (!asset?.scene) return undefined;
+      return (skinned ? cloneSkinned(asset.scene) : asset.scene.clone(true)) as THREE.Group;
+    };
+    const cloneRecord = (keys: string[], skinned = false) => Object.fromEntries(keys.flatMap(key => {
+      const model = clone(key, skinned);
+      return model ? [[key, model]] : [];
+    }));
+    const assets: RuntimeAssets = {
+      characters: cloneRecord(Object.keys(manifest.characters).filter(k => k !== 'animations'), true),
+      buildings: cloneRecord(Object.keys(manifest.buildings)),
+      gates: cloneRecord(Object.keys(manifest.gates)),
+      nature: manifest.nature.map((url: string) => clone(url)).filter((model: THREE.Group | undefined): model is THREE.Group => !!model),
+      animations: loaded.get('animations')?.animations ?? [],
+      teamUvRegions: manifest.teamUvRegions ?? {},
+      characterTeamMeshes: manifest.characterTeamMeshes ?? {},
+      horse: clone('horse', true) ?? new THREE.Group(),
+      horseAnimations: loaded.get('horse')?.animations ?? [],
+    };
+    report(true);
+    return assets;
+  } catch {
+    failures.add('manifest');
+    report(true);
+    return undefined;
+  }
 }
 
 export function cloneRuntimeModel(source: THREE.Group, teamColor: string, scale = 1, teamUvRegions?: [number, number, number, number][], teamMeshNames?: string[]) {

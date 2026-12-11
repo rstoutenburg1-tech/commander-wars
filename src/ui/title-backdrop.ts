@@ -6,7 +6,7 @@ import { chooseTitleBackdrop, titleBackdropOrbitAngle, transitionBackdropLifecyc
 interface TitleBackdropOptions {
   canvasHost: HTMLElement;
   createWorld: () => World;
-  loadAssets: () => Promise<RuntimeAssets>;
+  loadAssets: () => Promise<RuntimeAssets | undefined>;
   quality: Quality;
 }
 

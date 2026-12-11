@@ -27,8 +27,8 @@ const VIEW_UI_ID_ALLOWLIST: Record<string, Record<string, { count: number; reaso
   },
   'src/view/cartoon-map.ts': { boss: allowed(1, 'Reads the Map boss objective field to draw its arena.') },
   'src/view/cartoon-models.ts': {
-    gate: allowed(2, 'Uses the gate role to read its model variant and the gate asset variant key.'),
-    boss: allowed(3, 'Boss model comments, error copy and mesh naming identify the boss presentation.'),
+    gate: allowed(1, 'Looks up the gate role definition to read its model variant.'),
+    boss: allowed(1, 'The validation error explains misuse of the boss model factory.'),
   },
   'src/view/graphics.ts': {
     gate: allowed(1, 'The gate asset key selects the registry-defined gate variant.'),

@@ -65,8 +65,27 @@ if (!puppeteerPath || !chromePath) {
         assert.equal(await page.$eval('[data-title-backdrop-host] canvas[data-title-backdrop-canvas]', canvas => canvas instanceof HTMLCanvasElement), true);
         await page.click('[data-setup="solo"]');
         await page.waitForSelector('[data-setup="play"]', { timeout: 10000 });
+        await page.evaluate(() => {
+          window.__loadingTransitionTrace = { shown: false, progress100: false, removed: false, removedAfterRender: false };
+          const trace = window.__loadingTransitionTrace;
+          const isLoadingScreen = node => node instanceof Element && node.matches('.loading-screen');
+          const observer = new MutationObserver(records => {
+            for (const record of records) {
+              for (const node of record.addedNodes) if (isLoadingScreen(node)) trace.shown = true;
+              if (record.type === 'attributes' && record.target.matches?.('#loading-progress') && record.target.dataset.progress === '100') trace.progress100 = true;
+              for (const node of record.removedNodes) if (isLoadingScreen(node) && node.dataset.ready === 'true') {
+                trace.removed = true;
+                trace.removedAfterRender = !!document.querySelector('#battlefield canvas[data-first-rendered-frame="true"]');
+              }
+            }
+          });
+          observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-progress'] });
+        });
         await page.click('[data-setup="play"]');
         await page.waitForSelector('#battlefield canvas', { timeout: 60000 });
+        await page.waitForFunction(() => window.__loadingTransitionTrace?.removed, { timeout: 60000 });
+        const loading = await page.evaluate(() => window.__loadingTransitionTrace);
+        assert.deepEqual(loading, { shown: true, progress100: true, removed: true, removedAfterRender: true });
         assert.equal(await page.$('[data-title-backdrop-host]'), null, 'the title backdrop container is removed');
         assert.equal(await page.$('canvas[data-title-backdrop-canvas]'), null, 'the title WebGL canvas is removed');
         const webglCanvases = await page.$$eval('canvas', canvases => canvases
