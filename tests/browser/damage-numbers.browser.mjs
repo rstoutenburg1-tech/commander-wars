@@ -12,8 +12,8 @@ if (!puppeteerPath || !chromePath) {
   const baseUrl = process.env.CW_BROWSER_BASE_URL ?? 'http://127.0.0.1:4173';
 
   async function startMatch(page, initial = false) {
-    if (initial) await page.goto(`${baseUrl}/?testhooks`, { waitUntil: 'networkidle0', timeout: 60000 });
-    else await page.waitForSelector('[data-setup="solo"]', { timeout: 15000 });
+    if (initial) await page.goto(`${baseUrl}/?testhooks`, { waitUntil: 'domcontentloaded', timeout: 60000 });
+    await page.waitForSelector('[data-setup="solo"]', { timeout: 15000 });
     await page.click('[data-setup="solo"]');
     await page.waitForSelector('[data-setup="play"]', { timeout: 10000 });
     await page.click('[data-setup="play"]');
@@ -73,7 +73,7 @@ if (!puppeteerPath || !chromePath) {
         await page.click('[data-damage-numbers]');
         assert.equal(await page.evaluate(() => localStorage.getItem('commander-wars.damage-numbers')), '1');
 
-        await page.reload({ waitUntil: 'networkidle0', timeout: 60000 });
+        await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
         unitId = await startMatch(page);
         await openGraphics(page);
         assert.equal(await page.$eval('[data-damage-numbers]', checkbox => checkbox.checked), true, 'the saved option is restored in the F10 menu');

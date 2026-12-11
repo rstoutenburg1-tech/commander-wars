@@ -25,13 +25,19 @@ const buildCommand = packageCommand(['run', 'build'], { stdio: 'inherit', window
 const build = spawnSync(buildCommand.command, buildCommand.args, buildCommand);
 if (build.status !== 0) process.exit(build.status ?? 1);
 
-const portProbe = createServer();
-await new Promise((resolve, reject) => {
-  portProbe.once('error', reject);
-  portProbe.listen(0, '127.0.0.1', resolve);
-});
-const { port } = portProbe.address();
-await new Promise(resolve => portProbe.close(resolve));
+async function reservePort() {
+  const probe = createServer();
+  await new Promise((resolve, reject) => {
+    probe.once('error', reject);
+    probe.listen(0, '127.0.0.1', resolve);
+  });
+  const { port } = probe.address();
+  await new Promise(resolve => probe.close(resolve));
+  return port;
+}
+
+const port = await reservePort();
+const serverPort = await reservePort();
 
 const localRequire = createRequire(import.meta.url);
 const vitePackageJson = localRequire.resolve('vite/package.json');
@@ -43,8 +49,14 @@ const preview = spawn(process.execPath, [viteCli, 'preview', '--host', '127.0.0.
   stdio: 'inherit',
   windowsHide: true,
 });
+const gameServer = spawn(process.execPath, ['--import', 'tsx', 'server/index.ts'], {
+  stdio: 'inherit',
+  windowsHide: true,
+  env: { ...process.env, HOST: '127.0.0.1', PORT: String(serverPort) },
+});
 try {
   const baseUrl = `http://127.0.0.1:${port}`;
+  const serverUrl = `ws://127.0.0.1:${serverPort}`;
   let ready = false;
   for (let attempt = 0; attempt < 80; attempt++) {
     if (preview.exitCode !== null) throw new Error(`Vite preview exited with status ${preview.exitCode}`);
@@ -58,12 +70,26 @@ try {
   }
   if (!ready) throw new Error('Vite preview did not become ready within 20 seconds');
 
-  const tests = spawnSync(process.execPath, ['--test', 'tests/browser/selection.browser.mjs', 'tests/browser/damage-numbers.browser.mjs'], {
+  let serverReady = false;
+  for (let attempt = 0; attempt < 80; attempt++) {
+    if (gameServer.exitCode !== null) throw new Error(`Lobby server exited with status ${gameServer.exitCode}`);
+    try {
+      const response = await fetch(`http://127.0.0.1:${serverPort}/health`);
+      if (response.ok) { serverReady = true; break; }
+    } catch {
+      // Lobby server is still starting.
+    }
+    await delay(250);
+  }
+  if (!serverReady) throw new Error('Lobby server did not become ready within 20 seconds');
+
+  const tests = spawnSync(process.execPath, ['--test', 'tests/browser/title.browser.mjs', 'tests/browser/setup.browser.mjs', 'tests/browser/selection.browser.mjs', 'tests/browser/damage-numbers.browser.mjs', 'tests/browser/hud.browser.mjs', 'tests/browser/menu.browser.mjs'], {
     stdio: 'inherit',
     windowsHide: true,
-    env: { ...process.env, CW_BROWSER_BASE_URL: baseUrl },
+    env: { ...process.env, CW_BROWSER_BASE_URL: baseUrl, CW_BROWSER_SERVER_URL: serverUrl },
   });
   process.exitCode = tests.status ?? 1;
 } finally {
   preview.kill();
+  gameServer.kill();
 }

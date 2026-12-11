@@ -84,7 +84,7 @@ export function createCartoonMap(art: CartoonArt, mapDefinition: MapDefinition, 
       if (i % 3 === 0) art.shape(decor, art.ball, i % 2 ? '#ffd981' : '#e9a8b8', [x, 0.5, z], [0.13, 0.13, 0.13]);
     }
   }
-  if (assets) {
+  if (assets?.nature.length) {
     mapDefinition.dressing.filter(({ x, z }) => !walkableOnMap({ x, z }, mapDefinition)).forEach(({ x, z }, i) => {
       const model = cloneSkinned(assets.nature[i % assets.nature.length]);
       model.position.set(x, -0.18, z); model.scale.setScalar(i % 3 === 0 ? 2.2 : 1.35); gltfDecor.add(model);

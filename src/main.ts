@@ -1,20 +1,50 @@
 import './style.css';
 import { createWorld, localPlayer, projectWalkable, spawn, step, walkable, type MatchSettings, type World } from './game/core';
 import { hasUnitFlag, isStructureUnit, isTroopDefinition, trainableTroopKinds, unitDefinitions, type Kind } from './game/units';
-import { Battlefield } from './view/cartoon-battlefield';
-import { preloadAssets } from './view/asset-loader';
+import { Battlefield, type Quality } from './view/cartoon-battlefield';
+import { preloadAssets, type RuntimeAssets, type RuntimeAssetProgress } from './view/asset-loader';
 import { Input } from './view/input';
 import { HUD, hudMarkup } from './ui/bottom-hud';
 import { SetupScreen } from './ui/setup';
+import { TitleBackdrop } from './ui/title-backdrop';
 import { savedQuality } from './ui/game-menu';
+import { LoadingScreen } from './ui/loading-screen';
 import type { NetworkClient } from './network/client';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
 const query = new URLSearchParams(location.search);
 let setup: SetupScreen | undefined;
+let titleBackdrop: TitleBackdrop | undefined;
+let runtimeAssets: Promise<RuntimeAssets | undefined> | undefined;
+const runtimeAssetListeners = new Set<(progress: RuntimeAssetProgress) => void>();
+let latestRuntimeProgress: RuntimeAssetProgress = { done: 0, total: 0, fraction: 0, loadedBytes: 0, totalBytes: 0, failed: 0 };
+
+function publishRuntimeAssetProgress(progress: RuntimeAssetProgress) {
+  latestRuntimeProgress = progress;
+  for (const listener of runtimeAssetListeners) listener(progress);
+}
+
+function loadRuntimeAssets(onProgress?: (progress: RuntimeAssetProgress) => void) {
+  if (onProgress) { runtimeAssetListeners.add(onProgress); onProgress(latestRuntimeProgress); }
+  if (!runtimeAssets) runtimeAssets = new Promise(resolve => {
+    let settled = false;
+    const finish = (assets: RuntimeAssets | undefined, stalled = false) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timeout);
+      if (stalled) publishRuntimeAssetProgress({ ...latestRuntimeProgress, done: latestRuntimeProgress.total || 1, total: latestRuntimeProgress.total || 1, fraction: 1, failed: latestRuntimeProgress.failed || 1 });
+      else if (latestRuntimeProgress.fraction < 1) publishRuntimeAssetProgress({ ...latestRuntimeProgress, done: latestRuntimeProgress.total, fraction: 1 });
+      resolve(assets);
+    };
+    const timeout = window.setTimeout(() => finish(undefined, true), 15000);
+    void preloadAssets(progress => { if (!settled) publishRuntimeAssetProgress(progress); }).then(assets => finish(assets), () => finish(undefined, true));
+  });
+  return runtimeAssets;
+}
 declare global {
   interface Window {
     __bench?: { fps: number; frameMs: { p50: number; p95: number }; quality: string; drawCalls: number; triangles: number; units: number; unitsOnScreen: number };
+    __titleBackdropTest?: TitleBackdrop;
     __cw?: {
       world: World;
       input: Input;
@@ -55,19 +85,17 @@ function createShowcaseWorld() {
 }
 
 async function startGame(w: World, client?: NetworkClient) {
+  titleBackdrop?.dispose(); titleBackdrop = undefined;
   setup?.destroy();
-  app.innerHTML = '<div class="loading-screen"><strong>Preparing battlefield…</strong><span id="asset-progress">Loading models</span></div>';
-  const progress = document.querySelector<HTMLElement>('#asset-progress');
-  let assets;
-  try {
-    assets = await preloadAssets((done, total) => { if (progress) progress.textContent = `Loading models ${done}/${total}`; });
-  } catch (error) {
-    client?.disconnect();
-    app.innerHTML = `<div class="loading-screen"><strong>Could not load battlefield graphics</strong><span>${String(error)}</span><button id="asset-retry" type="button">Back to setup</button></div>`;
-    document.querySelector<HTMLButtonElement>('#asset-retry')?.addEventListener('click', () => location.assign(location.pathname + '?setup=1'));
-    return;
-  }
+  const loading = new LoadingScreen(w.balance);
+  app.replaceChildren(loading.root);
+  const loadingProgress = (progress: RuntimeAssetProgress) => loading.setAssetProgress(progress);
+  await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+  const assets = await loadRuntimeAssets(loadingProgress);
+  runtimeAssetListeners.delete(loadingProgress);
+  loading.finishAssetLoad();
   app.innerHTML = hudMarkup(!!client, w.balance);
+  app.append(loading.root);
   const view = new Battlefield(document.querySelector('#battlefield')!, assets, w.map);
   const requestedQuality = query.get('quality');
   const benchQuality = requestedQuality === 'low' || requestedQuality === 'medium' || requestedQuality === 'high' ? requestedQuality : savedQuality();
@@ -124,7 +152,7 @@ async function startGame(w: World, client?: NetworkClient) {
     status(client.status, client.lastError);
   }
   if (query.has('debug')) Object.assign(window, { commanderWars: { world: w, input, view, step, hud, client } });
-  let last = performance.now(), accumulator = 0, uiTime = 0, benchFollowTimer = 0;
+  let last = performance.now(), accumulator = 0, uiTime = 0, benchFollowTimer = 0, firstMatchFrame = true;
   const benchFrames: number[] = [];
   let benchStart = performance.now();
   const benchReadout = query.has('bench') ? Object.assign(document.createElement('div'), { className: 'bench-readout', textContent: 'Benchmark warming up…' }) : undefined;
@@ -139,6 +167,12 @@ async function startGame(w: World, client?: NetworkClient) {
     }
     if (query.has('bench') && (benchFollowTimer += elapsed) >= 0.5) { benchFollowTimer = 0; view.center(benchCluster(w)); }
     input.update(); view.pan(elapsed); view.render(client?.renderWorld(now) ?? w, input.selected, input.hoverTarget, input.selectedTerritorySite);
+    if (firstMatchFrame) {
+      firstMatchFrame = false;
+      view.canvas.dataset.firstRenderedFrame = 'true';
+      loading.complete();
+      requestAnimationFrame(() => loading.destroy());
+    }
     if (query.has('bench')) {
       benchFrames.push(now - last + elapsed * 1000);
       if (now - benchStart >= 20000) {
@@ -154,6 +188,7 @@ async function startGame(w: World, client?: NetworkClient) {
     if ((uiTime += elapsed) > 0.15) { uiTime = 0; hud.update(); refreshConnection?.(); }
     requestAnimationFrame(frame);
   }
+  loading.setPreparingProgress(0.8);
   requestAnimationFrame(frame);
 }
 
@@ -175,4 +210,14 @@ if (query.has('bench')) {
   startGame(benchWorld);
 } else if (query.has('showcase')) startGame(createShowcaseWorld());
 else if (query.has('debug') && !query.has('setup') && !query.has('room') && !query.has('lobby')) startGame(createWorld());
-else setup = new SetupScreen({ root: app, onSolo: (settings: MatchSettings) => startGame(createWorld(settings)), onMatch: startGame });
+else {
+  setup = new SetupScreen({ root: app, onSolo: (settings: MatchSettings) => startGame(createWorld(settings)), onMatch: startGame });
+  const requestedQuality = query.get('quality');
+  let titleQuality: Quality = requestedQuality === 'low' || requestedQuality === 'medium' || requestedQuality === 'high' ? requestedQuality : 'medium';
+  if (!query.has('quality')) { try { titleQuality = savedQuality(); } catch { /* Default to a safe balanced preview when storage is unavailable. */ } }
+  const canvasHost = app.querySelector<HTMLElement>('.setup-backdrop-live');
+  if (canvasHost) {
+    titleBackdrop = new TitleBackdrop({ canvasHost, createWorld: createShowcaseWorld, loadAssets: loadRuntimeAssets, quality: titleQuality });
+    if (query.has('testhooks')) window.__titleBackdropTest = titleBackdrop;
+  }
+}

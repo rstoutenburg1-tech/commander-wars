@@ -41,7 +41,7 @@ function baseButtons() { return [
 export function hudMarkup(online: boolean, balance: Balance) {
   const regimentCount = balance.rules.regimentCount;
   return `
-    <header id="top-strip">
+    <header id="top-strip" class="theme-timber">
       <div class="brand"><strong>COMMANDER WARS</strong><span id="network-status">${online ? 'Online match' : 'Practice match'}</span></div>
       <div class="resources" aria-label="Resources">
         <span class="res gold" data-tip="Gold: troops, upgrades and gear"><i>●</i><b id="res-gold"></b><small id="rate-gold"></small></span>
@@ -49,22 +49,22 @@ export function hudMarkup(online: boolean, balance: Balance) {
         <span class="res ore" data-tip="Ore: advanced troops, upgrades and gear"><i>▲</i><b id="res-ore"></b><small id="rate-ore"></small></span>
         <span class="res supply" data-tip="Army supply: living troops / army cap. Waves skip troops above the cap."><i>⚔</i><b id="res-supply"></b></span>
       </div>
-      <div class="top-right"><span id="time" data-tip="Match time"></span><button type="button" id="menu-button" data-tip="Controls, tips, graphics, pause and leave (F10)">Menu <kbd>F10</kbd></button></div>
+      <div class="top-right"><span id="time" data-tip="Match time"></span><button type="button" id="menu-button" class="theme-button theme-button--quiet" data-tip="Controls, tips, graphics, pause and leave (F10)">Menu <kbd>F10</kbd></button></div>
     </header>
     <main id="battlefield">
-      <div id="paused-banner" hidden>Paused <button type="button" id="resume">Resume</button></div>
-      <div id="network-notice" hidden role="status"><span></span><button id="reconnect" hidden>Reconnect</button></div>
-      <section id="panel-window" hidden role="dialog" aria-labelledby="panel-title"><header><h2 id="panel-title"></h2><button type="button" data-close-panel aria-label="Close window">✕</button></header><div id="panel-body"></div></section>
+      <div id="paused-banner" class="theme-timber" hidden>Paused <button type="button" id="resume">Resume</button></div>
+      <div id="network-notice" class="theme-timber" hidden role="status"><span></span><button id="reconnect" hidden>Reconnect</button></div>
+      <section id="panel-window" class="theme-frame" hidden role="dialog" aria-labelledby="panel-title"><span class="theme-frame__fitting theme-frame__fitting--tl" aria-hidden="true"></span><span class="theme-frame__fitting theme-frame__fitting--tr" aria-hidden="true"></span><span class="theme-frame__fitting theme-frame__fitting--bl" aria-hidden="true"></span><span class="theme-frame__fitting theme-frame__fitting--br" aria-hidden="true"></span><header class="theme-timber"><h2 id="panel-title"></h2><button type="button" data-close-panel aria-label="Close window">✕</button></header><div id="panel-body" class="theme-timber"></div></section>
       <div id="group-bar" role="toolbar" aria-label="Hero and regiments">
         <button type="button" data-action="hero" class="group-hero" data-tip="Select the hero (Tab) · press twice to center the camera"><span>${unitDefinitionWithFlag('hero').hud.portrait}</span><i class="mini-hp"><b id="hero-mini-hp"></b></i></button>
         ${Array.from({ length: regimentCount }, (_, i) => `<button type="button" data-regiment="${i}"><kbd>${i + 1}</kbd><span></span></button>`).join('')}
         <button type="button" data-action="army" data-tip="Select the whole army (0)"><kbd>0</kbd><span>All</span></button>
       </div>
-      <div id="outcome" hidden></div>
+      <div id="outcome" class="theme-stone" hidden></div>
     </main>
-    <footer id="bottom-bar">
+    <footer id="bottom-bar" class="theme-timber">
       <div id="minimap-slot"></div>
-      <section id="info-panel" aria-live="polite"></section>
+      <section id="info-panel" class="theme-stone" aria-live="polite"></section>
       <div id="base-buttons" role="toolbar" aria-label="Base buildings">${baseButtons().map(b => `<button type="button" ${b.attr} data-tip="${b.tip}">${b.glyph}</button>`).join('')}</div>
       <div id="card-slot"></div>
     </footer>`;
