@@ -46,6 +46,71 @@ export type AnimationBlendState = 'idle' | 'walk' | 'run' | 'attack' | 'hit' | '
 export const ANIMATION_BLEND_SECONDS = 0.2;
 export function animationBlendDuration(_from: AnimationBlendState, _to: AnimationBlendState): number { return ANIMATION_BLEND_SECONDS; }
 
+export const MELEE_CLIP_CONTACT_TIMES = {
+  // Measured from the GLB hand IK: the weapon hand reaches its forward strike at frame 20 of 32.
+  '1H_Melee_Attack_Chop': { contactTime: 20 / 30, duration: 32 / 30 },
+  // The 2H slice reaches its forward contact at frame 13 of 33.
+  '2H_Melee_Attack_Slice': { contactTime: 13 / 30, duration: 33 / 30 },
+} as const;
+export const MELEE_ANIMATION_FPS = 30;
+export const MELEE_HIT_STOP_FRAMES = 2;
+export const MELEE_HIT_STOP_SECONDS = MELEE_HIT_STOP_FRAMES / MELEE_ANIMATION_FPS;
+export const MELEE_RECOVERY_CATCH_UP_FRAMES = 2;
+export const MELEE_RECOVERY_CATCH_UP_SECONDS = MELEE_RECOVERY_CATCH_UP_FRAMES / MELEE_ANIMATION_FPS;
+
+export type MeleeClip = keyof typeof MELEE_CLIP_CONTACT_TIMES;
+export type MeleeAnimationTiming = {
+  clip: MeleeClip;
+  clipContactTime: number;
+  clipDuration: number;
+  hitFrame: number;
+  attackDuration: number;
+  recoveryEndTime: number;
+  windupTimeScale: number;
+  recoveryTimeScale: number;
+};
+
+/** Map the measured GLB contact onto this unit's unchanged simulation hit window. */
+export function meleeAnimationTiming(kind: Kind): MeleeAnimationTiming {
+  const { model } = unitDefinition(kind);
+  const clip: MeleeClip = model.twoHanded ? '2H_Melee_Attack_Slice' : '1H_Melee_Attack_Chop';
+  const clipData = MELEE_CLIP_CONTACT_TIMES[clip];
+  const attackDuration = model.attackDuration ?? 0.36;
+  const hitFrame = model.hitFrame ?? attackDuration * 0.5;
+  const recoveryEndTime = attackDuration - 1 / MELEE_ANIMATION_FPS;
+  return {
+    clip,
+    clipContactTime: clipData.contactTime,
+    clipDuration: clipData.duration,
+    hitFrame,
+    attackDuration,
+    recoveryEndTime,
+    windupTimeScale: clipData.contactTime / hitFrame,
+    recoveryTimeScale: (clipData.duration - clipData.contactTime) / (recoveryEndTime - hitFrame),
+  };
+}
+
+/** Return the attack timeline after a visual-only hold and two-frame catch-up. */
+export function meleeAttackTimeAt(elapsed: number, timing: MeleeAnimationTiming): number {
+  const time = Number.isFinite(elapsed) ? Math.max(0, elapsed) : 0;
+  const sinceContact = time - timing.hitFrame;
+  if (sinceContact <= 0) return time;
+  if (sinceContact <= MELEE_HIT_STOP_SECONDS) return timing.hitFrame;
+  if (sinceContact < MELEE_HIT_STOP_SECONDS + MELEE_RECOVERY_CATCH_UP_SECONDS) {
+    return timing.hitFrame + (sinceContact - MELEE_HIT_STOP_SECONDS) * 2;
+  }
+  return time;
+}
+
+/** Sample the retimed clip while keeping its contact on hitFrame and recovery inside the window. */
+export function meleeAnimationTimeAt(elapsed: number, timing: MeleeAnimationTiming): number {
+  const attackTime = meleeAttackTimeAt(elapsed, timing);
+  const sourceTime = attackTime <= timing.hitFrame
+    ? attackTime * timing.windupTimeScale
+    : timing.clipContactTime + (attackTime - timing.hitFrame) * timing.recoveryTimeScale;
+  return Math.min(timing.clipDuration, sourceTime);
+}
+
 export const HIT_FEEDBACK_DURATION = 0.18;
 export const KNOCKBACK_DURATION = 0.2;
 export const KNOCKBACK_DISTANCE = 0.28;

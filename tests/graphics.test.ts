@@ -12,7 +12,7 @@ import { setOrderTargetFlash, setSelectionEmissive, setSelectionLift } from '../
 import { createAssetBuilding, createAssetGate, createAssetTroop, createBoss, createCavalry } from '../src/view/cartoon-models';
 import { collectMeshCandidates, collectVisiblePickableMeshes } from '../src/view/picking';
 import { MAPS } from '../src/game/maps';
-import { animationBlendDuration, animationClip, assetForStructure, assetForKeep, assetForKind, benchArmyFillPlan, benchFightCentroid, cameraPointInFrustum, characterPropNodes, GATE_ASSETS, horseAnimationClip, HORSE_MODEL_SCALE, HORSE_YAW_CORRECTION, landSmokePositions, lateAfternoonKeyPosition, locomotionCyclePhaseRate, locomotionReferenceSpeed, locomotionTimeScale, QUALITY, resolveInitialQuality, selectLocomotionGait, shadowPolicyForQuality, smoothObservedSpeed, teamColour, advanceLargeBattleGrade, gradeState, largeBattleActive, matchStartExposure, matchStartHazeOpacity } from '../src/view/graphics';
+import { advanceLargeBattleGrade, animationBlendDuration, animationClip, assetForKeep, assetForKind, assetForStructure, benchArmyFillPlan, benchFightCentroid, cameraPointInFrustum, characterPropNodes, GATE_ASSETS, gradeState, HORSE_MODEL_SCALE, HORSE_YAW_CORRECTION, horseAnimationClip, landSmokePositions, largeBattleActive, lateAfternoonKeyPosition, locomotionCyclePhaseRate, locomotionReferenceSpeed, locomotionTimeScale, matchStartExposure, matchStartHazeOpacity, meleeAnimationTimeAt, meleeAnimationTiming, meleeAttackTimeAt, QUALITY, resolveInitialQuality, selectLocomotionGait, shadowPolicyForQuality, smoothObservedSpeed, teamColour } from '../src/view/graphics';
 
 test('every gameplay kind has an explicit runtime asset mapping', () => {
   const kinds: Kind[] = ['hero', 'footman', 'archer', 'musketeer', 'knight', 'base', 'boss', 'gate'];
@@ -227,6 +227,42 @@ test('animation state selection prioritizes death, hit, attack, movement, then i
   assert.equal(animationClip({ moving: false, attacking: true, attackKind: 'melee', hit: false, dead: false, combatStyle: 'melee', twoHanded: true }), '2H_Melee_Attack_Slice');
   assert.equal(animationClip({ moving: true, attacking: false, attackKind: undefined, hit: false, dead: false, combatStyle: 'melee' }), 'Running_A');
   assert.equal(animationClip({ moving: false, attacking: false, attackKind: undefined, hit: false, dead: false, combatStyle: 'melee' }), 'Idle');
+});
+
+test('melee clips contact on the footman, knight, hero, and Golem hit frames and recover within their windows', () => {
+  const cases = [
+    { kind: 'footman' as const, clip: '1H_Melee_Attack_Chop', contact: 20 / 30, hitFrame: 0.2, duration: 0.4 },
+    { kind: 'knight' as const, clip: '2H_Melee_Attack_Slice', contact: 13 / 30, hitFrame: 0.2, duration: 0.4 },
+    { kind: 'hero' as const, clip: '1H_Melee_Attack_Chop', contact: 20 / 30, hitFrame: 0.2, duration: 0.4 },
+    { kind: 'boss' as const, clip: '2H_Melee_Attack_Slice', contact: 13 / 30, hitFrame: 0.3, duration: 0.6 },
+  ];
+
+  for (const expected of cases) {
+    const timing = meleeAnimationTiming(expected.kind);
+    assert.equal(timing.clip, expected.clip, expected.kind);
+    assert.equal(timing.clipContactTime, expected.contact, expected.kind);
+    assert.equal(timing.hitFrame, expected.hitFrame, expected.kind);
+    assert.equal(timing.attackDuration, expected.duration, expected.kind);
+    assert.ok(Math.abs(meleeAnimationTimeAt(timing.hitFrame, timing) - expected.contact) < 1e-9, `${expected.kind} contact must align with hitFrame`);
+    assert.ok(timing.recoveryEndTime < timing.attackDuration, `${expected.kind} recovery must finish before blending back`);
+    assert.ok(Math.abs(meleeAnimationTimeAt(timing.recoveryEndTime, timing) - timing.clipDuration) < 1e-9, `${expected.kind} follow-through must complete`);
+  }
+});
+
+test('melee hit-stop holds contact for two frames and catches up over the next two', () => {
+  const timing = meleeAnimationTiming('footman');
+  const contact = timing.hitFrame;
+  const frame = 1 / 30;
+  const pose = timing.clipContactTime;
+  assert.equal(meleeAnimationTimeAt(contact, timing), pose);
+  assert.equal(meleeAttackTimeAt(contact + frame, timing), contact);
+  assert.equal(meleeAttackTimeAt(contact + 2 * frame, timing), contact);
+  assert.ok(Math.abs(meleeAttackTimeAt(contact + 3 * frame, timing) - (contact + 2 * frame)) < 1e-9);
+  assert.ok(Math.abs(meleeAttackTimeAt(contact + 4 * frame, timing) - (contact + 4 * frame)) < 1e-9);
+  assert.equal(meleeAnimationTimeAt(contact + frame, timing), pose);
+  assert.equal(meleeAnimationTimeAt(contact + 2 * frame, timing), pose);
+  assert.ok(meleeAnimationTimeAt(contact + 3 * frame, timing) > pose);
+  assert.ok(Math.abs(meleeAnimationTimeAt(contact + 4 * frame, timing) - (pose + timing.recoveryTimeScale * 4 * frame)) < 1e-9);
 });
 
 test('horse animation selection follows cavalry state and speed', () => {
