@@ -5,7 +5,7 @@ All runtime models and textures in this phase are from KayKit by Kay Lousberg an
 - [KayKit Character Pack: Adventures](https://kaylousberg.itch.io/kaykit-adventurers) — pinned commit 672074b73ba276876a19e8816ecdc5241817ab47.
 - [KayKit Medieval Hexagon Pack](https://kaylousberg.itch.io/kaykit-medieval-hexagon-pack) — pinned commit 84fa4e91af6a88989be7c99e0891cede11f2ca38.
 
-The musket, selection indicators, UI labels, terrain floor, and combat effects remain project-authored.
+The musket, selection indicators, UI labels, terrain floor, combat effects, and the A2 height haze and pooled smoke-card texture remain project-authored.
 
 - Project-authored title dusk scene: procedural Three.js ridge, canvas-drawn banner and smoke textures, shader ember field, and `public/title/dusk-fallback.svg`.
 

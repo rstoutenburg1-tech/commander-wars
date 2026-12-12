@@ -10,6 +10,7 @@ import type { Input } from '../view/input';
 import type { Battlefield } from '../view/cartoon-battlefield';
 import { TEAM_BEASTS, teamHex } from '../view/team-palette';
 import { healthBarColor } from '../view/hud-palette';
+import { resolveInitialQuality, type Quality } from '../view/graphics';
 import { heroProgressionPanel, equipmentPanel, merchantPanel, workshopPanel } from './hero-panels';
 import { gatePanel, territoriesPanel, territoryPanel, updateGatePanel, updateTerritoryPanel } from './territory-panels';
 import { CommandCardView } from './command-card';
@@ -94,7 +95,7 @@ export class HUD {
   private leave: () => void;
   private showcaseMode = false;
 
-  constructor(private w: World, private input: Input, private view: Battlefield, opts: { online: boolean; leave: () => void; showcase?: boolean }) {
+  constructor(private w: World, private input: Input, private view: Battlefield, opts: { online: boolean; leave: () => void; showcase?: boolean; quality?: Quality }) {
     const app = document.querySelector<HTMLElement>('#app')!;
     this.leave = opts.leave;
     this.showcaseMode = !!opts.showcase;
@@ -110,7 +111,7 @@ export class HUD {
     this.minimap = new Minimap(document.querySelector('#minimap-slot')!, w, view, point => input.orderSelection('move', point));
     let damageNumbersEnabled = savedDamageNumbers();
     view.setDamageNumbersEnabled(damageNumbersEnabled);
-    view.setQuality(savedQuality());
+    view.setQuality(resolveInitialQuality(opts.quality, savedQuality()));
     this.menu = new GameMenu(app, document.querySelector('#battlefield')!, {
       balance: w.balance,
       teamColor: teamHex(alliance),
