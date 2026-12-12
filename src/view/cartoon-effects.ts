@@ -1,248 +1,345 @@
 import * as THREE from 'three';
-import type { Effect, World } from '../game/core';
+import type { Effect, Unit, World } from '../game/core';
 import { abilityDefinition, hasAbilityDefinition } from '../game/abilities';
-import { CartoonArt } from './cartoon-art';
-import { ProjectilePool, type ProjectileLease } from './projectile-pool';
+import { unitDefinition } from '../game/units';
+import { combatVfxCaps, mergeMusketSmokeCards, musketSmokeGrowthScale, QUALITY, type GraphicsQuality, type MusketSmokeCard } from './graphics';
 
-interface Particle { mesh: THREE.Object3D; angle: number; distance: number; height: number; speed: number }
-interface ProjectileBundle { root: THREE.Group; arrow: THREE.Group; shot: THREE.Group; muzzle: THREE.Group; impact: THREE.Group }
-export interface EffectView {
-  root: THREE.Group; kind: string; style: string; duration: number; rings: THREE.Mesh[]; particles: Particle[];
-  projectileLease?: ProjectileLease<ProjectileBundle>; impact?: THREE.Group; emblem?: THREE.Group; beam?: THREE.Mesh;
-  materials: THREE.MeshBasicMaterial[]; geometries: THREE.BufferGeometry[];
+export const COMBAT_VFX_BATCH_COUNT = 7;
+const MAX_RING_INSTANCES = 384;
+const MAX_SLASH_INSTANCES = 192;
+const MAX_PROJECTILES = 144;
+const MAX_BOLT_TRAILS = 144;
+const MAX_DUST_RECORDS = 128;
+const SHIELD_SPARK_LIFETIME = 0.15;
+const DUST_LIFETIME = 0.8;
+const PROJECTILE_LIFETIME = 2;
+const SPENT_BOLT_CAP: Record<GraphicsQuality, number> = { low: 24, medium: 48, high: 96 };
+
+interface EffectBatch { mesh: THREE.InstancedMesh; alpha: THREE.InstancedBufferAttribute; capacity: number; }
+interface ProjectileInfo { kind: 'arrow' | 'shot'; x: number; z: number; toX: number; toZ: number; bornAt: number; }
+interface SpentBolt { x: number; z: number; facing: number; bornAt: number; }
+interface DustPuff { x: number; z: number; bornAt: number; }
+interface ShieldBurst { x: number; z: number; y: number; facing: number; bornAt: number; }
+
+export interface EffectView { readonly kind: string; readonly style: string; readonly duration: number }
+
+function createBatch(scene: THREE.Scene, name: string, geometry: THREE.BufferGeometry, capacity: number, softEdges = false): EffectBatch {
+  const alpha = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1);
+  geometry.setAttribute('instanceOpacity', alpha);
+  const material = new THREE.MeshBasicMaterial({
+    color: 0xffffff, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+  });
+  material.onBeforeCompile = shader => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float instanceOpacity;\nvarying float vInstanceOpacity;')
+      .replace('#include <color_vertex>', '#include <color_vertex>\nvInstanceOpacity = instanceOpacity;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vInstanceOpacity;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= vInstanceOpacity;');
+    if (softEdges) {
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vVfxPosition;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvVfxPosition = position.xy;');
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vVfxPosition;')
+        .replace('#include <color_fragment>', '#include <color_fragment>\nfloat vfxEdge = 1.0 - smoothstep(0.12, 0.5, length(vVfxPosition));\ndiffuseColor.a *= vfxEdge;');
+    }
+  };
+  material.customProgramCacheKey = () => `commander-wars-instanced-vfx-alpha-v1-${softEdges ? 'soft' : 'solid'}`;
+  const mesh = new THREE.InstancedMesh(geometry, material, capacity);
+  mesh.name = `combat_vfx_${name}`;
+  mesh.count = 0;
+  mesh.frustumCulled = false;
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  alpha.setUsage(THREE.DynamicDrawUsage);
+  mesh.userData.pickable = false;
+  scene.add(mesh);
+  return { mesh, alpha, capacity };
 }
 
+/** Fixed instance buffers keep transient combat art to seven draw objects as events accumulate. */
 export class CartoonEffects {
-  private slash = new THREE.TorusGeometry(1, 0.06, 5, 20, Math.PI * 1.2);
-  private arrowShaft = new THREE.CylinderGeometry(0.035, 0.045, 1.2, 5);
-  private arrowHead = new THREE.ConeGeometry(0.095, 0.28, 6);
-  private arrowFletch = new THREE.BoxGeometry(0.34, 0.045, 0.25);
-  private shotCore = new THREE.SphereGeometry(0.12, 8, 6);
-  private tracer = new THREE.CylinderGeometry(0.045, 0.018, 0.7, 5);
-  private flashGeometry = new THREE.SphereGeometry(1, 8, 6);
-  private impactPuff = new THREE.IcosahedronGeometry(0.28, 0);
-  private impactRing = new THREE.TorusGeometry(0.2, 0.035, 4, 10);
-  private arrowMaterial = new THREE.MeshBasicMaterial({ color: '#d4a36b' });
-  private featherMaterial = new THREE.MeshBasicMaterial({ color: '#d6e7e5' });
-  private shotMaterial = new THREE.MeshBasicMaterial({ color: '#fff3b4' });
-  private tracerMaterial = new THREE.MeshBasicMaterial({ color: '#ffc763' });
-  private flashMaterial = new THREE.MeshBasicMaterial({ color: '#ffca6b' });
-  private flashCoreMaterial = new THREE.MeshBasicMaterial({ color: '#fff8dc' });
-  private impactMaterial = new THREE.MeshBasicMaterial({ color: '#ffd17b', transparent: true, opacity: 0.72, depthWrite: false });
-  private impactRingMaterial = new THREE.MeshBasicMaterial({ color: '#fff2c2', transparent: true, opacity: 0.82, depthWrite: false });
-  private particleBudget = 1;
-  private projectilePool: ProjectilePool<ProjectileBundle>;
-  private readonly start = new THREE.Vector3();
-  private readonly end = new THREE.Vector3();
-  private readonly tangent = new THREE.Vector3();
-  private readonly forward = new THREE.Vector3(0, 0, 1);
-  constructor(private art: CartoonArt) { this.projectilePool = new ProjectilePool(96, () => this.createProjectileBundle()); }
-  setParticleBudget(multiplier: number) { this.particleBudget = multiplier; }
-  private createProjectileBundle(): ProjectileBundle {
-    const root = new THREE.Group(), arrow = new THREE.Group(), shot = new THREE.Group(), muzzle = new THREE.Group(), impact = new THREE.Group();
-    const shaft = new THREE.Mesh(this.arrowShaft, this.arrowMaterial); shaft.rotation.x = Math.PI / 2; arrow.add(shaft);
-    const tip = new THREE.Mesh(this.arrowHead, this.arrowMaterial); tip.rotation.x = Math.PI / 2; tip.position.z = 0.7; arrow.add(tip);
-    for (const angle of [0, Math.PI / 2]) {
-      const fin = new THREE.Mesh(this.arrowFletch, this.featherMaterial); fin.position.z = -0.48; fin.rotation.z = angle; arrow.add(fin);
-    }
-    const core = new THREE.Mesh(this.shotCore, this.shotMaterial); shot.add(core);
-    const trail = new THREE.Mesh(this.tracer, this.tracerMaterial); trail.rotation.x = Math.PI / 2; trail.position.z = -0.38; shot.add(trail);
-    const flash = new THREE.Mesh(this.flashGeometry, this.flashMaterial); flash.scale.set(0.52, 0.52, 0.72); muzzle.add(flash);
-    const flashCore = new THREE.Mesh(this.flashGeometry, this.flashCoreMaterial); flashCore.scale.set(0.28, 0.28, 0.38); muzzle.add(flashCore);
-    const puff = new THREE.Mesh(this.impactPuff, this.impactMaterial); puff.scale.set(1.2, 0.8, 1.2); impact.add(puff);
-    const ring = new THREE.Mesh(this.impactRing, this.impactRingMaterial); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.05; impact.add(ring);
-    root.add(arrow, shot, muzzle, impact);
-    return { root, arrow, shot, muzzle, impact };
+  private readonly rings: EffectBatch;
+  private readonly slashes: EffectBatch;
+  private readonly sparks: EffectBatch;
+  private readonly projectiles: EffectBatch;
+  private readonly trails: EffectBatch;
+  private readonly smoke: EffectBatch;
+  private readonly bolts: EffectBatch;
+  private readonly batches: EffectBatch[];
+  private readonly transform = new THREE.Matrix4();
+  private readonly position = new THREE.Vector3();
+  private readonly scale = new THREE.Vector3();
+  private readonly destination = new THREE.Vector3();
+  private readonly quaternion = new THREE.Quaternion();
+  private readonly euler = new THREE.Euler();
+  private readonly axis = new THREE.Vector3(0, 1, 0);
+  private readonly direction = new THREE.Vector3();
+  private readonly colour = new THREE.Color();
+  private readonly cameraQuaternion = new THREE.Quaternion();
+  private caps = combatVfxCaps('medium');
+  private ringLimit = MAX_RING_INSTANCES;
+  private slashLimit = MAX_SLASH_INSTANCES;
+  private projectileLimit = 96;
+  private boltLimit = SPENT_BOLT_CAP.medium;
+  private smokeShots: MusketSmokeCard[] = [];
+  private dustPuffs: DustPuff[] = [];
+  private shieldBursts: ShieldBurst[] = [];
+  private spentBolts: SpentBolt[] = [];
+  private projectileInfo = new Map<number, ProjectileInfo>();
+
+  constructor(scene: THREE.Scene) {
+    this.rings = createBatch(scene, 'rings', new THREE.RingGeometry(0.84, 1, 28), Math.round(MAX_RING_INSTANCES * 1.5));
+    this.slashes = createBatch(scene, 'slashes', new THREE.TorusGeometry(1, 0.045, 5, 20, Math.PI * 1.18), Math.round(MAX_SLASH_INSTANCES * 1.5));
+    this.sparks = createBatch(scene, 'sparks', new THREE.OctahedronGeometry(0.22, 0), 300);
+    this.projectiles = createBatch(scene, 'projectiles', new THREE.CylinderGeometry(0.022, 0.035, 1, 5), MAX_PROJECTILES);
+    this.trails = createBatch(scene, 'trails', new THREE.CylinderGeometry(0.009, 0.018, 1, 4), MAX_BOLT_TRAILS);
+    this.smoke = createBatch(scene, 'smoke', new THREE.PlaneGeometry(1, 1), 64, true);
+    this.bolts = createBatch(scene, 'spent_bolts', new THREE.CylinderGeometry(0.018, 0.025, 0.9, 5), SPENT_BOLT_CAP.high);
+    this.batches = [this.rings, this.slashes, this.sparks, this.projectiles, this.trails, this.smoke, this.bolts];
+    this.rings.mesh.renderOrder = 1;
+    this.slashes.mesh.renderOrder = 2;
+    this.sparks.mesh.renderOrder = 2;
+    this.projectiles.mesh.renderOrder = 2;
+    this.trails.mesh.renderOrder = 2;
+    this.smoke.mesh.renderOrder = 1;
+    this.bolts.mesh.renderOrder = 0;
   }
-  private readonly styleBuilders: Record<string, (v: EffectView, e: Effect, emblem: THREE.Group) => void> = {
-    heal: (v, _e, emblem) => {
-      this.cross(emblem, '#b8ffb8', 1.3);
-      for (let i = 0; i < this.particleCount(8); i++) {
-        const p = this.art.group(v.root); this.cross(p, i % 2 ? '#dbffb4' : '#89edac', 0.34);
-        v.particles.push({ mesh: p, angle: i / 8 * Math.PI * 2, distance: 1.25 + i % 3, height: i % 3, speed: 1.9 });
-      }
-    },
-    sweep: (v, _e, emblem) => {
-      for (let i = 0; i < 3; i++) {
-        const arc = new THREE.Mesh(this.slash, this.glow(v, i % 2 ? '#fff1b0' : '#ffa44c', 0.8));
-        arc.rotation.x = -Math.PI / 2; arc.userData.baseRotation = i * 2.1;
-        arc.rotation.z = arc.userData.baseRotation; arc.position.y = 0.8 + i * 0.22; v.root.add(arc); v.rings.push(arc);
-      }
-      emblem.visible = false; this.burst(v, '#ffd578', 14);
-    },
-    offense: (v, _e, emblem) => {
-      // A rising red sun and radiating chevrons make the offensive buff unmistakable.
-      this.art.shape(emblem, this.art.rock, '#ffcf88', [0, 0.4, 0], [0.75, 0.9, 0.75]);
-      for (let i = 0; i < this.particleCount(12); i++) {
-        const ray = this.art.group(v.root);
-        this.art.shape(ray, this.art.cone, i % 2 ? '#ffb57c' : '#ed7157', [0, 0, 0], [0.3, 1.4, 0.28], [0, 0, -Math.PI / 2]);
-        v.particles.push({ mesh: ray, angle: i / 12 * Math.PI * 2, distance: 1.5, height: 0.5, speed: 0.9 });
-      }
-    },
-    defense: (v, e, emblem) => {
-      this.art.block(emblem, '#85cfee', [0, 0.1, 0], [1.6, 1.95, 0.3]);
-      this.art.block(emblem, '#d8f5ee', [0, 0.1, 0.2], [1.28, 1.58, 0.12]);
-      this.art.block(emblem, '#529cce', [0, 0.1, 0.31], [0.3, 1.28, 0.08]);
-      this.art.block(emblem, '#529cce', [0, 0.25, 0.31], [0.89, 0.27, 0.08]);
-      for (let i = 0; i < this.particleCount(10); i++) {
-        const shield = this.art.group(v.root); this.art.block(shield, '#8fcdee', [0, 0, 0], [0.48, 0.69, 0.11]);
-        v.particles.push({ mesh: shield, angle: i / 10 * Math.PI * 2, distance: Math.min(e.radius * 0.7, 7), height: 0.6, speed: 0.75 });
-      }
-    },
-    resolve: (v, _e, emblem) => {
-      this.art.shape(emblem, this.art.ring, '#ffd884', [0, 0.35, 0], [1.16, 1.16, 1.16]);
-      for (let i = 0; i < 5; i++) this.art.shape(emblem, this.art.cone, '#ffe9a8', [Math.sin(i * 1.26) * 0.87, 0.65, Math.cos(i * 1.26) * 0.87], [0.2, 0.79, 0.2]);
-      this.cross(emblem, '#fff4c2', 0.9);
-      const pillar = new THREE.Mesh(this.art.cylinder, this.glow(v, '#ffeaa5', 0.12));
-      pillar.position.y = 3; pillar.scale.set(1.25, 6, 1.25); v.root.add(pillar); v.beam = pillar;
-      this.burst(v, '#fff3b0', 20);
-    },
-    flag: (v, e, emblem) => {
-      this.art.flag(emblem, '#ffdf86', -0.35, -0.4, 0, 2.1);
-      for (let i = 0; i < this.particleCount(8); i++) {
-        const flag = this.art.group(v.root); this.art.flag(flag, i % 2 ? '#ffe5a0' : '#ffd36e', 0, 0, 0, 0.75);
-        v.particles.push({ mesh: flag, angle: i / 8 * Math.PI * 2, distance: Math.min(e.radius * 0.55, 9), height: 0.2, speed: 0.8 });
-      }
-    },
-  };
-  create(e: Effect): EffectView {
+
+  setQuality(quality: GraphicsQuality) {
+    this.caps = combatVfxCaps(quality);
+    const qualityScale = QUALITY[quality].particles / QUALITY.high.particles;
+    this.ringLimit = Math.round(this.rings.capacity * qualityScale);
+    this.slashLimit = Math.round(this.slashes.capacity * qualityScale);
+    this.projectileLimit = Math.round(96 * QUALITY[quality].particles);
+    this.boltLimit = SPENT_BOLT_CAP[quality];
+    if (this.spentBolts.length > this.boltLimit) this.spentBolts.splice(0, this.spentBolts.length - this.boltLimit);
+  }
+
+  create(e: Effect, w: World): EffectView {
     const kind = e.kind ?? (e.to ? 'arrow' : 'rally');
     const style = hasAbilityDefinition(kind) ? abilityDefinition(kind).effect.style : kind;
-    const v: EffectView = { root: new THREE.Group(), kind, style, duration: e.duration ?? e.life,
-      rings: [], particles: [], materials: [], geometries: [] };
-    const root = v.root;
-    if (kind === 'impact') {
-      v.projectileLease = this.projectilePool.acquire(); root.add(v.projectileLease.value.root);
-      return v;
-    }
-    if (e.to) {
-      if (kind === 'arrow' || kind === 'shot') {
-        v.projectileLease = this.projectilePool.acquire(); root.add(v.projectileLease.value.root);
-        return v;
+    if ((kind === 'arrow' || kind === 'shot') && e.projectileId !== undefined && e.to) {
+      const source = e.source === undefined ? undefined : w.units.find(unit => unit.id === e.source);
+      this.projectileInfo.set(e.projectileId, { kind, x: e.x, z: e.z, toX: e.to.x, toZ: e.to.z, bornAt: w.time });
+      if (this.projectileInfo.size > MAX_PROJECTILES * 2) this.projectileInfo.delete(this.projectileInfo.keys().next().value!);
+      if (kind === 'shot' && source && unitWeapon(source) === 'musket') {
+        this.smokeShots.push({ team: source.team, regiment: source.regiment,
+          x: e.x + Math.sin(source.facing) * 0.55, z: e.z + Math.cos(source.facing) * 0.55, bornAt: w.time });
       }
-      const start = new THREE.Vector3(e.x, (e.height ?? 0) + 1.75, e.z), end = new THREE.Vector3(e.to.x, (e.toHeight ?? 0) + 1.75, e.to.z);
-      v.impact = this.art.group(root, end.x, end.y, end.z);
-      const decal = new THREE.Mesh(this.art.disc, this.glow(v, e.color, 0.22));
-      decal.rotation.x = -Math.PI / 2; decal.scale.setScalar(Math.max(0.8, e.radius * 0.32)); v.impact.add(decal);
-      for (let i = 0; i < 6; i++) {
-        const shard = this.art.shape(v.impact, this.art.cone, i % 2 ? '#fff2bd' : '#ffb75d', [Math.sin(i) * 0.22, Math.cos(i) * 0.22, 0], [0.12, 0.8, 0.11], [0, 0, i]);
-        shard.userData.flash = true;
+    }
+    if (kind === 'impact' && e.projectileId !== undefined) {
+      const projectile = this.projectileInfo.get(e.projectileId);
+      if (projectile?.kind === 'arrow') {
+        this.spentBolts.push({ x: e.x, z: e.z, facing: Math.atan2(projectile.toX - projectile.x, projectile.toZ - projectile.z), bornAt: w.time });
+        if (this.spentBolts.length > this.boltLimit) this.spentBolts.splice(0, this.spentBolts.length - this.boltLimit);
       }
-      this.art.bake(v.impact);
-      if (kind === 'melee') {
-        const arc = new THREE.Mesh(this.slash, this.glow(v, '#fff2b0', 0.85));
-        arc.position.copy(start.clone().lerp(end, 0.65)); arc.rotation.x = Math.PI / 2 - 0.25;
-        arc.userData.baseScale = Math.min(2.7, Math.max(1.2, start.distanceTo(end) * 0.55));
-        arc.scale.setScalar(arc.userData.baseScale); root.add(arc); v.rings.push(arc);
-        return v;
+      this.projectileInfo.delete(e.projectileId);
+    }
+    return { kind, style, duration: e.duration ?? e.life };
+  }
+
+  emitShieldSparks(x: number, z: number, facing: number, time: number) {
+    this.shieldBursts.push({ x, z, y: 0.98, facing, bornAt: time });
+    if (this.shieldBursts.length > this.caps.sparks) this.shieldBursts.splice(0, this.shieldBursts.length - this.caps.sparks);
+  }
+
+  emitDust(x: number, z: number, time: number) {
+    this.dustPuffs.push({ x, z, bornAt: time });
+    if (this.dustPuffs.length > MAX_DUST_RECORDS) this.dustPuffs.shift();
+  }
+
+  update(views: ReadonlyMap<Effect, EffectView>, w: World, camera: THREE.Camera) {
+    for (const batch of this.batches) batch.mesh.count = 0;
+    let sparkCount = 0, projectileCount = 0, trailCount = 0, smokeCount = 0, boltCount = 0;
+    const now = w.time;
+    for (const [id, projectile] of this.projectileInfo) if (now - projectile.bornAt >= PROJECTILE_LIFETIME) this.projectileInfo.delete(id);
+    this.shieldBursts = this.shieldBursts.filter(burst => now >= burst.bornAt && now - burst.bornAt < SHIELD_SPARK_LIFETIME);
+    for (const burst of this.shieldBursts) {
+      if (sparkCount >= this.caps.sparks) break;
+      const age = clamp01((now - burst.bornAt) / SHIELD_SPARK_LIFETIME);
+      sparkCount = this.writeShieldBurst(burst, age, sparkCount);
+    }
+    const effects = [...views.entries()].reverse();
+
+    for (const [e, view] of effects) {
+      const t = clamp01(1 - e.life / Math.max(view.duration, 0.001));
+      const fade = Math.min(1, t * 8, (1 - t) * 4);
+      const x = e.to?.x ?? e.x, z = e.to?.z ?? e.z;
+      const y = (e.toHeight ?? e.height ?? 0) + (e.to ? 0.95 : 0.14);
+      if (view.kind === 'arrow' || view.kind === 'shot') {
+        if (projectileCount < this.projectileLimit && e.to) {
+          const flightTime = Math.max(0.001, e.flightTime ?? view.duration);
+          const flight = Math.min(1, Math.max(0, (view.duration - e.life) / flightTime));
+          const target = e.target === undefined ? undefined : w.units.find(unit => unit.id === e.target && unit.hp > 0);
+          const toX = target?.x ?? e.to.x, toZ = target?.z ?? e.to.z;
+          const toHeight = target ? target.garrison !== undefined ? 6.5 : 0 : e.toHeight ?? 0;
+          this.position.set(e.x, (e.height ?? 0) + 1.75, e.z);
+          this.direction.set(toX - e.x, toHeight - (e.height ?? 0), toZ - e.z);
+          const length = this.direction.length();
+          if (length > 0.001) {
+            this.direction.normalize();
+            this.destination.set(toX, toHeight + 1.75, toZ);
+            this.position.lerp(this.destination, flight);
+            const arc = view.kind === 'arrow' ? Math.min(2.6, length * 0.12) : 0;
+            if (arc) this.position.y += Math.sin(flight * Math.PI) * arc;
+            this.direction.y += arc ? Math.cos(flight * Math.PI) * arc * Math.PI / length : 0;
+            this.direction.normalize();
+            this.quaternion.setFromUnitVectors(this.axis, this.direction);
+            this.scale.set(1, 0.8, 1);
+            if (this.add(this.projectiles, this.position, this.scale, this.quaternion, '#E8E2D4', fade)) projectileCount++;
+            const trailLength = length * Math.min(0.1, flightTime * flight) / flightTime;
+            if (trailLength > 0.01 && trailCount < this.projectileLimit) {
+              this.destination.copy(this.position).addScaledVector(this.direction, -trailLength * 0.5);
+              this.scale.set(1, trailLength, 1);
+              if (this.add(this.trails, this.destination, this.scale, this.quaternion, '#E8E2D4', fade * 0.72)) trailCount++;
+            }
+            if (view.kind === 'shot' && view.duration - e.life < 0.08 && sparkCount < this.caps.sparks) {
+              this.position.set(e.x, (e.height ?? 0) + 1.75, e.z);
+              this.scale.set(0.24, 0.42, 0.24);
+              if (this.add(this.sparks, this.position, this.scale, this.identity(), '#FF7A1F', fade)) sparkCount++;
+            }
+          }
+        }
+        continue;
       }
-      return v;
-    }
-    root.position.set(e.x, (e.height ?? 0) + 0.38, e.z);
-    if (kind === 'boss-warning') {
-      const disc = new THREE.Mesh(this.art.disc, this.glow(v, '#ee773e', 0.25)); disc.rotation.x = -Math.PI / 2; disc.scale.setScalar(e.radius); root.add(disc);
-      this.addRing(v, '#ffb763', e.radius, 0.01);
-      this.addRing(v, '#ffe394', e.radius * 0.55, 0.025);
-      return v;
-    }
-    this.addRing(v, e.color, 1, 0.03);
-    this.addRing(v, '#fff3bf', 1, 0.12);
-    const emblem = this.art.group(root, 0, 1.6, 0); v.emblem = emblem;
-    const buildStyle = this.styleBuilders[style];
-    if (buildStyle) buildStyle(v, e, emblem);
-    else {
-      emblem.visible = false; this.burst(v, kind === 'boss-smash' ? '#d5a564' : '#ffe5a1', kind === 'boss-smash' ? 18 : 10);
-    }
-    for (const p of v.particles) this.art.bake(p.mesh as THREE.Group);
-    this.art.bake(emblem);
-    return v;
-  }
-  private glow(v: EffectView, color: string, opacity: number) {
-    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide });
-    mat.userData.opacity = opacity; v.materials.push(mat); return mat;
-  }
-  private addRing(v: EffectView, color: string, radius: number, y: number) {
-    const ring = new THREE.Mesh(this.art.ring, this.glow(v, color, 0.8));
-    ring.rotation.x = -Math.PI / 2; ring.position.y = y; ring.scale.setScalar(radius); v.root.add(ring); v.rings.push(ring);
-  }
-  private cross(parent: THREE.Group, color: string, size: number) {
-    this.art.block(parent, color, [0, 0, 0], [0.27 * size, 1.1 * size, 0.2 * size]);
-    this.art.block(parent, color, [0, 0, 0], [1.1 * size, 0.27 * size, 0.2 * size]);
-  }
-  private burst(v: EffectView, color: string, count: number) {
-    count = this.particleCount(count);
-    for (let i = 0; i < count; i++) {
-      const mesh = this.art.group(v.root);
-      this.art.shape(mesh, this.art.rock, color, [0, 0, 0], [0.15 + i % 3 * 0.05, 0.3, 0.15]);
-      v.particles.push({ mesh, angle: i / count * Math.PI * 2, distance: 0.75 + i % 3 * 0.3, height: i % 4 * 0.15, speed: 2 + i % 3 });
-    }
-  }
-  private particleCount(count: number) { return Math.max(2, Math.round(count * this.particleBudget)); }
-  update(v: EffectView, e: Effect, w?: World) {
-    const t = Math.min(1, Math.max(0, 1 - e.life / Math.max(v.duration, 0.001))), fade = Math.min(1, (1 - t) * 3);
-    for (const mat of v.materials) mat.opacity = mat.userData.opacity * fade;
-    if (v.projectileLease) {
-      if (!this.projectilePool.isActive(v.projectileLease)) return;
-      const bundle = v.projectileLease.value;
-      if (v.kind === 'impact') {
-        bundle.arrow.visible = false; bundle.shot.visible = false; bundle.muzzle.visible = false; bundle.impact.visible = true;
-        bundle.impact.position.set(e.x, (e.height ?? 0) + 0.34, e.z);
-        const pulse = Math.min(1.7, 0.65 + t * 1.2) * this.particleBudget;
-        bundle.impact.scale.setScalar(pulse);
-        return;
+
+      if (view.kind === 'boss-warning') {
+        this.addRing(e.x, (e.height ?? 0) + 0.1, e.z, e.radius, '#FF7A1F', 0.92, 0);
+        this.addRing(e.x, (e.height ?? 0) + 0.115, e.z, e.radius * (0.38 + t * 0.58), '#E8E2D4', 0.88, 0);
+        continue;
       }
-      const target = w?.units.find(unit => unit.id === e.target && unit.hp > 0);
-      const toX = target?.x ?? e.to!.x, toZ = target?.z ?? e.to!.z;
-      const toHeight = target?.garrison !== undefined ? 6.5 : target ? 0 : e.toHeight ?? 0;
-      this.start.set(e.x, (e.height ?? 0) + 1.75, e.z);
-      this.end.set(toX, toHeight + 1.75, toZ);
-      const flightTime = Math.max(0.001, e.flightTime ?? v.duration);
-      const elapsed = Math.max(0, v.duration - e.life), flight = Math.min(1, elapsed / flightTime);
-      const projectile = v.kind === 'arrow' ? bundle.arrow : bundle.shot;
-      bundle.arrow.visible = v.kind === 'arrow' && flight < 1;
-      bundle.shot.visible = v.kind === 'shot' && flight < 1;
-      bundle.impact.visible = false;
-      projectile.position.copy(this.start).lerp(this.end, flight);
-      const arc = v.kind === 'arrow' ? Math.min(2.6, this.start.distanceTo(this.end) * 0.12) : 0;
-      projectile.position.y += Math.sin(flight * Math.PI) * arc;
-      this.tangent.copy(this.end).sub(this.start); this.tangent.y += Math.cos(flight * Math.PI) * arc * Math.PI;
-      projectile.quaternion.setFromUnitVectors(this.forward, this.tangent.normalize());
-      const muzzleTime = Math.min(0.08, flightTime * 0.24);
-      bundle.muzzle.visible = v.kind === 'shot' && elapsed < muzzleTime;
-      bundle.muzzle.position.copy(this.start).lerp(this.end, Math.min(0.06, 0.4 / Math.max(this.start.distanceTo(this.end), 1)));
-      bundle.muzzle.scale.setScalar(this.particleBudget * Math.max(0.1, 1 - elapsed / Math.max(muzzleTime, 0.001)));
-      return;
+
+      if (e.to && view.kind === 'melee') {
+        this.position.set((e.x + e.to.x) * 0.5, ((e.height ?? 0) + (e.toHeight ?? 0)) * 0.5 + 1.45, (e.z + e.to.z) * 0.5);
+        const dx = e.to.x - e.x, dz = e.to.z - e.z, length = Math.max(0.8, Math.hypot(dx, dz) * 0.55);
+        this.euler.set(Math.PI / 2 - 0.25, 0, -Math.atan2(dx, dz) - 1.4 + t * 3.3);
+        this.quaternion.setFromEuler(this.euler);
+        this.scale.set(length, length, length);
+        if (this.slashes.mesh.count < this.slashLimit) this.add(this.slashes, this.position, this.scale, this.quaternion, '#E8E2D4', fade);
+      } else if (hasAbilityDefinition(view.kind)) {
+        const tint = e.color || '#8E3FD9';
+        const radius = Math.max(0.2, e.radius * (1 - Math.pow(1 - t, 3)));
+        this.addRing(e.x, (e.height ?? 0) + 0.09, e.z, radius, tint, fade * 0.72, t * 0.6);
+        this.addRing(e.x, (e.height ?? 0) + 0.105, e.z, radius * 0.78, '#E8E2D4', fade * 0.9, -t * 0.35);
+      } else if (view.kind === 'impact' || view.kind === 'charge' || view.kind === 'boss-smash') {
+        const base = view.kind === 'boss-smash' ? e.radius : Math.max(0.5, e.radius);
+        this.addRing(e.x, (e.height ?? 0) + 0.08, e.z, base * (0.25 + t * 0.9), '#E8E2D4', fade * 0.75, 0);
+      }
+
+      if (hasAbilityDefinition(view.kind)) {
+        const burstCount = view.style === 'resolve' ? 10 : 8;
+        sparkCount = this.writeBurst(x, y, z, t, fade, burstCount, e.color || '#E8E2D4', sparkCount, view.style);
+      }
     }
-    if (e.to) {
-      if (v.impact) { v.impact.visible = v.kind === 'melee' || t > 0.65; v.impact.scale.setScalar(0.3 + Math.sin(Math.max(0, t - 0.58) / 0.42 * Math.PI) * 1.05); v.impact.rotation.z = t * 2; }
-      for (const arc of v.rings) { arc.rotation.z = -1.4 + t * 3.3; arc.scale.setScalar(arc.userData.baseScale * (1 + t * 0.2)); }
-      return;
+
+    this.smokeShots = this.smokeShots.filter(card => now >= card.bornAt && now - card.bornAt < 2);
+    this.dustPuffs = this.dustPuffs.filter(puff => now >= puff.bornAt && now - puff.bornAt < DUST_LIFETIME);
+    const mergedSmoke = mergeMusketSmokeCards(this.smokeShots, now, this.caps.smokeCards);
+    this.cameraQuaternion.copy(camera.quaternion);
+    for (const card of mergedSmoke) {
+      if (smokeCount >= this.caps.smokeCards) break;
+      const age = clamp01((now - card.bornAt) / 2), size = musketSmokeGrowthScale(now - card.bornAt);
+      this.position.set(card.x, 1.55 + age * 0.55, card.z);
+      this.scale.set(size, size * 1.4, 1);
+      this.add(this.smoke, this.position, this.scale, this.cameraQuaternion, '#5A6068', (1 - age) * 0.62);
+      smokeCount++;
     }
-    if (v.kind === 'boss-warning') {
-      for (let i = 0; i < v.rings.length; i++) v.rings[i].scale.setScalar(e.radius * (i ? 0.38 + t * 0.58 : 1));
-      return;
+    for (let index = this.dustPuffs.length - 1; index >= 0 && smokeCount < this.caps.smokeCards; index--) {
+      const puff = this.dustPuffs[index];
+      const age = clamp01((now - puff.bornAt) / DUST_LIFETIME), size = 0.25 + age * 0.65;
+      this.position.set(puff.x, 0.28 + age * 0.22, puff.z);
+      this.scale.set(size, size * 0.7, 1);
+      this.add(this.smoke, this.position, this.scale, this.cameraQuaternion, '#5A6068', (1 - age) * 0.5);
+      smokeCount++;
     }
-    const eased = 1 - Math.pow(1 - t, 3);
-    for (let i = 0; i < v.rings.length; i++) {
-      const r = v.rings[i], radius = v.style === 'sweep' && i > 1 ? e.radius * (0.35 + eased * 0.65) : e.radius * Math.max(0.15, eased - i * 0.07);
-      r.scale.setScalar(radius); if (v.style === 'sweep' && i > 1) r.rotation.z = r.userData.baseRotation + t * 4.6;
+
+    const limit = Math.min(this.boltLimit, this.bolts.capacity);
+    const liveBolts = this.spentBolts.slice(-limit);
+    for (const bolt of liveBolts) {
+      if (boltCount >= limit) break;
+      this.position.set(bolt.x, 0.055, bolt.z);
+      this.euler.set(Math.PI / 2, 0, -bolt.facing);
+      this.quaternion.setFromEuler(this.euler);
+      this.scale.set(0.7, 0.72, 0.7);
+      this.add(this.bolts, this.position, this.scale, this.quaternion, '#E8E2D4', 0.9);
+      boltCount++;
     }
-    if (v.emblem) { v.emblem.position.y = 1.6 + t * 1.25; v.emblem.scale.setScalar(Math.min(1.05, 0.35 + t * 4) * Math.min(1, (1 - t) * 3)); v.emblem.rotation.y = t * 0.45; }
-    for (const p of v.particles) {
-      const burst = v.kind === 'boss-smash' || v.kind === 'charge' || v.style === 'sweep' || v.style === 'resolve';
-      const radius = burst ? p.distance + t * Math.min(e.radius, 8) : p.distance * (0.65 + eased * 0.35);
-      const angle = p.angle + (v.style === 'heal' ? t * 3 : t * 0.2);
-      p.mesh.position.set(Math.sin(angle) * radius, p.height + (burst ? Math.sin(t * Math.PI) * p.speed : t * p.speed), Math.cos(angle) * radius);
-      p.mesh.rotation.set(t * p.speed, -angle, burst ? t * 3 : 0);
-      p.mesh.scale.setScalar(fade * (burst ? 1 - t * 0.4 : 1));
-    }
-    if (v.beam) { v.beam.scale.x = v.beam.scale.z = 1.25 + Math.sin(t * Math.PI) * 0.8; v.beam.scale.y = 6 + t * 2; }
+    for (const batch of this.batches) this.flush(batch);
   }
-  dispose(v: EffectView) {
-    if (v.projectileLease && this.projectilePool.isActive(v.projectileLease)) {
-      v.projectileLease.value.root.removeFromParent();
-      this.projectilePool.release(v.projectileLease);
+
+  dispose() {
+    for (const batch of this.batches) {
+      batch.mesh.removeFromParent();
+      batch.mesh.geometry.dispose();
+      (batch.mesh.material as THREE.Material).dispose();
     }
-    this.art.disposeObject(v.root); for (const mat of v.materials) mat.dispose(); for (const geom of v.geometries) geom.dispose();
+    this.smokeShots.length = 0; this.dustPuffs.length = 0; this.shieldBursts.length = 0; this.spentBolts.length = 0; this.projectileInfo.clear();
   }
+
+  private writeBurst(x: number, y: number, z: number, t: number, fade: number, count: number, accent: string, written: number, style: string): number {
+    const rising = style === 'heal' || style === 'resolve';
+    const radius = 0.25 + t * (style === 'sweep' ? 1.8 : 1.3);
+    for (let i = 0; i < count && written < this.caps.sparks; i++) {
+      const angle = i / count * Math.PI * 2 + t * (style === 'heal' ? 3 : style === 'sweep' ? 2.4 : 0.35);
+      const vertical = rising ? t * (style === 'resolve' ? 2 : 1.6) + Math.sin(angle) * 0.1 : Math.sin(t * Math.PI + i) * 0.18;
+      this.position.set(x + Math.sin(angle) * radius, y + vertical, z + Math.cos(angle) * radius);
+      const size = (0.075 + (i % 3) * 0.025) * (1 - t * 0.45);
+      this.euler.set(t * 2 + i, -angle, t * 4);
+      this.quaternion.setFromEuler(this.euler);
+      this.scale.set(size, size * (1.5 + i % 2), size);
+      if (this.add(this.sparks, this.position, this.scale, this.quaternion,
+        i % 3 === 0 ? '#E8E2D4' : accent, fade)) written++;
+    }
+    return written;
+  }
+
+  private writeShieldBurst(burst: ShieldBurst, age: number, written: number): number {
+    const facing = burst.facing, forwardX = Math.sin(facing), forwardZ = Math.cos(facing);
+    for (let i = 0; i < 8 && written < this.caps.sparks; i++) {
+      const side = (i - 3.5) / 3.5, spread = 0.18 + age * 0.55;
+      this.position.set(burst.x + forwardX * 0.3 - forwardZ * side * spread,
+        burst.y + age * (0.12 + (i % 3) * 0.08),
+        burst.z + forwardZ * 0.3 + forwardX * side * spread);
+      const size = 0.075 * (1 - age * 0.5);
+      this.euler.set(0, 0, -side * 0.7);
+      this.quaternion.setFromEuler(this.euler);
+      this.scale.set(size, size * 1.8, size);
+      this.add(this.sparks, this.position, this.scale, this.quaternion, '#E8E2D4', 1 - age);
+      written++;
+    }
+    return written;
+  }
+
+  private addRing(x: number, y: number, z: number, radius: number, color: string, opacity: number, rotation: number) {
+    if (this.rings.mesh.count >= this.ringLimit) return;
+    this.position.set(x, y, z);
+    this.euler.set(-Math.PI / 2, 0, rotation);
+    this.quaternion.setFromEuler(this.euler);
+    this.scale.set(radius, radius, radius);
+    this.add(this.rings, this.position, this.scale, this.quaternion, color, opacity);
+  }
+
+  private add(batch: EffectBatch, position: THREE.Vector3, scale: THREE.Vector3, quaternion: THREE.Quaternion, color: string, opacity: number) {
+    const index = batch.mesh.count;
+    if (index >= batch.capacity || opacity <= 0) return false;
+    this.transform.compose(position, quaternion, scale);
+    batch.mesh.setMatrixAt(index, this.transform);
+    this.colour.set(color);
+    batch.mesh.setColorAt(index, this.colour);
+    batch.mesh.instanceColor?.setUsage(THREE.DynamicDrawUsage);
+    batch.alpha.setX(index, Math.max(0, Math.min(1, opacity)));
+    batch.mesh.count++;
+    return true;
+  }
+
+  private flush(batch: EffectBatch) {
+    if (!batch.mesh.count) return;
+    batch.mesh.instanceMatrix.needsUpdate = true;
+    if (batch.mesh.instanceColor) batch.mesh.instanceColor.needsUpdate = true;
+    batch.alpha.needsUpdate = true;
+  }
+
+  private identity() { return this.quaternion.identity(); }
 }
+
+function clamp01(value: number) { return Math.max(0, Math.min(1, value)); }
+function unitWeapon(unit: Unit) { return unitDefinition(unit.kind).model.weapon; }

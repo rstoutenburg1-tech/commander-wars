@@ -23,7 +23,7 @@ const VIEW_UI_ID_ALLOWLIST: Record<string, Record<string, { count: number; reaso
   },
   'src/view/cartoon-effects.ts': {
     rally: allowed(1, 'The fallback effect id names the built-in rally visual.'),
-    boss: allowed(5, 'Boss warning and smash are visual event identifiers emitted by simulation.'),
+    boss: allowed(3, 'Boss warning and smash are visual event identifiers emitted by simulation.'),
   },
   'src/view/cartoon-map.ts': { boss: allowed(1, 'Reads the Map boss objective field to draw its arena.') },
   'src/view/cartoon-models.ts': {
