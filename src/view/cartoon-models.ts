@@ -3,6 +3,7 @@ import { TEAMS, type Unit } from '../game/core';
 import { cloneRuntimeModel, mergeSkinnedMeshes, type RuntimeAssets } from './asset-loader';
 import { assetForKind, characterPropNodes, GATE_ASSETS, HORSE_MODEL_SCALE, HORSE_YAW_CORRECTION } from './graphics';
 import { unitDefinition, unitDefinitionWithFlag } from '../game/units';
+import { WORLD_PALETTE as W } from './terrain-palette';
 
 export interface UnitRig {
   root: THREE.Group; body: THREE.Group; head: THREE.Group; leftArm: THREE.Group; rightArm: THREE.Group;
@@ -47,10 +48,10 @@ export function createFallbackTroop(u: Unit): UnitRig {
 /** Low-poly structure art keeps the match readable when the runtime pack is unavailable. */
 export function createFallbackBuilding(team: number, scale = 1) {
   const root = new THREE.Group(), color = TEAMS[team]?.color ?? TEAMS[0].color;
-  fallbackMesh(root, new THREE.BoxGeometry(1.35, 0.72, 1.2), '#7c654d', [0, 0.42, 0], [1, 1, 1]);
-  fallbackMesh(root, new THREE.BoxGeometry(1.08, 0.68, 0.94), '#b99867', [0, 1.08, 0], [1, 1, 1]);
+  fallbackMesh(root, new THREE.BoxGeometry(1.35, 0.72, 1.2), W.ashStone, [0, 0.42, 0], [1, 1, 1]);
+  fallbackMesh(root, new THREE.BoxGeometry(1.08, 0.68, 0.94), W.timber, [0, 1.08, 0], [1, 1, 1]);
   fallbackMesh(root, new THREE.ConeGeometry(0.9, 0.64, 4), color, [0, 1.74, 0], [1, 1, 1]).rotation.y = Math.PI / 4;
-  fallbackMesh(root, new THREE.BoxGeometry(0.2, 0.42, 0.08), '#49362e', [0, 0.67, 0.49], [1, 1, 1]);
+  fallbackMesh(root, new THREE.BoxGeometry(0.2, 0.42, 0.08), W.darkTimber, [0, 0.67, 0.49], [1, 1, 1]);
   fallbackMesh(root, new THREE.BoxGeometry(0.09, 0.72, 0.09), color, [-0.45, 2.03, 0], [1, 1, 1]);
   fallbackMesh(root, new THREE.BoxGeometry(0.52, 0.27, 0.05), color, [-0.19, 2.22, 0], [1, 1, 1]);
   root.scale.setScalar(scale);
@@ -59,11 +60,11 @@ export function createFallbackBuilding(team: number, scale = 1) {
 
 export function createFallbackGate(open: boolean, team: number, tower = false) {
   const root = new THREE.Group(), teamColor = TEAMS[team]?.color ?? TEAMS[0].color;
-  const addWall = (x: number, width: number) => fallbackMesh(root, new THREE.BoxGeometry(width, 3.4, 1.2), '#75818a', [x, 1.7, 0], [1, 1, 1]);
+  const addWall = (x: number, width: number) => fallbackMesh(root, new THREE.BoxGeometry(width, 3.4, 1.2), W.ashStone, [x, 1.7, 0], [1, 1, 1]);
   if (open) { addWall(-9, 8); addWall(9, 8); }
   else addWall(0, 26);
   if (tower) for (const x of [-11, 11]) {
-    fallbackMesh(root, new THREE.BoxGeometry(3.8, 7.5, 3.4), '#8b9294', [x, 3.75, 0], [1, 1, 1]);
+    fallbackMesh(root, new THREE.BoxGeometry(3.8, 7.5, 3.4), W.ashStone, [x, 3.75, 0], [1, 1, 1]);
     fallbackMesh(root, new THREE.ConeGeometry(2.6, 2, 4), teamColor, [x, 8.5, 0], [1, 1, 1]);
   }
   root.userData.open = open; root.userData.tower = tower;
@@ -168,12 +169,14 @@ export function createAssetBuilding(assets: RuntimeAssets | undefined, asset: st
   if (!source || !assets) return createFallbackBuilding(team, scale);
   const color = TEAMS[team]?.color ?? TEAMS[0].color;
   const root = cloneRuntimeModel(source, color, scale, assets.teamUvRegions[asset]);
+  muteStructureSurfaces(root);
   const buildingRoof = localMeshBounds(root).max.y;
   const towerSupports: { x: number; top: number }[] = [];
   if (props.includes('tier_towers')) {
     const tower = assets.buildings.building_tower_A;
     if (tower) for (const x of [-0.72, 0.72]) {
       const model = cloneRuntimeModel(tower, color, 0.7, assets.teamUvRegions.building_tower_A);
+      muteStructureSurfaces(model);
       model.position.set(x, 0, 0); model.userData.tierTower = true;
       const towerBounds = localMeshBounds(model);
       towerSupports.push({ x, top: model.position.y + towerBounds.max.y * model.scale.y });
@@ -197,6 +200,7 @@ export function createAssetGate(assets: RuntimeAssets | undefined, open: boolean
   if (!source || !assets) return createFallbackGate(open, team, tower);
   const color = TEAMS[team]?.color ?? TEAMS[0].color;
   const wall = cloneRuntimeModel(source, color, 1);
+  muteStructureSurfaces(wall);
   // KayKit's wall segment is two world units wide and 1.1 high; the
   // gameplay gate footprint is 26 units wide. Stretch only the wall axis and
   // height so the approach remains narrow and passable.
@@ -204,11 +208,24 @@ export function createAssetGate(assets: RuntimeAssets | undefined, open: boolean
   const root = new THREE.Group(); root.add(wall);
   if (tower) {
     const towerSource = assets.buildings.building_tower_A;
-    if (towerSource) for (const x of [-8, 8]) { const model = cloneRuntimeModel(towerSource, color, 1.15, assets.teamUvRegions.building_tower_A); model.position.x = x; root.add(model); }
+    if (towerSource) for (const x of [-8, 8]) { const model = cloneRuntimeModel(towerSource, color, 1.15, assets.teamUvRegions.building_tower_A); muteStructureSurfaces(model); model.position.x = x; root.add(model); }
   }
   root.userData.open = open;
   root.userData.tower = tower;
   return root;
+}
+
+function muteStructureSurfaces(root: THREE.Object3D) {
+  const ash = new THREE.Color(W.ashStone);
+  root.traverse(object => {
+    if (!(object instanceof THREE.Mesh)) return;
+    for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
+      if (material.userData.sharedRuntimeMaterial || !('color' in material)) continue;
+      (material as THREE.MeshStandardMaterial).color.lerp(ash, 0.62);
+      if ('roughness' in material) (material as THREE.MeshStandardMaterial).roughness = Math.max((material as THREE.MeshStandardMaterial).roughness, 0.78);
+      if ('metalness' in material) (material as THREE.MeshStandardMaterial).metalness = Math.min((material as THREE.MeshStandardMaterial).metalness, 0.2);
+    }
+  });
 }
 
 /** The boss uses the oversized Knight presentation until a dedicated golem pack is added. */
