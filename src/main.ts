@@ -1,5 +1,5 @@
 import './style.css';
-import { createWorld, localPlayer, projectWalkable, spawn, step, walkable, type MatchSettings, type World } from './game/core';
+import { createWorld, localPlayer, projectWalkable, spawn, step, walkable, type MatchSettings, type Point, type Unit, type World } from './game/core';
 import { hasUnitFlag, isStructureUnit, isTroopDefinition, trainableTroopKinds, unitDefinitions, type Kind } from './game/units';
 import { Battlefield, type Quality } from './view/cartoon-battlefield';
 import { preloadAssets, type RuntimeAssets, type RuntimeAssetProgress } from './view/asset-loader';
@@ -8,7 +8,7 @@ import { HUD, hudMarkup } from './ui/bottom-hud';
 import { SetupScreen } from './ui/setup';
 import { TitleBackdrop } from './ui/title-backdrop';
 import { savedQuality } from './ui/game-menu';
-import { benchArmyFillPlan } from './view/graphics';
+import { benchArmyFillPlan, benchFightCentroid } from './view/graphics';
 import { LoadingScreen } from './ui/loading-screen';
 import type { NetworkClient } from './network/client';
 
@@ -46,7 +46,9 @@ declare global {
   interface Window {
     __bench?: {
       fps: number; frameMs: { p50: number; p95: number }; quality: string; drawCalls: number; triangles: number;
-      units: number; armyUnits: number; bosses: number; livingUnits: number; unitsOnScreen: number;
+      units: number; armyUnits: number; bosses: number; livingUnits: number;
+      unitsOnScreen: number; // Minimum frustum count across the measured window.
+      unitsOnScreenAverage: number; unitsOnScreenMaximum: number; unitsOnScreenAtEnd: number;
       drawCallsByPass: { scene: number; shadow: number; grade: number; bloomExtract: number; bloomBlurHorizontal: number; bloomBlurVertical: number; composite: number };
       drawCallsByCategory: { world: number; terrain: number; decor: number; units: number; structures: number; effects: number; other: number; unclassified: number; atmosphere: number };
     };
@@ -90,13 +92,28 @@ function fillBenchArmies(w: World) {
     teamSlots.set(placement.team, slot + 1);
     const unit = spawn(w, placement.team, placement.kind, { x: placement.x, z: placement.z }, slot % regimentCount);
     unit.facing = placement.facing;
-    unit.order = 'move'; unit.goal = { x: center.x, z: center.z }; unit.tactical = true;
+    unit.order = 'advance'; unit.goal = { x: center.x, z: center.z }; unit.tactical = true;
   }
   for (const placement of layout.heroes) {
     const hero = w.units.find(unit => unit.team === placement.team && hasUnitFlag(unit.kind, 'hero'));
     if (!hero) continue;
     hero.x = placement.x; hero.z = placement.z; hero.facing = placement.facing;
-    hero.order = 'move'; hero.goal = { x: center.x, z: center.z }; hero.tactical = true;
+    hero.order = 'advance'; hero.goal = { x: center.x, z: center.z }; hero.tactical = true;
+  }
+}
+
+function keepBenchArmiesInArena(w: World, actors: readonly { unit: Unit; spawn: Point }[]) {
+  const liveIds = new Set(w.units.map(unit => unit.id));
+  for (const { unit, spawn: origin } of actors) {
+    const outOfArena = Math.hypot(unit.x - w.map.boss.x, unit.z - w.map.boss.z) > 18;
+    if (unit.hp > 0 && liveIds.has(unit.id) && !outOfArena) continue;
+    if (liveIds.has(unit.id)) w.units.splice(w.units.findIndex(candidate => candidate.id === unit.id), 1);
+    unit.x = origin.x; unit.z = origin.z; unit.hp = unit.maxHp;
+    unit.order = 'advance'; unit.goal = { x: w.map.boss.x, z: w.map.boss.z }; unit.tactical = true;
+    unit.target = undefined; unit.autoTarget = undefined; unit.autoTargetAnchor = undefined; unit.reacquireAfter = undefined;
+    unit.navigationStuck = undefined; unit.navigationRoute = undefined; unit.marchProgress = undefined; unit.movementGroup = undefined;
+    unit.attackTimer = 0; unit.travel = 0;
+    w.units.push(unit); liveIds.add(unit.id);
   }
 }
 
@@ -128,16 +145,16 @@ async function startGame(w: World, client?: NetworkClient) {
   const view = new Battlefield(document.querySelector('#battlefield')!, assets, w.map);
   const fullArmyBench = query.get('armies') === 'full';
   const benchArmyAtStart = benchArmyUnits(w).length;
+  const benchArmyFixture = fullArmyBench ? benchArmyUnits(w).map(unit => ({ unit, spawn: { x: unit.x, z: unit.z } })) : [];
   const benchBossesAtStart = benchBossUnits(w).length;
   const requestedQuality = query.get('quality');
   const benchQuality = requestedQuality === 'low' || requestedQuality === 'medium' || requestedQuality === 'high' ? requestedQuality : savedQuality();
-  if (query.has('bench')) view.setQuality(benchQuality);
   if (query.has('showcase')) { view.setShowcase(true); view.setZoom(30); view.center({ x: 4, z: 4 }); }
-  else if (fullArmyBench) { view.setZoom(48); view.center(w.map.boss); }
+  else if (fullArmyBench) { view.setZoom(84); view.center(w.map.boss); }
   else view.center(query.has('bench') ? benchCluster(w) : w.map.territories[localPlayer(w)].base);
   const input = new Input(w, view, client ? action => client.sendAction(action) : undefined);
   const leave = () => { client?.disconnect(); location.assign(location.pathname + '?setup=1'); };
-  const hud = new HUD(w, input, view, { online: !!client, leave, showcase: query.has('showcase') });
+  const hud = new HUD(w, input, view, { online: !!client, leave, showcase: query.has('showcase'), quality: query.has('bench') ? benchQuality : undefined });
   input.onChange = () => hud.update();
   // Browser selection tests opt in explicitly; normal game pages expose no test state.
   if (query.has('testhooks')) {
@@ -187,6 +204,7 @@ async function startGame(w: World, client?: NetworkClient) {
   if (query.has('debug')) Object.assign(window, { commanderWars: { world: w, input, view, step, hud, client } });
   let last = performance.now(), accumulator = 0, uiTime = 0, benchFollowTimer = 0, firstMatchFrame = true;
   const benchFrames: number[] = [];
+  let benchUnitsOnScreenMinimum = Number.POSITIVE_INFINITY, benchUnitsOnScreenMaximum = 0, benchUnitsOnScreenTotal = 0, benchUnitsOnScreenSamples = 0;
   let benchStart = performance.now();
   let benchReported = false;
   const benchReadout = query.has('bench') ? Object.assign(document.createElement('div'), { className: 'bench-readout', textContent: 'Benchmark warming up…' }) : undefined;
@@ -197,11 +215,17 @@ async function startGame(w: World, client?: NetworkClient) {
     if (!client) {
       if (query.has('showcase')) w.time += elapsed;
       if (!w.paused && w.winner === null) accumulator += elapsed * hud.speed;
-      while (accumulator >= w.balance.rules.tick) { step(w, w.balance.rules.tick); accumulator -= w.balance.rules.tick; }
+      while (accumulator >= w.balance.rules.tick) {
+        step(w, w.balance.rules.tick);
+        if (fullArmyBench) keepBenchArmiesInArena(w, benchArmyFixture);
+        accumulator -= w.balance.rules.tick;
+      }
       if (query.has('bench')) w.winner = null;
     }
     if (query.has('bench') && !fullArmyBench && (benchFollowTimer += elapsed) >= 0.5) { benchFollowTimer = 0; view.center(benchCluster(w)); }
-    input.update(); view.pan(elapsed); view.render(client?.renderWorld(now) ?? w, input.selected, input.hoverTarget, input.selectedTerritorySite);
+    input.update(); view.pan(elapsed);
+    if (fullArmyBench) view.center(benchFightCentroid(benchArmyUnits(w), w.map.boss));
+    view.render(client?.renderWorld(now) ?? w, input.selected, input.hoverTarget, input.selectedTerritorySite);
     if (firstMatchFrame) {
       firstMatchFrame = false;
       view.canvas.dataset.firstRenderedFrame = 'true';
@@ -210,23 +234,29 @@ async function startGame(w: World, client?: NetworkClient) {
     }
     if (query.has('bench') && !benchReported) {
       benchFrames.push(frameTimeMs);
+      const visibleUnits = w.units.filter(unit => unit.hp > 0 && (isTroopDefinition(unit.kind) || hasUnitFlag(unit.kind, 'hero') || hasUnitFlag(unit.kind, 'boss')));
+      const visibleCount = visibleUnits.filter(unit => view.isInCameraFrustum(unit)).length;
+      benchUnitsOnScreenMinimum = Math.min(benchUnitsOnScreenMinimum, visibleCount);
+      benchUnitsOnScreenMaximum = Math.max(benchUnitsOnScreenMaximum, visibleCount);
+      benchUnitsOnScreenTotal += visibleCount; benchUnitsOnScreenSamples++;
       if (now - benchStart >= 20000) {
         benchReported = true;
         const sorted = [...benchFrames].sort((a, b) => a - b), p = (q: number) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * q))] ?? 0;
         const armyUnits = benchArmyUnits(w);
-        const visibleUnits = w.units.filter(unit => unit.hp > 0 && (isTroopDefinition(unit.kind) || hasUnitFlag(unit.kind, 'hero') || hasUnitFlag(unit.kind, 'boss')));
-        const unitsOnScreen = visibleUnits.filter(unit => view.isInCameraFrustum(unit)).length;
         window.__bench = {
           fps: 1000 / (benchFrames.reduce((a, b) => a + b, 0) / Math.max(benchFrames.length, 1)),
           frameMs: { p50: p(.5), p95: p(.95) }, quality: benchQuality,
           drawCalls: view.renderer.info.render.calls, triangles: view.renderer.info.render.triangles,
           units: benchArmyAtStart + benchBossesAtStart, armyUnits: benchArmyAtStart, bosses: benchBossesAtStart,
-          livingUnits: armyUnits.length + benchBossUnits(w).length, unitsOnScreen,
+          livingUnits: armyUnits.length + benchBossUnits(w).length,
+          unitsOnScreen: Number.isFinite(benchUnitsOnScreenMinimum) ? benchUnitsOnScreenMinimum : 0,
+          unitsOnScreenAverage: benchUnitsOnScreenSamples ? benchUnitsOnScreenTotal / benchUnitsOnScreenSamples : 0,
+          unitsOnScreenMaximum: benchUnitsOnScreenMaximum, unitsOnScreenAtEnd: visibleCount,
           drawCallsByPass: view.drawCallsByPass, drawCallsByCategory: view.drawCallsByCategory,
         };
         if (benchReadout) benchReadout.dataset.quality = benchQuality;
         if (benchReadout) benchReadout.textContent = `${benchQuality} · ${benchReadout.textContent}`;
-        if (benchReadout) benchReadout.textContent = `Bench · ${window.__bench.fps.toFixed(1)} fps · p50 ${p(.5).toFixed(1)}ms · p95 ${p(.95).toFixed(1)}ms · ${window.__bench.livingUnits}/${window.__bench.units} alive/start · ${window.__bench.drawCalls} calls`;
+        if (benchReadout) benchReadout.textContent = `Bench · ${window.__bench.fps.toFixed(1)} fps · p50 ${p(.5).toFixed(1)}ms · p95 ${p(.95).toFixed(1)}ms · ${window.__bench.livingUnits}/${window.__bench.units} alive/start · ${window.__bench.unitsOnScreen} min in view · ${window.__bench.drawCalls} calls`;
       }
     }
     if ((uiTime += elapsed) > 0.15) { uiTime = 0; hud.update(); refreshConnection?.(); }
@@ -243,6 +273,7 @@ if (query.has('bench')) {
   if (benchWorld.settings) for (const slot of benchWorld.settings.slots) slot.controller = 'ai';
   if (query.get('armies') === 'full') {
     fillBenchArmies(benchWorld);
+    benchWorld.aiEnabled = false;
     console.info(`[bench] full-army layout: ${benchArmyUnits(benchWorld).length} living army units`);
   } else {
     const maxBenchTime = 25 * 60;

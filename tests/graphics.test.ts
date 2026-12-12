@@ -12,7 +12,7 @@ import { setOrderTargetFlash, setSelectionEmissive, setSelectionLift } from '../
 import { createAssetBuilding, createAssetGate, createAssetTroop, createBoss, createCavalry } from '../src/view/cartoon-models';
 import { collectMeshCandidates, collectVisiblePickableMeshes } from '../src/view/picking';
 import { MAPS } from '../src/game/maps';
-import { animationBlendDuration, animationClip, assetForStructure, assetForKeep, assetForKind, benchArmyFillPlan, cameraPointInFrustum, characterPropNodes, GATE_ASSETS, horseAnimationClip, HORSE_MODEL_SCALE, HORSE_YAW_CORRECTION, landSmokePositions, lateAfternoonKeyPosition, locomotionCyclePhaseRate, locomotionReferenceSpeed, locomotionTimeScale, QUALITY, selectLocomotionGait, shadowPolicyForQuality, smoothObservedSpeed, teamColour, advanceLargeBattleGrade, gradeState, largeBattleActive, matchStartExposure, matchStartHazeOpacity } from '../src/view/graphics';
+import { animationBlendDuration, animationClip, assetForStructure, assetForKeep, assetForKind, benchArmyFillPlan, benchFightCentroid, cameraPointInFrustum, characterPropNodes, GATE_ASSETS, horseAnimationClip, HORSE_MODEL_SCALE, HORSE_YAW_CORRECTION, landSmokePositions, lateAfternoonKeyPosition, locomotionCyclePhaseRate, locomotionReferenceSpeed, locomotionTimeScale, QUALITY, resolveInitialQuality, selectLocomotionGait, shadowPolicyForQuality, smoothObservedSpeed, teamColour, advanceLargeBattleGrade, gradeState, largeBattleActive, matchStartExposure, matchStartHazeOpacity } from '../src/view/graphics';
 
 test('every gameplay kind has an explicit runtime asset mapping', () => {
   const kinds: Kind[] = ['hero', 'footman', 'archer', 'musketeer', 'knight', 'base', 'boss', 'gate'];
@@ -360,6 +360,32 @@ test('full-army bench layout fills each team cap with all troop kinds around one
     assert.ok(Math.hypot(unit.x - center.x, unit.z - center.z) < 10, 'every army should fit in the central camera view');
     assert.ok(Number.isFinite(unit.facing));
   }
+});
+
+test('full-army bench camera follows the fight centroid and ignores invalid positions', () => {
+  assert.deepEqual(benchFightCentroid([{ x: -4, z: 2 }, { x: 8, z: 6 }, { x: Number.NaN, z: 3 }], { x: 20, z: 30 }), { x: 2, z: 4 });
+  assert.deepEqual(benchFightCentroid([], { x: 20, z: 30 }), { x: 20, z: 30 });
+});
+
+test('full-army bench zoom frames the arena and its reset radius at 1920 by 1080', () => {
+  const center = { x: 12, z: -8 }, zoom = 84, tilt = 55 * Math.PI / 180;
+  const camera = new THREE.PerspectiveCamera(40, 1920 / 1080, 1, 1000);
+  const distance = zoom / (2 * Math.tan(20 * Math.PI / 180));
+  camera.position.set(center.x, distance * Math.sin(tilt), center.z + distance * Math.cos(tilt));
+  camera.lookAt(new THREE.Vector3(center.x, 0, center.z)); camera.updateMatrixWorld();
+  const points = Array.from({ length: 8 }, (_, index) => ({
+    x: center.x + Math.cos(index * Math.PI / 4) * 18,
+    z: center.z + Math.sin(index * Math.PI / 4) * 18,
+  }));
+  for (const point of points) {
+    const projected = new THREE.Vector3(point.x, 1, point.z).project(camera);
+    assert.ok(cameraPointInFrustum(projected.x, projected.y, projected.z), `point at ${point.x.toFixed(1)},${point.z.toFixed(1)} should remain in view`);
+  }
+});
+
+test('explicit session quality overrides the saved quality selected by the HUD', () => {
+  assert.equal(resolveInitialQuality('high', 'low'), 'high');
+  assert.equal(resolveInitialQuality(undefined, 'medium'), 'medium');
 });
 
 test('camera-frustum helper excludes projected points behind the camera and beyond any clip plane', () => {

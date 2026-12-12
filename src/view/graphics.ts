@@ -52,6 +52,11 @@ export const KNOCKBACK_DISTANCE = 0.28;
 export const MAX_CORPSES = 24;
 export type Quality = 'low' | 'medium' | 'high';
 
+/** A caller-supplied session quality takes precedence over the saved HUD preference. */
+export function resolveInitialQuality(override: Quality | undefined, saved: Quality): Quality {
+  return override ?? saved;
+}
+
 function decayProgress(elapsed: number, duration: number) {
   if (!Number.isFinite(elapsed) || !Number.isFinite(duration) || duration <= 0) return 1;
   return Math.max(0, Math.min(1, elapsed / duration));
@@ -222,6 +227,16 @@ export interface BenchArmyLayout {
 export function cameraPointInFrustum(x: number, y: number, z: number): boolean {
   return Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z)
     && x >= -1 && x <= 1 && y >= -1 && y <= 1 && z >= -1 && z <= 1;
+}
+
+/** Follow the live army cluster for the fixed-zoom full-army benchmark. */
+export function benchFightCentroid(points: readonly Point[], fallback: Point): Point {
+  let x = 0, z = 0, count = 0;
+  for (const point of points) {
+    if (!Number.isFinite(point.x) || !Number.isFinite(point.z)) continue;
+    x += point.x; z += point.z; count++;
+  }
+  return count ? { x: x / count, z: z / count } : { x: fallback.x, z: fallback.z };
 }
 
 /** Return unique, finite smoke anchors that are on land, up to the requested pool budget. */
