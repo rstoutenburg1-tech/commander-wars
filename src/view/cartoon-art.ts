@@ -1,11 +1,14 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { WORLD_PALETTE as W } from './terrain-palette';
 
-export const PALETTE = {
-  stone: '#e2d4ab', stoneShade: '#b7a881', darkStone: '#697689', wood: '#aa6940', woodDark: '#70442e',
-  iron: '#465574', steel: '#b9d9e1', gold: '#ffd46e', skin: '#f2bd82', grass: '#7cb74b', grassLight: '#9cca62',
-  leaf: '#388453', leafLight: '#65b956', dirt: '#c2a56c', sand: '#e1c28a', ink: '#243a4d',
+export const PALETTE: Record<string, string> = {
+  stone: W.ashStone, stoneShade: W.stoneShade, darkStone: W.darkOlive, wood: W.timber, woodDark: W.darkTimber,
+  iron: W.neutralSteel, steel: W.ashStone, gold: W.bronze, skin: '#c29b78', grass: W.mossOlive, grassLight: W.scrubOlive,
+  leaf: W.darkOlive, leafLight: W.scrubOlive, dirt: W.wetLoam, sand: W.dryOchre, ink: '#343638',
 };
+
+export interface BakedColorRange { mesh: THREE.Mesh; start: number; count: number }
 
 /** Shared primitives and materials keep the miniature army inexpensive to draw. */
 export class CartoonArt {
@@ -53,7 +56,7 @@ export class CartoonArt {
   block(parent: THREE.Object3D, color: string, p: number[], s: number[], rotation?: number[]) { return this.shape(parent, this.softBox, color, p, s, rotation); }
   group(parent: THREE.Object3D, x = 0, y = 0, z = 0) { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); return g; }
   shadow(parent: THREE.Object3D, rx: number, rz = rx) {
-    const mesh = new THREE.Mesh(this.disc, this.basic('#24483a', 0.22));
+    const mesh = new THREE.Mesh(this.disc, this.basic(W.smoke, 0.22));
     mesh.userData.pickable = false; mesh.name = 'shadow_disc';
     mesh.rotation.x = -Math.PI / 2; mesh.position.y = 0.11; mesh.scale.set(rx, rz, 1); parent.add(mesh); return mesh;
   }
@@ -72,7 +75,7 @@ export class CartoonArt {
     this.shape(parent, this.cylinder, PALETTE.wood, [x, size * 1.5, z], [size * 0.35, size * 3, size * 0.35]);
     this.shape(parent, this.cone, PALETTE.leaf, [x, size * 3.25, z], [size * 2.25, size * 4.25, size * 2.25]);
     this.shape(parent, this.cone, PALETTE.leafLight, [x, size * 4.45, z], [size * 1.55, size * 3.15, size * 1.55], [0, seed, 0]);
-    this.shape(parent, this.cone, '#85c75e', [x, size * 5.4, z], [size * 0.88, size * 2, size * 0.88]);
+    this.shape(parent, this.cone, PALETTE.leaf, [x, size * 5.4, z], [size * 0.88, size * 2, size * 0.88]);
   }
   shadowAt(parent: THREE.Object3D, x: number, z: number, radius: number) { const s = this.shadow(parent, radius, radius * 0.75); s.position.x = x; s.position.z = z; }
   rockAt(parent: THREE.Object3D, x: number, z: number, size: number, color = PALETTE.darkStone, seed = 0) {
@@ -80,10 +83,11 @@ export class CartoonArt {
   }
 
   /** Bake only static pieces, leaving animated groups and their pivots intact. */
-  bake(group: THREE.Group) {
+  bake(group: THREE.Group): Map<string, BakedColorRange[]> {
     group.updateMatrixWorld(true);
     const inverse = group.matrixWorld.clone().invert();
-    const byMaterial = new Map<THREE.Material, THREE.BufferGeometry[]>();
+    const byMaterial = new Map<THREE.Material, { geometry: THREE.BufferGeometry; colorTag?: string }[]>();
+    const colorRanges = new Map<string, BakedColorRange[]>();
     const meshes: THREE.Mesh[] = [];
     group.traverse(o => { if (o instanceof THREE.Mesh && !Array.isArray(o.material)) {
       for (let p = o.parent; p && p !== group; p = p.parent) if (p.userData.keepRig) return;
@@ -99,16 +103,28 @@ export class CartoonArt {
         }
         material = this.vertexMaterial;
       }
-      if (geom.index) { const plain = geom.toNonIndexed(); geom.dispose(); byMaterial.set(material, [...(byMaterial.get(material) ?? []), plain]); }
-      else byMaterial.set(material, [...(byMaterial.get(material) ?? []), geom]);
+      if (geom.index) { const plain = geom.toNonIndexed(); geom.dispose(); byMaterial.set(material, [...(byMaterial.get(material) ?? []), { geometry: plain, colorTag: o.userData.bakedColorTag }]); }
+      else byMaterial.set(material, [...(byMaterial.get(material) ?? []), { geometry: geom, colorTag: o.userData.bakedColorTag }]);
       meshes.push(o);
     } });
     for (const mesh of meshes) { mesh.removeFromParent(); if (mesh.userData.ownedGeometry) mesh.geometry.dispose(); }
-    for (const [material, geoms] of byMaterial) {
-      const merged = mergeGeometries(geoms, false);
-      for (const geom of geoms) geom.dispose();
-      if (merged) { const mesh = new THREE.Mesh(merged, material); mesh.userData.ownedGeometry = true; group.add(mesh); }
+    for (const [material, parts] of byMaterial) {
+      const partRanges = parts.map(part => ({
+        colorTag: part.colorTag,
+        count: part.geometry.getAttribute('position').count,
+      }));
+      const merged = mergeGeometries(parts.map(part => part.geometry), false);
+      for (const { geometry } of parts) geometry.dispose();
+      if (merged) {
+        const mesh = new THREE.Mesh(merged, material); mesh.userData.ownedGeometry = true; group.add(mesh);
+        let start = 0;
+        for (const part of partRanges) {
+          if (part.colorTag) colorRanges.set(part.colorTag, [...(colorRanges.get(part.colorTag) ?? []), { mesh, start, count: part.count }]);
+          start += part.count;
+        }
+      }
     }
+    return colorRanges;
   }
   disposeObject(object: THREE.Object3D) {
     object.traverse(o => {
