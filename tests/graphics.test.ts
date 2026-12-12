@@ -261,9 +261,9 @@ test('animation state selection prioritizes death, hit, attack, movement, then i
 test('melee clips contact on the footman, knight, hero, and Golem hit frames and recover within their windows', () => {
   const cases = [
     { kind: 'footman' as const, clip: '1H_Melee_Attack_Chop', contact: 20 / 30, hitFrame: 0.2, duration: 0.4 },
-    { kind: 'knight' as const, clip: '2H_Melee_Attack_Slice', contact: 13 / 30, hitFrame: 0.2, duration: 0.4 },
+    { kind: 'knight' as const, clip: '2H_Melee_Attack_Slice', contact: 12 / 30, hitFrame: 0.2, duration: 0.4 },
     { kind: 'hero' as const, clip: '1H_Melee_Attack_Chop', contact: 20 / 30, hitFrame: 0.2, duration: 0.4 },
-    { kind: 'boss' as const, clip: '2H_Melee_Attack_Slice', contact: 13 / 30, hitFrame: 0.3, duration: 0.6 },
+    { kind: 'boss' as const, clip: '2H_Melee_Attack_Slice', contact: 12 / 30, hitFrame: 0.3, duration: 0.6 },
   ];
 
   for (const expected of cases) {
