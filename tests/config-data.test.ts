@@ -39,7 +39,7 @@ const VIEW_UI_ID_ALLOWLIST: Record<string, Record<string, { count: number; reaso
     hero: allowed(7, 'Hero is a SelectionView and action mode; role checks use unit flags.'),
   },
   'src/ui/bottom-hud.ts': {
-    hero: allowed(34, 'Hero role lookups and player-facing hero panel/action names; no kind branch.'),
+    hero: allowed(35, 'Hero role lookups, player-facing hero panel/action names and the hero-mini-hp DOM id; no kind branch.'),
     gate: allowed(22, 'Gate role lookups and the gate panel/action mode; no kind branch.'),
     base: allowed(5, 'DOM base-toolbar selectors and keep-selection labels, not a unit-kind check.'),
     sword: allowed(5, 'Merchant action/data keys and frozen item labels.'),
