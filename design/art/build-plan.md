@@ -79,6 +79,7 @@ Asset production, which needs the user (labelled `ready-for-human`):
 - **Centre arena:** reads as sandstone and weathered bronze ruin (tinted or procedurally dressed with existing hex-pack pieces). Base structures read as grey Ash Stone and timber.
 - **Territories:** boundary stones flying the owner's banner, and neutral steel when unclaimed.
 - **Battle scars:** trampled and muddy ground decals accumulate where fights happen, pooled and capped per tier.
+- **Water and the map edge:** today the map floats on a bright turquoise sea, which is far from the blueprint. Replace it with muted surrounding land (low hills or woods fading into the §2 haze), or with dark, muddy, low-saturation water if the map needs water. Nothing turquoise remains.
 - **Saturation:** all world surfaces stay under 40% saturation, checked by a test over the palette table.
 - **Visual check:** compared with `blueprint_battlefield_rts.jpg`.
 
