@@ -11,7 +11,7 @@ if (!puppeteerPath || !chromePath) {
   const puppeteer = await loadPuppeteer(puppeteerPath);
   const baseUrl = process.env.CW_BROWSER_BASE_URL ?? 'http://127.0.0.1:4173';
 
-  for (const viewport of [{ width: 1366, height: 768 }, { width: 2560, height: 1440 }]) {
+  for (const viewport of [{ width: 1366, height: 768 }, { width: 1920, height: 1080 }, { width: 2560, height: 1440 }]) {
     describe(`title screen at ${viewport.width}x${viewport.height}`, { concurrency: false }, () => {
       let browser;
       let page;
@@ -24,7 +24,7 @@ if (!puppeteerPath || !chromePath) {
 
       after(async () => { await browser?.close(); });
 
-      test('renders the brass frame, stone title and accessible setup hooks', async () => {
+      test('renders the steel frame, title wordmark and accessible setup hooks', async () => {
         await page.goto(`${baseUrl}/?testhooks`, { waitUntil: 'domcontentloaded', timeout: 60000 });
         await page.waitForSelector('.setup-screen--home .setup-card', { timeout: 10000 });
         await page.waitForFunction(() => {
@@ -35,10 +35,16 @@ if (!puppeteerPath || !chromePath) {
         const result = await page.evaluate(() => {
           const card = document.querySelector('.setup-card');
           const rect = card.getBoundingClientRect();
+          const wordmark = card.querySelector('#setup-title');
+          const banners = window.__titleBackdropTest?.bannerScreenBounds ?? [];
           return {
             fittings: card.querySelectorAll('.theme-frame__fitting').length,
-            stoneTitle: !!card.querySelector('.theme-stone h1'),
+            steelTitle: !!card.querySelector('.theme-steel #setup-title'),
+            wordmarkFits: wordmark.scrollWidth <= wordmark.clientWidth,
+            titleLeatherTextSafe: !!card.querySelector('.setup-leather-header') && card.querySelector('.setup-leather-header').textContent.trim() === '' && !card.querySelector('.setup-leather-header').contains(card.querySelector('#setup-title')),
             liveOrFallbackBackdrop: !!document.querySelector('.setup-backdrop-live') && document.querySelector('.setup-backdrop > img').naturalWidth > 0,
+            drawCalls: window.__titleBackdropTest?.drawCalls ?? 0,
+            bannersInClearLane: banners.length === 4 && banners.every(banner => banner.left >= rect.right && banner.right <= innerWidth),
             solo: !!document.querySelector('[data-setup="solo"]'),
             host: !!document.querySelector('[data-setup="host"]'),
             join: !!document.querySelector('[data-setup="join"]'),
@@ -49,8 +55,12 @@ if (!puppeteerPath || !chromePath) {
           };
         });
         assert.equal(result.fittings, 4);
-        assert.equal(result.stoneTitle, true);
+        assert.equal(result.steelTitle, true);
+        assert.equal(result.wordmarkFits, true, 'title wordmark has no horizontal overflow');
+        assert.equal(result.titleLeatherTextSafe, true);
         assert.equal(result.liveOrFallbackBackdrop, true);
+        assert.ok(result.drawCalls > 0 && result.drawCalls <= 60, `title scene uses at most 60 draw calls (got ${result.drawCalls})`);
+        assert.equal(result.bannersInClearLane, true, 'four banners stay to the right of the menu panel and inside the viewport');
         assert.equal(result.solo && result.host && result.join && result.name && result.code && result.server, true);
         assert.equal(result.withinViewport, true);
 
@@ -66,12 +76,17 @@ if (!puppeteerPath || !chromePath) {
         await page.click('[data-setup="solo"]');
         await page.waitForSelector('[data-setup="play"]', { timeout: 10000 });
         await page.evaluate(() => {
-          window.__loadingTransitionTrace = { shown: false, progress100: false, removed: false, removedAfterRender: false };
+          window.__loadingTransitionTrace = { shown: false, themed: false, progress100: false, removed: false, removedAfterRender: false };
           const trace = window.__loadingTransitionTrace;
           const isLoadingScreen = node => node instanceof Element && node.matches('.loading-screen');
           const observer = new MutationObserver(records => {
             for (const record of records) {
-              for (const node of record.addedNodes) if (isLoadingScreen(node)) trace.shown = true;
+              for (const node of record.addedNodes) if (isLoadingScreen(node)) {
+                trace.shown = true;
+                trace.themed = !!node.querySelector('.loading-card-body.theme-steel')
+                  && !!node.querySelector('.loading-leather-header.theme-leather')
+                  && node.querySelector('.loading-leather-header').textContent.trim() === '';
+              }
               if (record.type === 'attributes' && record.target.matches?.('#loading-progress') && record.target.dataset.progress === '100') trace.progress100 = true;
               for (const node of record.removedNodes) if (isLoadingScreen(node) && node.dataset.ready === 'true') {
                 trace.removed = true;
@@ -85,7 +100,7 @@ if (!puppeteerPath || !chromePath) {
         await page.waitForSelector('#battlefield canvas', { timeout: 60000 });
         await page.waitForFunction(() => window.__loadingTransitionTrace?.removed, { timeout: 60000 });
         const loading = await page.evaluate(() => window.__loadingTransitionTrace);
-        assert.deepEqual(loading, { shown: true, progress100: true, removed: true, removedAfterRender: true });
+        assert.deepEqual(loading, { shown: true, themed: true, progress100: true, removed: true, removedAfterRender: true });
         assert.equal(await page.$('[data-title-backdrop-host]'), null, 'the title backdrop container is removed');
         assert.equal(await page.$('canvas[data-title-backdrop-canvas]'), null, 'the title WebGL canvas is removed');
         const webglCanvases = await page.$$eval('canvas', canvases => canvases

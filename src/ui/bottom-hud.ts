@@ -113,6 +113,7 @@ export class HUD {
     view.setQuality(savedQuality());
     this.menu = new GameMenu(app, document.querySelector('#battlefield')!, {
       balance: w.balance,
+      teamColor: teamHex(alliance),
       canPause: !opts.online,
       isPaused: () => w.paused,
       togglePause: () => { if (!w.networked && w.winner === null) input.dispatch({ type: 'pause' }); },
