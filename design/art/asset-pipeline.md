@@ -60,16 +60,60 @@ Raw outputs (sheets, views, Tripo GLBs) go to `art-src/raw/`, which is git-ignor
 
 ## Budgets the checker enforces (art bible §8)
 
-| Class | LOD0 triangles Low / Medium / High | LOD1 / LOD2 (High tier) | Texture |
-|---|---|---|---|
-| Troop | 1.5k / 3k / 5k | 2k / 600 | 512 / 1024 / 1024 + normal map |
-| Hero | 4k / 6k / 10k | scaled | 1024 |
-| Knight + horse | 3k / 5k / 8k | scaled | 1024 |
-| Golem | 5k / 8k / 12k | scaled | 1024 |
-| Structure / Keep | 2k–4k / 4k–8k / 8k–15k | scaled | 1024 |
+LOD0 triangle caps per class and tier. Structure and Keep are separate classes; the §8 row `2k / 4k` means Structure 2k and Keep 4k.
 
-Other checker rules:
-- **Skeleton:** a foot unit's skeleton must match the shared bone-name list. Until D1 fixes the canonical list, that's the Mixamo-spec list Tripo produces, kept in a data file.
-- **Animation:** clip names come from the §10 clip list, there is no root motion, and 1 unit = 1 m, Y up.
+| Class | Low | Medium | High |
+|---|---|---|---|
+| troop | 1500 | 3000 | 5000 |
+| hero | 4000 | 6000 | 10000 |
+| knight (rider + horse) | 3000 | 5000 | 8000 |
+| golem | 5000 | 8000 | 12000 |
+| structure | 2000 | 4000 | 8000 |
+| keep | 4000 | 8000 | 15000 |
+
+**LOD1 and LOD2** use the troop row's ratios for every class, rounded down to the nearest 50:
+
+| Tier | LOD1 | LOD2 |
+|---|---|---|
+| Low | 0.53 × LOD0 | 0.20 × LOD0 |
+| Medium | 0.40 × LOD0 | 0.13 × LOD0 |
+| High | 0.40 × LOD0 | 0.12 × LOD0 |
+
+For troops this reproduces §8 exactly: 800/300, 1200/400 and 2000/600.
+
+**Textures**, longest edge in pixels:
+
+| Tier | Size | Normal map |
+|---|---|---|
+| Low | 512 | no |
+| Medium | 1024 | no |
+| High | 1024 | allowed |
+
+## Clip names the checker enforces
+
+Clip names live in a data file (`scripts/art/data/clips.json`) and are seeded with the names the game plays today:
+- `Idle`, `Idle_HitReact1`, `Running_A`
+- `1H_Melee_Attack_Chop`, `2H_Melee_Attack_Slice`, `1H_Ranged_Shoot`, `Spellcast_Shoot`
+- `Hit_A`, `Death_A`
+- the horse's `Death`
+
+§10 adds names the game doesn't play yet:
+- `Walk`, `Combat_Guard`, `Turn_Pivot`
+- `Reload_Crossbow`, `Reload_Musket`
+- `Death_B`, `Death_C`
+- horse `Trot`, `Canter`
+- Golem `Stomp_Walk`
+
+The checker's rules:
+- **Errors:** a clip name not on the list; any root translation in a clip.
+- **Required clips:** an asset class can declare a required subset (foot troop: `Idle`, `Running_A`, `Hit_A`, `Death_A`, plus its attack clip). A missing required clip is an error.
+- **Warnings:** missing optional §10 clips, until D1 makes them required.
+
+Tripo's preset names are mapped to these names by a table in the same data file.
+
+## Other checker rules
+
+- **Skeleton:** a foot unit's bone names must match `scripts/art/data/skeleton-mixamo.json` (the Mixamo bone list Tripo's mixamo spec produces) until D1 fixes the canonical list.
+- **Units:** 1 unit = 1 m, Y up.
 - **Team mask:** present on every character and structure.
-- **Download size:** the running total stays under the 30 MB first-load budget.
+- **Download size:** the staged total stays under the 30 MB first-load budget.
