@@ -5,9 +5,10 @@
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "resolveJsonModule": true,
+    "allowImportingTsExtensions": true,
     "strict": true,
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src", "server", "vite.config.ts"]
+  "include": ["src", "server", "scripts/art/**/*.ts", "vite.config.ts"]
 }
