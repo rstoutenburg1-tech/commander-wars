@@ -12,7 +12,7 @@ import { setOrderTargetFlash, setSelectionEmissive, setSelectionLift } from '../
 import { createAssetBuilding, createAssetGate, createAssetTroop, createBoss, createCavalry } from '../src/view/cartoon-models';
 import { collectMeshCandidates, collectVisiblePickableMeshes } from '../src/view/picking';
 import { MAPS } from '../src/game/maps';
-import { animationBlendDuration, animationClip, assetForStructure, assetForKeep, assetForKind, characterPropNodes, GATE_ASSETS, horseAnimationClip, HORSE_MODEL_SCALE, HORSE_YAW_CORRECTION, locomotionCyclePhaseRate, locomotionReferenceSpeed, locomotionTimeScale, QUALITY, selectLocomotionGait, smoothObservedSpeed, teamColour } from '../src/view/graphics';
+import { animationBlendDuration, animationClip, assetForStructure, assetForKeep, assetForKind, benchArmyFillPlan, cameraPointInFrustum, characterPropNodes, GATE_ASSETS, horseAnimationClip, HORSE_MODEL_SCALE, HORSE_YAW_CORRECTION, landSmokePositions, lateAfternoonKeyPosition, locomotionCyclePhaseRate, locomotionReferenceSpeed, locomotionTimeScale, QUALITY, selectLocomotionGait, shadowPolicyForQuality, smoothObservedSpeed, teamColour, advanceLargeBattleGrade, gradeState, largeBattleActive, matchStartExposure, matchStartHazeOpacity } from '../src/view/graphics';
 
 test('every gameplay kind has an explicit runtime asset mapping', () => {
   const kinds: Kind[] = ['hero', 'footman', 'archer', 'musketeer', 'knight', 'base', 'boss', 'gate'];
@@ -304,6 +304,87 @@ test('quality table encodes the three requested rendering budgets', () => {
   assert.equal(QUALITY.medium.shadowMap, 1024);
   assert.equal(QUALITY.high.shadowMap, 2048);
   assert.ok(QUALITY.high.pixelRatio <= 1.5);
+  assert.equal(QUALITY.low.smokeCards, 16);
+  assert.equal(QUALITY.medium.smokeCards, 32);
+  assert.equal(QUALITY.high.smokeCards, 64);
+  assert.deepEqual(QUALITY.low.post, { vignette: false, bloom: false });
+  assert.deepEqual(QUALITY.medium.post, { vignette: true, bloom: false });
+  assert.deepEqual(QUALITY.high.post, { vignette: true, bloom: true });
+});
+
+test('cast-shadow policy keeps unit shadows High-only and reserves Medium shadows for environment', () => {
+  assert.deepEqual(shadowPolicyForQuality('low', 'unit'), { castShadow: false, receiveShadow: false });
+  assert.deepEqual(shadowPolicyForQuality('medium', 'unit'), { castShadow: false, receiveShadow: true });
+  assert.deepEqual(shadowPolicyForQuality('high', 'unit'), { castShadow: true, receiveShadow: true });
+  assert.deepEqual(shadowPolicyForQuality('medium', 'structure'), { castShadow: true, receiveShadow: true });
+  assert.deepEqual(shadowPolicyForQuality('medium', 'environment'), { castShadow: true, receiveShadow: true });
+  assert.deepEqual(shadowPolicyForQuality('medium', 'ground'), { castShadow: false, receiveShadow: true });
+  assert.deepEqual(shadowPolicyForQuality('medium', 'other'), { castShadow: false, receiveShadow: false });
+});
+
+test('match exposure ramps from ten percent under to neutral over three seconds', () => {
+  assert.equal(matchStartExposure(0), 0.9);
+  assert.ok(Math.abs(matchStartExposure(1.5) - 0.95) < 1e-12);
+  assert.equal(matchStartExposure(3), 1);
+  assert.equal(matchStartExposure(30), 1);
+  assert.equal(matchStartExposure(-1), 0.9);
+  assert.equal(matchStartHazeOpacity(0), 0.6);
+  assert.ok(Math.abs(matchStartHazeOpacity(1.5) - 0.425) < 1e-12);
+  assert.equal(matchStartHazeOpacity(3), 0.25);
+});
+
+test('large-battle grade uses the 40-fighting-unit threshold and eases both ways', () => {
+  assert.equal(largeBattleActive(39), false);
+  assert.equal(largeBattleActive(40), true);
+  assert.equal(largeBattleActive(80), true);
+  assert.equal(advanceLargeBattleGrade(0, 40, 1), 0.5);
+  assert.equal(advanceLargeBattleGrade(0.5, 39, 1), 0);
+  assert.deepEqual(gradeState(0), { exposure: 1, contrast: 1.03, saturation: 1 });
+  assert.deepEqual(gradeState(1), { exposure: 1, contrast: 1.05, saturation: 0.95 });
+});
+
+test('full-army bench layout fills each team cap with all troop kinds around one arena', () => {
+  const center = { x: 12, z: -8 };
+  const layout = benchArmyFillPlan([0, 1, 2, 3], 40, ['footman', 'archer', 'musketeer', 'knight'], center);
+  assert.equal(layout.troops.length, 160);
+  assert.equal(layout.heroes.length, 4);
+  for (const team of [0, 1, 2, 3]) {
+    const troops = layout.troops.filter(unit => unit.team === team);
+    assert.equal(troops.length, 40);
+    for (const kind of ['footman', 'archer', 'musketeer', 'knight']) {
+      assert.equal(troops.filter(unit => unit.kind === kind).length, 10);
+    }
+    assert.equal(layout.heroes.filter(hero => hero.team === team).length, 1);
+  }
+  for (const unit of [...layout.troops, ...layout.heroes]) {
+    assert.ok(Math.hypot(unit.x - center.x, unit.z - center.z) < 10, 'every army should fit in the central camera view');
+    assert.ok(Number.isFinite(unit.facing));
+  }
+});
+
+test('camera-frustum helper excludes projected points behind the camera and beyond any clip plane', () => {
+  assert.equal(cameraPointInFrustum(0, 0, 0), true);
+  assert.equal(cameraPointInFrustum(-1, 1, -1), true);
+  assert.equal(cameraPointInFrustum(1.01, 0, 0), false);
+  assert.equal(cameraPointInFrustum(0, -1.01, 0), false);
+  assert.equal(cameraPointInFrustum(0, 0, 1.01), false);
+  assert.equal(cameraPointInFrustum(0, 0, Number.NaN), false);
+});
+
+test('late-afternoon key position has a 30 to 35 degree south-west elevation', () => {
+  const focus = { x: 12, z: -8 };
+  const light = lateAfternoonKeyPosition(focus);
+  assert.ok(light.x < focus.x, 'key should come from the west');
+  assert.ok(light.z > focus.z, 'key should come from the south');
+  const elevation = Math.atan2(light.y, Math.hypot(light.x - focus.x, light.z - focus.z)) * 180 / Math.PI;
+  assert.ok(elevation >= 30 && elevation <= 35, `expected a low sun, got ${elevation.toFixed(1)} degrees`);
+});
+
+test('land smoke selection rejects water positions, removes duplicates, and honors its cap', () => {
+  const candidates = [{ x: 0, z: 0 }, { x: 0.4, z: 0.3 }, { x: 8, z: 0 }, { x: 16, z: 0 }];
+  const land = landSmokePositions(candidates, point => point.x !== 8, 2);
+  assert.deepEqual(land, [{ x: 0, z: 0 }, { x: 16, z: 0 }]);
+  assert.deepEqual(landSmokePositions([{ x: 8, z: 0 }, { x: 7, z: 0 }], point => point.x < 10, 2, 2), [{ x: 7, z: 0 }]);
 });
 
 test('team recolour uses the authoritative team colour exactly', () => {

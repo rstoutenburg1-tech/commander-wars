@@ -4,13 +4,16 @@ import type { MapDefinition } from '../game/maps';
 import { CartoonArt } from './cartoon-art';
 import { createAssetBuilding, createAssetGate, createAssetTroop, createBoss, createCavalry, poseCavalryRider, syncCavalryMount, type UnitRig } from './cartoon-models';
 import { type RuntimeAssets } from './asset-loader';
-import { animationBlendDuration, animationClip, assetForStructure, assetForKeep, assetForKind, corpseOverflowCount, deathPresentation, HIT_FEEDBACK_DURATION, hitFlashIntensity, HORSE_GAIT_HYSTERESIS, HORSE_GAIT_THRESHOLD, HORSE_MODEL_SCALE, horseAnimationClip, KNOCKBACK_DISTANCE, KNOCKBACK_DURATION, knockbackOffset, locomotionClipDuration, locomotionCyclePhaseRate, locomotionReferenceSpeed, locomotionTimeScale, MAX_CORPSES, QUALITY, selectLocomotionGait, smoothObservedSpeed, type AnimationBlendState, type LocomotionGait } from './graphics';
+import { advanceLargeBattleGrade, animationBlendDuration, animationClip, assetForStructure, assetForKeep, assetForKind, cameraPointInFrustum, corpseOverflowCount, deathPresentation, gradeState, HIT_FEEDBACK_DURATION, hitFlashIntensity, horseAnimationClip, HORSE_GAIT_HYSTERESIS, HORSE_GAIT_THRESHOLD, HORSE_MODEL_SCALE, KNOCKBACK_DISTANCE, KNOCKBACK_DURATION, lateAfternoonKeyPosition, knockbackOffset, locomotionClipDuration, locomotionCyclePhaseRate, locomotionReferenceSpeed, locomotionTimeScale, matchStartExposure, MAX_CORPSES, QUALITY, selectLocomotionGait, shadowPolicyForQuality, smoothObservedSpeed, type AnimationBlendState, type LocomotionGait, type ShadowRole } from './graphics';
+import { BattleAtmosphere } from './battle-atmosphere';
+import { applyHeightHaze } from './height-haze';
+import { BattlefieldPostProcessing } from './post-processing';
 import { createCartoonMap } from './cartoon-map';
 import { CartoonEffects, type EffectView } from './cartoon-effects';
 import { freezeStaticObject } from './static-scene';
 import { setOrderTargetFlash, setSelectionLift } from './selection-material';
 import { collectMeshCandidates, collectVisiblePickableMeshes } from './picking';
-import { hasUnitFlag, unitDefinition, unitDefinitionWithFlag, type UnitModelType } from '../game/units';
+import { hasUnitFlag, isArmyUnit, isBossKind, unitDefinition, unitDefinitionWithFlag, type UnitModelType } from '../game/units';
 import { auraRingData, type AuraRingData } from '../game/abilities';
 import { STRUCTURES, hasTerritoryPanel } from '../game/structures';
 import { createOrderMarkerState, ORDER_MARKER_LIFT, orderMarkerVisual, sampleGroundHeight, targetFlashIntensity, type OrderMarkerState } from './order-marker';
@@ -22,7 +25,10 @@ interface UnitView {
   lastX: number; lastZ: number; lastTimer: number; lastHp: number; lastAnimTime: number; walkPhase: number; movingUntil: number; attackUntil: number; hitUntil: number; hitStarted: number; knockbackX: number; knockbackZ: number; feedbackMaterials: THREE.MeshStandardMaterial[]; smoothedSpeed: number; gait: LocomotionGait; attackKind?: string;
   aura?: THREE.Group; buffAuras?: { id: string; ring: THREE.Mesh; emblem: THREE.Group }[];
 }
-interface StructureView { root: THREE.Group; model: THREE.Group; pickCandidates: THREE.Mesh[]; ring: THREE.Mesh; level: number; team: number; label: THREE.Sprite; smoke?: THREE.Group }
+type DrawCallCategory = 'world' | 'terrain' | 'decor' | 'units' | 'structures' | 'effects' | 'other';
+type DrawCallCategoryCounts = Record<DrawCallCategory, number> & { unclassified: number };
+const TEAM_DISC_CAPACITY = 256;
+interface StructureView { root: THREE.Group; model: THREE.Group; pickCandidates: THREE.Mesh[]; ring: THREE.Mesh; level: number; team: number; label: THREE.Sprite }
 interface DeathView { root: THREE.Group; rootY: number; until: number; fadeStart: number; start: number; lastMixerUpdate: number; ring: THREE.Material; fill: THREE.Material; aura: THREE.Material[]; fadeMaterials: THREE.Material[]; mixer?: THREE.AnimationMixer; horseMixer?: THREE.AnimationMixer; toppleBoss: boolean }
 type AuraEmblemStyle = AuraRingData['emblem']['style'];
 function createOrderTargetTickGeometry() {
@@ -142,13 +148,22 @@ export class Battlefield {
   private damageNumberY = new Float32Array(DAMAGE_NUMBER_LIMIT);
   private damageProjectionPoint = new THREE.Vector3();
   private damageVisibilityPoint = new THREE.Vector3();
+  private projectedUnitPoint = new THREE.Vector3();
+  private sceneDrawCallCounts: DrawCallCategoryCounts = { world: 0, terrain: 0, decor: 0, units: 0, structures: 0, effects: 0, other: 0, unclassified: 0 };
+  private shadowDrawCallCounts: DrawCallCategoryCounts = { world: 0, terrain: 0, decor: 0, units: 0, structures: 0, effects: 0, other: 0, unclassified: 0 };
+  private captureSceneDrawCalls = false;
   private deaths: DeathView[] = [];
   private art = new CartoonArt();
   private effectArt = new CartoonEffects(this.art);
+  private atmosphere: BattleAtmosphere;
+  private postProcessing: BattlefieldPostProcessing;
   private ringGeometry = new THREE.RingGeometry(0.85, 1, 32);
   private orderTargetTickGeometry = createOrderTargetTickGeometry();
   private teamDiscGeometry = new THREE.CircleGeometry(1, 16);
-  private teamDiscMaterials = TEAMS.map(team => new THREE.MeshBasicMaterial({ color: team.color, transparent: true, opacity: 0.82, depthWrite: false }));
+  private teamDiscMaterial = new THREE.MeshBasicMaterial({ color: '#ffffff', vertexColors: true, transparent: true, opacity: 0.82, depthWrite: false });
+  private teamDiscPool = new THREE.InstancedMesh(this.teamDiscGeometry, this.teamDiscMaterial, TEAM_DISC_CAPACITY);
+  private teamDiscDummy = new THREE.Object3D();
+  private teamDiscColor = new THREE.Color();
   private inverseRotation = new THREE.Quaternion();
   private quality: Quality = 'medium';
   private decorFrame = 0;
@@ -158,21 +173,36 @@ export class Battlefield {
   private frustum = new THREE.Frustum();
   private frustumMatrix = new THREE.Matrix4();
   private visibilityPoint = new THREE.Vector3();
+  private lastRendererSize = { width: -1, height: -1, pixelRatio: -1 };
   private resizeObserver?: ResizeObserver;
   private orbitAngle = 0;
+  private presentationSeconds = 0;
+  private lastPresentationTime = 0;
+  private largeBattleMix = 0;
   private disposed = false;
   private onScroll = () => this.refreshViewport();
 
   constructor(private container: HTMLElement, private assets: RuntimeAssets | undefined, private mapDefinition: MapDefinition) {
     this.focus.set(this.mapDefinition.territories[0].base.x, 0, this.mapDefinition.territories[0].base.z);
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
-    this.renderer.setClearColor('#83bcc8');
+    this.renderer.setClearColor('#827466');
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.92;
-    this.scene.add(new THREE.HemisphereLight('#d8ebf0', '#43654a', 1.35));
-    const sun = new THREE.DirectionalLight('#fff0d0', 1.85); sun.position.set(-55, 85, 35); sun.castShadow = true; this.sun = sun; this.scene.add(sun);
-    const rim = new THREE.DirectionalLight('#c4e8ff', 0.45); rim.position.set(40, 35, -50); this.scene.add(rim);
+    this.renderer.toneMappingExposure = 1;
+    this.renderer.info.autoReset = false;
+    this.scene.add(new THREE.HemisphereLight('#8A94A0', '#4A4038', 1.0));
+    const sun = new THREE.DirectionalLight('#FFC489', 2.1); sun.position.set(-55, 42, 35); sun.castShadow = true; this.sun = sun; this.scene.add(sun);
+    this.teamDiscPool.name = 'pooled_team_discs';
+    this.teamDiscPool.count = 0;
+    this.teamDiscPool.frustumCulled = false;
+    this.teamDiscPool.castShadow = false;
+    this.teamDiscPool.receiveShadow = false;
+    this.teamDiscPool.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.scene.add(this.teamDiscPool);
+    this.trackDrawCalls(this.teamDiscPool, 'units');
+    this.postProcessing = new BattlefieldPostProcessing(this.renderer, this.scene, this.camera);
+    this.atmosphere = new BattleAtmosphere(this.scene, this.mapDefinition);
+    this.lastPresentationTime = performance.now() / 1000;
     container.append(this.canvas);
     this.damageNumberLayer = document.createElement('div');
     this.damageNumberLayer.id = 'damage-number-layer';
@@ -183,7 +213,7 @@ export class Battlefield {
       this.damageNumberElements.push(element); this.damageNumberLayer.append(element);
     }
     container.append(this.damageNumberLayer);
-    const map = createCartoonMap(this.art, this.mapDefinition, this.assets); this.gltfDecor = map.userData.gltfDecor; this.scene.add(map); this.freezeStatic(map);
+    const map = createCartoonMap(this.art, this.mapDefinition, this.assets); this.gltfDecor = map.userData.gltfDecor; this.scene.add(map); this.trackDrawCalls(map, 'world'); applyHeightHaze(map); this.freezeStatic(map);
     this.label('TRADER’S HAVEN', this.mapDefinition.labels.merchant.x, this.mapDefinition.labels.merchant.z, 1, 12);
     this.label('IRON GOLEM ARENA', this.mapDefinition.labels.boss.x, this.mapDefinition.labels.boss.z, 0.8, 14);
     this.mapDefinition.labels.villages.forEach((position, i) => this.label(`${TEAMS[i].name.toUpperCase()} VILLAGE`, position.x, position.z, 0.7, 12, TEAMS[i].color));
@@ -203,12 +233,17 @@ export class Battlefield {
     sprite.scale.set(width, width * 72 / 512, 1); return sprite;
   }
   private label(text: string, x: number, z: number, y: number, width: number, color?: string) {
-    const sprite = this.makeLabel(text, width, color); sprite.position.set(x, y, z); sprite.updateMatrix(); sprite.matrixAutoUpdate = false; this.scene.add(sprite); sprite.updateMatrixWorld(true); sprite.matrixWorldAutoUpdate = false;
+    const sprite = this.makeLabel(text, width, color); sprite.position.set(x, y, z); sprite.updateMatrix(); sprite.matrixAutoUpdate = false; this.scene.add(sprite); this.trackDrawCalls(sprite, 'world'); sprite.updateMatrixWorld(true); sprite.matrixWorldAutoUpdate = false;
   }
   resize() {
     if (this.disposed) return;
     const { width, height } = this.container.getBoundingClientRect();
-    this.renderer.setSize(width, height);
+    const pixelRatio = this.renderer.getPixelRatio();
+    if (width !== this.lastRendererSize.width || height !== this.lastRendererSize.height || pixelRatio !== this.lastRendererSize.pixelRatio) {
+      this.renderer.setSize(width, height);
+      this.postProcessing.setSize(width, height, pixelRatio);
+      this.lastRendererSize = { width, height, pixelRatio };
+    }
     this.refreshViewport();
     this.camera.aspect = width / Math.max(height, 1);
     this.camera.updateProjectionMatrix(); this.updateCamera();
@@ -218,16 +253,56 @@ export class Battlefield {
   private freezeStatic(root: THREE.Object3D) {
     freezeStaticObject(root);
   }
-  /** Graphics quality. For now it sets render resolution; Phase 4 adds effects per level. */
+  private trackDrawCalls(root: THREE.Object3D, category: DrawCallCategory) {
+    root.traverse(object => {
+      if (!(object instanceof THREE.Mesh || object instanceof THREE.Sprite || object instanceof THREE.Line || object instanceof THREE.Points)) return;
+      let objectCategory = category;
+      for (let parent: THREE.Object3D | null = object; parent; parent = parent.parent) {
+        const taggedCategory = parent.userData.drawCallCategory;
+        if (taggedCategory === 'terrain' || taggedCategory === 'decor') { objectCategory = taggedCategory; break; }
+      }
+      const previous = object.onBeforeRender;
+      object.onBeforeRender = (renderer, scene, camera, geometry, material, group) => {
+        previous.call(object, renderer, scene, camera, geometry, material, group);
+        if (this.captureSceneDrawCalls) this.sceneDrawCallCounts[objectCategory]++;
+      };
+      const previousShadow = object.onBeforeShadow;
+      object.onBeforeShadow = (renderer, shadowedObject, camera, shadowCamera, geometry, material, group) => {
+        previousShadow.call(object, renderer, shadowedObject, camera, shadowCamera, geometry, material, group);
+        if (this.captureSceneDrawCalls) this.shadowDrawCallCounts[objectCategory]++;
+      };
+    });
+  }
+  get drawCallsByPass() {
+    const passes = this.postProcessing.drawCallsByPass;
+    const shadow = Object.values(this.shadowDrawCallCounts).reduce((sum, count) => sum + count, 0);
+    return { ...passes, scene: Math.max(0, passes.scene - shadow), shadow };
+  }
+  get drawCallsByCategory() {
+    const counts = { ...this.sceneDrawCallCounts, atmosphere: this.atmosphere.drawCallCount };
+    const tracked = Object.values(counts).reduce((sum, count) => sum + count, 0);
+    const shadow = Object.values(this.shadowDrawCallCounts).reduce((sum, count) => sum + count, 0);
+    counts.unclassified += Math.max(0, this.postProcessing.drawCallsByPass.scene - shadow - tracked);
+    return counts;
+  }
+  isInCameraFrustum(point: Point) {
+    const shown = 'id' in point && typeof point.id === 'number' ? this.views.get(point.id)?.root.position : undefined;
+    const projected = this.projectedUnitPoint.set(shown?.x ?? point.x, 1, shown?.z ?? point.z).project(this.camera);
+    return cameraPointInFrustum(projected.x, projected.y, projected.z);
+  }
+  /** Graphics quality controls resolution, shadows, pooled smoke cards, and post effects. */
   setQuality(quality: Quality) {
     this.quality = quality;
     const settings = QUALITY[quality];
     this.effectArt.setParticleBudget(settings.particles);
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, settings.pixelRatio));
+    this.postProcessing.setQuality(quality);
+    this.atmosphere.setQuality(quality);
     this.renderer.shadowMap.enabled = settings.shadows;
     this.renderer.shadowMap.type = quality === 'medium' ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     this.scene.traverse(object => {
-      if (object instanceof THREE.DirectionalLight && object.castShadow) {
+      if (object instanceof THREE.DirectionalLight && object === this.sun) {
+        object.castShadow = settings.shadows;
         const size = settings.shadowMap || 512;
         if (object.shadow.mapSize.x !== size) { object.shadow.map?.dispose(); object.shadow.map = null; }
         object.shadow.mapSize.set(size, size);
@@ -237,8 +312,14 @@ export class Battlefield {
     this.scene.traverse(object => {
       if (!(object instanceof THREE.Mesh)) return;
       let parent: THREE.Object3D | null = object;
-      while (parent && parent.userData.shadowClass === undefined) parent = parent.parent;
-      object.castShadow = parent?.userData.shadowClass === 'building' || (parent?.userData.shadowClass === 'unit' && quality === 'high');
+      while (parent && parent.userData.shadowClass === undefined && parent.userData.shadowGroup === undefined) parent = parent.parent;
+      const shadowClass = parent?.userData.shadowClass, shadowGroup = parent?.userData.shadowGroup;
+      const role: ShadowRole = shadowClass === 'unit' ? 'unit' : shadowClass === 'building' ? 'structure'
+        : shadowGroup === 'environment' ? 'environment' : shadowGroup === 'ground' ? 'ground' : 'other';
+      const policy = shadowPolicyForQuality(quality, role);
+      const skinnedCaster = role !== 'unit' || object instanceof THREE.SkinnedMesh;
+      object.castShadow = policy.castShadow && skinnedCaster;
+      object.receiveShadow = policy.receiveShadow && skinnedCaster;
     });
     this.updateShadowCamera();
     this.resize();
@@ -254,6 +335,8 @@ export class Battlefield {
     for (const animation of this.damageNumberAnimations) animation?.cancel();
     this.damageNumberLayer.remove();
     this.canvas.remove();
+    this.atmosphere.dispose();
+    this.postProcessing.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
     this.scene.clear();
@@ -326,7 +409,8 @@ export class Battlefield {
     const half = Math.max(45, this.zoom * 0.72), mapSize = QUALITY[this.quality].shadowMap || 512;
     const texel = (half * 2) / mapSize;
     const x = Math.round(this.focus.x / texel) * texel, z = Math.round(this.focus.z / texel) * texel;
-    this.sun.position.set(x - 55, 85, z + 35); this.sun.target.position.set(x, 0, z); this.sun.target.updateMatrixWorld();
+    const key = lateAfternoonKeyPosition({ x, z });
+    this.sun.position.set(key.x, key.y, key.z); this.sun.target.position.set(x, 0, z); this.sun.target.updateMatrixWorld();
     this.sun.shadow.camera.left = -half; this.sun.shadow.camera.right = half; this.sun.shadow.camera.top = half; this.sun.shadow.camera.bottom = -half;
     this.sun.shadow.camera.updateProjectionMatrix();
   }
@@ -421,7 +505,7 @@ export class Battlefield {
           group.add(ticks);
         }
         group.name = 'order_marker'; group.userData.pickable = false; group.rotation.x = -Math.PI / 2;
-        this.scene.add(group); view = { group, material }; this.orderMarkerMeshes.set(marker.id, view);
+        this.scene.add(group); this.trackDrawCalls(group, 'other'); view = { group, material }; this.orderMarkerMeshes.set(marker.id, view);
       }
       view.group.position.set(marker.point.x, sampleGroundHeight(marker.point) + ORDER_MARKER_LIFT, marker.point.z);
       view.group.scale.setScalar(visual.scale);
@@ -454,13 +538,19 @@ export class Battlefield {
       gate: () => ({ model: createAssetGate(this.assets!, gate!.open, u.team, gate!.tower) }),
     };
     const { model, rig } = modelBuilders[modelSpec.type]();
-    root.add(model); model.updateMatrixWorld(true); root.userData.shadowClass = ({ character: 'unit', keep: 'building', gate: 'building' } satisfies Record<UnitModelType, 'unit' | 'building'>)[modelSpec.type];
-    root.traverse(object => { if (object instanceof THREE.Mesh) { object.castShadow = root.userData.shadowClass === 'building' || this.quality === 'high'; object.receiveShadow = true; } });
+    root.add(model); model.updateMatrixWorld(true);
+    model.userData.shadowClass = modelSpec.type === 'character' ? 'unit' : 'building';
+    root.traverse(object => {
+      if (!(object instanceof THREE.Mesh)) return;
+      const role: ShadowRole = modelSpec.type === 'character' ? 'unit' : 'structure';
+      const policy = shadowPolicyForQuality(this.quality, role), skinnedCaster = role !== 'unit' || object instanceof THREE.SkinnedMesh;
+      object.castShadow = policy.castShadow && skinnedCaster;
+      object.receiveShadow = policy.receiveShadow && skinnedCaster;
+    });
     root.traverse(object => { if (object instanceof THREE.Mesh) object.frustumCulled = true; });
     const shadowBuilders: Record<UnitModelType, () => void> = {
       character: () => {
         if (modelSpec.shadowRadius !== undefined) this.art.shadow(root, modelSpec.shadowRadius);
-        else { const disc = new THREE.Mesh(this.teamDiscGeometry, this.teamDiscMaterials[u.team] ?? this.teamDiscMaterials[0]); disc.name = 'team_disc'; disc.rotation.x = -Math.PI / 2; disc.position.y = 0.11; disc.scale.setScalar(modelSpec.discScale ?? 0.8); root.add(disc); }
       },
       keep: () => this.art.shadow(root, modelSpec.shadowRadius!),
       gate: () => this.art.shadow(root, modelSpec.shadowRadius!, modelSpec.shadowHeight!),
@@ -487,7 +577,8 @@ export class Battlefield {
         return { id: visual.id, ring, emblem };
       });
     }
-    this.scene.add(root);
+    applyHeightHaze(root);
+    this.scene.add(root); this.trackDrawCalls(root, modelSpec.type === 'character' ? 'units' : 'structures');
     const pickCandidates = collectMeshCandidates(root, []);
     const feedbackMaterials: THREE.MeshStandardMaterial[] = [], seenMaterials = new Set<THREE.MeshStandardMaterial>();
     root.traverse(object => {
@@ -501,37 +592,65 @@ export class Battlefield {
       lastAnimTime: w.time, walkPhase: u.id * 1.6, movingUntil: 0, attackUntil: 0, hitUntil: 0, hitStarted: Number.NEGATIVE_INFINITY, knockbackX: 0, knockbackZ: 0,
       feedbackMaterials, smoothedSpeed: 0, gait: 'walk', aura, buffAuras, label };
   }
+  private updateTeamDiscPool(world: World) {
+    let count = 0;
+    for (const unit of world.units) {
+      if (unit.hp <= 0) continue;
+      const model = unitDefinition(unit.kind).model;
+      if (model.type !== 'character' || model.shadowRadius !== undefined) continue;
+      const view = this.views.get(unit.id);
+      if (!view?.root.visible || count >= TEAM_DISC_CAPACITY) continue;
+      this.teamDiscDummy.position.set(view.root.position.x, view.root.position.y + 0.11, view.root.position.z);
+      this.teamDiscDummy.rotation.set(-Math.PI / 2, 0, 0);
+      this.teamDiscDummy.scale.setScalar(model.discScale ?? 0.8);
+      this.teamDiscDummy.updateMatrix();
+      this.teamDiscPool.setMatrixAt(count, this.teamDiscDummy.matrix);
+      this.teamDiscPool.setColorAt(count, this.teamDiscColor.set(TEAMS[unit.team]?.color ?? TEAMS[0].color));
+      count++;
+    }
+    this.teamDiscPool.count = count;
+    this.teamDiscPool.visible = count > 0;
+    this.teamDiscPool.instanceMatrix.needsUpdate = true;
+    if (this.teamDiscPool.instanceColor) this.teamDiscPool.instanceColor.needsUpdate = true;
+  }
   private createStructure(s: Structure, level: number): StructureView {
-    const root = new THREE.Group(); root.userData.id = s.id; root.userData.shadowClass = 'building'; root.position.set(s.x, 0.24, s.z);
+    const root = new THREE.Group(); root.userData.id = s.id; root.position.set(s.x, 0.24, s.z);
     this.art.shadow(root, 5.3, 4.5);
-    const choice = assetForStructure(s.structure, level), model = createAssetBuilding(this.assets!, choice.asset, s.team, 4.4, choice.props); root.add(model);
-    root.traverse(object => { if (object instanceof THREE.Mesh) { object.castShadow = true; object.receiveShadow = true; } });
+    const choice = assetForStructure(s.structure, level), model = createAssetBuilding(this.assets!, choice.asset, s.team, 4.4, choice.props);
+    model.userData.shadowClass = 'building'; root.add(model);
+    model.traverse(object => {
+      if (!(object instanceof THREE.Mesh)) return;
+      const policy = shadowPolicyForQuality(this.quality, 'structure');
+      object.castShadow = policy.castShadow; object.receiveShadow = policy.receiveShadow;
+    });
     root.traverse(object => { if (object instanceof THREE.Mesh) object.frustumCulled = true; });
     const ring = this.selectionRing(5.3); root.add(ring);
     const definition = STRUCTURES[s.structure];
     const label = this.makeLabel(`${definition.label}${level ? ` ${'I'.repeat(level)}` : ' · BUILD'}`, 7.5);
     label.position.set(0, definition.labelHeight, 0); root.add(label);
-    let smoke: THREE.Group | undefined;
-    if (definition.presentation?.smoke && level) {
-      smoke = this.art.group(root, 1.4, 5.9, -0.95); smoke.userData.dynamic = true;
-      for (let i = 0; i < 3; i++) this.art.shape(smoke, this.art.ball, i % 2 ? '#d2cbc0' : '#bbbcb3', [0.13 * i, i * 0.6, 0], [0.35, 0.34, 0.35]);
-    }
-    this.scene.add(root); this.freezeStatic(root);
+    applyHeightHaze(root);
+    this.scene.add(root); this.trackDrawCalls(root, 'structures'); this.freezeStatic(root);
     const pickCandidates = collectMeshCandidates(model, []);
-    return { root, model, pickCandidates, ring, level, team: s.team, label, smoke };
+    return { root, model, pickCandidates, ring, level, team: s.team, label };
   }
   private createClaimedKeep(site: number, team: number): StructureView {
     const root = new THREE.Group(), position = this.mapDefinition.territories[site].base;
-    root.userData.shadowClass = 'building'; root.position.set(position.x, 0.24, position.z);
+    root.position.set(position.x, 0.24, position.z);
     this.art.shadow(root, 5.3, 4.5);
-    const choice = assetForKeep(0, true), model = createAssetBuilding(this.assets!, choice.asset, team, 4.4, choice.props); root.add(model);
-    root.traverse(object => { if (object instanceof THREE.Mesh) { object.castShadow = true; object.receiveShadow = true; } });
+    const choice = assetForKeep(0, true), model = createAssetBuilding(this.assets!, choice.asset, team, 4.4, choice.props);
+    model.userData.shadowClass = 'building'; root.add(model);
+    model.traverse(object => {
+      if (!(object instanceof THREE.Mesh)) return;
+      const policy = shadowPolicyForQuality(this.quality, 'structure');
+      object.castShadow = policy.castShadow; object.receiveShadow = policy.receiveShadow;
+    });
     root.traverse(object => { if (object instanceof THREE.Mesh) object.frustumCulled = true; });
     const ring = this.selectionRing(5.3); root.add(ring);
     const hud = unitDefinitionWithFlag('keep').hud;
     const label = this.makeLabel(hud.claimedTerritoryLabel ?? 'CLAIMED OUTPOST', 7.5);
     label.position.set(0, hud.claimedTerritoryLabelHeight ?? 5.85, 0); root.add(label);
-    this.scene.add(root); this.freezeStatic(root);
+    applyHeightHaze(root);
+    this.scene.add(root); this.trackDrawCalls(root, 'structures'); this.freezeStatic(root);
     return { root, model, pickCandidates: collectMeshCandidates(model, []), ring, level: 0, team, label };
   }
   private animateUnit(v: UnitView, u: Unit, w: World) {
@@ -631,22 +750,31 @@ export class Battlefield {
   }
   render(w: World, selected: ReadonlySet<number>, cursorTarget?: number, selectedTerritorySite?: number | null) {
     if (this.disposed) return;
+    const presentationNow = performance.now() / 1000;
+    const presentationDelta = clamp(presentationNow - this.lastPresentationTime, 0, 0.1);
+    this.lastPresentationTime = presentationNow;
+    this.presentationSeconds += presentationDelta;
     this.camera.updateMatrixWorld();
     this.frustumMatrix.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse); this.frustum.setFromProjectionMatrix(this.frustumMatrix);
     const damageNow = performance.now() / 1000;
     advanceDamageNumbers(this.damageNumberState, damageNow);
     const viewerTeam = w.localPlayer ?? 0;
     const viewerAlliance = w.players[viewerTeam]?.alliance;
+    let fightingUnitsOnScreen = 0;
     for (const u of w.units) {
       this.damageVisibilityPoint.set(u.x, 1, u.z).project(this.camera);
-      const visible = this.damageVisibilityPoint.z >= -1 && this.damageVisibilityPoint.z <= 1
-        && this.damageVisibilityPoint.x >= -1 && this.damageVisibilityPoint.x <= 1
-        && this.damageVisibilityPoint.y >= -1 && this.damageVisibilityPoint.y <= 1;
+      const visible = cameraPointInFrustum(this.damageVisibilityPoint.x, this.damageVisibilityPoint.y, this.damageVisibilityPoint.z);
+      const armyUnit = isArmyUnit(u.kind) || isBossKind(u.kind);
+      const fighting = u.target !== undefined || u.autoTarget !== undefined || u.attackTimer > 0 || u.order === 'attack';
+      if (u.hp > 0 && armyUnit && fighting && visible) fightingUnitsOnScreen++;
       const view = this.views.get(u.id);
       const height = (view?.root.position.y ?? 0.24) + (view?.bar.position.y ?? 3) + 0.65;
       const relation = viewerAlliance === undefined ? (u.team === viewerTeam ? 'friendly' : 'enemy') : w.players[u.team]?.alliance === viewerAlliance ? 'friendly' : 'enemy';
       observeDamage(this.damageNumberState, u.id, u.hp, u.x, u.z, height, relation, visible, damageNow);
     }
+    this.largeBattleMix = advanceLargeBattleGrade(this.largeBattleMix, fightingUnitsOnScreen, presentationDelta);
+    this.postProcessing.setGrade(gradeState(this.largeBattleMix, matchStartExposure(this.presentationSeconds)));
+    this.atmosphere.update(w, this.camera, this.presentationSeconds, this.largeBattleMix, fightingUnitsOnScreen);
     if (++this.decorFrame % 8 === 0) {
       if (this.gltfDecor) for (const child of this.gltfDecor.children) child.visible = child.position.distanceTo(this.focus) <= QUALITY[this.quality].decorDistance;
     }
@@ -663,7 +791,6 @@ export class Battlefield {
       b.ring.visible = selected.has(s.id) || s.id === cursorTarget;
       this.setSelectionLift(b.root, selected.has(s.id));
       b.label.visible = this.zoom < 100 || b.ring.visible;
-      if (b.smoke) { b.smoke.children.forEach((p, i) => { const t = (w.time * 0.55 + i / 3) % 1; p.position.set(t * 0.6, t * 2.3, 0); p.scale.setScalar(0.17 + Math.sin(t * Math.PI) * 0.45); }); b.smoke.updateMatrixWorld(true); }
     }
     const claimed = claimedKeepOwners(w);
     for (const [site, view] of this.claimedKeeps) if (!claimed.has(site) || claimed.get(site) !== view.team) {
@@ -757,18 +884,25 @@ export class Battlefield {
       setOrderTargetFlash(v.root, selected.has(u.id), targetFlashIntensity(this.orderMarkerState, u.id),
         hitFlashIntensity(w.time - v.hitStarted, HIT_FEEDBACK_DURATION), v.feedbackMaterials);
     }
+    this.updateTeamDiscPool(w);
     const liveEffects = new Set(w.effects);
     for (const [e, v] of this.effects) if (!liveEffects.has(e)) { this.scene.remove(v.root); this.effectArt.dispose(v); this.effects.delete(e); }
     for (const e of w.effects) {
       let v = this.effects.get(e);
       if (!v) {
-        v = this.effectArt.create(e); this.scene.add(v.root); this.effects.set(e, v);
+        v = this.effectArt.create(e); this.scene.add(v.root); this.trackDrawCalls(v.root, 'effects'); this.effects.set(e, v);
         if (e.source !== undefined && e.kind !== 'impact') { const source = this.views.get(e.source); if (source) { const sourceUnit = w.units.find(u => u.id === e.source), sourceDefinition = sourceUnit && unitDefinition(sourceUnit.kind); source.attackUntil = w.time + (e.kind === 'boss-warning' ? 1 : e.kind === 'boss-smash' ? 1.1 : sourceDefinition?.model.attackDuration ?? 0.36); source.attackKind = e.kind; } }
       }
       this.effectArt.update(v, e, w);
     }
     this.syncOrderMarkers();
     this.renderDamageNumbers();
-    this.renderer.render(this.scene, this.camera);
+    for (const category of Object.keys(this.sceneDrawCallCounts) as DrawCallCategory[]) {
+      this.sceneDrawCallCounts[category] = 0; this.shadowDrawCallCounts[category] = 0;
+    }
+    this.renderer.info.reset();
+    this.captureSceneDrawCalls = true;
+    try { this.postProcessing.render(); }
+    finally { this.captureSceneDrawCalls = false; }
   }
 }

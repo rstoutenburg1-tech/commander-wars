@@ -16,8 +16,12 @@ function polygonGeometry(polygon: Point[]) {
 
 export function createCartoonMap(art: CartoonArt, mapDefinition: MapDefinition, assets?: RuntimeAssets) {
   const root = new THREE.Group(), floor = art.group(root), decor = art.group(root), gltfDecor = new THREE.Group();
+  floor.userData.shadowGroup = 'ground';
+  decor.userData.shadowGroup = 'environment';
+  floor.userData.drawCallCategory = 'terrain';
+  decor.userData.drawCallCategory = 'decor';
   decor.userData.decor = true;
-  gltfDecor.userData.decor = true; root.userData.gltfDecor = gltfDecor; root.add(gltfDecor);
+  gltfDecor.userData.decor = true; gltfDecor.userData.shadowGroup = 'environment'; gltfDecor.userData.drawCallCategory = 'decor'; root.userData.gltfDecor = gltfDecor; root.add(gltfDecor);
   const { size, arena, lanes, merchant, boss } = mapDefinition;
   art.shape(floor, art.box, '#418f96', [0, -2.75, 0], [size.half * 2 + 10, 1, size.half * 2 + 10]);
   art.shape(floor, art.box, '#74bfc1', [0, -2.16, 0], [size.half * 2 + 10, 0.13, size.half * 2 + 10]);
