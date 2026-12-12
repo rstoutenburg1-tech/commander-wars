@@ -360,4 +360,51 @@ export function benchArmyFillPlan(teamIds: readonly number[], armyCap: number, t
   return { troops, heroes };
 }
 
+export type GraphicsQuality = keyof typeof QUALITY;
+export interface CombatVfxCaps { embers: number; smokeCards: number; blood: number; sparks: number }
+const COMBAT_VFX_CAPS: Record<GraphicsQuality, CombatVfxCaps> = {
+  low: { embers: 100, smokeCards: 16, blood: 60, sparks: 60 },
+  medium: { embers: 250, smokeCards: 32, blood: 150, sparks: 150 },
+  high: { embers: 500, smokeCards: 64, blood: 300, sparks: 300 },
+};
+export function combatVfxCaps(quality: GraphicsQuality): CombatVfxCaps { return { ...COMBAT_VFX_CAPS[quality] }; }
+
+export interface MusketSmokeCard { team: number; regiment: number; x: number; z: number; bornAt: number; count?: number }
+export function musketSmokeGrowthScale(ageSeconds: number): number {
+  const progress = Math.max(0, Math.min(1, Number.isFinite(ageSeconds) ? ageSeconds / 2 : 0));
+  return 0.12 + progress * 1.38;
+}
+/** Keep at most four soft cards for each regiment and enforce the scene-wide Section 8 cap. */
+export function mergeMusketSmokeCards(cards: readonly MusketSmokeCard[], now: number, cap: number, perRegiment = 4): MusketSmokeCard[] {
+  const live = cards.filter(card => now >= card.bornAt && now - card.bornAt < 2)
+    .sort((a, b) => a.bornAt - b.bornAt);
+  const groups = new Map<string, MusketSmokeCard[]>();
+  for (const card of live) {
+    const key = `${card.team}:${card.regiment}`;
+    const group = groups.get(key) ?? [];
+    group.push(card);
+    groups.set(key, group);
+  }
+  const merged: MusketSmokeCard[] = [];
+  for (const group of groups.values()) {
+    if (group.length <= perRegiment) { merged.push(...group); continue; }
+    const keepCount = Math.max(0, perRegiment - 1), old = group.slice(0, group.length - keepCount);
+    const total = old.reduce((sum, card) => sum + (card.count ?? 1), 0);
+    const last = old[old.length - 1];
+    merged.push({ team: last.team, regiment: last.regiment,
+      x: old.reduce((sum, card) => sum + card.x * (card.count ?? 1), 0) / total,
+      z: old.reduce((sum, card) => sum + card.z * (card.count ?? 1), 0) / total,
+      bornAt: last.bornAt, count: total });
+    merged.push(...group.slice(group.length - keepCount));
+  }
+  return merged.sort((a, b) => b.bornAt - a.bornAt).slice(0, Math.max(0, cap));
+}
+
+/** True when an impact comes from within the unit's forward 90-degree arc (+Z is angle zero). */
+export function hitIsInsideFront90(victim: { x: number; z: number }, facing: number, attacker: { x: number; z: number }): boolean {
+  const dx = attacker.x - victim.x, dz = attacker.z - victim.z;
+  if (dx * dx + dz * dz < 1e-8 || !Number.isFinite(facing)) return false;
+  return Math.cos(Math.atan2(dx, dz) - facing) >= Math.SQRT1_2;
+}
+
 export function teamColour(team: number): string { return TEAMS[team]?.color ?? TEAMS[0].color; }

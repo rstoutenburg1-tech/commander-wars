@@ -11,4 +11,6 @@ The musket, selection indicators, UI labels, terrain floor, combat effects, and 
 
 - Quaternius LowPoly Animals by Quaternius — CC0 1.0, Horse.gltf, downloaded by hand on 2026-12-09 (quaternius.com).
 
+- Combat VFX instance geometry (rings, faceted sparks, bolt streaks, spent bolts, and smoke cards) is procedural Three.js geometry authored for this project; no external asset or licence applies.
+
 Phase 4B presents the Iron Golem with the KayKit Knight runtime model; no external golem model is used.

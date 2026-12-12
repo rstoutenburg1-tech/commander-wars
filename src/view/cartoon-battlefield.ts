@@ -4,7 +4,7 @@ import type { MapDefinition } from '../game/maps';
 import { CartoonArt } from './cartoon-art';
 import { createAssetBuilding, createAssetGate, createAssetTroop, createBoss, createCavalry, poseCavalryRider, syncCavalryMount, type UnitRig } from './cartoon-models';
 import { type RuntimeAssets } from './asset-loader';
-import { advanceLargeBattleGrade, animationBlendDuration, type AnimationBlendState, animationClip, assetForKeep, assetForKind, assetForStructure, cameraPointInFrustum, corpseOverflowCount, deathPresentation, gradeState, HIT_FEEDBACK_DURATION, hitFlashIntensity, HORSE_GAIT_HYSTERESIS, HORSE_GAIT_THRESHOLD, HORSE_MODEL_SCALE, horseAnimationClip, KNOCKBACK_DISTANCE, KNOCKBACK_DURATION, knockbackOffset, lateAfternoonKeyPosition, locomotionClipDuration, locomotionCyclePhaseRate, type LocomotionGait, locomotionReferenceSpeed, locomotionTimeScale, matchStartExposure, MAX_CORPSES, meleeAnimationTimeAt, meleeAnimationTiming, type MeleeAnimationTiming, meleeAttackTimeAt, QUALITY, selectLocomotionGait, shadowPolicyForQuality, type ShadowRole, smoothObservedSpeed } from './graphics';
+import { advanceLargeBattleGrade, animationBlendDuration, type AnimationBlendState, animationClip, assetForKeep, assetForKind, assetForStructure, cameraPointInFrustum, corpseOverflowCount, deathPresentation, gradeState, HIT_FEEDBACK_DURATION, hitFlashIntensity, hitIsInsideFront90, HORSE_GAIT_HYSTERESIS, HORSE_GAIT_THRESHOLD, HORSE_MODEL_SCALE, horseAnimationClip, KNOCKBACK_DISTANCE, KNOCKBACK_DURATION, knockbackOffset, lateAfternoonKeyPosition, locomotionClipDuration, locomotionCyclePhaseRate, type LocomotionGait, locomotionReferenceSpeed, locomotionTimeScale, matchStartExposure, MAX_CORPSES, meleeAnimationTimeAt, meleeAnimationTiming, type MeleeAnimationTiming, meleeAttackTimeAt, QUALITY, selectLocomotionGait, shadowPolicyForQuality, type ShadowRole, smoothObservedSpeed } from './graphics';
 import { BattleAtmosphere } from './battle-atmosphere';
 import { applyHeightHaze } from './height-haze';
 import { BattlefieldPostProcessing } from './post-processing';
@@ -22,7 +22,7 @@ import { orbitCameraPosition } from './camera-orbit';
 
 interface UnitView {
   root: THREE.Group; pickCandidates: THREE.Mesh[]; ring: THREE.Mesh; bar: THREE.Group; fill: THREE.Mesh; rig?: UnitRig; state: string; kind: string; label?: THREE.Sprite;
-  lastX: number; lastZ: number; lastTimer: number; lastHp: number; lastAnimTime: number; walkPhase: number; movingUntil: number; attackStarted: number; attackUntil: number; hitUntil: number; hitStarted: number; knockbackX: number; knockbackZ: number; feedbackMaterials: THREE.MeshStandardMaterial[]; smoothedSpeed: number; gait: LocomotionGait; attackKind?: string;
+  lastX: number; lastZ: number; lastTimer: number; lastHp: number; lastAnimTime: number; walkPhase: number; lastBossFootfall: number; movingUntil: number; attackStarted: number; attackUntil: number; hitUntil: number; hitStarted: number; knockbackX: number; knockbackZ: number; feedbackMaterials: THREE.MeshStandardMaterial[]; smoothedSpeed: number; gait: LocomotionGait; attackKind?: string;
   aura?: THREE.Group; buffAuras?: { id: string; ring: THREE.Mesh; emblem: THREE.Group }[];
 }
 type DrawCallCategory = 'world' | 'terrain' | 'decor' | 'units' | 'structures' | 'effects' | 'other';
@@ -154,7 +154,7 @@ export class Battlefield {
   private captureSceneDrawCalls = false;
   private deaths: DeathView[] = [];
   private art = new CartoonArt();
-  private effectArt = new CartoonEffects(this.art);
+  private effectArt = new CartoonEffects(this.scene);
   private atmosphere: BattleAtmosphere;
   private postProcessing: BattlefieldPostProcessing;
   private ringGeometry = new THREE.RingGeometry(0.85, 1, 32);
@@ -202,6 +202,7 @@ export class Battlefield {
     this.trackDrawCalls(this.teamDiscPool, 'units');
     this.postProcessing = new BattlefieldPostProcessing(this.renderer, this.scene, this.camera);
     this.atmosphere = new BattleAtmosphere(this.scene, this.mapDefinition);
+    for (const mesh of this.effectArt.batchMeshes) this.trackDrawCalls(mesh, 'effects');
     this.lastPresentationTime = performance.now() / 1000;
     container.append(this.canvas);
     this.damageNumberLayer = document.createElement('div');
@@ -294,7 +295,7 @@ export class Battlefield {
   setQuality(quality: Quality) {
     this.quality = quality;
     const settings = QUALITY[quality];
-    this.effectArt.setParticleBudget(settings.particles);
+    this.effectArt.setQuality(quality);
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, settings.pixelRatio));
     this.postProcessing.setQuality(quality);
     this.atmosphere.setQuality(quality);
@@ -337,6 +338,7 @@ export class Battlefield {
     this.canvas.remove();
     this.atmosphere.dispose();
     this.postProcessing.dispose();
+    this.effectArt.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
     this.scene.clear();
@@ -483,7 +485,7 @@ export class Battlefield {
   }
   private selectionRing(radius: number) {
     const ring = new THREE.Mesh(this.ringGeometry, new THREE.MeshBasicMaterial({ color: '#c8ff7a', side: THREE.DoubleSide, transparent: true, opacity: 0.95, depthWrite: false }));
-    ring.userData.pickable = false; ring.name = 'selection_ring';
+    ring.userData.pickable = false; ring.name = 'selection_ring'; ring.renderOrder = 10;
     ring.rotation.x = -Math.PI / 2; ring.position.y = 0.17; ring.scale.setScalar(radius); return ring;
   }
   setOrderMarkerState(state: OrderMarkerState) {
@@ -497,11 +499,11 @@ export class Battlefield {
         const material = new THREE.MeshBasicMaterial({ color: visual.color, side: THREE.DoubleSide, transparent: true, opacity: visual.opacity, depthTest: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, toneMapped: false });
         const group = new THREE.Group();
         const ring = new THREE.Mesh(this.ringGeometry, material);
-        ring.name = 'order_marker_ring';
+        ring.name = 'order_marker_ring'; ring.renderOrder = 20;
         group.add(ring);
         if (visual.shape === 'target') {
           const ticks = new THREE.Mesh(this.orderTargetTickGeometry, material);
-          ticks.name = 'order_marker_target_ticks';
+          ticks.name = 'order_marker_target_ticks'; ticks.renderOrder = 20;
           group.add(ticks);
         }
         group.name = 'order_marker'; group.userData.pickable = false; group.rotation.x = -Math.PI / 2;
@@ -589,7 +591,7 @@ export class Battlefield {
       }
     });
     return { root, pickCandidates, ring, bar, fill, rig, state: this.unitState(u, w, gate), kind: u.kind, lastX: u.x, lastZ: u.z, lastTimer: u.attackTimer, lastHp: u.hp,
-      lastAnimTime: w.time, walkPhase: u.id * 1.6, movingUntil: 0, attackStarted: Number.NEGATIVE_INFINITY, attackUntil: 0, hitUntil: 0, hitStarted: Number.NEGATIVE_INFINITY, knockbackX: 0, knockbackZ: 0,
+      lastAnimTime: w.time, walkPhase: u.id * 1.6, lastBossFootfall: Math.floor(u.id * 1.6 / Math.PI), movingUntil: 0, attackStarted: Number.NEGATIVE_INFINITY, attackUntil: 0, hitUntil: 0, hitStarted: Number.NEGATIVE_INFINITY, knockbackX: 0, knockbackZ: 0,
       feedbackMaterials, smoothedSpeed: 0, gait: 'walk', aura, buffAuras, label };
   }
   private updateTeamDiscPool(world: World) {
@@ -662,6 +664,10 @@ export class Battlefield {
     if (traveled > 0.001) v.movingUntil = w.time + 0.12;
     const showcasePhase = this.showcase ? Math.floor(w.time / 3) % 5 : -1;
     const moving = showcasePhase >= 0 ? showcasePhase === 1 : w.time < v.movingUntil;
+    if (definition.flags.boss && moving) {
+      const footfall = Math.floor(v.walkPhase / Math.PI);
+      if (footfall !== v.lastBossFootfall) { this.effectArt.emitDust(u.x, u.z, w.time); v.lastBossFootfall = footfall; }
+    }
     const runReferenceSpeed = locomotionReferenceSpeed(modelSpec.asset, 'Running_A', modelSpec.scale ?? 1);
     const runDuration = locomotionClipDuration(modelSpec.asset, 'Running_A');
     v.walkPhase += traveled * locomotionCyclePhaseRate(runReferenceSpeed, runDuration);
@@ -680,6 +686,8 @@ export class Battlefield {
       const length = Math.hypot(dx, dz);
       if (length > 0.001) { v.knockbackX = dx / length; v.knockbackZ = dz / length; }
       else { v.knockbackX = -Math.sin(u.facing); v.knockbackZ = -Math.cos(u.facing); }
+      if (definition.flags.frontline && source && hitIsInsideFront90(u, u.facing, source)) this.effectArt.emitShieldSparks(u.x, u.z, u.facing, w.time);
+      this.effectArt.emitDust(u.x, u.z, w.time);
     }
     v.lastX = u.x; v.lastZ = u.z; v.lastTimer = u.attackTimer; v.lastHp = u.hp;
     const rig = v.rig;
@@ -894,11 +902,11 @@ export class Battlefield {
     }
     this.updateTeamDiscPool(w);
     const liveEffects = new Set(w.effects);
-    for (const [e, v] of this.effects) if (!liveEffects.has(e)) { this.scene.remove(v.root); this.effectArt.dispose(v); this.effects.delete(e); }
+    for (const [e] of this.effects) if (!liveEffects.has(e)) this.effects.delete(e);
     for (const e of w.effects) {
       let v = this.effects.get(e);
       if (!v) {
-        v = this.effectArt.create(e); this.scene.add(v.root); this.trackDrawCalls(v.root, 'effects'); this.effects.set(e, v);
+        v = this.effectArt.create(e, w); this.effects.set(e, v);
         if (e.source !== undefined && e.kind !== 'impact') {
           const source = this.views.get(e.source);
           if (source) {
@@ -913,8 +921,8 @@ export class Battlefield {
           }
         }
       }
-      this.effectArt.update(v, e, w);
     }
+    this.effectArt.update(this.effects, w, this.camera);
     this.syncOrderMarkers();
     this.renderDamageNumbers();
     for (const category of Object.keys(this.sceneDrawCallCounts) as DrawCallCategory[]) {
