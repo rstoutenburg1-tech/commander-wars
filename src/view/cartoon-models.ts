@@ -1,8 +1,10 @@
 import * as THREE from 'three';
-import { TEAMS, type Unit } from '../game/core';
+import { type Unit } from '../game/core';
 import { cloneRuntimeModel, mergeSkinnedMeshes, type RuntimeAssets } from './asset-loader';
 import { assetForKind, characterPropNodes, GATE_ASSETS, HORSE_MODEL_SCALE, HORSE_YAW_CORRECTION } from './graphics';
 import { unitDefinition, unitDefinitionWithFlag } from '../game/units';
+import { addKeepHeraldicBanner, addShieldEmblem, createHeraldicBanner } from './heraldic-textures';
+import { teamHex } from './team-palette';
 
 export interface UnitRig {
   root: THREE.Group; body: THREE.Group; head: THREE.Group; leftArm: THREE.Group; rightArm: THREE.Group;
@@ -24,7 +26,7 @@ function fallbackMesh(parent: THREE.Object3D, geometry: THREE.BufferGeometry, co
 /** Readable low-poly troop art used when the runtime model pack cannot load. */
 export function createFallbackTroop(u: Unit): UnitRig {
   const definition = unitDefinition(u.kind), root = new THREE.Group();
-  const team = TEAMS[u.team]?.color ?? TEAMS[0].color;
+  const team = teamHex(u.team);
   const scale = definition.flags.boss ? 2.5 : (definition.model.scale ?? 1);
   const body = new THREE.Group(), head = new THREE.Group(), leftArm = new THREE.Group(), rightArm = new THREE.Group();
   const legs = [new THREE.Group(), new THREE.Group()];
@@ -46,7 +48,7 @@ export function createFallbackTroop(u: Unit): UnitRig {
 
 /** Low-poly structure art keeps the match readable when the runtime pack is unavailable. */
 export function createFallbackBuilding(team: number, scale = 1) {
-  const root = new THREE.Group(), color = TEAMS[team]?.color ?? TEAMS[0].color;
+  const root = new THREE.Group(), color = teamHex(team);
   fallbackMesh(root, new THREE.BoxGeometry(1.35, 0.72, 1.2), '#7c654d', [0, 0.42, 0], [1, 1, 1]);
   fallbackMesh(root, new THREE.BoxGeometry(1.08, 0.68, 0.94), '#b99867', [0, 1.08, 0], [1, 1, 1]);
   fallbackMesh(root, new THREE.ConeGeometry(0.9, 0.64, 4), color, [0, 1.74, 0], [1, 1, 1]).rotation.y = Math.PI / 4;
@@ -58,7 +60,7 @@ export function createFallbackBuilding(team: number, scale = 1) {
 }
 
 export function createFallbackGate(open: boolean, team: number, tower = false) {
-  const root = new THREE.Group(), teamColor = TEAMS[team]?.color ?? TEAMS[0].color;
+  const root = new THREE.Group(), teamColor = teamHex(team);
   const addWall = (x: number, width: number) => fallbackMesh(root, new THREE.BoxGeometry(width, 3.4, 1.2), '#75818a', [x, 1.7, 0], [1, 1, 1]);
   if (open) { addWall(-9, 8); addWall(9, 8); }
   else addWall(0, 26);
@@ -77,7 +79,7 @@ export function createAssetTroop(assets: RuntimeAssets | undefined, u: Unit): Un
   const source = assets?.characters[key];
   if (!source || !assets) return createFallbackTroop(u);
   const choice = assetForKind(u.kind);
-  const root = cloneRuntimeModel(source, TEAMS[u.team]?.color ?? TEAMS[0].color, choice.scale ?? 1, undefined, assets.characterTeamMeshes[key]);
+  const root = cloneRuntimeModel(source, teamHex(u.team), choice.scale ?? 1, undefined, assets.characterTeamMeshes[key]);
   root.traverse(object => {
     if (!(object instanceof THREE.Mesh)) return;
     const name = object.name.toLowerCase();
@@ -85,6 +87,7 @@ export function createAssetTroop(assets: RuntimeAssets | undefined, u: Unit): Un
     const visible = characterPropNodes(u.kind).includes(object.name);
     object.visible = visible;
   });
+  addShieldEmblem(root, u.team);
   if (definition.model.weapon === 'musket') {
     const hand = root.getObjectByName('handslotr') ?? root.getObjectByName('handr');
     if (!hand) return createFallbackTroop(u);
@@ -118,7 +121,7 @@ export function createCavalry(assets: RuntimeAssets | undefined, u: Unit): UnitR
   const mount = new THREE.Group(); mount.name = 'rider_mount'; mount.add(rider.root);
   rider.root.visible = true; rider.root.matrixAutoUpdate = true; rider.root.matrixWorldAutoUpdate = true;
   rider.root.position.set(0, -0.1, 0.05); mount.rotation.set(0, 0, 0);
-  const blanket = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.08, 1.1), new THREE.MeshStandardMaterial({ color: TEAMS[u.team]?.color ?? TEAMS[0].color }));
+  const blanket = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.08, 1.1), new THREE.MeshStandardMaterial({ color: teamHex(u.team) }));
   blanket.name = 'team_saddle_blanket'; blanket.position.set(0, 0.2, 0); blanket.userData.ownedGeometry = true; (blanket.material as THREE.Material).userData.ownedRuntimeMaterial = true; mount.add(blanket);
   const carrier = new THREE.Group(); carrier.name = 'cavalry_rig'; carrier.add(horse, mount); horse.rotation.y = HORSE_YAW_CORRECTION;
   carrier.updateMatrixWorld(true); syncCavalryMount({ root: carrier, horseBack: back, riderMount: mount }); poseCavalryRider(rider.root); rider.root.updateMatrixWorld(true);
@@ -165,10 +168,15 @@ function localMeshBounds(root: THREE.Object3D) {
 
 export function createAssetBuilding(assets: RuntimeAssets | undefined, asset: string, team: number, scale = 1, props: string[] = []) {
   const source = assets?.buildings[asset];
-  if (!source || !assets) return createFallbackBuilding(team, scale);
-  const color = TEAMS[team]?.color ?? TEAMS[0].color;
+  if (!source || !assets) {
+    const fallback = createFallbackBuilding(team, scale);
+    if (props.includes('heraldic_banner')) addKeepHeraldicBanner(fallback, team);
+    return fallback;
+  }
+  const color = teamHex(team);
   const root = cloneRuntimeModel(source, color, scale, assets.teamUvRegions[asset]);
   const buildingRoof = localMeshBounds(root).max.y;
+  if (props.includes('heraldic_banner')) addKeepHeraldicBanner(root, team);
   const towerSupports: { x: number; top: number }[] = [];
   if (props.includes('tier_towers')) {
     const tower = assets.buildings.building_tower_A;
@@ -181,11 +189,11 @@ export function createAssetBuilding(assets: RuntimeAssets | undefined, asset: st
     }
   }
   if (props.includes('tier_flags')) {
-    const height = 0.9, material = new THREE.MeshStandardMaterial({ color });
+    const height = 0.9;
     const supports = towerSupports.length ? towerSupports : [-0.62, 0.62].map(x => ({ x, top: buildingRoof }));
     for (const support of supports) {
-      const flag = new THREE.Mesh(new THREE.BoxGeometry(0.08, height, 0.08), material);
-      flag.name = 'tier_flag'; flag.position.set(support.x, support.top + height / 2, 0); flag.userData.ownedGeometry = true; root.add(flag);
+      const flag = createHeraldicBanner(team, height);
+      flag.userData.tierFlag = true; flag.position.set(support.x, support.top, 0); root.add(flag);
     }
   }
   return root;
@@ -195,7 +203,7 @@ export function createAssetGate(assets: RuntimeAssets | undefined, open: boolean
   const gateModel = unitDefinitionWithFlag('gate').model;
   const key = gateModel.variantAssets?.[open ? 'open' : 'closed'] ?? (open ? GATE_ASSETS.gate : GATE_ASSETS.wall), source = assets?.gates[key];
   if (!source || !assets) return createFallbackGate(open, team, tower);
-  const color = TEAMS[team]?.color ?? TEAMS[0].color;
+  const color = teamHex(team);
   const wall = cloneRuntimeModel(source, color, 1);
   // KayKit's wall segment is two world units wide and 1.1 high; the
   // gameplay gate footprint is 26 units wide. Stretch only the wall axis and

@@ -1,8 +1,9 @@
 import { type Point, type World } from '../game/core';
 import type { Battlefield } from '../view/cartoon-battlefield';
-import { teamHex } from '../view/team-palette';
+import { BONE_TRIM, NEUTRAL_STEEL, teamBeast, teamHex } from '../view/team-palette';
 import { hasUnitFlag } from '../game/units';
 import { hasTerritoryPanel } from '../game/structures';
+import { beastEmblemPaths, drawEmblemPolygons } from '../view/heraldry';
 
 const MINIMAP_PALETTE = {
   loam: '#6B6150',
@@ -11,10 +12,10 @@ const MINIMAP_PALETTE = {
   moss: '#5C6448',
   smoke: '#5A6068',
   ember: '#FF7A1F',
-  neutralSteel: '#9AA3AD',
+  neutralSteel: NEUTRAL_STEEL,
   gold: '#C9A24A',
   darkOutline: '#2B2F34',
-  bone: '#E8E2D4',
+  bone: BONE_TRIM,
 } as const;
 
 export class Minimap {
@@ -67,14 +68,23 @@ export class Minimap {
     };
     for (const ravine of definition.ravines) polygon(ravine, MINIMAP_PALETTE.smoke);
     for (const obstacle of definition.obstacles) polygon(obstacle, MINIMAP_PALETTE.stone);
+    const crest = (team: number, x: number, y: number, radius: number) => {
+      c.fillStyle = teamHex(team); c.strokeStyle = MINIMAP_PALETTE.darkOutline; c.lineWidth = 1;
+      c.beginPath(); c.arc(x, y, radius, 0, Math.PI * 2); c.fill(); c.stroke();
+      c.fillStyle = MINIMAP_PALETTE.bone;
+      const emblemSize = radius * 1.6;
+      drawEmblemPolygons(c, [beastEmblemPaths(teamBeast(team)).minimap], x - emblemSize / 2, y - emblemSize / 2, emblemSize);
+    };
     c.fillStyle = MINIMAP_PALETTE.neutralSteel; c.strokeStyle = MINIMAP_PALETTE.ember; c.lineWidth = 1.5;
     c.beginPath(); c.arc(map(definition.boss.x), map(definition.boss.z), definition.boss.radius / (half * 2) * 160, 0, Math.PI * 2); c.fill(); c.stroke();
     c.fillStyle = MINIMAP_PALETTE.gold; c.strokeStyle = MINIMAP_PALETTE.darkOutline; c.lineWidth = 1;
     c.beginPath(); c.arc(map(definition.merchant.x), map(definition.merchant.z), definition.merchant.radius / (half * 2) * 160, 0, Math.PI * 2); c.fill(); c.stroke();
     for (const t of this.w.territories.filter(t => hasTerritoryPanel(this.w, t.site) && t.owner !== null)) { const b = definition.territories.find(entry => entry.site === t.site)!.base, half = definition.minimap.capturedTerritoryHalf; c.strokeStyle = teamHex(t.owner!); c.strokeRect(map(b.x) - half, map(b.z) - half, half * 2, half * 2); }
+    for (const structure of this.w.structures) if (structure.level > 0 && Number.isInteger(structure.team) && structure.team >= 0) crest(structure.team, map(structure.x), map(structure.z), 5);
     for (const u of this.w.units) {
+      if (hasUnitFlag(u.kind, 'keep')) { crest(u.team, map(u.x), map(u.z), 8); continue; }
       c.fillStyle = teamHex(u.team);
-      const r = hasUnitFlag(u.kind, 'keep') ? 4 : hasUnitFlag(u.kind, 'hero') || hasUnitFlag(u.kind, 'boss') ? 3 : hasUnitFlag(u.kind, 'gate') ? 2.5 : 1.5;
+      const r = hasUnitFlag(u.kind, 'hero') || hasUnitFlag(u.kind, 'boss') ? 3 : hasUnitFlag(u.kind, 'gate') ? 2.5 : 1.5;
       c.fillRect(map(u.x) - r, map(u.z) - r, r * 2, r * 2);
     }
     c.strokeStyle = MINIMAP_PALETTE.bone; c.lineWidth = 1.5;

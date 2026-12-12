@@ -1,7 +1,8 @@
-import { TEAMS, type Point } from '../game/core';
+import { type Point } from '../game/core';
 import { type Kind, type UnitModelType, unitDefinition, unitDefinitionWithFlag } from '../game/units';
 import { type StructureId, STRUCTURES } from '../game/structures';
 import { hasAbilityDefinition } from '../game/abilities';
+import { teamHex } from './team-palette';
 
 export type AssetChoice = { asset: string; procedural: boolean; scale?: number; props?: string[]; type?: UnitModelType };
 
@@ -19,8 +20,8 @@ export function assetForStructure(structure: StructureId, level: number): AssetC
   return { asset: STRUCTURES[structure].asset, procedural: false, props: level > 1 ? ['tier_flags', 'tier_towers'] : [] };
 }
 export function assetForKeep(level: number, claimedTerritory = false): AssetChoice {
-  if (claimedTerritory) return { asset: 'building_tower_A', procedural: false, props: level > 1 ? ['tier_flags'] : [] };
-  return { asset: unitDefinitionWithFlag('keep').model.asset, procedural: false, props: level > 1 ? ['tier_flags', 'tier_towers'] : [] };
+  if (claimedTerritory) return { asset: 'building_tower_A', procedural: false, props: [...(level > 1 ? ['tier_flags'] : []), 'heraldic_banner'] };
+  return { asset: unitDefinitionWithFlag('keep').model.asset, procedural: false, props: [...(level > 1 ? ['tier_flags', 'tier_towers'] : []), 'heraldic_banner'] };
 }
 
 /** Smooth noisy ground-speed samples without adding a per-frame allocation. */
@@ -407,4 +408,4 @@ export function hitIsInsideFront90(victim: { x: number; z: number }, facing: num
   return Math.cos(Math.atan2(dx, dz) - facing) >= Math.SQRT1_2;
 }
 
-export function teamColour(team: number): string { return TEAMS[team]?.color ?? TEAMS[0].color; }
+export function teamColour(team: number): string { return teamHex(team); }

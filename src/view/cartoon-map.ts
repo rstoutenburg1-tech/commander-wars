@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { TEAMS, projectSegment, walkableOnMap, distance, type Point } from '../game/core';
+import { projectSegment, walkableOnMap, distance, type Point } from '../game/core';
 import type { MapDefinition } from '../game/maps';
 import { CartoonArt, PALETTE as C } from './cartoon-art';
 import type { RuntimeAssets } from './asset-loader';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import { createHeraldicBanner } from './heraldic-textures';
 
 const noise = (i: number) => { const a = Math.sin(i * 127.1 + 311.7) * 43758.5453; return a - Math.floor(a); };
 
@@ -57,7 +58,7 @@ export function createCartoonMap(art: CartoonArt, mapDefinition: MapDefinition, 
       if (Math.sign(x) === -dx && Math.sign(z) === -dz) continue;
       art.tree(decor, b.x + x, b.z + z, 0.64, site);
     }
-    for (const flag of flagPositions) art.flag(decor, TEAMS[site].color, flag.x, 0.2, flag.z, 3.8);
+    for (const flag of flagPositions) { const banner = createHeraldicBanner(site, 5); banner.position.set(flag.x, 0.2, flag.z); gltfDecor.add(banner); }
   });
   for (const ravine of mapDefinition.ravines) art.shape(floor, polygonGeometry(ravine), '#408fb0', [0, 0.12, 0], [1, 1, 1], [-Math.PI / 2, 0, 0]);
   for (const obstacle of mapDefinition.obstacles) art.shape(decor, polygonGeometry(obstacle), '#778274', [0, 0.22, 0], [1, 1, 1], [-Math.PI / 2, 0, 0]);
