@@ -75,12 +75,18 @@ if (!puppeteerPath || !chromePath) {
         await page.keyboard.press('F10');
         await page.waitForSelector('#game-menu:not([hidden]) .menu-card');
         await assertInsideViewport(page, '#game-menu .menu-card');
+        assert.match(await page.$eval('#battlefield', field => getComputedStyle(field).filter), /brightness\(0\.4\).*saturate\(0\.4\)/);
+        assert.equal(await page.$eval('#game-menu .menu-card-inner', panel => panel.classList.contains('theme-steel')), true);
+        assert.equal(await page.$eval('#game-menu .menu-leather-header', panel => panel.classList.contains('theme-leather') && panel.textContent.trim() === ''), true);
+        assert.equal(await page.$eval('#game-menu .menu-header-jewel', jewel => getComputedStyle(jewel).backgroundColor), 'rgb(63, 169, 245)');
         assert.ok(await page.$('.controls-table'), 'Controls tab renders its table');
 
         await page.click('[data-menu-tab="tips"]');
         assert.ok(await page.$('.tips'), 'Tips tab renders the list');
         await page.click('[data-menu-tab="graphics"]');
         assert.equal(await page.$$eval('[data-quality]', buttons => buttons.length), 3, 'Graphics tab renders all quality options');
+        await page.click('[data-quality="high"]');
+        assert.match(await page.$eval('#battlefield', field => getComputedStyle(field).filter), /blur\(2px\)/, 'high quality adds the menu blur');
         await page.click('[data-quality="low"]');
         assert.equal(await page.$eval('[data-quality="low"]', button => button.getAttribute('aria-pressed')), 'true');
         assert.equal(await page.evaluate(() => localStorage.getItem('commander-wars.quality')), 'low');
@@ -115,6 +121,7 @@ if (!puppeteerPath || !chromePath) {
         await assertNoOldTeal(page);
         await page.keyboard.press('Escape');
         assert.equal(await page.$eval('#game-menu', menu => menu.hidden), true, 'Escape closes the menu');
+        assert.equal(await page.$eval('#battlefield', field => getComputedStyle(field).filter), 'none', 'closing the menu restores the battlefield grade');
 
         await page.keyboard.press('F10');
         await page.mouse.click(4, 4);

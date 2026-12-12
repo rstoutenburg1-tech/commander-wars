@@ -42,9 +42,7 @@ test('title backdrop lifecycle pauses, resumes and disposes idempotently', () =>
   assert.equal(transitionBackdropLifecycle(state, 'dispose'), 'disposed');
 });
 
-test('title backdrop uses WebGL only when the renderer and model assets are available', () => {
-  assert.equal(chooseTitleBackdrop(true, true), 'live');
-  assert.equal(chooseTitleBackdrop(false, true), 'image');
-  assert.equal(chooseTitleBackdrop(true, false), 'image');
-  assert.equal(chooseTitleBackdrop(false, false), 'image');
+test('the project-authored title scene uses WebGL when available without loading runtime models', () => {
+  assert.equal(chooseTitleBackdrop(true), 'live');
+  assert.equal(chooseTitleBackdrop(false), 'image');
 });

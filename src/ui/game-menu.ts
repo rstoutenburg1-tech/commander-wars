@@ -72,6 +72,7 @@ export function gameplayTips(balance: Balance) {
 
 export interface GameMenuHooks {
   balance: Balance;
+  teamColor: string;
   /** Practice matches only. */
   canPause: boolean;
   isPaused(): boolean;
@@ -96,15 +97,17 @@ export class GameMenu {
 
   constructor(parent: HTMLElement, hintParent: HTMLElement, private hooks: GameMenuHooks) {
     this.root.id = 'game-menu'; this.root.hidden = true;
+    this.root.dataset.graphicsQuality = savedQuality();
     this.root.setAttribute('role', 'dialog'); this.root.setAttribute('aria-modal', 'true'); this.root.setAttribute('aria-label', 'Game menu');
-    this.root.innerHTML = `<div class="menu-card theme-frame"><span class="theme-frame__fitting theme-frame__fitting--tl" aria-hidden="true"></span><span class="theme-frame__fitting theme-frame__fitting--tr" aria-hidden="true"></span><span class="theme-frame__fitting theme-frame__fitting--bl" aria-hidden="true"></span><span class="theme-frame__fitting theme-frame__fitting--br" aria-hidden="true"></span><div class="menu-card-inner theme-timber"><header><strong>Menu</strong><nav>${TABS.map(([id, label]) => `<button type="button" data-menu-tab="${id}">${label}</button>`).join('')}</nav></header><section class="menu-body"></section><footer>${hooks.canPause ? '<button type="button" data-menu="pause"></button>' : ''}<button type="button" data-menu="leave">Leave match</button><button type="button" data-menu="close" class="primary">Return to game <kbd>F10</kbd></button></footer></div></div>`;
+    this.root.innerHTML = `<div class="menu-card theme-frame"><span class="theme-frame__fitting theme-frame__fitting--tl" aria-hidden="true"></span><span class="theme-frame__fitting theme-frame__fitting--tr" aria-hidden="true"></span><span class="theme-frame__fitting theme-frame__fitting--bl" aria-hidden="true"></span><span class="theme-frame__fitting theme-frame__fitting--br" aria-hidden="true"></span><div class="menu-card-inner theme-steel"><div class="menu-leather-header theme-leather" aria-hidden="true"><span class="menu-header-jewel"></span></div><header><strong>Menu</strong><nav>${TABS.map(([id, label]) => `<button type="button" data-menu-tab="${id}">${label}</button>`).join('')}</nav></header><section class="menu-body"></section><footer>${hooks.canPause ? '<button type="button" data-menu="pause"></button>' : ''}<button type="button" data-menu="leave">Leave match</button><button type="button" data-menu="close" class="primary">Return to game <kbd>F10</kbd></button></footer></div></div>`;
+    this.root.querySelector<HTMLElement>('.menu-header-jewel')!.style.backgroundColor = hooks.teamColor;
     this.body = this.root.querySelector('.menu-body')!;
     parent.append(this.root);
     this.root.addEventListener('click', e => {
       if (e.target === this.root) { this.close(); return; }
       const b = (e.target as Element).closest<HTMLElement>('[data-menu],[data-menu-tab],[data-quality],[data-damage-numbers]'); if (!b) return;
       if (b.dataset.menuTab) { this.tab = b.dataset.menuTab as MenuTab; this.render(); }
-      if (b.dataset.quality) { localStorage.setItem(QUALITY_KEY, b.dataset.quality); hooks.setQuality(b.dataset.quality as Quality); this.render(); }
+      if (b.dataset.quality) { localStorage.setItem(QUALITY_KEY, b.dataset.quality); this.root.dataset.graphicsQuality = b.dataset.quality; hooks.setQuality(b.dataset.quality as Quality); this.render(); }
       if (b.dataset.damageNumbers !== undefined) {
         const enabled = (b as HTMLInputElement).checked;
         saveDamageNumbersPreference(enabled);

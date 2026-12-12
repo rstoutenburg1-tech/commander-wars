@@ -7,6 +7,8 @@ All runtime models and textures in this phase are from KayKit by Kay Lousberg an
 
 The musket, selection indicators, UI labels, terrain floor, and combat effects remain project-authored.
 
+- Project-authored title dusk scene: procedural Three.js ridge, canvas-drawn banner and smoke textures, shader ember field, and `public/title/dusk-fallback.svg`.
+
 - Quaternius LowPoly Animals by Quaternius — CC0 1.0, Horse.gltf, downloaded by hand on 2026-12-09 (quaternius.com).
 
 Phase 4B presents the Iron Golem with the KayKit Knight runtime model; no external golem model is used.

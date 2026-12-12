@@ -88,11 +88,12 @@ test('failed Structure upgrades report the legacy failure to seat zero', () => {
 test('selecting the Keep retains its Hero skills action and upgrade progress', () => {
   const w = createWorld(), keep = w.units.find(unit => unit.team === 0 && unit.kind === 'base')!;
   w.players[0].keepUpgrade = { to: 2, remaining: 20, total: 45 };
-  const panel = { innerHTML: '' };
+  const panel = { innerHTML: '<header class="hud-leather-header"></header><div id="info-content"></div>' };
+  const infoContent = { innerHTML: '' };
   const elements = new Map<string, { textContent: string; hidden: boolean; style: { width: string } }>();
   const oldDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
   Object.defineProperty(globalThis, 'document', { configurable: true, value: {
-    querySelector: (selector: string) => selector === '#info-panel' ? panel : null,
+    querySelector: (selector: string) => selector === '#info-panel' ? panel : selector === '#info-content' ? infoContent : null,
     getElementById: (id: string) => {
       if (!elements.has(id)) elements.set(id, { textContent: '', hidden: true, style: { width: '' } });
       return elements.get(id)!;
@@ -102,9 +103,9 @@ test('selecting the Keep retains its Hero skills action and upgrade progress', (
     const hud = Object.create(HUD.prototype) as HUD;
     Object.assign(hud, { w, input: { selected: new Set([keep.id]), selectionView: 'selection', activeRegiment: null }, infoKey: '' });
     (hud as unknown as { updateInfo(): void }).updateInfo();
-    assert.match(panel.innerHTML, /Hero skills/);
-    assert.match(panel.innerHTML, /Captured bases/);
-    assert.doesNotMatch(panel.innerHTML, /id="info-hp"/);
+    assert.match(infoContent.innerHTML, /Hero skills/);
+    assert.match(infoContent.innerHTML, /Captured bases/);
+    assert.doesNotMatch(infoContent.innerHTML, /id="info-hp"/);
     assert.equal(elements.get('info-progress-wrap')?.hidden, false);
     assert.equal(elements.get('info-progress')?.textContent, 'Upgrading · 20s');
   } finally {

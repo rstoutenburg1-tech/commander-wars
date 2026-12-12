@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" role="img" aria-label="A dusk ridge with four heraldic banners and rising embers">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#080d13"/><stop offset=".43" stop-color="#171c22"/><stop offset=".66" stop-color="#40332d"/><stop offset=".78" stop-color="#77503a"/><stop offset="1" stop-color="#101316"/>
+    </linearGradient>
+    <radialGradient id="horizon"><stop stop-color="#e89661" stop-opacity=".74"/><stop offset=".35" stop-color="#b36443" stop-opacity=".3"/><stop offset="1" stop-color="#b36443" stop-opacity="0"/></radialGradient>
+    <linearGradient id="cloth" x2="1">
+      <stop stop-color="#111519" stop-opacity=".48"/><stop offset=".48" stop-color="#fff" stop-opacity=".1"/><stop offset="1" stop-color="#111519" stop-opacity=".35"/>
+    </linearGradient>
+    <filter id="soft"><feGaussianBlur stdDeviation="24"/></filter>
+  </defs>
+  <rect width="1600" height="900" fill="url(#sky)"/>
+  <ellipse cx="1220" cy="585" rx="430" ry="270" fill="url(#horizon)"/>
+  <g fill="#24292d">
+    <path d="M0 590 130 535 260 568 400 500 545 557 690 510 840 579 1010 500 1160 548 1330 490 1470 548 1600 514V900H0Z"/>
+    <path fill="#191d21" d="m0 657 146-62 160 39 148-72 160 81 163-62 170 62 166-71 171 51 157-66 159 53v290H0Z"/>
+  </g>
+  <g fill="#85847f" opacity=".2" filter="url(#soft)">
+    <ellipse cx="290" cy="622" rx="215" ry="50"/><ellipse cx="675" cy="600" rx="230" ry="57"/><ellipse cx="1080" cy="621" rx="230" ry="54"/>
+  </g>
+  <path d="M0 741 122 682 244 704 360 655 492 692 614 650 747 698 875 648 1008 687 1137 646 1280 689 1426 642 1600 688V900H0Z" fill="#101416"/>
+  <path d="M0 741 122 682 244 704 360 655 492 692 614 650 747 698 875 648 1008 687 1137 646 1280 689 1426 642 1600 688" fill="none" stroke="#9a5738" stroke-opacity=".55" stroke-width="4"/>
+  <g fill="#ff9b4a" opacity=".9">
+    <circle cx="514" cy="643" r="3"/><circle cx="728" cy="594" r="2"/><circle cx="906" cy="665" r="3"/><circle cx="1092" cy="577" r="2"/><circle cx="1314" cy="637" r="3"/><circle cx="1440" cy="553" r="2"/>
+    <circle cx="638" cy="548" r="2"/><circle cx="1001" cy="522" r="2"/><circle cx="1194" cy="490" r="3"/>
+  </g>
+  <g stroke="#3b3b39" stroke-width="9" fill="none">
+    <path d="M196 410V755M492 400V740M1110 392V732M1408 405V748"/>
+  </g>
+  <g stroke="#a77b51" stroke-width="7" fill="none">
+    <path d="M188 410h16M484 400h16M1102 392h16M1400 405h16"/>
+  </g>
+  <g stroke="#16181b" stroke-width="8" stroke-linejoin="round">
+    <path fill="#3FA9F5" d="M199 425h-155v213l150-36z"/><path fill="url(#cloth)" stroke="none" d="M199 425h-155v213l150-36z"/>
+    <path fill="#D7263D" d="M495 415H321v239l169-42z"/><path fill="url(#cloth)" stroke="none" d="M495 415H321v239l169-42z"/>
+    <path fill="#F2B630" d="M1113 407H942v244l166-40z"/><path fill="url(#cloth)" stroke="none" d="M1113 407H942v244l166-40z"/>
+    <path fill="#8E3FD9" d="M1411 420h-153v220l147-37z"/><path fill="url(#cloth)" stroke="none" d="M1411 420h-153v220l147-37z"/>
+  </g>
+  <g fill="#E8E2D4" stroke="#16181b" stroke-width="5" stroke-linejoin="round">
+    <path d="m120 486-13 22-46-33 17 39-22-5 34 25 15-8 15 27 15-27 15 8 34-25-22 5 17-39-46 33-13-22z"/>
+    <path d="m364 481-31-17 8 32-26-11 19 32-18 19 30 4 7 33 26-14 24 13 4-35 25-8-19-18 18-30-30 10 3-34-28 24z"/>
+    <path d="m1026 470 20 22 29-5-5 27 28 17-21 17 5 29-29-5-15 25-20-18-20 18-7-29-29 1 10-26-20-19 27-10 1-28 27 8z"/>
+    <path d="m1309 501-17-23-7-34-13 28-16-20 7 37 25 22 15 31 18 21 18-21 15-31 25-22 7-37-16 20-13-28-7 34-17 23z"/>
+  </g>
+</svg>

@@ -87,7 +87,7 @@ function createShowcaseWorld() {
 async function startGame(w: World, client?: NetworkClient) {
   titleBackdrop?.dispose(); titleBackdrop = undefined;
   setup?.destroy();
-  const loading = new LoadingScreen(w.balance);
+  const loading = new LoadingScreen(w.balance, w.players[localPlayer(w)]?.alliance ?? 0);
   app.replaceChildren(loading.root);
   const loadingProgress = (progress: RuntimeAssetProgress) => loading.setAssetProgress(progress);
   await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
@@ -217,7 +217,7 @@ else {
   if (!query.has('quality')) { try { titleQuality = savedQuality(); } catch { /* Default to a safe balanced preview when storage is unavailable. */ } }
   const canvasHost = app.querySelector<HTMLElement>('.setup-backdrop-live');
   if (canvasHost) {
-    titleBackdrop = new TitleBackdrop({ canvasHost, createWorld: createShowcaseWorld, loadAssets: loadRuntimeAssets, quality: titleQuality });
+    titleBackdrop = new TitleBackdrop({ canvasHost, quality: titleQuality });
     if (query.has('testhooks')) window.__titleBackdropTest = titleBackdrop;
   }
 }

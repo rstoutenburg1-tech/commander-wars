@@ -2,6 +2,7 @@ import type { Balance } from '../game/balance';
 import type { RuntimeAssetProgress } from '../view/asset-loader';
 import { gameplayTips } from './game-menu';
 import { aggregateLoadingProgress, nextLoadingTipIndex } from './loading-screen-state';
+import { titleBannerIdentity } from '../view/title-art';
 
 const clampProgress = (value: number) => Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0));
 
@@ -27,8 +28,9 @@ export class LoadingScreen {
   private destroyed = false;
   private readonly tips: string[];
 
-  constructor(balance: Balance) {
+  constructor(balance: Balance, team = 0) {
     this.tips = gameplayTips(balance);
+    const teamColor = titleBannerIdentity(team).color;
     this.root.id = 'loading-screen';
     this.root.className = 'loading-screen';
     this.root.dataset.loadingScreen = 'true';
@@ -39,7 +41,8 @@ export class LoadingScreen {
         <span class="theme-frame__fitting theme-frame__fitting--bl" aria-hidden="true"></span>
         <span class="theme-frame__fitting theme-frame__fitting--br" aria-hidden="true"></span>
         <img class="loading-crest" src="/crest.svg" width="76" height="76" alt="">
-        <div class="loading-card-body theme-stone theme-chamfer">
+        <div class="loading-leather-header theme-leather" aria-hidden="true"><span class="loading-header-jewel" style="background-color: ${teamColor}"></span></div>
+        <div class="loading-card-body theme-steel theme-chamfer">
           <p class="loading-brand">Commander Wars</p>
           <h1 id="loading-title">Preparing battlefield</h1>
           <div class="loading-progress-row">
