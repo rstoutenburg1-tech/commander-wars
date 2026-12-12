@@ -1,11 +1,14 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TEAMS, projectSegment, walkableOnMap, distance, type Point, type Territory } from '../game/core';
 import type { MapDefinition } from '../game/maps';
 import { CartoonArt, PALETTE as C } from './cartoon-art';
 import type { RuntimeAssets } from './asset-loader';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
-import { laneRutSegments, planWildGroundPatches, waterReflectionProfile, WORLD_PALETTE as W } from './terrain-palette';
+import { createDetailTexture, createGroundMaterial, createWaterMaterial, planGroundSplat } from './terrain-ground';
+import { WORLD_GRADE_BALANCE, WORLD_PALETTE as W } from './terrain-palette';
 
+const WATER_HORIZON_MARGIN = 260;
 const noise = (i: number) => { const a = Math.sin(i * 127.1 + 311.7) * 43758.5453; return a - Math.floor(a); };
 
 function polygonGeometry(polygon: Point[]) {
@@ -15,64 +18,40 @@ function polygonGeometry(polygon: Point[]) {
   return new THREE.ShapeGeometry(shape);
 }
 
-function waterSurfaceGeometry(half: number) {
-  const divisions = 48, extent = half + 18, step = extent * 2 / divisions;
-  const positions: number[] = [], colors: number[] = [], normals: number[] = [], indices: number[] = [];
-  const deep = new THREE.Color(W.water), sky = new THREE.Color(W.waterSheen), glint = new THREE.Color(W.waterReflection);
-  for (let row = 0; row <= divisions; row++) for (let column = 0; column <= divisions; column++) {
-    const x = -extent + column * step, z = -extent + row * step;
-    const reflection = waterReflectionProfile(x, z, half);
-    const color = deep.clone().lerp(sky, reflection.sky * 0.9).lerp(glint, reflection.glint * 0.82);
-    positions.push(x, -2.235, z);
-    colors.push(color.r, color.g, color.b);
-    normals.push(0, 1, 0);
-  }
-  for (let row = 0; row < divisions; row++) for (let column = 0; column < divisions; column++) {
-    const a = row * (divisions + 1) + column, b = a + 1, d = a + divisions + 1, c = d + 1;
-    // Reverse the x/z winding so this horizontal surface faces upward.
-    indices.push(a, d, b, b, d, c);
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
-  geometry.setIndex(indices);
-  return geometry;
+interface GroundTopPlane { x: number; z: number; width: number; depth: number; y: number; rotation: number }
+
+function groundTopGeometry(planes: readonly GroundTopPlane[]) {
+  const parts = planes.map(({ x, z, width, depth, y, rotation }) => {
+    const geometry = new THREE.PlaneGeometry(width, depth, Math.max(1, Math.ceil(width / 8)), Math.max(1, Math.ceil(depth / 8)));
+    geometry.rotateX(-Math.PI / 2);
+    geometry.rotateY(rotation);
+    geometry.translate(x, y, z);
+    return geometry;
+  });
+  const merged = mergeGeometries(parts, false);
+  for (const part of parts) part.dispose();
+  if (!merged) throw new Error('Could not merge the Map ground tops');
+  merged.computeBoundingSphere();
+  return merged;
 }
 
-function wildGroundGeometry(patches: ReturnType<typeof planWildGroundPatches>['patches']) {
-  const positions: number[] = [], colors: number[] = [], normals: number[] = [], indices: number[] = [];
-  const ground = new THREE.Color(W.fieldLoam);
-  const patchColors = {
-    moss: new THREE.Color(W.mossOlive),
-    scrub: new THREE.Color(W.scrubOlive),
-    hollow: new THREE.Color(W.wetLoam),
-  };
-  for (const patch of patches) {
-    const color = patchColors[patch.kind], centerIndex = positions.length / 3, ringStart = centerIndex + 1, outerStart = ringStart + patch.points.length;
-    positions.push(patch.center.x, 0, patch.center.z);
-    colors.push(color.r, color.g, color.b); normals.push(0, 1, 0);
-    for (const point of patch.points) {
-      positions.push(patch.center.x + (point.x - patch.center.x) * 0.88, 0, patch.center.z + (point.z - patch.center.z) * 0.88);
-      colors.push(color.r, color.g, color.b); normals.push(0, 1, 0);
-    }
-    for (const point of patch.points) {
-      positions.push(point.x, 0, point.z); colors.push(ground.r, ground.g, ground.b); normals.push(0, 1, 0);
-    }
-    for (let point = 0; point < patch.points.length; point++) {
-      const next = (point + 1) % patch.points.length;
-      // Reverse x/z winding to make each patch top-facing.
-      indices.push(centerIndex, ringStart + next, ringStart + point);
-      indices.push(ringStart + point, ringStart + next, outerStart + next);
-      indices.push(ringStart + point, outerStart + next, outerStart + point);
-    }
+function waterSurfaceGeometry(half: number, ravines: readonly Point[][]) {
+  // Keep the existing half + 18 shader transition near the islands; the flat sea carries it into the haze.
+  const extent = half + WATER_HORIZON_MARGIN;
+  const parts: THREE.BufferGeometry[] = [new THREE.PlaneGeometry(extent * 2, extent * 2, 1, 1)];
+  parts[0].rotateX(-Math.PI / 2);
+  parts[0].translate(0, -2.235, 0);
+  for (const polygon of ravines) {
+    const geometry = polygonGeometry(polygon);
+    geometry.rotateX(-Math.PI / 2);
+    geometry.translate(0, 0.131, 0);
+    parts.push(geometry);
   }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
-  geometry.setIndex(indices);
-  return geometry;
+  const merged = mergeGeometries(parts, false);
+  for (const part of parts) part.dispose();
+  if (!merged) throw new Error('Could not merge the Map water surface');
+  merged.computeBoundingSphere();
+  return merged;
 }
 
 export interface CartoonMapScene extends THREE.Group {
@@ -88,68 +67,39 @@ export function createCartoonMap(art: CartoonArt, mapDefinition: MapDefinition, 
   decor.userData.decor = true;
   gltfDecor.userData.decor = true; gltfDecor.userData.shadowGroup = 'environment'; gltfDecor.userData.drawCallCategory = 'decor'; root.userData.gltfDecor = gltfDecor; root.add(gltfDecor);
   const { size, arena, lanes, merchant, boss } = mapDefinition;
-  // Keep the dark slate water as the visible surface; the silt bands below mark the edge.
-  art.shape(floor, art.box, W.water, [0, -2.75, 0], [size.half * 2 + 36, 1, size.half * 2 + 36]);
-  // Vertex colour carries the broad sky reflection and low-sun glint in the existing terrain batch.
-  const waterSurface = art.shape(floor, waterSurfaceGeometry(size.half), W.water, [0, 0, 0], [1, 1, 1]);
-  waterSurface.userData.ownedGeometry = true;
+  // The water plane is added after the static terrain batch is baked.
+  art.shape(floor, art.box, W.water, [0, -2.75, 0], [size.half * 2 + WATER_HORIZON_MARGIN * 2, 1, size.half * 2 + WATER_HORIZON_MARGIN * 2]);
   // A low silt shelf marks the square map edge against the darker water.
   const edge = size.half + 1;
-  art.shape(floor, art.box, W.shallowWater, [0, -2.1, -edge], [size.half * 2 + 4, 0.18, 3.6]);
-  art.shape(floor, art.box, W.shallowWater, [0, -2.1, edge], [size.half * 2 + 4, 0.18, 3.6]);
-  art.shape(floor, art.box, W.shallowWater, [-edge, -2.1, 0], [3.6, 0.18, size.half * 2 + 4]);
-  art.shape(floor, art.box, W.shallowWater, [edge, -2.1, 0], [3.6, 0.18, size.half * 2 + 4]);
-  const island = (x: number, z: number, sx: number, sz: number, color: string, rotation = 0, height = 0) => {
-    art.shape(floor, art.box, W.shallowWater, [x, -2.1, z], [sx + 3.2, 0.18, sz + 3.2], [0, rotation, 0]);
+  art.shape(floor, art.box, W.siltBank, [0, -2.1, -edge], [size.half * 2 + 4, 0.18, 1.8]);
+  art.shape(floor, art.box, W.siltBank, [0, -2.1, edge], [size.half * 2 + 4, 0.18, 1.8]);
+  art.shape(floor, art.box, W.siltBank, [-edge, -2.1, 0], [1.8, 0.18, size.half * 2 + 4]);
+  art.shape(floor, art.box, W.siltBank, [edge, -2.1, 0], [1.8, 0.18, size.half * 2 + 4]);
+  const groundTops: GroundTopPlane[] = [];
+  const island = (x: number, z: number, sx: number, sz: number, rotation = 0) => {
+    art.shape(floor, art.box, W.siltBank, [x, -2.1, z], [sx + 1.6, 0.18, sz + 1.6], [0, rotation, 0]);
     art.shape(floor, art.box, W.darkOlive, [x, -1.3, z], [sx, 2.5, sz], [0, rotation, 0]);
     art.shape(floor, art.box, W.mossOlive, [x, -0.17, z], [sx - 0.12, 0.45, sz - 0.12], [0, rotation, 0]);
-    art.shape(floor, art.box, color, [x, height, z], [sx - 0.4, 0.2, sz - 0.4], [0, rotation, 0]);
   };
   for (const lane of lanes) {
     const x = (lane.from.x + lane.to.x) / 2, z = (lane.from.z + lane.to.z) / 2;
     const length = Math.hypot(lane.from.x - lane.to.x, lane.from.z - lane.to.z), angle = Math.atan2(lane.to.x - lane.from.x, lane.to.z - lane.from.z);
-    island(x, z, lane.width, length + 3, W.roadEdge, angle);
-    art.shape(floor, art.box, W.dryOchre, [x, 0.14, z], [lane.width * 0.78, 0.08, length], [0, angle, 0]);
-    const ruts = laneRutSegments(lane);
-    for (const rut of ruts) {
-      const rutX = (rut.from.x + rut.to.x) / 2, rutZ = (rut.from.z + rut.to.z) / 2;
-      const rutLength = Math.hypot(rut.to.x - rut.from.x, rut.to.z - rut.from.z);
-      const rutAngle = Math.atan2(rut.to.x - rut.from.x, rut.to.z - rut.from.z);
-      art.block(floor, W.roadRut, [rutX, 0.192, rutZ], [rut.width, 0.018, rutLength], [0, rutAngle, 0]);
-    }
-    const edgeOffset = lane.width * 0.44, normalX = -(lane.to.z - lane.from.z) / length, normalZ = (lane.to.x - lane.from.x) / length;
-    for (const side of [-1, 1]) art.shape(floor, art.box, W.scrubOlive,
-      [x + normalX * edgeOffset * side, 0.138, z + normalZ * edgeOffset * side], [2.3, 0.045, length], [0, angle, 0]);
+    island(x, z, lane.width, length + 3, angle);
+    // Stop the four raised lane tops before their shared arena junction; the lower arena top fills it.
+    const trim = Math.min(lane.width * 0.8, length * 0.2), topLength = length + 2.6 - trim;
+    const centerOffset = (trim + 1.3) / 2;
+    const directionX = (lane.to.x - lane.from.x) / length, directionZ = (lane.to.z - lane.from.z) / length;
+    groundTops.push({
+      x: x - directionX * centerOffset, z: z - directionZ * centerOffset,
+      width: lane.width - 0.4, depth: topLength, y: 0.101, rotation: angle,
+    });
   }
-  island(arena.x, arena.z, arena.half * 2, arena.half * 2, W.fieldLoam, 0, 0.02);
-  const wildPatches = planWildGroundPatches(
-    { x: arena.x, z: arena.z, width: arena.half * 2, depth: arena.half * 2 },
-    lanes,
-    [
-      { x: boss.x, z: boss.z, radius: boss.radius + 4 },
-      { x: merchant.x, z: merchant.z, radius: merchant.radius + 4 },
-    ],
-  );
-  if (wildPatches.patches.length) {
-    const variation = art.shape(floor, wildGroundGeometry(wildPatches.patches), W.fieldLoam, [0, 0.123, 0], [1, 1, 1]);
-    variation.userData.ownedGeometry = true;
-  }
+  island(arena.x, arena.z, arena.half * 2, arena.half * 2);
+  groundTops.push({ x: arena.x, z: arena.z, width: arena.half * 2 - 0.4, depth: arena.half * 2 - 0.4, y: 0.121, rotation: 0 });
   const territoryBannerTags: { site: number; tag: string }[] = [];
   mapDefinition.territories.forEach(({ base: b, site, wallSides, flagPositions }) => {
-    island(b.x, b.z, b.half * 2, b.half * 2, W.fieldLoam, 0, 0.04);
-    art.shape(floor, art.box, W.fieldLoam, [b.x, 0.15, b.z], [b.half * 2 - 10, 0.1, b.half * 2 - 10]);
-    const basePatches = planWildGroundPatches(
-      { x: b.x, z: b.z, width: b.half * 2 - 10, depth: b.half * 2 - 10 },
-      lanes,
-      [
-        { x: b.x, z: b.z, radius: 8 },
-        ...flagPositions.map(flag => ({ x: flag.x, z: flag.z, radius: 2.5 })),
-      ],
-    );
-    if (basePatches.patches.length) {
-      const variation = art.shape(floor, wildGroundGeometry(basePatches.patches), W.fieldLoam, [0, 0.203, 0], [1, 1, 1]);
-      variation.userData.ownedGeometry = true;
-    }
+    island(b.x, b.z, b.half * 2, b.half * 2);
+    groundTops.push({ x: b.x, z: b.z, width: b.half * 2 - 0.4, depth: b.half * 2 - 0.4, y: 0.141, rotation: 0 });
     // Interlocking pavers connect the production buildings without hiding the grass.
     for (let p = -b.half + 9; p <= b.half - 9; p += 3) {
       art.block(floor, p % 2 ? W.ashStone : W.dryOchre, [b.x + p, 0.19, b.z], [2.7, 0.17, 3.5]);
@@ -176,7 +126,7 @@ export function createCartoonMap(art: CartoonArt, mapDefinition: MapDefinition, 
       banner.userData.bakedColorTag = tag;
     }
   });
-  for (const ravine of mapDefinition.ravines) art.shape(floor, polygonGeometry(ravine), W.water, [0, 0.12, 0], [1, 1, 1], [-Math.PI / 2, 0, 0]);
+  // Ravine polygons join the shared animated water geometry after the bake.
   for (const obstacle of mapDefinition.obstacles) art.shape(decor, polygonGeometry(obstacle), W.darkOlive, [0, 0.22, 0], [1, 1, 1], [-Math.PI / 2, 0, 0]);
   const nearLane = (point: Point, margin: number) => lanes.some(lane => distance(point, projectSegment(point, lane.from, lane.to)) < margin);
   // Shallow cliff strata reveal why the four approaches are separated.
@@ -185,7 +135,6 @@ export function createCartoonMap(art: CartoonArt, mapDefinition: MapDefinition, 
     if (walkableOnMap({ x, z }, mapDefinition)) continue;
     const nearLand = walkableOnMap({ x: x + 3, z }, mapDefinition) || walkableOnMap({ x: x - 3, z }, mapDefinition) || walkableOnMap({ x, z: z + 3 }, mapDefinition) || walkableOnMap({ x, z: z - 3 }, mapDefinition);
     if (nearLand) art.shape(decor, art.rock, i % 3 ? W.stoneShade : W.darkOlive, [x, -1.42, z], [1.4 + noise(i) * 1.2, 1.7, 1.5], [0, i, 0]);
-    else if (i % 8 === 0) art.shape(decor, art.disc, W.shallowWater, [x, -2.06, z], [1.9, 1.9, 1.9], [-Math.PI / 2, 0, 0]);
   }
   for (let i = 0; i < 56; i++) {
     const side = i % 4, a = arena.x - arena.half + 5 + noise(i * 5) * (arena.half * 2 - 10), az = arena.z - arena.half + 5 + noise(i * 5) * (arena.half * 2 - 10), b = arena.half - 4.5 + noise(i * 5 + 1) * 2.8;
@@ -214,8 +163,36 @@ export function createCartoonMap(art: CartoonArt, mapDefinition: MapDefinition, 
   }
   createMerchant(art, decor, merchant);
   createArena(art, floor, decor, boss);
-  art.bake(floor);
-  const bannerRanges = art.bake(decor);
+  art.bake(floor, { world: true });
+  const splatPlan = planGroundSplat(mapDefinition);
+  const splatTexture = new THREE.DataTexture(splatPlan.data, splatPlan.resolution, splatPlan.resolution, THREE.RGBAFormat, THREE.UnsignedByteType);
+  splatTexture.magFilter = THREE.LinearFilter;
+  splatTexture.minFilter = THREE.LinearMipmapLinearFilter;
+  splatTexture.generateMipmaps = true;
+  splatTexture.colorSpace = THREE.NoColorSpace;
+  splatTexture.needsUpdate = true;
+  const detailTexture = createDetailTexture();
+  const groundMaterial = createGroundMaterial(splatTexture, detailTexture, size.half);
+  const groundMesh = new THREE.Mesh(groundTopGeometry(groundTops), groundMaterial);
+  groundMesh.name = 'terrain-ground-splat';
+  groundMesh.receiveShadow = true;
+  groundMesh.castShadow = false;
+  groundMesh.userData.ownedGeometry = true;
+  groundMesh.userData.drawCallCategory = 'terrain';
+  floor.add(groundMesh);
+
+  const waterMaterial = createWaterMaterial(detailTexture, size.half);
+  const waterMesh = new THREE.Mesh(waterSurfaceGeometry(size.half, mapDefinition.ravines), waterMaterial);
+  waterMesh.name = 'terrain-water-sheen';
+  waterMesh.castShadow = false;
+  waterMesh.userData.ownedGeometry = true;
+  waterMesh.userData.drawCallCategory = 'terrain';
+  waterMesh.onBeforeRender = () => {
+    (waterMaterial.userData.uTime as THREE.IUniform<number>).value = performance.now() * 0.001;
+  };
+  floor.add(waterMesh);
+
+  const bannerRanges = art.bake(decor, { world: true });
   let ownershipSignature = '';
   root.syncTerritoryBanners = (territories: readonly Territory[]) => {
     const owners = new Map(territories.map(territory => [territory.site, territory.owner]));
@@ -225,6 +202,9 @@ export function createCartoonMap(art: CartoonArt, mapDefinition: MapDefinition, 
     for (const { site, tag } of territoryBannerTags) {
       const owner = owners.get(site);
       const color = new THREE.Color(owner === null || owner === undefined ? W.neutralSteel : TEAMS[owner]?.color ?? W.neutralSteel);
+      color.r /= WORLD_GRADE_BALANCE[0];
+      color.g /= WORLD_GRADE_BALANCE[1];
+      color.b /= WORLD_GRADE_BALANCE[2];
       for (const range of bannerRanges.get(tag) ?? []) {
         const colors = range.mesh.geometry.getAttribute('color') as THREE.BufferAttribute;
         for (let vertex = range.start; vertex < range.start + range.count; vertex++) colors.setXYZ(vertex, color.r, color.g, color.b);

@@ -19,7 +19,7 @@ const VIEW_UI_ID_ALLOWLIST: Record<string, Record<string, { count: number; reaso
     bow: allowed(1, 'The model weapon enum is read from UnitDefinition.model.weapon.'),
     gate: allowed(1, 'The gate role flag selects the corresponding gate state.'),
     hero: allowed(1, 'The hero role flag controls its registry-defined animation.'),
-    boss: allowed(3, 'Boss visual event and model labels are presentation identifiers, not unit-kind branches.'),
+    boss: allowed(6, 'Boss visual event and model labels, and boss-smash battle scars, are presentation identifiers, not unit-kind branches.'),
   },
   'src/view/cartoon-effects.ts': {
     rally: allowed(1, 'The fallback effect id names the built-in rally visual.'),

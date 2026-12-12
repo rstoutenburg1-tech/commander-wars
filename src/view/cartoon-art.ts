@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { WORLD_PALETTE as W } from './terrain-palette';
+import { WORLD_GRADE_BALANCE, WORLD_PALETTE as W } from './terrain-palette';
 
 export const PALETTE: Record<string, string> = {
   stone: W.ashStone, stoneShade: W.stoneShade, darkStone: W.darkOlive, wood: W.timber, woodDark: W.darkTimber,
@@ -24,6 +24,9 @@ export class CartoonArt {
   readonly roof: THREE.BufferGeometry;
   private materials = new Map<string, THREE.Material>();
   private vertexMaterial = new THREE.MeshPhongMaterial({ color: '#ffffff', vertexColors: true, flatShading: true, shininess: 14 });
+  private worldVertexMaterial = new THREE.MeshPhongMaterial({
+    color: new THREE.Color().setRGB(...WORLD_GRADE_BALANCE), vertexColors: true, flatShading: true, shininess: 14,
+  });
 
   constructor() {
     const s = new THREE.Shape(), r = 0.09;
@@ -83,7 +86,7 @@ export class CartoonArt {
   }
 
   /** Bake only static pieces, leaving animated groups and their pivots intact. */
-  bake(group: THREE.Group): Map<string, BakedColorRange[]> {
+  bake(group: THREE.Group, options: { world?: boolean } = {}): Map<string, BakedColorRange[]> {
     group.updateMatrixWorld(true);
     const inverse = group.matrixWorld.clone().invert();
     const byMaterial = new Map<THREE.Material, { geometry: THREE.BufferGeometry; colorTag?: string }[]>();
@@ -101,7 +104,7 @@ export class CartoonArt {
           for (let i = 0; i < colors.length; i += 3) { colors[i] = color.r; colors[i + 1] = color.g; colors[i + 2] = color.b; }
           geom.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
         }
-        material = this.vertexMaterial;
+        material = options.world ? this.worldVertexMaterial : this.vertexMaterial;
       }
       if (geom.index) { const plain = geom.toNonIndexed(); geom.dispose(); byMaterial.set(material, [...(byMaterial.get(material) ?? []), { geometry: plain, colorTag: o.userData.bakedColorTag }]); }
       else byMaterial.set(material, [...(byMaterial.get(material) ?? []), { geometry: geom, colorTag: o.userData.bakedColorTag }]);
@@ -127,10 +130,17 @@ export class CartoonArt {
     return colorRanges;
   }
   disposeObject(object: THREE.Object3D) {
+    const ownedTextures = new Set<THREE.Texture>();
     object.traverse(o => {
       if (o instanceof THREE.Mesh && o.userData.ownedGeometry) o.geometry.dispose();
-      if (o instanceof THREE.Mesh) for (const material of Array.isArray(o.material) ? o.material : [o.material]) if (material.userData.ownedRuntimeMaterial && !material.userData.sharedRuntimeMaterial) material.dispose();
+      if (o instanceof THREE.Mesh) for (const material of Array.isArray(o.material) ? o.material : [o.material]) {
+        if (material.userData.ownedRuntimeMaterial && !material.userData.sharedRuntimeMaterial) {
+          for (const texture of material.userData.ownedTextures ?? []) if (texture instanceof THREE.Texture) ownedTextures.add(texture);
+          material.dispose();
+        }
+      }
       if (o instanceof THREE.Sprite) { o.material.map?.dispose(); o.material.dispose(); }
     });
+    for (const texture of ownedTextures) texture.dispose();
   }
 }

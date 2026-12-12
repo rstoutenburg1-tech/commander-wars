@@ -1,20 +1,33 @@
 import type { MapLane } from '../game/maps';
 
+/**
+ * Palette entries are the colours the player should perceive. World materials multiply albedo
+ * by this balance to undo the warm A2 key/grade (measured on Low, Medium and High: all three agree).
+ */
+export const WORLD_GRADE_BALANCE = [1.0, 1.22, 1.8] as const;
+
 /** View-only colours for ground, water, ruins, wilds and neutral markers. */
 export const WORLD_PALETTE = {
-  // Lift and cool the authored albedos to offset the warm key and grade.
+  // These are the perceived world colours; materials apply WORLD_GRADE_BALANCE at render time.
   fieldLoam: '#9B9890',
   ashStone: '#A8A399',
   dryOchre: '#B89E7B',
+  laneOchre: '#B3AD87',
+  grassOlive: '#6D7859',
+  grassDark: '#626856',
+  grassScrub: '#858A6A',
   mossOlive: '#5F8A4F',
+  dryStraw: '#A39A78',
   smoke: '#81888A',
   oldBlood: '#33251F',
   darkOlive: '#627F58',
   scrubOlive: '#7D9765',
   roadRut: '#A99073',
+  laneRut: '#949A91',
   roadEdge: '#8C9271',
   wetLoam: '#85745F',
-  water: '#657D8D',
+  siltBank: '#7A7A70',
+  water: '#65797C',
   shallowWater: '#B5AC94',
   waterSheen: '#A8B8B4',
   waterReflection: '#C2CFD1',
@@ -98,7 +111,7 @@ export function planWildGroundPatches(
   if (![area.x, area.z, area.width, area.depth].every(Number.isFinite) || area.width <= 0 || area.depth <= 0) {
     throw new RangeError('Wild ground patches need a finite, non-zero area');
   }
-  const columns = 8, rows = 8, cellWidth = area.width / columns, cellDepth = area.depth / rows;
+  const columns = 12, rows = 12, cellWidth = area.width / columns, cellDepth = area.depth / rows;
   const cellArea = cellWidth * cellDepth, halfDiagonal = Math.hypot(cellWidth, cellDepth) / 2;
   const candidates: { column: number; row: number; center: GroundPatchPoint; score: number }[] = [];
   for (let row = 0; row < rows; row++) for (let column = 0; column < columns; column++) {
@@ -130,31 +143,6 @@ export function planWildGroundPatches(
   const eligibleArea = candidates.length * cellArea;
   const grassArea = patches.reduce((sum, patch) => sum + (patch.kind === 'hollow' ? 0 : patch.area), 0);
   return { patches, eligibleCells: candidates.length, eligibleArea, grassArea };
-}
-
-export interface WaterReflectionProfile { sky: number; glint: number }
-
-function smoothstep(edge0: number, edge1: number, value: number): number {
-  const t = Math.max(0, Math.min(1, (value - edge0) / (edge1 - edge0)));
-  return t * t * (3 - 2 * t);
-}
-
-/** Broad sky reflection toward the map edge and a low-sun glint on the camera-facing shore. */
-export function waterReflectionProfile(x: number, z: number, half: number): WaterReflectionProfile {
-  if (![x, z, half].every(Number.isFinite) || half <= 0) throw new RangeError('Water reflections need finite coordinates and a positive map half-size');
-  const edgeDistance = Math.max(Math.abs(x), Math.abs(z));
-  const extent = half + 18;
-  const depthGradient = smoothstep(-extent, extent, z) * 0.46;
-  const shorelineReflection = smoothstep(half + 1, half + 18, edgeDistance) * 0.1;
-  const sky = 0.03 + depthGradient + shorelineReflection;
-  const lateralWidth = half * 0.62;
-  const frontDistance = z - (half + 8.5);
-  const sunwardLateral = x + half * 0.12;
-  const frontDepth = Math.max(4.6, half * 0.16);
-  const frontGlint = Math.exp(-0.5 * ((sunwardLateral / lateralWidth) ** 2 + (frontDistance / frontDepth) ** 2)) * 0.95;
-  const midWaterGlint = Math.exp(-0.5 * ((x / (half * 0.82)) ** 2 + ((z - half * 0.12) / (half * 0.18)) ** 2)) * 0.6;
-  const glint = Math.max(frontGlint, midWaterGlint);
-  return { sky, glint };
 }
 
 export interface RutPlacement {

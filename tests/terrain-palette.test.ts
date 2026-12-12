@@ -3,9 +3,18 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { MAPS } from '../src/game/maps';
 import { CartoonArt } from '../src/view/cartoon-art';
-import { battleScarCap, capBattleScars, hueDegrees, laneRutSegments, planWildGroundPatches, saturation, value, waterReflectionProfile, WORLD_PALETTE } from '../src/view/terrain-palette';
+import { battleScarCap, capBattleScars, hueDegrees, laneRutSegments, planWildGroundPatches, saturation, value, WORLD_GRADE_BALANCE, WORLD_PALETTE } from '../src/view/terrain-palette';
 
 test('world palette stays muted and visible after the warm grade', () => {
+  assert.deepEqual(WORLD_GRADE_BALANCE, [1.0, 1.22, 1.8]);
+  assert.equal(WORLD_PALETTE.laneOchre, '#B3AD87');
+  assert.equal(WORLD_PALETTE.laneRut, '#949A91');
+  assert.equal(WORLD_PALETTE.dryStraw, '#A39A78');
+  assert.equal(WORLD_PALETTE.water, '#65797C');
+  assert.equal(WORLD_PALETTE.siltBank, '#7A7A70');
+  assert.equal(WORLD_PALETTE.grassOlive, '#6D7859');
+  assert.equal(WORLD_PALETTE.grassDark, '#626856');
+  assert.equal(WORLD_PALETTE.grassScrub, '#858A6A');
   for (const [name, hex] of Object.entries(WORLD_PALETTE)) {
     assert.ok(saturation(hex) < 0.4, `${name} ${hex} is too saturated`);
     if (name !== 'oldBlood') {
@@ -24,19 +33,11 @@ test('world palette stays muted and visible after the warm grade', () => {
   assert.ok(value(WORLD_PALETTE.waterSheen) > value(WORLD_PALETTE.water) + 0.1, 'sky glints remain visible on the water surface');
   assert.ok(hueDegrees(WORLD_PALETTE.mossOlive) >= 90 && hueDegrees(WORLD_PALETTE.mossOlive) <= 130, 'the warm grade needs a greener albedo so moss still reads olive-green');
   assert.ok(hueDegrees(WORLD_PALETTE.darkOlive) >= 90 && hueDegrees(WORLD_PALETTE.darkOlive) <= 130, 'tree canopies stay in the cool green range');
+  assert.ok(hueDegrees(WORLD_PALETTE.grassOlive) < hueDegrees(WORLD_PALETTE.mossOlive), 'walkable olive grass is warmer than the moss skirt');
+  assert.ok(hueDegrees(WORLD_PALETTE.grassDark) < hueDegrees(WORLD_PALETTE.darkOlive), 'walkable dark grass is warmer than the tree olive');
+  assert.ok(hueDegrees(WORLD_PALETTE.grassScrub) < hueDegrees(WORLD_PALETTE.scrubOlive), 'walkable scrub is warmer than the tree scrub');
   assert.ok(hueDegrees(WORLD_PALETTE.water) >= 185 && hueDegrees(WORLD_PALETTE.water) <= 225, 'water stays in a cool, muted slate range');
   assert.ok(hueDegrees(WORLD_PALETTE.water) > hueDegrees(WORLD_PALETTE.mossOlive) + 60, 'water remains cooler than every land surface');
-});
-
-test('water reflection profile places a broad gradient and glints across visible water', () => {
-  const half = 42;
-  const front = waterReflectionProfile(0, half + 8.5, half);
-  const back = waterReflectionProfile(0, -half - 8.5, half);
-  const center = waterReflectionProfile(0, 0, half);
-  assert.ok(front.glint > 0.75, 'the front shoreline receives a visible broad reflection');
-  assert.ok(back.glint < 0.2, 'the glint stays directional instead of washing out the whole sea');
-  assert.ok(center.glint > 0.3, 'a soft mid-water glint remains visible between the land islands');
-  assert.ok(front.sky > back.sky + 0.15, 'the broad sky gradient changes across the water surface');
 });
 
 test('wild ground patches cover 40–60% of eligible non-lane ground', () => {
@@ -71,6 +72,20 @@ test('baked terrain keeps vertex colours enabled in one merged mesh', () => {
   const retainedColors = Array.from(baked.geometry.getAttribute('color').array);
   const expectedColors = [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1];
   assert.ok(retainedColors.every((color, index) => Math.abs(color - expectedColors[index]) < 1e-6), 'the patch colours survive geometry merging');
+  geometry.dispose();
+  art.disposeObject(group);
+});
+
+test('world bakes multiply perceived vertex colours by the grade balance', () => {
+  const art = new CartoonArt(), group = new THREE.Group(), geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 0, 1], 3));
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
+  geometry.setIndex([0, 1, 2]);
+  group.add(new THREE.Mesh(geometry, art.material(WORLD_PALETTE.laneOchre)));
+  art.bake(group, { world: true });
+  const baked = group.children[0] as THREE.Mesh, material = baked.material as THREE.MeshPhongMaterial;
+  assert.ok(material.color.equals(new THREE.Color().setRGB(...WORLD_GRADE_BALANCE)));
+  assert.equal(material.vertexColors, true);
   geometry.dispose();
   art.disposeObject(group);
 });
