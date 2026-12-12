@@ -32,6 +32,14 @@ export function smoothObservedSpeed(previousSpeed: number, observedSpeed: number
   return previous + (observed - previous) * alpha;
 }
 
+/** Decide whether an animation mixer should advance, including its first pose. */
+export function mixerStep(last: number | undefined, now: number, interval: number, maxDelta = 0.1): { update: boolean; delta: number; stamp: number } {
+  if (last === undefined) return { update: true, delta: 0, stamp: now };
+  const delta = Math.min(maxDelta, Math.max(0, now - last));
+  const update = delta >= interval;
+  return { update, delta, stamp: update ? now : last };
+}
+
 export const MIN_LOCOMOTION_TIME_SCALE = 0.1;
 export const MAX_LOCOMOTION_TIME_SCALE = 3;
 /** Match a clip's ground speed at timeScale 1, with guardrails for unusual samples. */
