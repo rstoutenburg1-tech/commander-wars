@@ -99,6 +99,16 @@ function taskModelUrl(data: Record<string, unknown>): string {
   return output.model_url;
 }
 
+function mapAnimationPresets(animations: string[]): Array<{ preset: string; clip: string }> {
+  const presetMap = clipData.tripoPresetToClip as Record<string, string>;
+  return animations.map(preset => {
+    const clip = presetMap[preset];
+    if (!clip && /death/i.test(preset)) throw new Error('Tripo has no death preset; use preset:fall as the stand-in Death_A until D1 brings Mixamo clips.');
+    if (!clip) throw new Error(`Unknown Tripo animation preset "${preset}".`);
+    return { preset, clip };
+  });
+}
+
 async function pollTask(id: string, base: string, headers: HeadersInit, dependencies: TripoRuntimeDependencies): Promise<Record<string, unknown>> {
   const maxPolls = dependencies.maxPolls ?? 900;
   for (let poll = 0; poll < maxPolls; poll++) {
@@ -132,34 +142,6 @@ async function uploadView(
   const payload = await safeJson(response) as { code?: unknown; data?: { file_token?: unknown } };
   if (payload.code !== 0 || typeof payload.data?.file_token !== 'string') throw new TripoOutcomeError('Tripo upload response is missing a file token.', 'bad_body');
   return payload.data.file_token;
-}
-
-function rigCheckFailure(data: Record<string, unknown>): string | undefined {
-  const walk = (value: unknown): string | undefined => {
-    if (!value || typeof value !== 'object') return undefined;
-    if (Array.isArray(value)) {
-      if (value.length) return 'Tripo rig-check returned errors.';
-      return undefined;
-    }
-    const record = value as Record<string, unknown>;
-    for (const key of ['is_riggable', 'isRiggable', 'riggable', 'can_rig', 'canRig', 'success']) {
-      if (record[key] === false) return 'Tripo rig-check says the model is not riggable.';
-    }
-    const status = record.status;
-    if (typeof status === 'string' && ['failed', 'error', 'not_riggable', 'not-riggable'].includes(status.toLowerCase())) {
-      const reason = typeof record.reason === 'string' ? `: ${record.reason}` : '';
-      return `Tripo rig-check failed${reason}.`;
-    }
-    if (record.error) return 'Tripo rig-check returned an error.';
-    if (Array.isArray(record.errors) && record.errors.length) return 'Tripo rig-check returned errors.';
-    if (record.errors && !Array.isArray(record.errors)) return 'Tripo rig-check returned errors.';
-    for (const [key, child] of Object.entries(record)) if (key !== 'errors' && key !== 'error') {
-      const failure = walk(child);
-      if (failure) return failure;
-    }
-    return undefined;
-  };
-  return walk(data);
 }
 
 interface PaidTaskOptions {
@@ -202,12 +184,7 @@ export async function runTripoModel(options: TripoOptions, dependencies: TripoDe
   const animations = options.animations ?? [];
   if (animations.length && !options.rig) throw new Error('Retargeting presets requires --rig.');
   if (animations.length > 5) throw new Error('Tripo accepts at most five retarget presets per task.');
-  const presetMap = clipData.tripoPresetToClip as Record<string, string>;
-  const mappedClips = animations.map(preset => {
-    const clip = presetMap[preset];
-    if (!clip) throw new Error(`Unknown Tripo animation preset "${preset}".`);
-    return { preset, clip };
-  });
+  const mappedClips = mapAnimationPresets(animations);
   const modelOperation = options.singleImage ? 'image-to-model' : 'multiview-to-model';
   const estimatedUsd = MODEL_ESTIMATE + (options.rig ? RIG_ESTIMATE : 0) + animations.length * RETARGET_PER_CLIP_ESTIMATE;
   assertSpendCap(options.spend ?? false, options.maxUsd, options.spend ? MODEL_ESTIMATE : estimatedUsd);
@@ -257,15 +234,19 @@ export async function runTripoModel(options: TripoOptions, dependencies: TripoDe
   if (options.rig) {
     let rigCheck: Record<string, unknown>;
     try {
-      rigCheck = await jsonRequest(`${base}/animations/rig-check`, {
-        method: 'POST', headers: jsonHeaders, body: JSON.stringify({ original_model_task_id: generation.id }),
+      const checkTask = await jsonRequest(`${base}/animations/rig-check`, {
+        method: 'POST', headers: jsonHeaders, body: JSON.stringify({ input: generation.id }),
       }, runtimeDependencies);
+      rigCheck = await pollTask(taskId(checkTask), base, headers, runtimeDependencies);
     } catch (error) {
       const message = error instanceof Error ? error.message : 'request failed';
       throw new Error(`Tripo rig-check failed: ${message}`);
     }
-    const failure = rigCheckFailure(rigCheck);
-    if (failure) throw new Error(failure);
+    const output = rigCheck.output;
+    if (!output || typeof output !== 'object' || typeof (output as Record<string, unknown>).riggable !== 'boolean') {
+      throw new Error('Tripo rig-check returned an unrecognised result; output.riggable must be a boolean.');
+    }
+    if ((output as Record<string, unknown>).riggable !== true) throw new Error('Tripo rig-check says the model is not riggable.');
 
     const rig = await runPaidTask({
       operation: 'rig', estimate: RIG_ESTIMATE, url: `${base}/animations/rig`,
@@ -300,4 +281,75 @@ export async function runTripoModel(options: TripoOptions, dependencies: TripoDe
     teamMaskExpected: true, created_at: timestamp.toISOString(),
   }, null, 2) + '\n');
   return { status: 'saved', entity: options.entity, outputPath, taskIds, estimatedUsd };
+}
+
+export interface TripoRetargetOnlyOptions {
+  entity: string;
+  spend?: boolean;
+  maxUsd?: number;
+  animations?: string[];
+}
+
+export async function runTripoRetargetOnly(
+  options: TripoRetargetOnlyOptions,
+  dependencies: TripoDependencies = {},
+): Promise<TripoResult> {
+  const animations = options.animations ?? [];
+  if (!animations.length) throw new Error('--retarget-only requires --animations <preset,...>.');
+  if (animations.length > 5) throw new Error('Tripo accepts at most five retarget presets per task.');
+  const mappedClips = mapAnimationPresets(animations);
+  const estimatedUsd = animations.length * RETARGET_PER_CLIP_ESTIMATE;
+  assertSpendCap(options.spend ?? false, options.maxUsd, estimatedUsd);
+  if (!options.spend) return { status: 'dry-run', entity: options.entity, estimatedUsd };
+
+  const apiKey = (dependencies.env ?? process.env).TRIPO_API_KEY;
+  if (!apiKey) throw new Error('TRIPO_API_KEY is not set. Set it in the environment before using --spend.');
+  const cwd = dependencies.cwd ?? process.cwd();
+  const files = dependencies.files ?? nodeFs;
+  const now = dependencies.now ?? (() => new Date());
+  const outputDir = path.join(cwd, 'art-src', 'raw', options.entity);
+  const metadataPath = path.join(outputDir, 'model.json');
+  let metadata: Record<string, unknown>;
+  try { metadata = JSON.parse(Buffer.from(await files.readFile(metadataPath)).toString('utf8')) as Record<string, unknown>; }
+  catch { throw new Error(`Could not read saved Tripo metadata for ${options.entity}; rerun art:model with --rig first.`); }
+  const taskIds = Array.isArray(metadata.task_ids) ? metadata.task_ids : [];
+  const rigTaskId = taskIds[1];
+  if (typeof rigTaskId !== 'string' || !rigTaskId) throw new Error(`Saved Tripo metadata for ${options.entity} has no rig task id; rerun art:model with --rig first.`);
+
+  const runtimeDependencies: TripoRuntimeDependencies = {
+    ...dependencies,
+    fetch: dependencies.fetch ?? fetch,
+    sleep: dependencies.sleep ?? (milliseconds => new Promise<void>(resolve => setTimeout(resolve, milliseconds))),
+    now,
+  };
+  const base = (dependencies.baseUrl ?? DEFAULT_BASE_URL).replace(/\/$/, '');
+  const headers = { Authorization: `Bearer ${apiKey}` };
+  const jsonHeaders = { ...headers, 'Content-Type': 'application/json' };
+  const context = { entity: options.entity, cwd, files, maxUsd: options.maxUsd, actualSpent: 0 };
+  let retarget: { id: string; modelUrl: string };
+  try {
+    retarget = await runPaidTask({
+      operation: 'retarget', estimate: estimatedUsd, url: `${base}/animations/retarget`,
+      init: { method: 'POST', headers: jsonHeaders, body: JSON.stringify({ input: rigTaskId, animations, animate_in_place: true, out_format: 'glb' }) },
+    }, context, base, headers, runtimeDependencies);
+  } catch (error) {
+    if (error instanceof Error && /HTTP (?:404|410)/i.test(error.message)) {
+      throw new Error('The saved Tripo rig task is unavailable or expired; Tripo outputs expire after about 7 days. Regenerate and rig the model, then retarget it.');
+    }
+    throw error;
+  }
+
+  const download = await request(retarget.modelUrl, { method: 'GET' }, runtimeDependencies);
+  if (!download.ok) throw new Error(`Tripo model download failed with HTTP ${download.status}.`);
+  const outputPath = path.join(outputDir, `${options.entity}.glb`);
+  await files.writeFile(outputPath, new Uint8Array(await download.arrayBuffer()));
+  const priorClips = Array.isArray(metadata.clips) ? metadata.clips.filter((clip): clip is string => typeof clip === 'string') : [];
+  const priorTaskIds = taskIds.filter((id): id is string => typeof id === 'string');
+  await files.writeFile(metadataPath, JSON.stringify({
+    ...metadata,
+    task_ids: [...priorTaskIds, retarget.id],
+    clips: [...new Set([...priorClips, ...mappedClips.map(item => item.clip)])],
+    updated_at: now().toISOString(),
+  }, null, 2) + '\n');
+  return { status: 'saved', entity: options.entity, outputPath, taskIds: [...priorTaskIds, retarget.id], estimatedUsd };
 }

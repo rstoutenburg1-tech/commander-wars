@@ -5,7 +5,7 @@ import { checkStagedAsset } from './checker.ts';
 import { normalizeImageSize, runImageGeneration } from './gemini.ts';
 import { splitTurnaroundSheet } from './png.ts';
 import { processAsset } from './process.ts';
-import { runTripoModel } from './tripo.ts';
+import { runTripoModel, runTripoRetargetOnly } from './tripo.ts';
 import { ASSET_CLASSES, type AssetClass, type QualityTier } from './lod.ts';
 
 interface ParsedArgs { positionals: string[]; flags: Map<string, string | true> }
@@ -104,15 +104,21 @@ export async function runArtCommand(command: string, values: string[]): Promise<
   if (command === 'model') {
     const entity = requiredPosition(args, '<entity>');
     const animations = flagString(args, 'animations')?.split(',').map(value => value.trim()).filter(Boolean);
-    const result = await runTripoModel({
-      entity, spend: args.flags.has('spend'), maxUsd: Number(flagString(args, 'max-usd')),
-      class: optionalClass(args), tier: optionalTier(args),
-      attackClip: flagString(args, 'attack-clip'),
-      model: flagString(args, 'model'), singleImage: flagString(args, 'single-image'),
-      rig: args.flags.has('rig'), animations,
-      faceLimit: optionalNumber(args, 'face-limit'),
-      smartLowPoly: optionalBoolean(args, 'smart-low-poly'),
-    });
+    const assetClass = optionalClass(args);
+    const tier = optionalTier(args);
+    const spend = args.flags.has('spend');
+    const maxUsd = Number(flagString(args, 'max-usd'));
+    const result = args.flags.has('retarget-only')
+      ? await runTripoRetargetOnly({ entity, spend, maxUsd, animations })
+      : await runTripoModel({
+        entity, spend, maxUsd,
+        class: assetClass, tier,
+        attackClip: flagString(args, 'attack-clip'),
+        model: flagString(args, 'model'), singleImage: flagString(args, 'single-image'),
+        rig: args.flags.has('rig'), animations,
+        faceLimit: optionalNumber(args, 'face-limit'),
+        smartLowPoly: optionalBoolean(args, 'smart-low-poly'),
+      });
     console.log(result.status === 'dry-run'
       ? `Dry run: ${entity}, estimated $${result.estimatedUsd.toFixed(2)}. Add --spend --max-usd <n> to call Tripo.`
       : `Saved ${result.outputPath}.`);
