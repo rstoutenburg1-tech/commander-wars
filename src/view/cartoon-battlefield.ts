@@ -4,7 +4,7 @@ import type { MapDefinition } from '../game/maps';
 import { CartoonArt } from './cartoon-art';
 import { createAssetBuilding, createAssetGate, createAssetTroop, createBoss, createCavalry, poseCavalryRider, syncCavalryMount, type UnitRig } from './cartoon-models';
 import { type RuntimeAssets } from './asset-loader';
-import { animationBlendDuration, animationClip, assetForStructure, assetForKeep, assetForKind, corpseOverflowCount, deathPresentation, HIT_FEEDBACK_DURATION, hitFlashIntensity, HORSE_GAIT_HYSTERESIS, HORSE_GAIT_THRESHOLD, HORSE_MODEL_SCALE, horseAnimationClip, KNOCKBACK_DISTANCE, KNOCKBACK_DURATION, knockbackOffset, locomotionClipDuration, locomotionCyclePhaseRate, locomotionReferenceSpeed, locomotionTimeScale, MAX_CORPSES, QUALITY, selectLocomotionGait, smoothObservedSpeed, type AnimationBlendState, type LocomotionGait } from './graphics';
+import { animationBlendDuration, animationClip, assetForStructure, assetForKeep, assetForKind, corpseOverflowCount, deathPresentation, HIT_FEEDBACK_DURATION, hitFlashIntensity, HORSE_GAIT_HYSTERESIS, HORSE_GAIT_THRESHOLD, HORSE_MODEL_SCALE, horseAnimationClip, KNOCKBACK_DISTANCE, KNOCKBACK_DURATION, knockbackOffset, locomotionClipDuration, locomotionCyclePhaseRate, locomotionReferenceSpeed, locomotionTimeScale, MAX_CORPSES, meleeAnimationTimeAt, meleeAnimationTiming, meleeAttackTimeAt, QUALITY, selectLocomotionGait, smoothObservedSpeed, type AnimationBlendState, type LocomotionGait, type MeleeAnimationTiming } from './graphics';
 import { createCartoonMap } from './cartoon-map';
 import { CartoonEffects, type EffectView } from './cartoon-effects';
 import { freezeStaticObject } from './static-scene';
@@ -19,7 +19,7 @@ import { orbitCameraPosition } from './camera-orbit';
 
 interface UnitView {
   root: THREE.Group; pickCandidates: THREE.Mesh[]; ring: THREE.Mesh; bar: THREE.Group; fill: THREE.Mesh; rig?: UnitRig; state: string; kind: string; label?: THREE.Sprite;
-  lastX: number; lastZ: number; lastTimer: number; lastHp: number; lastAnimTime: number; walkPhase: number; movingUntil: number; attackUntil: number; hitUntil: number; hitStarted: number; knockbackX: number; knockbackZ: number; feedbackMaterials: THREE.MeshStandardMaterial[]; smoothedSpeed: number; gait: LocomotionGait; attackKind?: string;
+  lastX: number; lastZ: number; lastTimer: number; lastHp: number; lastAnimTime: number; walkPhase: number; movingUntil: number; attackStarted: number; attackUntil: number; hitUntil: number; hitStarted: number; knockbackX: number; knockbackZ: number; feedbackMaterials: THREE.MeshStandardMaterial[]; smoothedSpeed: number; gait: LocomotionGait; attackKind?: string;
   aura?: THREE.Group; buffAuras?: { id: string; ring: THREE.Mesh; emblem: THREE.Group }[];
 }
 interface StructureView { root: THREE.Group; model: THREE.Group; pickCandidates: THREE.Mesh[]; ring: THREE.Mesh; level: number; team: number; label: THREE.Sprite; smoke?: THREE.Group }
@@ -498,7 +498,7 @@ export class Battlefield {
       }
     });
     return { root, pickCandidates, ring, bar, fill, rig, state: this.unitState(u, w, gate), kind: u.kind, lastX: u.x, lastZ: u.z, lastTimer: u.attackTimer, lastHp: u.hp,
-      lastAnimTime: w.time, walkPhase: u.id * 1.6, movingUntil: 0, attackUntil: 0, hitUntil: 0, hitStarted: Number.NEGATIVE_INFINITY, knockbackX: 0, knockbackZ: 0,
+      lastAnimTime: w.time, walkPhase: u.id * 1.6, movingUntil: 0, attackStarted: Number.NEGATIVE_INFINITY, attackUntil: 0, hitUntil: 0, hitStarted: Number.NEGATIVE_INFINITY, knockbackX: 0, knockbackZ: 0,
       feedbackMaterials, smoothedSpeed: 0, gait: 'walk', aura, buffAuras, label };
   }
   private createStructure(s: Structure, level: number): StructureView {
@@ -546,7 +546,7 @@ export class Battlefield {
     const runReferenceSpeed = locomotionReferenceSpeed(modelSpec.asset, 'Running_A', modelSpec.scale ?? 1);
     const runDuration = locomotionClipDuration(modelSpec.asset, 'Running_A');
     v.walkPhase += traveled * locomotionCyclePhaseRate(runReferenceSpeed, runDuration);
-    if (u.attackTimer > v.lastTimer + 0.1) v.attackUntil = w.time + (modelSpec.attackDuration ?? 0.36);
+    if (u.attackTimer > v.lastTimer + 0.1) { v.attackStarted = w.time; v.attackUntil = w.time + (modelSpec.attackDuration ?? 0.36); }
     if (u.hp < v.lastHp - 0.01) {
       v.hitStarted = w.time; v.hitUntil = w.time + HIT_FEEDBACK_DURATION;
       let source: Unit | undefined;
@@ -569,11 +569,17 @@ export class Battlefield {
     const attack = showcasePhase >= 0 ? (showcaseAttacking ? 1 : 0) : Math.max(0, (v.attackUntil - w.time) / (modelSpec.attackDuration ?? 0.36));
     const hit = showcasePhase >= 0 ? showcaseHit : w.time < v.hitUntil;
     const selectedClip = animationClip({ moving, attacking: attack > 0, attackKind: v.attackKind, hit, dead: showcaseDead, twoHanded: modelSpec.twoHanded === true, combatStyle: definition.flags.hero ? w.players[u.team].combatStyle : definition.attack.style === 'ranged' ? 'ranged' : 'melee' });
+    const meleeTiming: MeleeAnimationTiming | undefined = attack > 0 && (selectedClip === '1H_Melee_Attack_Chop' || selectedClip === '2H_Melee_Attack_Slice') ? meleeAnimationTiming(u.kind) : undefined;
+    const attackElapsed = showcasePhase >= 0 ? w.time - Math.floor(w.time / 3) * 3 : w.time - v.attackStarted;
     v.root.userData.animationClip = selectedClip;
     const distance = v.root.position.distanceTo(this.camera.position);
     if (rig.mixer && rig.actions) {
       if (rig.activeClip !== selectedClip) {
-        if (blendClip(rig.actions, rig.activeClip, selectedClip, animationBlendDuration(animationBlendState(rig.activeClip ?? 'Idle'), animationBlendState(selectedClip)), showcaseDead)) rig.activeClip = selectedClip;
+        if (blendClip(rig.actions, rig.activeClip, selectedClip, animationBlendDuration(animationBlendState(rig.activeClip ?? 'Idle'), animationBlendState(selectedClip)), showcaseDead || meleeTiming !== undefined)) rig.activeClip = selectedClip;
+      }
+      if (meleeTiming && rig.activeClip === selectedClip) {
+        const action = rig.actions.get(selectedClip);
+        if (action) { action.setEffectiveTimeScale(0); action.time = meleeAnimationTimeAt(attackElapsed, meleeTiming); }
       }
       if (selectedClip === 'Running_A') rig.actions.get(selectedClip)?.setEffectiveTimeScale(locomotionTimeScale(v.smoothedSpeed, runReferenceSpeed));
       const interval = distance > 150 ? (1 / 60) / QUALITY[this.quality].distantAnimationRate : 1 / 60;
@@ -594,7 +600,9 @@ export class Battlefield {
       if (horseDelta >= horseInterval) { rig.horseMixer.update(horseDelta); v.root.userData.lastHorseMixerUpdate = w.time; horseAdvanced = true; }
       if (horseAdvanced) syncCavalryMount(rig);
     }
-    const strike = attack > 0 ? Math.sin((1 - attack) * Math.PI) : 0;
+    const strike = meleeTiming
+      ? Math.sin((meleeAttackTimeAt(attackElapsed, meleeTiming) / meleeTiming.attackDuration) * Math.PI)
+      : attack > 0 ? Math.sin((1 - attack) * Math.PI) : 0;
     rig.body.position.y = moving ? Math.abs(Math.sin(phase)) * (modelSpec.bodyBob ?? 0.13) : Math.sin(w.time * 2 + u.id) * 0.023;
     rig.body.rotation.z = hit ? Math.sin(w.time * 50) * 0.06 : 0;
     rig.head.rotation.y = !moving && !attack ? Math.sin(w.time * 0.9 + u.id) * 0.045 : 0;
@@ -763,7 +771,19 @@ export class Battlefield {
       let v = this.effects.get(e);
       if (!v) {
         v = this.effectArt.create(e); this.scene.add(v.root); this.effects.set(e, v);
-        if (e.source !== undefined && e.kind !== 'impact') { const source = this.views.get(e.source); if (source) { const sourceUnit = w.units.find(u => u.id === e.source), sourceDefinition = sourceUnit && unitDefinition(sourceUnit.kind); source.attackUntil = w.time + (e.kind === 'boss-warning' ? 1 : e.kind === 'boss-smash' ? 1.1 : sourceDefinition?.model.attackDuration ?? 0.36); source.attackKind = e.kind; } }
+        if (e.source !== undefined && e.kind !== 'impact') {
+          const source = this.views.get(e.source);
+          if (source) {
+            const sourceUnit = w.units.find(u => u.id === e.source);
+            const sourceDefinition = sourceUnit && unitDefinition(sourceUnit.kind);
+            const smashTiming = e.kind === 'boss-smash' && sourceUnit ? meleeAnimationTiming(sourceUnit.kind) : undefined;
+            source.attackStarted = smashTiming ? w.time - smashTiming.hitFrame : w.time;
+            source.attackUntil = smashTiming
+              ? w.time + smashTiming.recoveryEndTime - smashTiming.hitFrame
+              : w.time + (e.kind === 'boss-warning' ? 1 : sourceDefinition?.model.attackDuration ?? 0.36);
+            source.attackKind = e.kind;
+          }
+        }
       }
       this.effectArt.update(v, e, w);
     }
