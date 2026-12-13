@@ -33,8 +33,16 @@ A group of structure sites with an owner; a player's home base is their starting
 _Avoid_: Outpost, zone, region
 
 **Map**:
-The layout of one battlefield: its size, bases, lanes, territories, structure sites, gates and obstacles.
+The layout of one battlefield: its size, bases, lanes, territories, structure sites, gates, obstacles, terrain and atmosphere. Distances on a map are in metres, and troops and structures are true to life size.
 _Avoid_: Level, arena
+
+**Terrain**:
+The shape of a map's ground: hills, rivers, fords and cliffs. Cliffs and deep water block movement, and fords and bridges are the crossings; terrain has no other effect on play.
+_Avoid_: Landscape, heightmap (in general speech)
+
+**Atmosphere**:
+A map's look: biome, time of day and weather. It never affects play.
+_Avoid_: Environment, theme, skybox
 
 **Balance**:
 A named set of every gameplay number (unit stats, attacker-versus-defender modifiers, formation, cohesion and aura values, costs and timers) that a match is played with.
