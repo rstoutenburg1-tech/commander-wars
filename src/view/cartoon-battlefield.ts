@@ -4,7 +4,7 @@ import type { MapDefinition } from '../game/maps';
 import { CartoonArt } from './cartoon-art';
 import { createAssetBuilding, createAssetGate, createAssetTroop, createBoss, createCavalry, poseCavalryRider, syncCavalryMount, type UnitRig } from './cartoon-models';
 import { type RuntimeAssets } from './asset-loader';
-import { advanceLargeBattleGrade, animationBlendDuration, type AnimationBlendState, animationClip, assetForKeep, assetForKind, assetForStructure, cameraPointInFrustum, deathPresentation, gradeState, HIT_FEEDBACK_DURATION, hitFlashIntensity, hitIsInsideFront90, HORSE_GAIT_HYSTERESIS, HORSE_GAIT_THRESHOLD, HORSE_MODEL_SCALE, horseAnimationClip, KNOCKBACK_DISTANCE, KNOCKBACK_DURATION, knockbackOffset, lateAfternoonKeyPosition, locomotionClipDuration, locomotionCyclePhaseRate, type LocomotionGait, locomotionReferenceSpeed, locomotionTimeScale, matchStartExposure, meleeAnimationTimeAt, meleeAnimationTiming, type MeleeAnimationTiming, meleeAttackTimeAt, mixerStep, QUALITY, selectLocomotionGait, shadowPolicyForQuality, type ShadowRole, smoothObservedSpeed } from './graphics';
+import { advanceLargeBattleGrade, animationBlendDuration, type AnimationBlendState, animationClip, assetForKeep, assetForKind, assetForStructure, cameraPointInFrustum, deathPresentation, gradeState, HIT_FEEDBACK_DURATION, hitFlashIntensity, hitIsInsideFront90, HORSE_GAIT_HYSTERESIS, HORSE_GAIT_THRESHOLD, HORSE_MODEL_SCALE, horseAnimationClip, KNOCKBACK_DISTANCE, KNOCKBACK_DURATION, knockbackOffset, lateAfternoonKeyPosition, locomotionClipDuration, locomotionCyclePhaseRate, type LocomotionGait, locomotionReferenceSpeed, locomotionTimeScale, matchStartExposure, meleeAnimationTimeAt, meleeAnimationTiming, type MeleeAnimationTiming, meleeAttackTimeAt, mixerStep, QUALITY, selectLocomotionGait, shadowPolicyForQuality, type ShadowRole, smoothObservedSpeed, teamColour } from './graphics';
 import { BattleAtmosphere } from './battle-atmosphere';
 import { applyHeightHaze } from './height-haze';
 import { BattlefieldPostProcessing } from './post-processing';
@@ -947,7 +947,8 @@ export class Battlefield {
           this.structureEffects.startCollapse({ id: deadUnit.id, x: deadUnit.x, z: deadUnit.z, height: collapseHeight!,
             footprintWidth: v.structureFootprintWidth ?? 1, baseY: v.root.position.y,
             startedAt: this.presentationSeconds, duration: collapseDuration!, spanDrop: !!definition.flags.gate,
-            spanAxisX: Math.cos(v.root.rotation.y), spanAxisZ: -Math.sin(v.root.rotation.y) });
+            spanAxisX: Math.cos(v.root.rotation.y), spanAxisZ: -Math.sin(v.root.rotation.y),
+            teamColor: teamColour(deadUnit.team) });
           if (visible && (definition.flags.keep || definition.flags.gate)) this.addScreenShake(0.3, 0.6);
         }
       }

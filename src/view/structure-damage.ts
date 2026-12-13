@@ -1,5 +1,7 @@
 /** Presentation helpers for structure damage, collapse timing and camera shake. */
 export type StructureDamageStage = 'intact' | 'damaged' | 'critical' | 'destroyed';
+export type RubbleTone = 'stone' | 'darkStone' | 'charred' | 'roof';
+export type FlameZone = 'foundation' | 'wall' | 'roof';
 
 export interface ScreenShakeEvent {
   amplitude: number;
@@ -17,7 +19,29 @@ export interface RubblePiece {
   scaleY: number;
   scaleZ: number;
   rotation: number;
+  tiltX: number;
+  tiltZ: number;
+  tone: RubbleTone;
 }
+
+export interface CriticalSmokeSample {
+  rise: number;
+  lean: number;
+  width: number;
+  cardHeight: number;
+  opacity: number;
+}
+
+export interface FlameSlotPlacement {
+  zone: FlameZone;
+  along: number;
+  outward: number;
+  heightFrac: number;
+  widthScale: number;
+  heightScale: number;
+}
+
+const CRITICAL_SMOKE_LEAN_TAN = Math.tan(25 * Math.PI / 180);
 
 /** HP bands use the inclusive integer boundaries from art bible §10. */
 export function structureDamageStage(hpFraction: number): StructureDamageStage {
@@ -35,28 +59,127 @@ export function collapseProgress(elapsed: number, duration: number): number {
   return t * t * (3 - 2 * t);
 }
 
+/** Critical smoke rises to ~2× structure height, leans ~25° downwind, widens and fades. */
+export function criticalSmokeCard(phase: number, height: number): CriticalSmokeSample {
+  const t = Number.isFinite(phase) ? Math.max(0, Math.min(1, phase)) : 0;
+  const safeHeight = Number.isFinite(height) ? Math.max(1, height) : 1;
+  const riseStart = safeHeight * 0.62;
+  const riseEnd = safeHeight * 2.02;
+  const rise = riseStart + t * (riseEnd - riseStart);
+  const lean = (rise - riseStart) * CRITICAL_SMOKE_LEAN_TAN;
+  const width = safeHeight * (0.32 + t * 0.42);
+  const cardHeight = width * 1.15;
+  const opacity = 0.66 * Math.pow(1 - t, 1.35);
+  return { rise, lean, width, cardHeight, opacity };
+}
+
+/** Collapse dust lingers and thins out after the structure finishes sinking. */
+export function collapseDustFadeDuration(spanDrop: boolean): number {
+  return spanDrop ? 0.8 : 2.0;
+}
+
+/** Collapse dust opacity stays dense during the sink and fades smoothly afterward. */
+export function collapseDustOpacity(age: number, duration: number, spanDrop: boolean, lowQuality: boolean): number {
+  if (!Number.isFinite(age) || age < 0 || !Number.isFinite(duration) || duration <= 0) return 0;
+  const fadeDuration = collapseDustFadeDuration(spanDrop);
+  if (age >= duration + fadeDuration) return 0;
+  const peak = (spanDrop ? 0.48 : 0.61) * (lowQuality ? 0.72 : 1);
+  if (age <= duration) return peak;
+  return peak * Math.max(0, 1 - (age - duration) / fadeDuration);
+}
+
+const KEEP_FLAME_SLOTS: readonly FlameSlotPlacement[] = [
+  { zone: 'foundation', along: -0.18, outward: 0.44, heightFrac: 0.12, widthScale: 0.24, heightScale: 0.36 },
+  { zone: 'wall', along: 0.22, outward: 0.40, heightFrac: 0.42, widthScale: 0.20, heightScale: 0.32 },
+  { zone: 'roof', along: -0.06, outward: 0.18, heightFrac: 0.72, widthScale: 0.24, heightScale: 0.38 },
+  { zone: 'wall', along: -0.27, outward: 0.38, heightFrac: 0.34, widthScale: 0.18, heightScale: 0.28 },
+  { zone: 'roof', along: 0.18, outward: -0.04, heightFrac: 0.78, widthScale: 0.22, heightScale: 0.35 },
+];
+
+const GATE_FLAME_SLOTS: readonly FlameSlotPlacement[] = [
+  { zone: 'foundation', along: -0.34, outward: 0.12, heightFrac: 0.18, widthScale: 0.28, heightScale: 0.44 },
+  { zone: 'wall', along: 0.04, outward: 0.12, heightFrac: 0.48, widthScale: 0.26, heightScale: 0.42 },
+  { zone: 'roof', along: 0.35, outward: 0.10, heightFrac: 0.66, widthScale: 0.28, heightScale: 0.45 },
+  { zone: 'wall', along: -0.16, outward: 0.12, heightFrac: 0.38, widthScale: 0.24, heightScale: 0.38 },
+  { zone: 'roof', along: 0.20, outward: 0.10, heightFrac: 0.58, widthScale: 0.26, heightScale: 0.42 },
+];
+
+/** Select 3–5 flame anchor spots across foundation, wall breaches and roofline. */
+export function flameSlotPlacements(isGate: boolean, count: number): FlameSlotPlacement[] {
+  const limit = Number.isFinite(count) ? Math.max(0, Math.min(5, Math.floor(count))) : 0;
+  return (isGate ? GATE_FLAME_SLOTS : KEEP_FLAME_SLOTS).slice(0, limit).map(slot => ({ ...slot }));
+}
+
+const MOUND_BLOCKS: readonly {
+  rx: number; rz: number; sx: number; sy: number; sz: number; rot: number; tx: number; tz: number; tone: RubbleTone;
+}[] = [
+  // Big broken masonry blocks forming an uneven low ruin pile (max top ~1.84)
+  { rx: -0.11, rz: 0.06, sx: 0.145, sy: 1.04, sz: 0.12, rot: 0.38, tx: 0.12, tz: -0.08, tone: 'darkStone' },
+  { rx: 0.12, rz: -0.05, sx: 0.13, sy: 1.18, sz: 0.11, rot: 1.15, tx: -0.14, tz: 0.1, tone: 'charred' },
+  { rx: -0.02, rz: -0.13, sx: 0.15, sy: 0.88, sz: 0.1, rot: 2.05, tx: 0.09, tz: 0.14, tone: 'stone' },
+  { rx: 0.04, rz: 0.14, sx: 0.12, sy: 0.96, sz: 0.11, rot: 2.84, tx: -0.1, tz: -0.12, tone: 'darkStone' },
+  // Medium slabs, charred timbers/blocks, and roof-colour shards
+  { rx: -0.24, rz: -0.08, sx: 0.1, sy: 0.62, sz: 0.085, rot: 0.72, tx: 0.22, tz: 0.15, tone: 'darkStone' },
+  { rx: 0.23, rz: 0.1, sx: 0.095, sy: 0.68, sz: 0.08, rot: 1.88, tx: -0.18, tz: 0.2, tone: 'stone' },
+  { rx: -0.15, rz: 0.22, sx: 0.105, sy: 0.44, sz: 0.07, rot: 2.52, tx: 0.28, tz: -0.16, tone: 'roof' },
+  { rx: 0.17, rz: -0.21, sx: 0.09, sy: 0.56, sz: 0.075, rot: 0.44, tx: -0.24, tz: -0.2, tone: 'charred' },
+  { rx: 0.01, rz: 0.01, sx: 0.105, sy: 0.72, sz: 0.09, rot: 1.42, tx: 0.16, tz: 0.22, tone: 'charred' },
+  { rx: -0.25, rz: 0.15, sx: 0.08, sy: 0.48, sz: 0.07, rot: 2.95, tx: -0.15, tz: 0.26, tone: 'stone' },
+  { rx: 0.26, rz: -0.12, sx: 0.085, sy: 0.4, sz: 0.065, rot: 1.04, tx: 0.31, tz: 0.11, tone: 'roof' },
+  { rx: -0.08, rz: -0.26, sx: 0.09, sy: 0.52, sz: 0.075, rot: 2.21, tx: -0.2, tz: -0.14, tone: 'darkStone' },
+  // Many small scattered stones and shards around the perimeter
+  { rx: -0.39, rz: 0.02, sx: 0.048, sy: 0.28, sz: 0.042, rot: 0.52, tx: 0.3, tz: 0.18, tone: 'darkStone' },
+  { rx: 0.39, rz: -0.03, sx: 0.046, sy: 0.26, sz: 0.04, rot: 1.71, tx: -0.28, tz: -0.22, tone: 'stone' },
+  { rx: -0.32, rz: -0.24, sx: 0.044, sy: 0.24, sz: 0.038, rot: 2.34, tx: 0.24, tz: -0.3, tone: 'charred' },
+  { rx: 0.31, rz: 0.23, sx: 0.05, sy: 0.3, sz: 0.044, rot: 0.91, tx: -0.34, tz: 0.12, tone: 'darkStone' },
+  { rx: -0.06, rz: 0.35, sx: 0.042, sy: 0.22, sz: 0.036, rot: 2.75, tx: 0.18, tz: 0.29, tone: 'stone' },
+  { rx: 0.09, rz: -0.36, sx: 0.04, sy: 0.2, sz: 0.035, rot: 1.28, tx: -0.22, tz: 0.25, tone: 'roof' },
+  { rx: -0.29, rz: 0.28, sx: 0.036, sy: 0.19, sz: 0.034, rot: 0.17, tx: 0.36, tz: -0.14, tone: 'charred' },
+  { rx: 0.28, rz: -0.29, sx: 0.038, sy: 0.21, sz: 0.032, rot: 2.08, tx: -0.16, tz: -0.33, tone: 'darkStone' },
+  { rx: -0.18, rz: -0.33, sx: 0.035, sy: 0.18, sz: 0.032, rot: 1.56, tx: 0.27, tz: 0.21, tone: 'stone' },
+  { rx: 0.19, rz: 0.32, sx: 0.036, sy: 0.2, sz: 0.031, rot: 2.63, tx: -0.29, tz: 0.19, tone: 'charred' },
+  { rx: -0.35, rz: -0.12, sx: 0.033, sy: 0.17, sz: 0.03, rot: 0.88, tx: 0.21, tz: -0.26, tone: 'stone' },
+  { rx: 0.34, rz: 0.11, sx: 0.034, sy: 0.18, sz: 0.03, rot: 2.47, tx: -0.25, tz: 0.24, tone: 'darkStone' },
+];
+
 /** Deterministic local rubble layout, shared by rendering and its footprint/height checks. */
 export function structureRubbleLayout(footprintWidth: number, shape: 'mound' | 'span'): RubblePiece[] {
   const width = Number.isFinite(footprintWidth) ? Math.max(1, footprintWidth) : 1;
   if (shape === 'span') {
-    const count = 11, spacing = width / (count - 1);
+    const count = 18, spacing = width / (count - 1);
+    const tones: readonly RubbleTone[] = ['darkStone', 'stone', 'charred', 'darkStone', 'roof', 'stone', 'charred', 'darkStone', 'stone'];
     return Array.from({ length: count }, (_, index) => {
-      const scaleY = 0.14 + (index % 3) * 0.02;
+      const large = index % 3 === 0 || index === count - 1;
+      const scaleY = large ? 0.14 + (index % 2) * 0.025 : 0.085 + (index % 3) * 0.015;
+      const scaleX = large ? spacing * 0.66 : spacing * 0.28 + (index % 2) * 0.08;
+      const scaleZ = large ? 0.42 + (index % 2) * 0.14 : 0.22 + (index % 3) * 0.05;
+      const staggerZ = ((index % 5) - 2) * 0.14;
       return {
-        x: -width / 2 + index * spacing, y: scaleY * 0.4, z: index % 2 ? 0.12 : -0.12,
-        scaleX: spacing * 0.57, scaleY, scaleZ: 0.34 + (index % 2) * 0.12, rotation: index * 0.31,
+        x: -width / 2 + index * spacing,
+        y: scaleY * 0.42,
+        z: staggerZ,
+        scaleX,
+        scaleY,
+        scaleZ,
+        rotation: index * 0.67 + 0.18,
+        tiltX: ((index % 3) - 1) * 0.16,
+        tiltZ: (((index + 1) % 3) - 1) * 0.14,
+        tone: tones[index % tones.length],
       };
     });
   }
-  return Array.from({ length: 13 }, (_, index) => {
-    if (index === 0) return { x: 0, y: 0.72, z: 0, scaleX: width * 0.16, scaleY: 1.5, scaleZ: width * 0.15, rotation: 0.2 };
-    const angle = (index - 1) * Math.PI * 2 / 12;
-    const scaleY = 0.72 + ((index * 3) % 5) * 0.13;
-    return {
-      x: Math.cos(angle) * width * 0.21, y: scaleY * 0.48, z: Math.sin(angle) * width * 0.21,
-      scaleX: width * 0.17, scaleY, scaleZ: width * 0.15, rotation: angle + index * 0.11,
-    };
-  });
+  return MOUND_BLOCKS.map(block => ({
+    x: block.rx * width,
+    y: block.sy * 0.44,
+    z: block.rz * width,
+    scaleX: block.sx * width,
+    scaleY: block.sy,
+    scaleZ: block.sz * width,
+    rotation: block.rot,
+    tiltX: block.tx,
+    tiltZ: block.tz,
+    tone: block.tone,
+  }));
 }
 
 function shakeEnvelope(event: ScreenShakeEvent, now: number): { age: number; amplitude: number } | undefined {
@@ -87,4 +210,3 @@ export function screenShakeOffset(events: readonly ScreenShakeEvent[], now: numb
   if (magnitude > limit && magnitude > 0) { const scale = limit / magnitude; x *= scale; z *= scale; }
   return { x, z };
 }
-

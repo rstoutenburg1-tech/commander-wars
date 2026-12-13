@@ -1,6 +1,16 @@
 import * as THREE from 'three';
 import { cameraPointInFrustum, combatVfxCaps, type GraphicsQuality } from './graphics';
-import { structureDamageStage, structureRubbleLayout, type RubblePiece, type StructureDamageStage } from './structure-damage';
+import {
+  collapseDustFadeDuration,
+  collapseDustOpacity,
+  criticalSmokeCard,
+  flameSlotPlacements,
+  structureDamageStage,
+  structureRubbleLayout,
+  type RubblePiece,
+  type RubbleTone,
+  type StructureDamageStage,
+} from './structure-damage';
 import { WORLD_PALETTE as W } from './terrain-palette';
 
 export interface StructureDamageAnchor {
@@ -27,6 +37,7 @@ export interface StructureCollapseEvent {
   spanDrop: boolean;
   spanAxisX: number;
   spanAxisZ: number;
+  teamColor?: string;
   rubbleAdded?: boolean;
 }
 
@@ -38,6 +49,7 @@ interface RubbleSite {
   spanDrop: boolean;
   spanAxisX: number;
   spanAxisZ: number;
+  teamColor?: string;
   pieces: RubblePiece[];
 }
 interface Batch { mesh: THREE.InstancedMesh; capacity: number }
@@ -46,32 +58,158 @@ const MAX_RUBBLE_SITES = 32;
 const MAX_SMOKE_CARDS = combatVfxCaps('high').smokeCards;
 const MAX_EMBERS = combatVfxCaps('high').embers;
 const MAX_FIRE_CARDS = 40;
-const MAX_RUBBLE_PIECES = 13;
+const MAX_RUBBLE_PIECES = 24;
 
-function createBatch(scene: THREE.Scene, name: string, geometry: THREE.BufferGeometry, capacity: number, softEdges = false): Batch {
+function fallbackPixelTexture(): THREE.DataTexture {
+  const texture = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+/** Soft multi-wisp smoke card texture following battle-atmosphere's radial wisp pattern. */
+function createSmokeCardTexture(): THREE.Texture {
+  if (typeof document === 'undefined') return fallbackPixelTexture();
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 128;
+  const context = canvas.getContext('2d');
+  if (!context) return fallbackPixelTexture();
+  const wisps: readonly [number, number, number, number][] = [
+    [54, 58, 44, 0.85], [76, 48, 36, 0.72], [66, 78, 36, 0.7],
+    [38, 76, 28, 0.52], [90, 72, 26, 0.48], [62, 34, 24, 0.44],
+  ];
+  for (const [x, y, radius, alpha] of wisps) {
+    const gradient = context.createRadialGradient(x, y, 1, x, y, radius);
+    gradient.addColorStop(0, `rgba(255,255,255,${alpha * 0.78})`);
+    gradient.addColorStop(0.4, `rgba(255,255,255,${alpha * 0.52})`);
+    gradient.addColorStop(0.75, `rgba(255,255,255,${alpha * 0.18})`);
+    gradient.addColorStop(1, 'rgba(255,255,255,0)');
+    context.fillStyle = gradient;
+    context.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+/** Procedural teardrop flame card with a bright yellow-white core and Ember edge. */
+function createFlameCardTexture(): THREE.Texture {
+  if (typeof document === 'undefined') return fallbackPixelTexture();
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 128;
+  const context = canvas.getContext('2d');
+  if (!context) return fallbackPixelTexture();
+
+  const halo = context.createRadialGradient(64, 82, 4, 64, 78, 56);
+  halo.addColorStop(0, 'rgba(255, 136, 42, 0.62)');
+  halo.addColorStop(0.45, 'rgba(224, 112, 42, 0.34)');
+  halo.addColorStop(0.8, 'rgba(180, 62, 16, 0.08)');
+  halo.addColorStop(1, 'rgba(180, 62, 16, 0)');
+  context.fillStyle = halo;
+  context.fillRect(0, 0, 128, 128);
+
+  const body = context.createLinearGradient(64, 114, 64, 12);
+  body.addColorStop(0, 'rgba(224, 112, 42, 0.92)');
+  body.addColorStop(0.35, 'rgba(245, 130, 44, 0.85)');
+  body.addColorStop(0.72, 'rgba(224, 112, 42, 0.45)');
+  body.addColorStop(1, 'rgba(180, 56, 12, 0)');
+  context.fillStyle = body;
+  context.beginPath();
+  context.moveTo(64, 114);
+  context.bezierCurveTo(28, 112, 24, 76, 42, 50);
+  context.bezierCurveTo(48, 40, 54, 24, 62, 12);
+  context.bezierCurveTo(68, 26, 80, 40, 88, 56);
+  context.bezierCurveTo(104, 80, 96, 112, 64, 114);
+  context.fill();
+
+  const tongue = context.createRadialGradient(54, 74, 2, 56, 66, 34);
+  tongue.addColorStop(0, 'rgba(255, 200, 90, 0.82)');
+  tongue.addColorStop(0.55, 'rgba(224, 112, 42, 0.42)');
+  tongue.addColorStop(1, 'rgba(224, 112, 42, 0)');
+  context.fillStyle = tongue;
+  context.beginPath();
+  context.moveTo(56, 108);
+  context.bezierCurveTo(32, 98, 34, 68, 52, 34);
+  context.bezierCurveTo(64, 54, 78, 76, 66, 106);
+  context.fill();
+
+  const core = context.createRadialGradient(64, 86, 2, 64, 76, 30);
+  core.addColorStop(0, 'rgba(255, 252, 224, 1)');
+  core.addColorStop(0.35, 'rgba(255, 224, 122, 0.88)');
+  core.addColorStop(0.72, 'rgba(255, 146, 48, 0.36)');
+  core.addColorStop(1, 'rgba(224, 112, 42, 0)');
+  context.fillStyle = core;
+  context.beginPath();
+  context.moveTo(64, 106);
+  context.bezierCurveTo(44, 102, 46, 76, 62, 46);
+  context.bezierCurveTo(80, 74, 84, 102, 64, 106);
+  context.fill();
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+/** Angular broken stone geometry with shared vertices perturbed together so it stays watertight. */
+function makeRubbleStoneGeometry(): THREE.BufferGeometry {
+  const geometry = new THREE.DodecahedronGeometry(1, 0);
+  const positions = geometry.getAttribute('position');
+  const factors = new Map<string, number>();
+  for (let i = 0; i < positions.count; i++) {
+    const x = positions.getX(i), y = positions.getY(i), z = positions.getZ(i);
+    const key = `${Math.round(x * 1000)},${Math.round(y * 1000)},${Math.round(z * 1000)}`;
+    let factor = factors.get(key);
+    if (factor === undefined) {
+      const hash = Math.abs(Math.sin(x * 12.9898 + y * 78.233 + z * 37.719) * 43758.5453) % 1;
+      factor = 0.76 + hash * 0.24;
+      factors.set(key, factor);
+    }
+    positions.setXYZ(i, x * factor, y * factor, z * factor);
+  }
+  positions.needsUpdate = true;
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+function createVfxBatch(
+  scene: THREE.Scene,
+  name: string,
+  geometry: THREE.BufferGeometry,
+  capacity: number,
+  options: { map?: THREE.Texture; additive?: boolean } = {},
+): Batch {
   const vertexCount = geometry.getAttribute('position').count;
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(vertexCount * 3).fill(1), 3));
   const alpha = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1);
   geometry.setAttribute('instanceOpacity', alpha);
   const material = new THREE.MeshBasicMaterial({
-    color: 0xffffff, vertexColors: true, transparent: true, depthWrite: false,
-    side: THREE.DoubleSide, toneMapped: false,
+    color: 0xffffff,
+    map: options.map,
+    vertexColors: true,
+    transparent: true,
+    blending: options.additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    toneMapped: false,
   });
   material.onBeforeCompile = shader => {
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float instanceOpacity;\nvarying float vInstanceOpacity;\nvarying vec2 vDustPosition;')
-      .replace('#include <color_vertex>', '#include <color_vertex>\nvInstanceOpacity = instanceOpacity;' + (softEdges ? '\nvDustPosition = position.xy;' : ''));
+      .replace('#include <common>', '#include <common>\nattribute float instanceOpacity;\nvarying float vInstanceOpacity;')
+      .replace('#include <color_vertex>', '#include <color_vertex>\nvInstanceOpacity = instanceOpacity;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vInstanceOpacity;\nvarying vec2 vDustPosition;')
-      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= vInstanceOpacity;' + (softEdges ? '\nfloat dustEdge = 1.0 - smoothstep(0.08, 0.5, length(vDustPosition));\ndiffuseColor.a *= dustEdge;' : ''));
+      .replace('#include <common>', '#include <common>\nvarying float vInstanceOpacity;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= vInstanceOpacity;');
   };
-  material.customProgramCacheKey = () => 'cw-structure-vfx-v2-' + (softEdges ? 'soft' : 'solid');
+  material.customProgramCacheKey = () => 'cw-structure-vfx-v3-' + (options.additive ? 'add' : 'norm') + (options.map ? '-tex' : '');
   const mesh = new THREE.InstancedMesh(geometry, material, capacity);
   mesh.name = 'pooled_structure_' + name;
   mesh.count = 0;
   mesh.frustumCulled = false;
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   alpha.setUsage(THREE.DynamicDrawUsage);
+  mesh.setColorAt(0, new THREE.Color('#ffffff'));
   mesh.castShadow = false;
   mesh.receiveShadow = false;
   mesh.userData.pickable = false;
@@ -79,17 +217,30 @@ function createBatch(scene: THREE.Scene, name: string, geometry: THREE.BufferGeo
   return { mesh, capacity };
 }
 
-function makeFlameGeometry() {
-  const shape = new THREE.Shape();
-  shape.moveTo(-0.48, 0);
-  shape.bezierCurveTo(-0.58, 0.22, -0.26, 0.58, 0, 1);
-  shape.bezierCurveTo(0.15, 0.68, 0.55, 0.3, 0.48, 0);
-  shape.bezierCurveTo(0.3, -0.08, -0.3, -0.08, -0.48, 0);
-  return new THREE.ShapeGeometry(shape, 5);
+function createRubbleBatch(scene: THREE.Scene, capacity: number): Batch {
+  const geometry = makeRubbleStoneGeometry();
+  const material = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.92,
+    metalness: 0.04,
+  });
+  const mesh = new THREE.InstancedMesh(geometry, material, capacity);
+  mesh.name = 'pooled_structure_rubble';
+  mesh.count = 0;
+  mesh.frustumCulled = false;
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mesh.setColorAt(0, new THREE.Color(W.ashStone));
+  mesh.castShadow = false;
+  mesh.receiveShadow = true;
+  mesh.userData.pickable = false;
+  scene.add(mesh);
+  return { mesh, capacity };
 }
 
 /** Structure VFX use bounded instanced pools sized from each model's measured bounds. */
 export class StructureEffects {
+  private readonly smokeTexture: THREE.Texture;
+  private readonly flameTexture: THREE.Texture;
   private readonly smoke: Batch;
   private readonly fire: Batch;
   private readonly embers: Batch;
@@ -97,10 +248,14 @@ export class StructureEffects {
   private readonly cameraFacing = new THREE.Object3D();
   private readonly solidDummy = new THREE.Object3D();
   private readonly smokeColor = new THREE.Color(W.smoke);
-  private readonly darkSmokeColor = new THREE.Color('#686F72');
-  private readonly emberColor = new THREE.Color('#FF7A1F');
-  private readonly stoneColor = new THREE.Color(W.ashStone);
-  private readonly shadedStoneColor = new THREE.Color(W.stoneShade);
+  private readonly darkSmokeColor = new THREE.Color('#4a4540');
+  private readonly flameTint = new THREE.Color('#ffffff');
+  private readonly emberColor = new THREE.Color('#E0702A');
+  private readonly hotEmberColor = new THREE.Color('#FFD166');
+  private readonly stoneColor = new THREE.Color('#78736A');
+  private readonly darkStoneColor = new THREE.Color('#58544C');
+  private readonly charredStoneColor = new THREE.Color('#282421');
+  private readonly scratchColor = new THREE.Color();
   private readonly projected = new THREE.Vector3();
   private readonly collapseEvents: StructureCollapseEvent[] = [];
   private rubbleSites: RubbleSite[] = [];
@@ -108,12 +263,17 @@ export class StructureEffects {
   private emberLimit = combatVfxCaps('medium').embers;
   private fireLimit = 24;
   private quality: GraphicsQuality = 'medium';
+  private currentCamera?: THREE.Camera;
 
   constructor(scene: THREE.Scene) {
-    this.smoke = createBatch(scene, 'smoke', new THREE.PlaneGeometry(1, 1), MAX_SMOKE_CARDS, true);
-    this.fire = createBatch(scene, 'fire', makeFlameGeometry(), MAX_FIRE_CARDS);
-    this.embers = createBatch(scene, 'embers', new THREE.OctahedronGeometry(0.5, 0), MAX_EMBERS);
-    this.rubble = createBatch(scene, 'rubble', new THREE.DodecahedronGeometry(1, 0), MAX_RUBBLE_SITES * MAX_RUBBLE_PIECES);
+    this.smokeTexture = createSmokeCardTexture();
+    this.flameTexture = createFlameCardTexture();
+    const flameGeometry = new THREE.PlaneGeometry(1, 1);
+    flameGeometry.translate(0, 0.36, 0);
+    this.smoke = createVfxBatch(scene, 'smoke', new THREE.PlaneGeometry(1, 1), MAX_SMOKE_CARDS, { map: this.smokeTexture });
+    this.fire = createVfxBatch(scene, 'fire', flameGeometry, MAX_FIRE_CARDS, { map: this.flameTexture, additive: true });
+    this.embers = createVfxBatch(scene, 'embers', new THREE.OctahedronGeometry(0.5, 0), MAX_EMBERS);
+    this.rubble = createRubbleBatch(scene, MAX_RUBBLE_SITES * MAX_RUBBLE_PIECES);
     this.smoke.mesh.renderOrder = 1;
     this.fire.mesh.renderOrder = 2;
     this.embers.mesh.renderOrder = 3;
@@ -159,16 +319,16 @@ export class StructureEffects {
         event.rubbleAdded = true;
         this.addRubble({
           id: event.id, x: event.x, z: event.z, baseY: event.baseY, spanDrop: event.spanDrop,
-          spanAxisX: event.spanAxisX, spanAxisZ: event.spanAxisZ,
+          spanAxisX: event.spanAxisX, spanAxisZ: event.spanAxisZ, teamColor: event.teamColor,
           pieces: structureRubbleLayout(event.footprintWidth, event.spanDrop ? 'span' : 'mound'),
         });
       }
-      const dustLifetime = event.duration + (event.spanDrop ? 0.4 : 1.1);
+      const dustLifetime = event.duration + collapseDustFadeDuration(event.spanDrop);
       if (age >= dustLifetime) continue;
       activeCollapses.push(event);
       this.projected.set(event.x, event.baseY + (event.spanDrop ? 0.8 : event.height), event.z).project(camera);
       if (cameraPointInFrustum(this.projected.x, this.projected.y, this.projected.z)) {
-        smokeCount = this.writeDustColumn(event, age, smokeCount, camera);
+        smokeCount = this.writeDustColumn(event, age, smokeCount);
       }
     }
     this.collapseEvents.splice(0, this.collapseEvents.length, ...activeCollapses);
@@ -182,26 +342,41 @@ export class StructureEffects {
       if (!cameraPointInFrustum(this.projected.x, this.projected.y, this.projected.z)) continue;
       const isGate = target.spanAxisX !== undefined || target.spanAxisZ !== undefined;
       const low = this.quality === 'low';
-      const wantedCards = stage === 'damaged' ? (isGate ? (low ? 4 : 8) : (low ? 2 : 5))
-        : (isGate ? (low ? 5 : 10) : (low ? 4 : 9));
-      const cards = Math.min(wantedCards, this.smokeLimit - smokeCount);
-      for (let card = 0; card < cards; card++) {
-        const phase = (now * (stage === 'critical' ? 0.19 : 0.12) + target.id * 0.071 + card / wantedCards) % 1;
-        const riseTop = stage === 'critical' ? target.height * 2 : target.height * 1.6;
-        const riseStart = target.height * 0.78;
-        const rise = riseStart + phase * Math.max(0, riseTop - riseStart);
-        const lean = stage === 'critical' ? phase * target.height * 0.48 : phase * target.height * 0.12;
-        const cluster = isGate ? (card < Math.ceil(wantedCards / 2) ? -0.29 : 0.29) * target.footprintWidth : 0;
-        const along = isGate ? (phase - 0.5) * target.footprintWidth * 0.16 : (phase - 0.5) * target.footprintWidth * 0.13;
+      if (stage === 'damaged') {
+        const wantedCards = isGate ? (low ? 4 : 8) : (low ? 2 : 5);
+        const cards = Math.min(wantedCards, this.smokeLimit - smokeCount);
         const axisX = target.spanAxisX ?? 1, axisZ = target.spanAxisZ ?? 0;
-        const x = target.x + axisX * (cluster + along) + lean;
-        const z = target.z + axisZ * (cluster + along);
-        const thin = stage === 'damaged';
-        const width = target.height * (thin ? (low ? 0.1 : 0.14) : (low ? 0.12 + phase * 0.05 : 0.2 + phase * 0.1));
-        const opacity = low ? (thin ? 0.28 : 0.39) : (thin ? 0.4 : 0.5);
-        this.writeSmoke(smokeCount++, x, target.baseY + rise, z, width, width * (thin ? 1.8 : 2.1), opacity * (0.88 + 0.12 * Math.sin(now * 1.7 + card)), thin ? this.smokeColor : this.darkSmokeColor);
-      }
-      if (stage === 'critical') {
+        for (let card = 0; card < cards; card++) {
+          const phase = (now * 0.12 + target.id * 0.071 + card / wantedCards) % 1;
+          const riseStart = target.height * 0.78;
+          const rise = riseStart + phase * (target.height * 1.6 - riseStart);
+          const lean = phase * target.height * 0.12;
+          const cluster = isGate ? (card < Math.ceil(wantedCards / 2) ? -0.29 : 0.29) * target.footprintWidth : 0;
+          const along = isGate ? (phase - 0.5) * target.footprintWidth * 0.16 : (phase - 0.5) * target.footprintWidth * 0.13;
+          const x = target.x + axisX * (cluster + along) + lean;
+          const z = target.z + axisZ * (cluster + along);
+          const width = target.height * (low ? 0.12 : 0.16);
+          const opacity = (low ? 0.28 : 0.4) * (1 - phase * 0.65);
+          this.writeSmoke(smokeCount++, x, target.baseY + rise, z, width, width * 1.75, opacity, this.smokeColor, 0);
+        }
+      } else {
+        const wantedCards = isGate ? (low ? 6 : 10) : (low ? 5 : 9);
+        const cards = Math.min(wantedCards, this.smokeLimit - smokeCount);
+        const axisX = target.spanAxisX ?? 1, axisZ = target.spanAxisZ ?? 0;
+        for (let card = 0; card < cards; card++) {
+          const phase = (now * 0.21 + target.id * 0.071 + card / wantedCards) % 1;
+          const sample = criticalSmokeCard(phase, target.height);
+          const cluster = isGate ? ((card % 3) - 1) * 0.3 * target.footprintWidth : 0;
+          const along = (Math.sin(card * 2.3 + phase * 4) * 0.06) * target.footprintWidth;
+          const x = target.x + axisX * (cluster + along) + sample.lean * 0.92;
+          const z = target.z + axisZ * (cluster + along) + sample.lean * 0.39;
+          const scale = low ? 0.72 : 1;
+          const width = (isGate ? Math.max(sample.width, target.height * 0.36) : sample.width) * scale;
+          const cardHeight = sample.cardHeight * scale;
+          const opacity = sample.opacity * scale * (0.9 + 0.1 * Math.sin(now * 2.1 + card));
+          const spin = (card % 2 ? 1 : -1) * (0.18 + phase * 0.35);
+          this.writeSmoke(smokeCount++, x, target.baseY + sample.rise, z, width, cardHeight, opacity, this.darkSmokeColor, spin);
+        }
         fireCount = this.writeFlames(target, now, fireCount, camera);
         emberCount = this.writeEmbers(target, now, emberCount);
       }
@@ -210,42 +385,59 @@ export class StructureEffects {
     this.smoke.mesh.count = smokeCount;
     this.fire.mesh.count = fireCount;
     this.embers.mesh.count = emberCount;
-    this.markBatchUpdated(this.smoke);
-    this.markBatchUpdated(this.fire);
-    this.markBatchUpdated(this.embers);
+    this.markBatchUpdated(this.smoke, true);
+    this.markBatchUpdated(this.fire, true);
+    this.markBatchUpdated(this.embers, true);
     this.writeRubble();
   }
 
-  private writeDustColumn(event: StructureCollapseEvent, age: number, count: number, camera: THREE.Camera) {
-    const desiredLayers = this.quality === 'low' ? 6 : 10;
+  private writeDustColumn(event: StructureCollapseEvent, age: number, count: number) {
+    const low = this.quality === 'low';
+    const desiredLayers = event.spanDrop ? (low ? 6 : 10) : (low ? 7 : 12);
     const layers = Math.min(desiredLayers, this.smokeLimit - count);
     if (layers <= 0) return count;
     const progress = Math.max(0, Math.min(1, age / event.duration));
-    const postCollapse = Math.max(0, age - event.duration);
-    const fade = age <= event.duration ? 1 : Math.max(0, 1 - postCollapse / (event.spanDrop ? 0.4 : 1.1));
+    const baseOpacity = collapseDustOpacity(age, event.duration, event.spanDrop, low);
+    if (baseOpacity <= 0) return count;
     const riseHeight = event.spanDrop ? Math.min(1.5, event.height * 0.25) : event.height * 2;
-    const axisX = Math.hypot(event.spanAxisX, event.spanAxisZ) > 0.001 ? event.spanAxisX : 1;
-    const axisZ = Math.hypot(event.spanAxisX, event.spanAxisZ) > 0.001 ? event.spanAxisZ : 0;
+    const axisLength = Math.hypot(event.spanAxisX, event.spanAxisZ);
+    const axisX = axisLength > 0.001 ? event.spanAxisX / axisLength : 1;
+    const axisZ = axisLength > 0.001 ? event.spanAxisZ / axisLength : 0;
+    const lowScale = low ? 0.74 : 1;
     for (let index = 0; index < layers && count < this.smokeLimit; index++) {
-      const fraction = (index + 1) / layers;
-      const rise = event.spanDrop ? Math.min(riseHeight, progress * riseHeight * (0.45 + fraction * 0.55))
-        : progress * riseHeight * fraction;
-      const spread = event.spanDrop ? (fraction - 0.5) * event.footprintWidth * 0.94 : 0;
-      const jitter = Math.sin(age * 2.1 + index * 2.7) * (event.spanDrop ? 0.25 : event.footprintWidth * 0.035);
-      const x = event.x + axisX * (spread + jitter) + progress * (event.spanDrop ? 0.5 : event.footprintWidth * 0.11);
+      const fraction = (index + 0.5) / layers;
+      const rise = event.spanDrop
+        ? Math.min(riseHeight, progress * riseHeight * (0.45 + fraction * 0.55))
+        : 0.4 + progress * riseHeight * fraction;
+      const spread = event.spanDrop ? (fraction - 0.5) * event.footprintWidth * 0.94 : ((index % 3) - 1) * event.footprintWidth * 0.14;
+      const jitter = Math.sin(age * 2.1 + index * 2.7) * (event.spanDrop ? 0.25 : event.footprintWidth * 0.05);
+      const x = event.x + axisX * (spread + jitter) + progress * (event.spanDrop ? 0.5 : event.footprintWidth * 0.08);
       const z = event.z + axisZ * (spread + jitter) + progress * 0.1;
-      const lowScale = this.quality === 'low' ? 0.72 : 1;
-      const width = event.spanDrop ? Math.max(1, event.footprintWidth / layers * 1.6) * lowScale : event.footprintWidth * 0.6 * lowScale;
-      const cardHeight = event.spanDrop ? 0.65 : Math.max(2, event.height * 0.34);
-      const opacity = (event.spanDrop ? 0.27 : 0.42) * lowScale * fade * (0.65 + 0.35 * (1 - fraction));
-      this.writeSmoke(count++, x, event.baseY + Math.max(0.06, rise), z, width, cardHeight, opacity);
+      const width = event.spanDrop
+        ? Math.max(1.2, event.footprintWidth / layers * 1.8) * lowScale
+        : event.footprintWidth * (0.48 + 0.28 * fraction) * lowScale;
+      const cardHeight = event.spanDrop ? 0.85 : Math.max(2.4, event.height * 0.46);
+      const opacity = baseOpacity * (0.8 + 0.2 * (1 - fraction));
+      const spin = (index % 2 ? 0.25 : -0.25) + Math.sin(age + index) * 0.15;
+      this.writeSmoke(count++, x, event.baseY + Math.max(0.06, rise), z, width, cardHeight, opacity, this.smokeColor, spin);
     }
     return count;
   }
 
-  private writeSmoke(index: number, x: number, y: number, z: number, width: number, height: number, opacity: number, color = this.smokeColor) {
+  private writeSmoke(
+    index: number,
+    x: number,
+    y: number,
+    z: number,
+    width: number,
+    height: number,
+    opacity: number,
+    color = this.smokeColor,
+    spin = 0,
+  ) {
     this.cameraFacing.position.set(x, y, z);
     this.cameraFacing.quaternion.copy(this.currentCamera!.quaternion);
+    if (spin !== 0) this.cameraFacing.rotateZ(spin);
     this.cameraFacing.scale.set(width, height, 1);
     this.cameraFacing.updateMatrix();
     this.smoke.mesh.setMatrixAt(index, this.cameraFacing.matrix);
@@ -253,57 +445,72 @@ export class StructureEffects {
     (this.smoke.mesh.geometry.getAttribute('instanceOpacity') as THREE.InstancedBufferAttribute).array[index] = opacity;
   }
 
-  private currentCamera?: THREE.Camera;
-
   private writeFlames(target: StructureDamageAnchor, now: number, count: number, camera: THREE.Camera) {
     const isGate = target.spanAxisX !== undefined || target.spanAxisZ !== undefined;
-    const limit = this.quality === 'low' ? 3 : this.quality === 'medium' ? 4 : 5;
+    const low = this.quality === 'low';
+    const limit = low ? 3 : this.quality === 'medium' ? 4 : 5;
     const flames = Math.min(limit, this.fireLimit - count);
+    if (flames <= 0) return count;
+    const slots = flameSlotPlacements(isGate, flames);
     const axisX = target.spanAxisX ?? 1, axisZ = target.spanAxisZ ?? 0;
-    const positions = this.flameOffsets(isGate, flames);
-    for (let index = 0; index < flames; index++) {
-      const phase = (now * (4.6 + index * 0.23) + target.id * 0.31 + index * 0.41) % 1;
-      const point = positions[index];
-      const width = target.height * (this.quality === 'low' ? 0.075 : 0.1) * (0.82 + phase * 0.35);
-      const height = target.height * (this.quality === 'low' ? 0.13 : 0.18) * (0.8 + phase * 0.45);
-      const along = point.along * target.footprintWidth;
-      this.cameraFacing.position.set(target.x + axisX * along, target.baseY + target.height * point.height, target.z + axisZ * along);
+    const rawCamX = camera.position.x - target.x, rawCamZ = camera.position.z - target.z;
+    const camLen = Math.hypot(rawCamX, rawCamZ);
+    const camDirX = camLen > 1e-4 ? rawCamX / camLen : 0;
+    const camDirZ = camLen > 1e-4 ? rawCamZ / camLen : 1;
+    const perpX = camDirZ, perpZ = -camDirX;
+    const opacityAttr = this.fire.mesh.geometry.getAttribute('instanceOpacity') as THREE.InstancedBufferAttribute;
+
+    for (let index = 0; index < slots.length; index++) {
+      const slot = slots[index];
+      const flickerA = 0.5 + 0.5 * Math.sin(now * 11.3 + index * 2.17 + target.id * 0.73);
+      const flickerB = 0.5 + 0.5 * Math.cos(now * 15.7 + index * 1.61 + target.id * 0.41);
+      const sway = 0.14 * Math.sin(now * 6.8 + index * 1.93 + target.id * 0.53);
+      const width = target.height * slot.widthScale * (low ? 0.78 : 1) * (0.82 + 0.34 * flickerA);
+      const height = target.height * slot.heightScale * (low ? 0.8 : 1) * (0.78 + 0.44 * flickerB);
+      const posX = isGate
+        ? target.x + axisX * (slot.along * target.footprintWidth) + camDirX * (slot.outward * target.height)
+        : target.x + perpX * (slot.along * target.footprintWidth) + camDirX * (slot.outward * target.footprintWidth);
+      const posZ = isGate
+        ? target.z + axisZ * (slot.along * target.footprintWidth) + camDirZ * (slot.outward * target.height)
+        : target.z + perpZ * (slot.along * target.footprintWidth) + camDirZ * (slot.outward * target.footprintWidth);
+      this.cameraFacing.position.set(posX, target.baseY + target.height * slot.heightFrac, posZ);
       this.cameraFacing.quaternion.copy(camera.quaternion);
+      this.cameraFacing.rotateZ(sway);
       this.cameraFacing.scale.set(width, height, 1);
       this.cameraFacing.updateMatrix();
       this.fire.mesh.setMatrixAt(count + index, this.cameraFacing.matrix);
-      this.fire.mesh.setColorAt(count + index, this.emberColor);
-      (this.fire.mesh.geometry.getAttribute('instanceOpacity') as THREE.InstancedBufferAttribute).array[count + index] = 0.84 + 0.16 * Math.sin(phase * Math.PI);
+      this.fire.mesh.setColorAt(count + index, this.flameTint);
+      opacityAttr.array[count + index] = (low ? 0.72 : 0.85) + 0.15 * flickerA;
     }
-    return count + flames;
-  }
-
-  private flameOffsets(isGate: boolean, count: number) {
-    const result: { along: number; height: number }[] = [];
-    if (count <= 0) return result;
-    const levels = [0.2, 0.54, 0.86, 0.39, 0.72];
-    for (let index = 0; index < count; index++) {
-      const along = isGate ? (index - (count - 1) / 2) * 0.22 : ((index % 3) - 1) * 0.16;
-      result.push({ along: isGate ? along : along * 1.5, height: levels[index % levels.length] });
-    }
-    return result;
+    return count + slots.length;
   }
 
   private writeEmbers(target: StructureDamageAnchor, now: number, count: number) {
     const isGate = target.spanAxisX !== undefined || target.spanAxisZ !== undefined;
     const low = this.quality === 'low';
-    const wanted = low ? 4 : this.quality === 'medium' ? 8 : 12;
+    const wanted = low ? 5 : this.quality === 'medium' ? 10 : 16;
     const available = Math.min(wanted, this.emberLimit - count);
+    if (available <= 0) return count;
     const axisX = target.spanAxisX ?? 1, axisZ = target.spanAxisZ ?? 0;
     for (let index = 0; index < available; index++) {
-      const phase = (now * 0.62 + target.id * 0.037 + index / available) % 1;
-      const along = isGate ? ((index % 5) - 2) * 0.12 * target.footprintWidth : ((index % 3) - 1) * target.footprintWidth * 0.035;
-      const side = ((index % 4) - 1.5) * 0.16;
-      const y = target.baseY + target.height * (0.25 + phase * 0.72);
-      const drift = phase * target.height * 0.05;
-      const size = 0.15 + (index % 4) * 0.05;
-      this.writeSolid(this.embers, count++, target.x + axisX * (along + drift) - axisZ * side, y,
-        target.z + axisZ * (along + drift) + axisX * side, size, size * (1.3 + phase * 0.4), (1 - phase) * 0.88, this.emberColor);
+      const phase = (now * 0.68 + target.id * 0.037 + index / available) % 1;
+      const along = isGate ? ((index % 5) - 2) * 0.14 * target.footprintWidth : ((index % 5) - 2) * target.footprintWidth * 0.08;
+      const side = ((index % 4) - 1.5) * (isGate ? 0.25 : target.footprintWidth * 0.09);
+      const y = target.baseY + target.height * (0.18 + phase * 1.25);
+      const drift = phase * target.height * 0.28;
+      const size = (0.14 + (index % 4) * 0.045) * (1 - phase * 0.45);
+      const color = index % 3 === 0 ? this.hotEmberColor : this.emberColor;
+      this.writeSolid(
+        this.embers,
+        count++,
+        target.x + axisX * (along + drift) - axisZ * side,
+        y,
+        target.z + axisZ * (along + drift) + axisX * side,
+        size,
+        size * (1.35 + phase * 0.35),
+        (1 - phase) * 0.92,
+        color,
+      );
     }
     return count;
   }
@@ -324,33 +531,44 @@ export class StructureEffects {
     if (this.rubbleSites.length > MAX_RUBBLE_SITES) this.rubbleSites.shift();
   }
 
+  private rubbleColorForPiece(tone: RubbleTone, teamColor: string | undefined, index: number): THREE.Color {
+    const shade = 0.88 + (index % 4) * 0.06;
+    if (tone === 'charred') return this.scratchColor.copy(this.charredStoneColor).multiplyScalar(shade);
+    if (tone === 'darkStone') return this.scratchColor.copy(this.darkStoneColor).multiplyScalar(shade);
+    if (tone === 'roof' && teamColor) {
+      return this.scratchColor.set(teamColor).lerp(this.charredStoneColor, 0.32).multiplyScalar(shade);
+    }
+    return this.scratchColor.copy(this.stoneColor).multiplyScalar(shade);
+  }
+
   private writeRubble() {
     let count = 0;
-    const opacity = this.rubble.mesh.geometry.getAttribute('instanceOpacity') as THREE.InstancedBufferAttribute;
     for (const site of this.rubbleSites) {
       const axisLength = Math.hypot(site.spanAxisX, site.spanAxisZ) || 1;
       const axisX = site.spanAxisX / axisLength, axisZ = site.spanAxisZ / axisLength;
-      for (const piece of site.pieces) {
+      const yawOffset = Math.atan2(-axisZ, axisX);
+      for (let index = 0; index < site.pieces.length; index++) {
+        if (count >= this.rubble.capacity) break;
+        const piece = site.pieces[index];
         const worldX = site.x + piece.x * axisX - piece.z * axisZ;
         const worldZ = site.z + piece.x * axisZ + piece.z * axisX;
         this.solidDummy.position.set(worldX, site.baseY + piece.y, worldZ);
-        this.solidDummy.rotation.set(0.08 * Math.sin(piece.rotation), piece.rotation + Math.atan2(-axisZ, axisX), 0.06 * Math.cos(piece.rotation));
+        this.solidDummy.rotation.set(piece.tiltX, piece.rotation + yawOffset, piece.tiltZ);
         this.solidDummy.scale.set(piece.scaleX, piece.scaleY, piece.scaleZ);
         this.solidDummy.updateMatrix();
         this.rubble.mesh.setMatrixAt(count, this.solidDummy.matrix);
-        this.rubble.mesh.setColorAt(count, count % 3 === 0 ? this.shadedStoneColor : this.stoneColor);
-        opacity.array[count] = 1;
+        this.rubble.mesh.setColorAt(count, this.rubbleColorForPiece(piece.tone, site.teamColor, index));
         count++;
       }
     }
     this.rubble.mesh.count = count;
-    this.markBatchUpdated(this.rubble);
+    this.markBatchUpdated(this.rubble, false);
   }
 
-  private markBatchUpdated(batch: Batch) {
+  private markBatchUpdated(batch: Batch, hasOpacity: boolean) {
     batch.mesh.instanceMatrix.needsUpdate = true;
     if (batch.mesh.instanceColor) batch.mesh.instanceColor.needsUpdate = true;
-    (batch.mesh.geometry.getAttribute('instanceOpacity') as THREE.InstancedBufferAttribute).needsUpdate = true;
+    if (hasOpacity) (batch.mesh.geometry.getAttribute('instanceOpacity') as THREE.InstancedBufferAttribute).needsUpdate = true;
   }
 
   dispose() {
@@ -359,6 +577,8 @@ export class StructureEffects {
       batch.mesh.geometry.dispose();
       (batch.mesh.material as THREE.Material).dispose();
     }
+    this.smokeTexture.dispose();
+    this.flameTexture.dispose();
     this.collapseEvents.length = 0;
     this.rubbleSites.length = 0;
   }
