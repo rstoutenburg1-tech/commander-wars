@@ -131,10 +131,10 @@ const defaultBalance = {
     "ai": {
       "thinkInterval": 3,
       "firstAttack": 150,
-      "baseAssault": 360,
+      "baseAssault": 240,
       "minAttackArmy": 12,
       "retreatHp": 0.3,
-      "defendRadius": 80
+      "defendRadius": 40
     }
   },
   "troopCosts": {
@@ -844,7 +844,7 @@ const defaultBalance = {
     "easy": {
       "thinkInterval": 6,
       "firstAttack": 240,
-      "baseAssault": 540,
+      "baseAssault": 300,
       "minAttackArmy": 16,
       "retreatHp": 0.4,
       "adapt": false,
@@ -854,7 +854,7 @@ const defaultBalance = {
     "normal": {
       "thinkInterval": 3,
       "firstAttack": 150,
-      "baseAssault": 360,
+      "baseAssault": 240,
       "minAttackArmy": 12,
       "retreatHp": 0.3,
       "adapt": true,
@@ -864,7 +864,7 @@ const defaultBalance = {
     "hard": {
       "thinkInterval": 1.5,
       "firstAttack": 100,
-      "baseAssault": 240,
+      "baseAssault": 160,
       "minAttackArmy": 10,
       "retreatHp": 0.35,
       "adapt": true,
@@ -991,7 +991,7 @@ const defaultBalance = {
       "infantryAdaptComposition": { "footman": 2, "archer": 2, "musketeer": 0, "knight": 0 },
       "fallbackInterval": 30,
       "visionRadius": 35,
-      "defenseVisionRadius": 45,
+      "defenseVisionRadius": 25,
       "maxResourceTier": 3,
       "waveResourceFactor": 3,
       "productionSafetyFactor": 0.85,

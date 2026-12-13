@@ -26,13 +26,21 @@ holding its placeholder is incomplete; a later run fills only those.
   3. A misty dark-fantasy battle with ember glow.
 
   Section 9 records what to take from each and what to avoid.
-- **Approved blueprints (2026-12-12).** The user approved four concept frames made with Gemini from `design/art/concept-prompts.md` as the target look. They are in `design/art/concepts/`:
+- **Approved blueprints (2026-12-12).** The user approved concept frames made with Gemini from `design/art/concept-prompts.md` as the target look. They are in `design/art/concepts/`:
   - `blueprint_battlefield_rts.jpg` (the RTS camera)
   - `blueprint_hud_battlefield.jpg` (HUD and battlefield)
   - `blueprint_title_keyart.jpg` (the title screen)
   - `blueprint_footman_sheet.jpg` (the footman)
+  - `blueprint_hero_portrait.jpg` (the Hero's helm, face, mantle and clasp; approved 2026-12-13)
 
   Builds are judged against them. They are direction only and never shipped as game assets (§9).
+- **HUD portraits and icons (2026-12-13).** The user reviewed four HUD concept frames made from prompts 18–21 of `design/art/concept-prompts.md` (unit portrait sheet, ability icon sheet, hero portrait close-up, command card with icons) and said: "Approve the direction, but give the archer a longbow and give the hero a more regal appearance."
+  - **Approved:** painted busts and miniatures in square, clipped-corner, steel-framed dark wells, with no Team colour inside the art; the HUD frame carries it. Portraits are square wells, not circles (Sections 3 and 7).
+  - **Changed:** the Archer carries a longbow, not a crossbow (Sections 3, 5, 6, 8, 9 and 10).
+  - **Changed:** the Hero is regal: one fixed design (Sections 3 and 5).
+  - **Revised the same day.** The regenerated Hero showed a separate gold-brass crown perched on a plain helmet, and the user said: "Change the crown to a regal helm instead of a crown sitting on a generic helmet." The helm itself is now the regal object; there is no crown (Sections 3 and 5).
+  - **Approved the helm (2026-12-13).** The owner approved the regal helm as painted in the hero portrait close-up: "Yes, use it". `design/art/concepts/blueprint_hero_portrait.jpg` is the reference design for the Hero's helm, face, mantle and clasp. Every later portrait, icon and model of the Hero is made against it. Where a concept sheet differs (a brass or gold brow band, a closed face), the close-up wins: the brow band and its teeth are pale steel, and brass only edges the cheek plates, plate borders and clasp.
+  - **Still proposed, not addressed by the user:** the four icon treatments listed at the end of Section 7's art view.
 - **Desktop presets (2026-12-13):** no Lumen on Medium or Low for now, far troops vertex-animated on Low and Medium, bloom on every preset (Section 8).
 
 ## 1. Visual Identity Statement
@@ -87,14 +95,14 @@ holding its placeholder is incomplete; a later run fills only those.
 
 | Archetype | Shape | Distinguishing trait |
 |---|---|---|
-| Hero | Flared triangle | The only infantry unit with a cape wider than its shoulders. An oversized axe head breaks the shoulder line, and the crown trim is a pale point. Reads by its 1.35× scale and the cape triangle. |
+| Hero | Flared triangle | The only infantry unit with a cape wider than its shoulders. An oversized axe head breaks the shoulder line, and the regal helm is the tallest and palest helm on the field: a pale ridged skull over a toothed brow band, with no separate crown (Section 5). Reads by its 1.35× scale and the cape triangle. |
 | Footman | Circle | The round shield is a team-colour disc covering 30% or more of the top-down silhouette. No other unit carries a round shield. |
-| Archer | Narrow T | The thinnest body, with a peaked hood and a horizontal crossbow bar. No shield, no cape. |
+| Archer | Tall arc | The thinnest body, with a peaked hood and a curved longbow stave as tall as the archer, carried upright at the side (vertical, never diagonal). A back quiver shows a pale cluster of fletchings behind the hood. No shield, no cape. Against the Musketeer: the bow is curved, upright and stays inside the body's height; the musket is straight, diagonal and projects beyond the silhouette. *(Longbow: user decision 2026-12-13; this replaces the crossbow and the "Narrow T".)* |
 | Musketeer | Long line | The musket projects at least 0.6 body-lengths beyond the silhouette and is held diagonally at rest. The hat is tall and flat-topped, never round, so it can't be mistaken for the Footman's disc. |
 | Knight (cavalry) | Long rectangle | About 2.5:1 from above. A team-colour caparison covers 30% or more of the horse, and the rider's cape trails behind. |
 | Iron Golem (neutral boss) | Hunched block | Wider than it is tall, with slab shoulders. It has no team colour; ember glow in its seams marks the threat. |
 
-**Regiments** read as Gestalt blocks: one kind per regiment, so a formation looks like a texture of circles, Ts or lines.
+**Regiments** read as Gestalt blocks: one kind per regiment, so a formation looks like a texture of circles, upright arcs or diagonal lines.
 
 **Structures** each have one profile and are all heavy at the base:
 
@@ -118,7 +126,7 @@ holding its placeholder is incomplete; a later run fills only those.
 - Flared, spiked corner pieces appear only on top-level windows.
 - A steel header bar carries a centred jewel in the player's team colour.
 - Red leather appears only as stitched inset panels.
-- Circles are only for portraits, the minimap and the side-rail buttons. Ability and item slots are squares.
+- Circles are only for the minimap and the side-rail buttons. Portraits, ability slots and item slots are square wells with 45° clipped corners in steel frames. *(User decision 2026-12-13: portraits are square wells. This replaces "circles only for portraits"; Section 7 says the same.)*
 - No pill shapes or soft rounded corners.
 
 **Visual priority, highest first:** Hero → Golem → troops → Keep and Structures → props → terrain.
@@ -195,18 +203,37 @@ Red Leather stays at value 40% or below so it never reads as Crimson. Bars sit o
 
 ## 5. Character Design Direction
 
-**One shared martial culture.** All four armies come from one late-medieval, early-gunpowder world (about 1450–1550): gambesons, mail, brigandines, kettle hats, crossbows and matchlocks. They are told apart **only** by team colour and heraldic beast (Section 4), never by kit. *Design test:* if a detail would make one team's troop look like a different unit type, cut it.
+**One shared martial culture.** All four armies come from one late-medieval, early-gunpowder world (about 1450–1550): gambesons, mail, brigandines, kettle hats, longbows and matchlocks. They are told apart **only** by team colour and heraldic beast (Section 4), never by kit. *Design test:* if a detail would make one team's troop look like a different unit type, cut it.
 
 **Proportions.** Realistic, about 7 heads tall. Weapons, shields and helmets are scaled up about 15% so the Section 3 shapes survive at camera distance. *Design test:* if realism shrinks a key shape below readability, enlarge the shape, not the body.
 
 | Unit | Kit | Team colour carried by |
 |---|---|---|
-| Hero | Warlord in scarred plate with a fur mantle, crowned helm and great axe | Wide cape and shoulder sash |
+| Hero | Regal warlord: a tall, open-faced regal helm of pale steel (ridged fluted skull, toothed brow band, brass-edged cheek plates; no crown), fine fluted plate with old-brass edging, dark fur mantle over a clasped cloak, great axe (see "The Hero is regal" below) | Wide cape (the cloak) and shoulder sash |
 | Footman | Mail over gambeson, kettle hat, round shield | Shield face with the beast, plus a tabard |
-| Archer | Hooded leather jerkin, crossbow, bolt quiver; no plate | Hood and tabard |
+| Archer | Hooded leather jerkin, longbow as tall as the archer, back quiver of arrows with pale fletchings, leather bracer; no plate | Hood and tabard |
 | Musketeer | Buff coat, bandolier, tall flat-topped hat, long matchlock | Hat band, sash and tabard |
 | Knight | Full plate, plumed helm, two-handed sword | Horse caparison, plume and trailing cape |
 | Iron Golem | Cracked iron-and-stone construct with ember light in its seams | None (neutral steel); Ember marks the threat |
+
+**The Hero is regal (user decisions 2026-12-13).** He is a sovereign who fights in the field, inside "grounded epic": muted, weighty and battle-used. Regal means these five things and nothing more:
+1. **A regal helm, not a crown.** The user's words: "Change the crown to a regal helm instead of a crown sitting on a generic helmet." The helm is one piece of master armourer's work, and its own form carries the rank:
+   - **Skull:** tall, fluted, raised from a single piece of pale worn steel, rising to a low keeled ridge that runs front to back. It stands about a quarter taller than a troop's helmet.
+   - **Brow band:** broad and sculpted, forged as part of the same steel and flush with the skull. Its upper edge is cut into a row of short, blunt, square teeth like a battlement, the centre-front tooth slightly taller. The teeth are no taller than a quarter of the band's height and never stand free of the skull.
+   - **Cheek plates:** two, hinged, each edged with a narrow line of old brass.
+   - **Face:** open. No visor and no nasal bar, so the whole face shows in a portrait.
+   - **Finish:** pale worn steel, scratched and dented. Old brass appears only as the cheek-plate edging.
+   - **Reads as:** a tall ridged skull, a notched brow line and flared cheek plates in a 32 px greyscale portrait; the tallest, palest helm with a bright ridge line from the game camera.
+   - **Fails if:** there is a separate crown, a gold or brass circlet resting on a helmet, free-standing points or fleurons, jewels, or a generic helmet (kettle hat, plain round skull, visored or banded helm).
+2. **Finer plate.** Fluted and well fitted, with a narrow old-brass edging on the plate borders, at most 5% of the armour's surface. It is still scratched and dented.
+3. **A rich mantle and cloak.** A heavy dark fur mantle lies over a full wool cloak, closed at the breast by one large round old-brass clasp. The cloak is the Section 3 cape.
+4. **Bearing.** Upright, shoulders square, chin level, looking past the viewer. Never hunched, snarling or weary.
+5. **A kept beard.** Full, grey-flecked, combed and cut square. He is about fifty, with one scar through the left brow.
+
+- **Old brass** is about `#8C7A55`: matte, under 40% saturation and never emissive, so it cannot read as Amber or as the UI's Gold. It is still needed, but only as narrow accents: the cheek-plate edging, the plate-border edging and the cloak clasp. *Proposed:* this hex is a starting value and is not yet in the Section 4 palette.
+- **Never:** a crown of any kind, polished or bright gold, gems, ermine or velvet, filigree, a clean or parade finish, glow. He is as mud-stained, dented and sooty as his troops (see Wear).
+- **Team colour:** in the world, the cloak and the shoulder sash carry it. In portrait and icon art they are undyed grey wool and the clasp is plain, with no beast (Section 7).
+- **One design.** Every image and the model show the same man, regal helm, mantle, clasp and axe. *Design test:* if two images of the Hero could be two different men or two different helms, redo one.
 
 **Allies and enemies** differ only by team colour, the beast and the Section 4 selection signals. There is no separate "enemy" tint.
 
@@ -248,7 +275,7 @@ Red Leather stays at value 40% or below so it never reads as Crimson. Bars sit o
 **Storytelling without text.** The field records the battle over the match:
 - grass is trampled along the routes armies take;
 - mud and scorch decals build up where fights happen;
-- arrows and bolts stick in the ground;
+- arrows stick in the ground;
 - darkened bodies stay for about 20 s, then sink into dark stains, capped per quality tier with the oldest removed first (Section 10);
 - smashed gates leave rubble.
 
@@ -263,7 +290,7 @@ Red Leather stays at value 40% or below so it never reads as Crimson. Bars sit o
 **Screen-space HUD in the Warcraft III layout, dressed in steel and red leather** (palette and shapes from Sections 3–4).
 - **Bottom bar:**
   - left: a round minimap in a steel ring;
-  - centre: the selected unit's painted portrait and stats on a red-leather inset;
+  - centre: the selected unit's painted portrait in a square, clipped-corner, steel-framed well, with its stats, on a red-leather inset;
   - right: a 4×3 command card of square, steel-framed slots.
 - **Top bar:** a thin steel resource strip.
 - **Window headers:** steel, with a centred jewel in the player's team colour.
@@ -278,6 +305,19 @@ Red Leather stays at value 40% or below so it never reads as Crimson. Bars sit o
 - Cooldown: a dark sweep.
 - Ready: a bone-white edge glint.
 - Hero portraits and unit portraits are painted (Section 5).
+
+**Portraits and icons: approved direction (user decision 2026-12-13)**
+- **Wells:** every portrait and icon sits in a square dark well with 45° clipped corners in a bevelled steel frame. Portraits are never round (Section 3 says the same); the minimap is the only round element in the bottom bar.
+- **Portraits:** painted head-and-shoulders busts for units, and the whole building for the Keep and Gate.
+- **Icons:** painted miniatures of one object each.
+- **No Team colour inside the art.** Cloth is undyed, trim is steel and bone, and there is no heraldic beast. The HUD frame (the header jewel and crest) carries the Team colour, so one painting serves all four teams.
+- **The Archer's portrait and icon** show a longbow and a quiver; **the Hero's** show the Section 5 regal design, the same man and regal helm in every image.
+
+**Still proposed (shown in the concepts; the user has not ruled on them)**
+- *Proposed:* active ability icons carry a white-cored glow, and passive icons carry none.
+- *Proposed:* a lilac tint at the tips of the Commander's Resolve burst. *Risk:* it can read as Team Violet; Section 4 forbids a pure team hue in spell VFX.
+- *Proposed:* a disabled slot is darkened and drained to grey, with no edge glint.
+- *Proposed:* an orange inner glow in the Iron Golem's portrait. *Risk:* Ember is reserved for fire, burning and threat (Section 4), so it must stay in the seams and stay Ember `#FF7A1F`, not become a general orange wash.
 
 **Animation feel:** weighty and short, 120–180 ms. Panels slide and settle with a metallic ease-out and never bounce. The header jewel pulses on alerts.
 
@@ -449,7 +489,7 @@ This section is written for the installed Unreal Engine 5 client (ADR 0003). It 
 | Bodies on the field (Section 10) | 60 | 150 | 300 | 400 |
 | Blood stains and pools | 100 | 250 | 500 | 800 |
 | Mud, scorch and trample decals | 50 | 150 | 300 | 500 |
-| Spent arrows and bolts | 200 | 500 | 1,000 | 2,000 |
+| Spent arrows | 200 | 500 | 1,000 | 2,000 |
 | Grass density (`grass.DensityScale`) | 0.4 | 0.7 | 1.0 | 1.0 |
 | Grass draw distance | 40 m | 70 m | 100 m | 150 m |
 
@@ -499,7 +539,7 @@ Rows marked *Proposed* are new or changed because the browser limit behind the o
    - **Take:** in a grey, hazy world, the only warm light comes from the threat. Ember shows through cracks in a giant construct, and ground haze separates near from far. Feeds the Golem seams (§3, §5), the saturation budget (§1) and the haze (§2).
    - **Avoid:** its creature design (caged head, body mass, weapon); the third-person ground-level framing; gold glowing-sword effects; its mobile-style HUD (round buttons, gem and coin counters). The image resembles a well-known commercial game, so nothing beyond the technique is taken from it.
 4. **15th–16th-century European arms and armour (surviving museum pieces, period woodcuts)**
-   - **Take:** how the kit is built: riveted brigandine plates, quilted gambeson seams, mail edging, kettle-hat brims, crossbow stirrups and cranks, matchlock serpentines (§5, §8).
+   - **Take:** how the kit is built: riveted brigandine plates, quilted gambeson seams, mail edging, kettle-hat brims, longbow staves with horn nocks, arrow quivers and bracers, matchlock serpentines (§5, §8).
    - **Avoid:** slashed, puffed and parti-coloured costume (it breaks the §1 saturation budget); real historical coats of arms (only the four heraldic beasts, §4).
 5. **Early-16th-century panoramic battle painting (the high-viewpoint battle panels of the Danube School, for example Altdorfer, 1529)**
    - **Take:** how mass reads from high up. Massed formations become textures, with pikes and lances as hatching and banners as sharp accents above each block (§3 regiments, §1 flat team-colour shapes).
@@ -530,7 +570,7 @@ Rows marked *Proposed* are new or changed because the browser limit behind the o
 
 | Archetype | Locomotion |
 |---|---|
-| Foot troops | Idle with a weight shift every 4–7 s, walk, combat guard, turn in place. The archer holds the crossbow low; the musketeer holds the musket diagonal. |
+| Foot troops | Idle with a weight shift every 4–7 s, walk, combat guard, turn in place. The archer carries the longbow upright at the side in the bow hand, stave vertical; the musketeer holds the musket diagonal. |
 | Hero | Heavy run, axe on the shoulder; the cape lags 0.15 s |
 | Knight | Horse walks below speed 1.5, trots at 1.5–3.5, canters at 3.5 and above, and gallops on a charge. The rider follows the horse's phase. |
 | Golem | Stomp walk, with a dust puff on each footfall |
@@ -552,7 +592,7 @@ Rows marked *Proposed* are new or changed because the browser limit behind the o
 - Between attacks, troops hold the combat guard.
 
 **Ranged.** Shots play on the simulation's shot event; the reload fills the cooldown (archer 1.8 s, musketeer 2.5 s from the Balance).
-- **Crossbow:** a 0.1 s loose with 3° recoil, then a stirrup-and-crank reload that ends at least 0.2 s before the next shot.
+- **Longbow:** the loose lands on the shot event and takes 0.1 s: the bow hand rocks forward about 5° and the string hand carries back past the ear. Then the archer takes an arrow from the back quiver, nocks and draws with the whole back. Full draw is reached at least 0.2 s before the next shot and held, bow vertical. The bow is never drawn flat or sideways.
 - **Matchlock:** 8° muzzle rise and a 0.1-unit shoulder kick, recovering over 0.3 s. Then ramming and priming.
 
 **Spell casts:** a 0.25 s gather, release on the simulation's cast frame, then a 0.3 s settle.
@@ -595,7 +635,7 @@ Rows marked *Proposed* are new or changed because the browser limit behind the o
 |---|---|
 | Sparks | Steel on steel only; bone-white, 0.15 s |
 | Dust | Footfalls, knockback, collapse; Smoke grey; never above troop height except collapse |
-| Bolt trails | Thin bone streak, 0.1 s; spent bolts stay in the ground |
+| Arrow trails | Thin bone streak, 0.1 s; spent arrows stay in the ground |
 | Musket smoke | One puff per shot, growing to 1.5 units over 2 s. A volley merges into at most 4 cards per regiment, so smoke never hides a ring. |
 | Fire and embers | Ember colour, flicker, rising; only for burning things and threats |
 | Spells | White core with a tinted edge, never a pure team hue. Drawn above troops, below selection rings. |
