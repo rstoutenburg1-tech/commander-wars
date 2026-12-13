@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "attachments": {
+    "footman": [
+      {
+        "prop": "arming_sword",
+        "bone": "mixamorig:RightHand",
+        "position": [
+          0.199,
+          0.239,
+          0.168
+        ],
+        "rotationDeg": [
+          78.5,
+          29.5,
+          -49.7
+        ],
+        "length": 0.9
+      },
+      {
+        "prop": "shield_round",
+        "bone": "mixamorig:LeftForeArm",
+        "position": [
+          0.14,
+          0.13,
+          0
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ],
+        "length": 0.85
+      }
+    ]
+  }
+}

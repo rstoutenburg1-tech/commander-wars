@@ -4,5 +4,6 @@
   "knight": { "min": 1.5, "max": 4.0 },
   "golem": { "min": 2.0, "max": 8.0 },
   "structure": { "min": 1.0, "max": 40.0 },
-  "keep": { "min": 1.0, "max": 40.0 }
+  "keep": { "min": 1.0, "max": 40.0 },
+  "prop": { "min": 0.05, "max": 3 }
 }

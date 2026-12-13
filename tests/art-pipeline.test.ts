@@ -7,13 +7,21 @@ import { runImageGeneration } from '../scripts/art/gemini.ts';
 import { appendLedgerRecord, type ArtFileSystem } from '../scripts/art/spend.ts';
 import { splitFourColumnPng, splitTurnaroundSheet, whitePixelCoverage } from '../scripts/art/png.ts';
 import { runTripoModel, runTripoRetargetOnly } from '../scripts/art/tripo.ts';
-import { getLodTargets } from '../scripts/art/lod.ts';
+import { getLodTargets, textureSizeForClassLod, textureSizeForLod } from '../scripts/art/lod.ts';
 import { checkAssetFacts, checkStagedAsset, inspectGlb, type AssetFacts, type LodFacts } from '../scripts/art/checker.ts';
 import clipData from '../scripts/art/data/clips.json' with { type: 'json' };
 import skeletonData from '../scripts/art/data/skeleton-mixamo.json' with { type: 'json' };
-import { loadSimplifier, processAsset } from '../scripts/art/process.ts';
+import { loadSimplifier, makeTranslationInPlace, mapTripoClipName, processAsset } from '../scripts/art/process.ts';
 import { runArtCommand } from '../scripts/art/cli.ts';
+import { type StageDependencies } from '../scripts/art/stage.ts';
 import { resolvePromptById } from '../scripts/art/prompts.ts';
+
+function assertNumbersClose(actual: number[], expected: number[], tolerance = 1e-6): void {
+  assert.equal(actual.length, expected.length);
+  for (let index = 0; index < expected.length; index++) {
+    assert.ok(Math.abs(actual[index] - expected[index]) <= tolerance, `value ${index}: expected ${expected[index]}, got ${actual[index]}`);
+  }
+}
 
 test('prompt ids resolve named turnaround and concept prompts from the prompt documents', async () => {
   const footman = await resolvePromptById('turnaround-footman');
@@ -51,6 +59,28 @@ test('pipeline data exposes the Mixamo skeleton, clip allowlist, required classe
   for (const assetClass of Object.keys(clipData.requiredByClass) as Array<keyof typeof clipData.requiredByClass>) {
     for (const clip of clipData.requiredByClass[assetClass]) assert.equal(clipData.optionalClips.includes(clip), false, `${assetClass}/${clip} must not make a §10 clip required`);
   }
+});
+
+test('processing maps Tripo animation names to game clips and rejects unknown names', () => {
+  assert.equal(mapTripoClipName('idle'), 'Idle');
+  assert.equal(mapTripoClipName('run'), 'Running_A');
+  assert.equal(mapTripoClipName('slash'), '1H_Melee_Attack_Chop');
+  assert.equal(mapTripoClipName('hurt'), 'Hit_A');
+  assert.equal(mapTripoClipName('fall'), 'Death_A');
+  assert.equal(mapTripoClipName('Idle'), 'Idle');
+  assert.throws(() => mapTripoClipName('mystery'), /unknown.*animation.*name.*mystery/i);
+});
+
+test('in-place translation keeps vertical keyframe motion and fixes horizontal bind-pose coordinates', () => {
+  const result = makeTranslationInPlace(new Float32Array([
+    0.5, 0.4, -0.3,
+    0.5, 0.7, -0.3,
+    0.5, 0.9, -0.3,
+  ]), [0.03, 0.5, -0.02]);
+  assertNumbersClose([...result], [0.03, 0.4, -0.02, 0.03, 0.7, -0.02, 0.03, 0.9, -0.02]);
+
+  const cubic = makeTranslationInPlace(new Float32Array([1, 2, 3, 0.5, 0.6, -0.5, 4, 5, 6]), [0.03, 0.5, -0.02], 'CUBICSPLINE');
+  assertNumbersClose([...cubic], [0, 2, 0, 0.03, 0.6, -0.02, 0, 5, 0]);
 });
 
 test('image generation is a dry run by default and makes no network call', async () => {
@@ -107,6 +137,57 @@ function memoryFiles(): ArtFileSystem & { data: Map<string, Uint8Array | string>
     rm: async file => { data.delete(file); },
   };
 }
+
+test('stage command checks the staged asset, copies its runtime files and updates the pipeline manifest', async () => {
+  const files = memoryFiles();
+  const cwd = path.resolve('virtual-stage');
+  const entityDir = path.join(cwd, 'art-src', 'staging', 'footman');
+  const metadata = {
+    entity: 'footman', class: 'troop', tier: 'medium', attackClip: '1H_Melee_Attack_Chop',
+    lodFiles: { lod0: 'footman_lod0.glb', lod1: 'footman_lod1.glb', lod2: 'footman_lod2.glb' },
+    maskFiles: { lod0: 'footman_lod0_team_mask.png', lod1: 'footman_lod1_team_mask.png', lod2: 'footman_lod2_team_mask.png' },
+  };
+  files.data.set(path.join(entityDir, 'asset.json'), JSON.stringify(metadata));
+  for (const [index, file] of [...Object.values(metadata.lodFiles), ...Object.values(metadata.maskFiles)].entries()) {
+    files.data.set(path.join(entityDir, file), Buffer.from(`runtime-${index}`));
+  }
+  const manifestPath = path.join(cwd, 'public', 'models', 'pipeline', 'manifest.json');
+  files.data.set(manifestPath, JSON.stringify({ version: 1, assets: { archer: 'models/pipeline/archer/asset.json' } }));
+  const checks: string[] = [];
+  const dependencies: StageDependencies = {
+    cwd, files,
+    check: async directory => { checks.push(directory); return { ok: true, errors: [], warnings: [] }; },
+  };
+
+  await runArtCommand('stage', ['footman'], dependencies);
+
+  assert.deepEqual(checks, [entityDir]);
+  const outputDir = path.join(cwd, 'public', 'models', 'pipeline', 'footman');
+  assert.equal(String(files.data.get(path.join(outputDir, 'asset.json'))), JSON.stringify(metadata));
+  const copiedFiles = [...Object.values(metadata.lodFiles), ...Object.values(metadata.maskFiles)];
+  for (let index = 0; index < copiedFiles.length; index++) {
+    const copied = files.data.get(path.join(outputDir, copiedFiles[index]));
+    assert.ok(copied);
+    assert.equal(Buffer.from(copied).toString(), `runtime-${index}`);
+  }
+  assert.deepEqual(JSON.parse(String(files.data.get(manifestPath))), {
+    version: 1,
+    assets: { archer: 'models/pipeline/archer/asset.json', footman: 'models/pipeline/footman/asset.json' },
+  });
+});
+
+test('stage command refuses an asset rejected by the checker before writing runtime files', async () => {
+  const files = memoryFiles();
+  const cwd = path.resolve('virtual-rejected-stage');
+  const manifestPath = path.join(cwd, 'public', 'models', 'pipeline', 'manifest.json');
+  const dependencies: StageDependencies = {
+    cwd, files,
+    check: async () => ({ ok: false, errors: ['missing LOD2'], warnings: [] }),
+  };
+  await assert.rejects(runArtCommand('stage', ['footman'], dependencies), /missing LOD2/);
+  assert.equal(files.data.has(manifestPath), false);
+  assert.equal([...files.data.keys()].some(file => file.includes(`${path.sep}public${path.sep}models${path.sep}pipeline${path.sep}footman${path.sep}`)), false);
+});
 
 test('missing Gemini key fails with a clear message that does not disclose key text', async () => {
   const hiddenValue = 'must-never-appear-in-errors';
@@ -598,6 +679,13 @@ test('LOD targets use the class and tier triangle budgets and reproduce troop re
   assert.deepEqual(getLodTargets('keep', 'medium'), { lod0: 8000, lod1: 3200, lod2: 1050 });
 });
 
+test('texture edge budgets shrink by LOD while respecting the 128px minimum', () => {
+  const levels = ['lod0', 'lod1', 'lod2'] as const;
+  assert.deepEqual(levels.map(level => textureSizeForLod('low', level)), [512, 256, 128]);
+  assert.deepEqual(levels.map(level => textureSizeForLod('medium', level)), [1024, 512, 256]);
+  assert.deepEqual(levels.map(level => textureSizeForLod('high', level)), [1024, 512, 256]);
+});
+
 test('art:process writes all three LODs and delegates texture and mask processing to injected Blender spawn', async () => {
   const document = new Document();
   const buffer = document.createBuffer();
@@ -640,6 +728,7 @@ test('art:process writes all three LODs and delegates texture and mask processin
       blenderCalls.push(args);
       const separator = args.indexOf('--');
       const intermediate = args[separator + 1], output = args[separator + 2], mask = args[separator + 3];
+      assert.equal(args[separator + 4], ['512', '256', '128'][blenderCalls.length - 1]);
       files.data.set(output, files.data.get(intermediate) as Uint8Array);
       files.data.set(mask, Buffer.from('mask-png'));
     },
@@ -699,6 +788,13 @@ test('art:process scales a rigged biped to its game target height and rotates le
   hips.addChild(leftArm); skeleton.addChild(hips);
   const skin = document.createSkin('skin').setSkeleton(skeleton).addJoint(hips).addJoint(leftArm);
   const skinnedMesh = document.createNode('skinned-body').setMesh(mesh).setSkin(skin);
+  const animationTimes = document.createAccessor('animation-times').setType('SCALAR').setArray(new Float32Array([0, 1, 2])).setBuffer(buffer);
+  const runTranslation = document.createAccessor('run-translation').setType('VEC3')
+    .setArray(new Float32Array([0.5, 0.5, -0.3, 0.5, 0.55, -0.3, 0.5, 0.5, -0.3])).setBuffer(buffer);
+  const runAnimation = document.createAnimation('run');
+  const runSampler = document.createAnimationSampler().setInput(animationTimes).setOutput(runTranslation);
+  runAnimation.addSampler(runSampler).addChannel(document.createAnimationChannel()
+    .setSampler(runSampler).setTargetNode(hips).setTargetPath('translation'));
   const scene = document.createScene('scene').addChild(skeleton).addChild(skinnedMesh);
   document.getRoot().setDefaultScene(scene);
   const inputGlb = await new NodeIO().writeBinary(document);
@@ -708,7 +804,12 @@ test('art:process scales a rigged biped to its game target height and rotates le
     cwd: process.cwd(), files,
     spawn: async (_command, args) => {
       const separator = args.indexOf('--');
-      const intermediateFacts = await inspectGlb(files.data.get(args[separator + 1]) as Uint8Array, new NodeIO(), true);
+      const intermediateBytes = files.data.get(args[separator + 1]) as Uint8Array;
+      const intermediateDocument = await new NodeIO().readBinary(Buffer.from(intermediateBytes));
+      assert.deepEqual(intermediateDocument.getRoot().listAnimations().map(animation => animation.getName()), ['Running_A']);
+      const translationValues = intermediateDocument.getRoot().listAnimations()[0].listChannels()[0].getSampler()?.getOutput()?.getArray();
+      assertNumbersClose([...translationValues!], [0, 0.5, 0, 0, 0.55, 0, 0, 0.5, 0]);
+      const intermediateFacts = await inspectGlb(intermediateBytes, new NodeIO(), true);
       assert.ok(intermediateFacts.bounds);
       assert.ok(Math.abs(intermediateFacts.bounds.y - 1) < 0.01, `normalization should follow Blender; intermediate height ${intermediateFacts.bounds.y}`);
       assert.ok(intermediateFacts.bounds.z > intermediateFacts.bounds.x, 'the Tripo input should reach Blender in its original facing');
@@ -719,6 +820,8 @@ test('art:process scales a rigged biped to its game target height and rotates le
   const lod0 = Buffer.from(files.data.get(path.join(result.stagingDir, result.lodFiles.lod0)) as Uint8Array);
   const measured = await inspectGlb(lod0, new NodeIO(), true);
   assert.ok(measured.bounds);
+  assert.deepEqual(measured.clips, ['Running_A']);
+  assert.deepEqual(measured.horizontalRootTranslationClips, []);
   assert.ok(Math.abs(measured.bounds.y - 2.373) < 0.01, `normalized height ${measured.bounds.y}`);
   assert.ok(measured.bounds.x > measured.bounds.z, `expected +X-facing body bounds, got X=${measured.bounds.x}, Z=${measured.bounds.z}`);
 });
@@ -731,9 +834,9 @@ test('meshoptimizer fallback resolves from the installed package store and fails
 
 function validLodFacts(): Record<'lod0' | 'lod1' | 'lod2', LodFacts> {
   return {
-    lod0: { triangles: 1, textureEdges: [256], hasNormalMap: false, hasTeamMask: true, teamMaskCoverage: 0.05, meshCount: 1, skinnedMeshCount: 1, boneWorldPositions: { 'mixamorig:Hips': { x: 0, y: 0.5, z: 0 }, 'mixamorig:LeftArm': { x: 0.2, y: 0.8, z: 0 } }, clips: [...clipData.allowedClips], rootTranslationClips: [], boneNames: [...skeletonData.bones], bounds: { x: 0.7, y: 1.8, z: 0.4 } },
-    lod1: { triangles: 1, textureEdges: [256], hasNormalMap: false, hasTeamMask: true, teamMaskCoverage: 0.05, meshCount: 1, skinnedMeshCount: 1, boneWorldPositions: { 'mixamorig:Hips': { x: 0, y: 0.5, z: 0 }, 'mixamorig:LeftArm': { x: 0.2, y: 0.8, z: 0 } }, clips: [...clipData.allowedClips], rootTranslationClips: [], boneNames: [...skeletonData.bones], bounds: { x: 0.7, y: 1.8, z: 0.4 } },
-    lod2: { triangles: 1, textureEdges: [256], hasNormalMap: false, hasTeamMask: true, teamMaskCoverage: 0.05, meshCount: 1, skinnedMeshCount: 1, boneWorldPositions: { 'mixamorig:Hips': { x: 0, y: 0.5, z: 0 }, 'mixamorig:LeftArm': { x: 0.2, y: 0.8, z: 0 } }, clips: [...clipData.allowedClips], rootTranslationClips: [], boneNames: [...skeletonData.bones], bounds: { x: 0.7, y: 1.8, z: 0.4 } },
+    lod0: { triangles: 1, textureEdges: [256], hasNormalMap: false, hasTeamMask: true, teamMaskCoverage: 0.05, meshCount: 1, skinnedMeshCount: 1, boneWorldPositions: { 'mixamorig:Hips': { x: 0, y: 0.5, z: 0 }, 'mixamorig:LeftArm': { x: 0.2, y: 0.8, z: 0 } }, clips: [...clipData.allowedClips], horizontalRootTranslationClips: [], boneNames: [...skeletonData.bones], bounds: { x: 0.7, y: 1.8, z: 0.4 } },
+    lod1: { triangles: 1, textureEdges: [128], hasNormalMap: false, hasTeamMask: true, teamMaskCoverage: 0.05, meshCount: 1, skinnedMeshCount: 1, boneWorldPositions: { 'mixamorig:Hips': { x: 0, y: 0.5, z: 0 }, 'mixamorig:LeftArm': { x: 0.2, y: 0.8, z: 0 } }, clips: [...clipData.allowedClips], horizontalRootTranslationClips: [], boneNames: [...skeletonData.bones], bounds: { x: 0.7, y: 1.8, z: 0.4 } },
+    lod2: { triangles: 1, textureEdges: [128], hasNormalMap: false, hasTeamMask: true, teamMaskCoverage: 0.05, meshCount: 1, skinnedMeshCount: 1, boneWorldPositions: { 'mixamorig:Hips': { x: 0, y: 0.5, z: 0 }, 'mixamorig:LeftArm': { x: 0.2, y: 0.8, z: 0 } }, clips: [...clipData.allowedClips], horizontalRootTranslationClips: [], boneNames: [...skeletonData.bones], bounds: { x: 0.7, y: 1.8, z: 0.4 } },
   };
 }
 
@@ -744,6 +847,30 @@ function validAssetFacts(overrides: Partial<AssetFacts> = {}): AssetFacts {
     lods: validLodFacts(),
     ...overrides,
   };
+}
+
+async function hipsTranslationGlb(name: string, xValues: number[], yValues: number[]): Promise<Uint8Array> {
+  const document = new Document();
+  const buffer = document.createBuffer();
+  const times = document.createAccessor('times').setType('SCALAR').setArray(new Float32Array([0, 1, 2])).setBuffer(buffer);
+  const translations = new Float32Array(xValues.flatMap((x, index) => [x, yValues[index], -0.02]));
+  const output = document.createAccessor('translations').setType('VEC3').setArray(translations).setBuffer(buffer);
+  const hips = document.createNode('mixamorig:Hips').setTranslation([0.03, 0.5, -0.02]);
+  const armature = document.createNode('Armature').addChild(hips);
+  const skin = document.createSkin('skin').setSkeleton(armature).addJoint(hips);
+  const position = document.createAccessor('position').setType('VEC3').setArray(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0])).setBuffer(buffer);
+  const joints = document.createAccessor('joints').setType('VEC4').setArray(new Uint16Array(12)).setBuffer(buffer);
+  const weights = document.createAccessor('weights').setType('VEC4').setArray(new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0])).setBuffer(buffer);
+  const indices = document.createAccessor('indices').setType('SCALAR').setArray(new Uint16Array([0, 1, 2])).setBuffer(buffer);
+  const primitive = document.createPrimitive().setAttribute('POSITION', position).setAttribute('JOINTS_0', joints).setAttribute('WEIGHTS_0', weights).setIndices(indices);
+  const mesh = document.createMesh('body').addPrimitive(primitive);
+  const skinnedMesh = document.createNode('skinned-body').setMesh(mesh).setSkin(skin);
+  const animation = document.createAnimation(name);
+  const sampler = document.createAnimationSampler().setInput(times).setOutput(output);
+  const channel = document.createAnimationChannel().setSampler(sampler).setTargetNode(hips).setTargetPath('translation');
+  animation.addSampler(sampler).addChannel(channel);
+  document.getRoot().setDefaultScene(document.createScene('scene').addChild(armature).addChild(skinnedMesh));
+  return new NodeIO().writeBinary(document);
 }
 
 test('checker enforces all six class budgets at every tier and for all three LODs', () => {
@@ -770,7 +897,9 @@ test('checker rejects oversized textures and disallowed normal maps by tier', ()
   const lods = validLodFacts();
   lods.lod0.textureEdges = [513];
   assert.match(checkAssetFacts(validAssetFacts({ lods })).errors.join('\n'), /texture.*513.*512/i);
-  lods.lod0.textureEdges = [512]; lods.lod0.hasNormalMap = true;
+  lods.lod0.textureEdges = [512]; lods.lod1.textureEdges = [257];
+  assert.match(checkAssetFacts(validAssetFacts({ lods })).errors.join('\n'), /LOD1.*257.*256/i);
+  lods.lod0.textureEdges = [512]; lods.lod1.textureEdges = [256]; lods.lod0.hasNormalMap = true;
   assert.match(checkAssetFacts(validAssetFacts({ lods })).errors.join('\n'), /normal map.*low/i);
 });
 
@@ -868,9 +997,23 @@ test('CLI routes retarget-only to a dry-run without a paid call by default', asy
   assert.match(output, /Dry run: footman, estimated \$0\.20/);
 });
 
-test('checker rejects root translation and Mixamo skeleton name mismatches', () => {
-  const translated = validLodFacts(); translated.lod0.rootTranslationClips = ['Running_A'];
-  assert.match(checkAssetFacts(validAssetFacts({ lods: translated })).errors.join('\n'), /root translation.*Running_A/i);
+test('checker allows Hips Y bob but rejects horizontal Hips translation', async () => {
+  const io = new NodeIO();
+  const vertical = await inspectGlb(await hipsTranslationGlb('Idle', [0.03, 0.03, 0.03], [0.5, 0.53, 0.49]), io);
+  assert.deepEqual(vertical.horizontalRootTranslationClips, []);
+  const verticalLods = validLodFacts(); verticalLods.lod0.horizontalRootTranslationClips = vertical.horizontalRootTranslationClips;
+  assert.deepEqual(checkAssetFacts(validAssetFacts({ lods: verticalLods })).errors, []);
+
+  const horizontal = await inspectGlb(await hipsTranslationGlb('Running_A', [0.03, 0.08, 0.03], [0.5, 0.5, 0.5]), io);
+  assert.deepEqual(horizontal.horizontalRootTranslationClips, ['Running_A']);
+  const horizontalLods = validLodFacts(); horizontalLods.lod0.horizontalRootTranslationClips = horizontal.horizontalRootTranslationClips;
+  assert.match(checkAssetFacts(validAssetFacts({ lods: horizontalLods })).errors.join('\n'), /horizontal.*translation.*Running_A/i);
+
+  const horizontalRange = await inspectGlb(await hipsTranslationGlb('Running_A', [0.022, 0.038, 0.022], [0.5, 0.5, 0.5]), io);
+  assert.deepEqual(horizontalRange.horizontalRootTranslationClips, ['Running_A'], 'a horizontal range above 0.01 m fails even when each offset from rest is smaller');
+});
+
+test('checker rejects Mixamo skeleton name mismatches', () => {
   const wrongSkeleton = validLodFacts(); wrongSkeleton.lod0.boneNames.pop();
   assert.match(checkAssetFacts(validAssetFacts({ lods: wrongSkeleton })).errors.join('\n'), /skeleton.*mixamo/i);
 });
@@ -897,5 +1040,228 @@ test('checker requires a team mask and rejects a staged total above 30 MB', () =
   const missingMask = validLodFacts(); missingMask.lod1.hasTeamMask = false;
   assert.match(checkAssetFacts(validAssetFacts({ lods: missingMask })).errors.join('\n'), /team.colou?r mask.*lod1/i);
   assert.match(checkAssetFacts(validAssetFacts({ totalBytes: 30_000_001 })).errors.join('\n'), /30 ?MB/i);
+});
+
+test('prop LOD triangle budgets and half-edge texture budgets enforce prop limits', () => {
+  assert.deepEqual(getLodTargets('prop', 'low'), { lod0: 500, lod1: 250, lod2: 100 });
+  assert.deepEqual(getLodTargets('prop', 'medium'), { lod0: 1000, lod1: 400, lod2: 100 });
+  assert.deepEqual(getLodTargets('prop', 'high'), { lod0: 1500, lod1: 600, lod2: 150 });
+
+  const levels = ['lod0', 'lod1', 'lod2'] as const;
+  assert.deepEqual(levels.map(level => textureSizeForClassLod('prop', 'low', level)), [256, 128, 128]);
+  assert.deepEqual(levels.map(level => textureSizeForClassLod('prop', 'medium', level)), [512, 256, 128]);
+  assert.deepEqual(levels.map(level => textureSizeForClassLod('prop', 'high', level)), [512, 256, 128]);
+  assert.deepEqual(levels.map(level => textureSizeForClassLod('troop', 'medium', level)), [1024, 512, 256]);
+});
+
+function propLodFacts(overrides: Partial<LodFacts> = {}): LodFacts {
+  return {
+    triangles: 400,
+    textureEdges: [256],
+    hasNormalMap: false,
+    hasTeamMask: false,
+    clips: [],
+    horizontalRootTranslationClips: [],
+    boneNames: [],
+    bounds: { x: 0.327, y: 0.998, z: 1.0 },
+    meshCount: 1,
+    skinnedMeshCount: 0,
+    skinCount: 0,
+    ...overrides,
+  };
+}
+
+function validPropFacts(overrides: Partial<AssetFacts> = {}): AssetFacts {
+  return {
+    entity: 'shield_round',
+    class: 'prop',
+    tier: 'medium',
+    totalBytes: 1024,
+    lods: {
+      lod0: propLodFacts({ textureEdges: [512] }),
+      lod1: propLodFacts({ triangles: 300, textureEdges: [256] }),
+      lod2: propLodFacts({ triangles: 100, textureEdges: [128] }),
+    },
+    ...overrides,
+  };
+}
+
+test('checker validates prop mesh, skin, animation, height bounds, texture edge, and allows missing team mask', () => {
+  assert.deepEqual(checkAssetFacts(validPropFacts()).errors, []);
+
+  const twoMeshes = validPropFacts();
+  twoMeshes.lods.lod0 = propLodFacts({ meshCount: 2 });
+  assert.match(checkAssetFacts(twoMeshes).errors.join('\n'), /exactly one.*mesh/i);
+
+  const skinned = validPropFacts();
+  skinned.lods.lod1 = propLodFacts({ skinnedMeshCount: 1, skinCount: 1 });
+  assert.match(checkAssetFacts(skinned).errors.join('\n'), /zero skins|static mesh/i);
+
+  const animated = validPropFacts();
+  animated.lods.lod2 = propLodFacts({ clips: ['Idle'] });
+  assert.match(checkAssetFacts(animated).errors.join('\n'), /zero animations/i);
+
+  const tooShort = validPropFacts();
+  tooShort.lods.lod0 = propLodFacts({ bounds: { x: 0.2, y: 0.04, z: 0.2 } });
+  assert.match(checkAssetFacts(tooShort).errors.join('\n'), /0\.05.*3/);
+
+  const tooTall = validPropFacts();
+  tooTall.lods.lod0 = propLodFacts({ bounds: { x: 0.2, y: 3.1, z: 0.2 } });
+  assert.match(checkAssetFacts(tooTall).errors.join('\n'), /0\.05.*3/);
+
+  const oversizedTexture = validPropFacts();
+  oversizedTexture.lods.lod0 = propLodFacts({ textureEdges: [513] });
+  assert.match(checkAssetFacts(oversizedTexture).errors.join('\n'), /513.*512/);
+});
+
+test('inspectGlb records skinCount and checker rejects a GLB prop carrying an unused skin', async () => {
+  const document = new Document();
+  const buffer = document.createBuffer();
+  const positions = document.createAccessor('pos').setType('VEC3').setArray(new Float32Array([0, 0, 0, 0.3, 0, 0, 0, 1, 0])).setBuffer(buffer);
+  const indices = document.createAccessor('idx').setType('SCALAR').setArray(new Uint16Array([0, 1, 2])).setBuffer(buffer);
+  const mesh = document.createMesh('prop').addPrimitive(document.createPrimitive().setAttribute('POSITION', positions).setIndices(indices));
+  const joint = document.createNode('joint');
+  const skin = document.createSkin('unused-skin').addJoint(joint);
+  document.getRoot().setDefaultScene(document.createScene('scene').addChild(document.createNode('prop').setMesh(mesh)).addChild(joint));
+  void skin;
+  const glb = await new NodeIO().writeBinary(document);
+  const facts = await inspectGlb(glb, new NodeIO(), true);
+  assert.equal(facts.skinCount, 1);
+  const withSkin = validPropFacts();
+  withSkin.lods.lod0 = facts;
+  assert.match(checkAssetFacts(withSkin).errors.join('\n'), /zero skins|static mesh/i);
+});
+
+test('art:process processes a static prop without rescaling, rotating, or requiring Hips/animations and uses half-size textures', async () => {
+  const document = new Document();
+  const buffer = document.createBuffer();
+  const vertices = new Float32Array([
+    -0.165, 0, -0.138, 0.165, 0, -0.138, 0.165, 0, 0.138, -0.165, 0, 0.138,
+    -0.165, 1.0, -0.138, 0.165, 1.0, -0.138, 0.165, 1.0, 0.138, -0.165, 1.0, 0.138,
+  ]);
+  const faces = new Uint16Array([0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]);
+  const positions = document.createAccessor('pos').setType('VEC3').setArray(vertices).setBuffer(buffer);
+  const indices = document.createAccessor('idx').setType('SCALAR').setArray(faces).setBuffer(buffer);
+  const mesh = document.createMesh('sword').addPrimitive(document.createPrimitive().setAttribute('POSITION', positions).setIndices(indices));
+  document.getRoot().setDefaultScene(document.createScene('scene').addChild(document.createNode('arming_sword').setMesh(mesh)));
+  const inputGlb = await new NodeIO().writeBinary(document);
+
+  const files = memoryFiles();
+  files.data.set(path.resolve('arming_sword.glb'), inputGlb);
+  const textureEdgesPassed: string[] = [];
+  const result = await processAsset({ entity: 'arming_sword', class: 'prop', tier: 'medium', inputPath: 'arming_sword.glb' }, {
+    cwd: process.cwd(),
+    files,
+    now: () => new Date('2026-12-13T00:00:00.000Z'),
+    spawn: async (_command, args) => {
+      const separator = args.indexOf('--');
+      textureEdgesPassed.push(args[separator + 4]);
+      files.data.set(args[separator + 2], files.data.get(args[separator + 1]) as Uint8Array);
+      files.data.set(args[separator + 3], Buffer.from('black-mask-png'));
+    },
+  });
+
+  assert.deepEqual(textureEdgesPassed, ['512', '256', '128']);
+  const metadata = JSON.parse(String(files.data.get(path.join(result.stagingDir, 'asset.json'))));
+  assert.equal(metadata.class, 'prop');
+  assert.equal('attackClip' in metadata, false);
+  const lod0 = Buffer.from(files.data.get(path.join(result.stagingDir, result.lodFiles.lod0)) as Uint8Array);
+  const measured = await inspectGlb(lod0, new NodeIO(), true);
+  assert.ok(measured.bounds);
+  assertNumbersClose([measured.bounds.x, measured.bounds.y, measured.bounds.z], [0.33, 1.0, 0.276], 1e-4);
+  assert.equal(measured.skinnedMeshCount, 0);
+  assert.deepEqual(measured.clips, []);
+});
+
+function solidPng(width: number, height: number, r: number, g: number, b: number): Buffer {
+  const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  const crcTable = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+    crcTable[i] = c >>> 0;
+  }
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
+    let crc = 0xffffffff;
+    for (const byte of body) crc = crcTable[(crc ^ byte) & 0xff] ^ (crc >>> 8);
+    const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
+    const sum = Buffer.alloc(4); sum.writeUInt32BE((crc ^ 0xffffffff) >>> 0);
+    return Buffer.concat([len, body, sum]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0); ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8; ihdr[9] = 6;
+  const raw = Buffer.alloc((width * 4 + 1) * height);
+  for (let y = 0; y < height; y++) {
+    const row = y * (width * 4 + 1);
+    for (let x = 0; x < width; x++) {
+      const p = row + 1 + x * 4;
+      raw[p] = r; raw[p + 1] = g; raw[p + 2] = b; raw[p + 3] = 255;
+    }
+  }
+  return Buffer.concat([signature, chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+}
+
+test('stage command checks and stages a prop asset.json including an all-black team mask', async () => {
+  const document = new Document();
+  const buffer = document.createBuffer();
+  const positions = document.createAccessor('pos').setType('VEC3').setArray(new Float32Array([0, 0, 0, 0.3, 0, 0, 0, 1.0, 0])).setBuffer(buffer);
+  const indices = document.createAccessor('idx').setType('SCALAR').setArray(new Uint16Array([0, 1, 2])).setBuffer(buffer);
+  const mesh = document.createMesh('sword').addPrimitive(document.createPrimitive().setAttribute('POSITION', positions).setIndices(indices));
+  document.getRoot().setDefaultScene(document.createScene('scene').addChild(document.createNode('arming_sword').setMesh(mesh)));
+  const propGlb = await new NodeIO().writeBinary(document);
+  const blackMask = solidPng(4, 4, 0, 0, 0);
+
+  const files = memoryFiles();
+  const cwd = path.resolve('virtual-prop-stage');
+  const stagingDir = path.join(cwd, 'art-src', 'staging', 'arming_sword');
+  const metadata = {
+    entity: 'arming_sword',
+    class: 'prop',
+    tier: 'medium',
+    lodFiles: { lod0: 'arming_sword_lod0.glb', lod1: 'arming_sword_lod1.glb', lod2: 'arming_sword_lod2.glb' },
+    maskFiles: { lod0: 'arming_sword_lod0_team_mask.png', lod1: 'arming_sword_lod1_team_mask.png', lod2: 'arming_sword_lod2_team_mask.png' },
+  };
+  files.data.set(path.join(stagingDir, 'asset.json'), JSON.stringify(metadata));
+  for (const file of Object.values(metadata.lodFiles)) files.data.set(path.join(stagingDir, file), propGlb);
+  for (const file of Object.values(metadata.maskFiles)) files.data.set(path.join(stagingDir, file), blackMask);
+
+  const checkerFiles = Object.assign(files, {
+    readdir: async (directory: string, _options: { withFileTypes: true }) => {
+      const prefix = `${directory}${path.sep}`;
+      const entries = new Map<string, boolean>();
+      for (const file of files.data.keys()) {
+        if (!file.startsWith(prefix)) continue;
+        const [name, ...rest] = file.slice(prefix.length).split(path.sep);
+        entries.set(name, rest.length > 0);
+      }
+      return [...entries].map(([name, isDir]) => ({ name, isDirectory: () => isDir, isFile: () => !isDir }));
+    },
+    stat: async (file: string) => {
+      const exact = files.data.get(file);
+      const isDir = [...files.data.keys()].some(existing => existing.startsWith(`${file}${path.sep}`));
+      return { isDirectory: () => isDir, size: exact === undefined ? 0 : typeof exact === 'string' ? Buffer.byteLength(exact) : exact.byteLength };
+    },
+  });
+
+  const manifestPath = path.join(cwd, 'public', 'models', 'pipeline', 'manifest.json');
+  files.data.set(manifestPath, JSON.stringify({ version: 1, assets: { footman: 'models/pipeline/footman/asset.json' } }));
+
+  await runArtCommand('stage', ['arming_sword'], {
+    cwd,
+    files,
+    check: directory => checkStagedAsset(directory, { files: checkerFiles }),
+  });
+
+  const outputDir = path.join(cwd, 'public', 'models', 'pipeline', 'arming_sword');
+  assert.equal(String(files.data.get(path.join(outputDir, 'asset.json'))), JSON.stringify(metadata));
+  assert.deepEqual(JSON.parse(String(files.data.get(manifestPath))), {
+    version: 1,
+    assets: {
+      footman: 'models/pipeline/footman/asset.json',
+      arming_sword: 'models/pipeline/arming_sword/asset.json',
+    },
+  });
 });
 
