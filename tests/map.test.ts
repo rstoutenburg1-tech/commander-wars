@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { MAPS, mapTerritory, registerMap } from '../src/game/maps';
+import { DEFAULT_ATMOSPHERE, MAPS, mapAtmosphere, mapTerritory, registerMap } from '../src/game/maps';
 import { defaultSettings, projectWalkableOnMap, walkableOnMap, walkable, createWorld, spawn, command, step } from '../src/game/core';
 import { SnapshotDecoder, worldSnapshot } from '../src/network/delta';
 import { navigationFixtureMap } from './fixtures/navigation-map';
@@ -141,4 +141,29 @@ test('a selected fixture Map controls spawning and lane movement during simulati
 
 test('server-side MatchSettings rejects an unknown Map name', () => {
   assert.throws(() => createWorld({ ...defaultSettings(), map: 'missing-map' }), /Unknown match Map/);
+});
+
+test('Atmosphere is plain data with a default, and never affects the simulation', () => {
+  assert.deepEqual(mapAtmosphere(MAPS.default), { biome: 'temperate', timeOfDay: 'dusk', weather: 'fog' });
+  const { atmosphere: _omitted, ...bare } = structuredClone(MAPS.default);
+  assert.deepEqual(mapAtmosphere(bare), DEFAULT_ATMOSPHERE);
+  assert.deepEqual(JSON.parse(JSON.stringify(mapAtmosphere(MAPS.default))), mapAtmosphere(MAPS.default));
+
+  const calm = { ...structuredClone(MAPS.default), atmosphere: { biome: 'arid', timeOfDay: 'day', weather: 'clear' } } as const;
+  const storm = { ...structuredClone(MAPS.default), atmosphere: { biome: 'snow', timeOfDay: 'night', weather: 'rain' } } as const;
+  const offA = registerMap('atmo-calm', calm);
+  const offB = registerMap('atmo-storm', storm);
+  try {
+    const run = (map: string) => {
+      const world = createWorld({ ...defaultSettings(), map });
+      for (let i = 0; i < 400; i++) step(world, 0.05);
+      return world;
+    };
+    const a = run('atmo-calm'), b = run('atmo-storm');
+    assert.notDeepEqual(mapAtmosphere(a.map), mapAtmosphere(b.map));
+    assert.deepEqual(new SnapshotDecoder().full(worldSnapshot(b)).map.atmosphere, storm.atmosphere, 'client resolves the Atmosphere from the registry by Map name');
+    const strip = (world: typeof a) => { const snap = JSON.parse(JSON.stringify(worldSnapshot(world))); delete snap.settings.map; return snap; };
+    assert.ok(a.units.length > 0 && a.time > 0);
+    assert.deepEqual(strip(a), strip(b));
+  } finally { offA(); offB(); }
 });

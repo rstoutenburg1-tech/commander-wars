@@ -20,7 +20,16 @@ export interface MapTerritory {
   structures: MapStructureSite[];
 }
 export interface MapGate extends Point { territory: number; facingDegrees: number }
+export type Biome = 'temperate' | 'highland' | 'arid' | 'snow';
+export type TimeOfDay = 'dawn' | 'day' | 'dusk' | 'night';
+export type Weather = 'clear' | 'fog' | 'rain' | 'snow';
+/** Presentation-only data for clients (lighting, sky, foliage, weather). The simulation never reads it. */
+export interface Atmosphere { biome: Biome; timeOfDay: TimeOfDay; weather: Weather }
+export const DEFAULT_ATMOSPHERE: Readonly<Atmosphere> = Object.freeze({ biome: 'temperate', timeOfDay: 'day', weather: 'clear' });
+
 export interface MapDefinition {
+  /** Optional; see mapAtmosphere for the default. */
+  atmosphere?: Atmosphere;
   size: { half: number };
   arena: Point & { half: number };
   lanes: MapLane[];
@@ -45,6 +54,7 @@ export interface MapDefinition {
 }
 
 const defaultMap: MapDefinition = {
+  atmosphere: { biome: 'temperate', timeOfDay: 'dusk', weather: 'fog' },
   size: { half: 125 },
   arena: { x: 0, z: 0, half: 50 },
   lanes: [
@@ -129,6 +139,8 @@ export function registerMap(name: string, map: MapDefinition): () => void {
   MAPS[name] = entry;
   return () => { if (MAPS[name] === entry) delete MAPS[name]; };
 }
+
+export function mapAtmosphere(map: MapDefinition): Atmosphere { return { ...DEFAULT_ATMOSPHERE, ...map.atmosphere }; }
 
 export function cloneMap(map: MapDefinition): MapDefinition { return cloneDefinition(map); }
 
