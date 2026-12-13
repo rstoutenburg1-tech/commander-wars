@@ -25,7 +25,7 @@ const VIEW_UI_ID_ALLOWLIST: Record<string, Record<string, { count: number; reaso
     rally: allowed(1, 'The fallback effect id names the built-in rally visual.'),
     boss: allowed(3, 'Boss warning and smash are visual event identifiers emitted by simulation.'),
   },
-  'src/view/cartoon-map.ts': { boss: allowed(1, 'Reads the Map boss objective field to draw its arena.') },
+  'src/view/cartoon-map.ts': { boss: allowed(2, 'Reads the Map boss objective field to draw its arena and place its ruins.') },
   'src/view/cartoon-models.ts': {
     gate: allowed(1, 'Looks up the gate role definition to read its model variant.'),
     boss: allowed(1, 'The validation error explains misuse of the boss model factory.'),
@@ -41,6 +41,11 @@ const VIEW_UI_ID_ALLOWLIST: Record<string, Record<string, { count: number; reaso
   'src/view/pipeline-assets.ts': {
     footman: allowed(1, 'D5 kind→pipeline-asset table: names the staged pipeline entity per unit kind'),
     musketeer: allowed(1, 'D5 kind→pipeline-asset table: names the staged pipeline entity per unit kind'),
+    barracks: allowed(1, 'D3 StructureId→pipeline-entity table: names the staged pipeline entity for this structure.'),
+    goldmine: allowed(1, 'D3 StructureId→pipeline-entity table: names the staged pipeline entity for this structure.'),
+    forest: allowed(1, 'D3 StructureId→pipeline-entity table: names the staged pipeline entity for this structure.'),
+    quarry: allowed(1, 'D3 StructureId→pipeline-entity table: names the staged pipeline entity for this structure.'),
+    gate: allowed(1, 'D3 gate stage table: names the staged pipeline entity for each gate stage.'),
   },
   'src/ui/bottom-hud.ts': {
     hero: allowed(35, 'Hero role lookups, player-facing hero panel/action names and the hero-mini-hp DOM id; no kind branch.'),

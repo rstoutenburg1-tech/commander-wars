@@ -4,15 +4,26 @@ import path from 'node:path';
 import test from 'node:test';
 import * as THREE from 'three';
 import { createWorld, spawn } from '../src/game/core';
+import { STRUCTURES, type StructureId } from '../src/game/structures';
 import {
   PIPELINE_ASSET_FOR_KIND,
+  PIPELINE_ASSET_FOR_STRUCTURE,
+  PIPELINE_GATE_FIT_WIDTH,
+  PIPELINE_GATE_OPEN_ASSET,
+  PIPELINE_GATE_STAGES,
+  PIPELINE_KEEP_STAGES,
   PIPELINE_LOD_DISTANCES,
+  PIPELINE_SCAFFOLDING_ASSET,
   parsePipelineAttachments,
   parsePipelineClipTimings,
   pipelineAssetForKind,
+  pipelineAssetForStructure,
   pipelineAttachmentTransform,
   pipelineClipAliases,
+  pipelineKeepFitWidth,
   pipelineLodIndex,
+  pipelineStaticFitTransform,
+  pipelineStructureFitWidth,
   pipelineTeamMaskShaderSnippet,
   resolvePipelineAttachments,
   retimePipelineClip,
@@ -26,10 +37,15 @@ import {
   PipelineBodyLod,
   createAssetTroop,
   createCavalry,
+  createPipelineGate,
+  createPipelineKeep,
+  createPipelineStatic,
+  createPipelineStructure,
   poseCavalryRider,
+  setPipelineStructureStage,
 } from '../src/view/cartoon-models.ts';
 import { meleeAnimationTiming } from '../src/view/graphics.ts';
-import { teamClothColor, teamHex } from '../src/view/team-palette.ts';
+import { NEUTRAL_STEEL, TEAM_HEXES, teamClothColor, teamHex } from '../src/view/team-palette.ts';
 
 test('only configured kinds resolve pipeline assets and missing assets fall back', () => {
   assert.deepEqual(PIPELINE_ASSET_FOR_KIND, {
@@ -701,5 +717,256 @@ test('createCavalry uses knight_rider with 2H retiming, aliases 2H_Melee_Attack_
   poseCavalryRider(kaykitRig);
   assert.equal(kaykitRig.getObjectByName('upperlegl')!.rotation.x, -1.15);
   assert.equal(kaykitRig.getObjectByName('lowerlegr')!.rotation.x, 1.55);
+});
+
+function syntheticStaticAsset(
+  entity: string,
+  size: [number, number, number],
+  offset: [number, number, number] = [0, 0, 0],
+  withMasks = true,
+): PipelineAsset {
+  const makeLod = (label: string) => {
+    const group = new THREE.Group();
+    const geometry = new THREE.BoxGeometry(size[0], size[1], size[2]);
+    const material = new THREE.MeshStandardMaterial({ color: '#cccccc' });
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.name = `${entity}_${label}`;
+    mesh.position.set(offset[0], offset[1] + size[1] / 2, offset[2]);
+    group.add(mesh);
+    return group;
+  };
+  return {
+    entity,
+    lods: [makeLod('lod0'), makeLod('lod1'), makeLod('lod2')],
+    masks: withMasks ? [new THREE.Texture(), new THREE.Texture(), new THREE.Texture()] : undefined,
+    animations: [],
+  };
+}
+
+test('pipeline gates attach tower upgrades outside open and closed gate stages', () => {
+  const towerStub = new THREE.Group();
+  towerStub.name = 'gate_tower_stub';
+  towerStub.add(new THREE.Mesh(new THREE.BoxGeometry(2, 4, 2), new THREE.MeshStandardMaterial()));
+  const assets = {
+    buildings: { building_tower_A: towerStub },
+    teamUvRegions: {},
+    pipeline: {
+      [PIPELINE_GATE_STAGES.intact]: syntheticStaticAsset('gate', [2, 4, 6]),
+      [PIPELINE_GATE_STAGES.damaged]: syntheticStaticAsset('gate_damaged', [2, 3, 3]),
+      [PIPELINE_GATE_OPEN_ASSET]: syntheticStaticAsset('gate_open', [2, 4, 6]),
+    },
+  } as RuntimeAssets;
+
+  for (const open of [false, true]) for (const tower of [false, true]) {
+    const gate = createPipelineGate(assets, open, 0, tower);
+    const towerChildren = gate.children.filter(child => child.name === 'gate_tower_stub');
+    assert.equal(towerChildren.length, tower ? 2 : 0, `open=${open}, tower=${tower}`);
+    assert.deepEqual(towerChildren.map(child => child.position.x).sort((a, b) => a - b), tower ? [-8, 8] : []);
+    assert.equal(gate.userData.open, open);
+    assert.equal(gate.userData.tower, tower);
+    assert.ok(towerChildren.every(child => child.parent === gate), 'tower models are root children');
+    if (!open && tower) {
+      setPipelineStructureStage(gate, 'damaged');
+      assert.ok(towerChildren.every(child => child.visible), 'damage-stage switching must not hide towers');
+    }
+  }
+});
+
+test('pipelineStaticFitTransform computes uniform scale and long-axis rotation from raw bounds', () => {
+  const wide = pipelineStaticFitTransform({ x: 4, z: 2 }, { width: 8 });
+  assert.equal(wide.scale, 2);
+  assert.equal(wide.rotationY, 0);
+
+  const deepNoAlign = pipelineStaticFitTransform({ x: 2, z: 5 }, { width: 10 });
+  assert.equal(deepNoAlign.scale, 2);
+  assert.equal(deepNoAlign.rotationY, 0);
+
+  const deepAligned = pipelineStaticFitTransform({ x: 2, z: 5 }, { width: 10, alignLongAxisToX: true });
+  assert.equal(deepAligned.scale, 2);
+  assert.equal(deepAligned.rotationY, Math.PI / 2);
+
+  const alreadyXAligned = pipelineStaticFitTransform({ x: 5, z: 2 }, { width: 10, alignLongAxisToX: true });
+  assert.equal(alreadyXAligned.scale, 2);
+  assert.equal(alreadyXAligned.rotationY, 0);
+
+  const degenerate = pipelineStaticFitTransform({ x: 0, z: 0 }, { width: 10, alignLongAxisToX: true });
+  assert.deepEqual(degenerate, { scale: 1, rotationY: 0 });
+});
+
+test('structure asset mapping and fit widths match registry footprints and Keep fallback', () => {
+  assert.deepEqual(PIPELINE_ASSET_FOR_STRUCTURE, {
+    barracks: 'barracks',
+    crafting: 'workshop',
+    goldmine: 'goldmine',
+    forest: 'forest',
+    quarry: 'quarry',
+  });
+  assert.equal(PIPELINE_SCAFFOLDING_ASSET, 'scaffolding');
+  assert.equal(PIPELINE_GATE_FIT_WIDTH, 26);
+
+  for (const id of Object.keys(STRUCTURES) as StructureId[]) {
+    const { halfWidth, halfDepth } = STRUCTURES[id].footprint;
+    assert.equal(pipelineStructureFitWidth(id), 2 * Math.max(halfWidth, halfDepth));
+  }
+
+  assert.equal(pipelineKeepFitWidth(undefined), 11);
+  assert.equal(pipelineKeepFitWidth({ x: 0, z: 0 }), 11);
+  assert.equal(pipelineKeepFitWidth({ x: 2.2, z: 2.4 }), 2.4 * 4.5);
+
+  const scaffoldingAsset = syntheticStaticAsset('scaffolding', [2, 2, 2]);
+  const workshopAsset = syntheticStaticAsset('workshop', [2, 2, 2]);
+  const assets = { pipeline: { scaffolding: scaffoldingAsset, workshop: workshopAsset } } as Pick<RuntimeAssets, 'pipeline'>;
+  assert.equal(pipelineAssetForStructure('crafting', 0, assets), scaffoldingAsset);
+  assert.equal(pipelineAssetForStructure('crafting', 1, assets), workshopAsset);
+  assert.equal(pipelineAssetForStructure('barracks', 1, assets), undefined);
+});
+
+test('createPipelineStatic builds a grounded THREE.LOD with owned materials and optional team masks', () => {
+  const maskedAsset = syntheticStaticAsset('barracks', [2, 3, 4], [0, -1.5, 0], true);
+  const group = createPipelineStatic(maskedAsset, 1, { width: 8, alignLongAxisToX: true });
+  const lod = group.children.find((child): child is THREE.LOD => child instanceof THREE.LOD);
+  assert.ok(lod, 'returns a Group holding a THREE.LOD');
+  assert.deepEqual(lod.levels.map(level => level.distance), [...PIPELINE_LOD_DISTANCES]);
+
+  const bounds = new THREE.Box3().setFromObject(group);
+  const size = bounds.getSize(new THREE.Vector3());
+  assert.ok(Math.abs(bounds.min.y) < 1e-5, `expected grounded min.y=0, got ${bounds.min.y}`);
+  assert.ok(Math.abs(size.x - 8) < 1e-5, `expected long axis aligned to X width 8, got ${size.x}`);
+  assert.ok(Math.abs(size.z - 4) < 1e-5, `expected shorter Z extent 4, got ${size.z}`);
+
+  const teamColorsSeen = new Set<string>();
+  group.traverse(object => {
+    if (!(object instanceof THREE.Mesh)) return;
+    const mat = object.material as THREE.MeshStandardMaterial;
+    assert.equal(mat.userData.ownedRuntimeMaterial, true);
+    assert.ok(mat.customProgramCacheKey().includes('pipeline-team-mask-v1'));
+    const shader = { uniforms: {} as Record<string, { value: unknown }>, vertexShader: '', fragmentShader: '#include <common>\n#include <map_fragment>' };
+    mat.onBeforeCompile(shader as never, {} as never);
+    teamColorsSeen.add((shader.uniforms.uTeamCloth.value as THREE.Color).getHexString());
+  });
+  assert.deepEqual([...teamColorsSeen], [new THREE.Color(TEAM_HEXES[1]).getHexString()]);
+
+  // Neutral (-1 or null) resolves to steel without masking errors when masks are absent.
+  for (const neutralTeam of [-1, null] as const) {
+    const neutralGroup = createPipelineStatic(maskedAsset, neutralTeam, { width: 8 });
+    neutralGroup.traverse(object => {
+      if (!(object instanceof THREE.Mesh)) return;
+      const mat = object.material as THREE.MeshStandardMaterial;
+      const shader = { uniforms: {} as Record<string, { value: unknown }>, vertexShader: '', fragmentShader: '#include <common>\n#include <map_fragment>' };
+      mat.onBeforeCompile(shader as never, {} as never);
+      assert.equal((shader.uniforms.uTeamCloth.value as THREE.Color).getHexString(), new THREE.Color(NEUTRAL_STEEL).getHexString());
+    });
+  }
+
+  const unmaskedRuin = syntheticStaticAsset('ruin_tower', [3, 6, 2], [0, 0.7, 0], false);
+  const ruinGroup = createPipelineStatic(unmaskedRuin, null, { width: 4.5 });
+  const ruinBounds = new THREE.Box3().setFromObject(ruinGroup);
+  assert.ok(Math.abs(ruinBounds.min.y) < 1e-5);
+  ruinGroup.traverse(object => {
+    if (!(object instanceof THREE.Mesh)) return;
+    const mat = object.material as THREE.MeshStandardMaterial;
+    assert.equal(mat.userData.ownedRuntimeMaterial, true);
+    assert.equal(mat.customProgramCacheKey().includes('pipeline-team-mask-v1'), false);
+  });
+});
+
+test('Keep and Gate stage models select stages, fall back toward intact, and share intact fit', () => {
+  const kaykitCastle = new THREE.Group();
+  kaykitCastle.add(new THREE.Mesh(new THREE.BoxGeometry(2.5, 3, 2.0), new THREE.MeshStandardMaterial()));
+
+  const fullAssets: RuntimeAssets = {
+    characters: {},
+    buildings: { building_castle: kaykitCastle },
+    gates: {},
+    nature: [],
+    animations: [],
+    teamUvRegions: {},
+    characterTeamMeshes: {},
+    horse: new THREE.Group(),
+    horseAnimations: [],
+    pipeline: {
+      [PIPELINE_KEEP_STAGES.intact]: syntheticStaticAsset('keep', [4, 10, 4]),
+      [PIPELINE_KEEP_STAGES.damaged]: syntheticStaticAsset('keep_damaged', [2, 8, 2]),
+      [PIPELINE_KEEP_STAGES.critical]: syntheticStaticAsset('keep_critical', [1, 5, 1]),
+      [PIPELINE_GATE_STAGES.intact]: syntheticStaticAsset('gate', [2, 4, 6]),
+      [PIPELINE_GATE_STAGES.damaged]: syntheticStaticAsset('gate_damaged', [2, 3, 3]),
+      [PIPELINE_GATE_OPEN_ASSET]: syntheticStaticAsset('gate_open', [2, 4, 6]),
+    },
+  };
+
+  const keep = createPipelineKeep(fullAssets, 0, 2);
+  assert.equal(keep.children.length, 3);
+  const [keepIntact, keepDamaged, keepCritical] = keep.children;
+  const fittedLod = (stage: THREE.Object3D) => {
+    const lod = stage.children.find((child): child is THREE.LOD => child instanceof THREE.LOD);
+    assert.ok(lod);
+    return lod;
+  };
+  // Intact width = 2.5 * 4.5 = 11.25 from KayKit castle bounds; damaged/critical share intact scale (11.25 / 4 = 2.8125).
+  assert.ok(Math.abs(new THREE.Box3().setFromObject(fittedLod(keepIntact)).getSize(new THREE.Vector3()).x - 11.25) < 1e-4);
+  assert.ok(Math.abs(new THREE.Box3().setFromObject(fittedLod(keepDamaged)).getSize(new THREE.Vector3()).x - 2 * (11.25 / 4)) < 1e-4);
+  assert.ok(Math.abs(new THREE.Box3().setFromObject(fittedLod(keepCritical)).getSize(new THREE.Vector3()).x - 1 * (11.25 / 4)) < 1e-4);
+  const keepBounds = new THREE.Box3().setFromObject(fittedLod(keepIntact)), keepSize = keepBounds.getSize(new THREE.Vector3());
+  assert.ok(Math.abs(keepSize.y - 28.125) < 1e-4, 'the Keep health and collapse height can use its fitted model bounds');
+  assert.ok(Math.abs(Math.max(1, keepSize.x, keepSize.z) - 11.25) < 1e-4, 'the Keep footprint width follows the fitted model bounds');
+  assert.equal(keepIntact.getObjectByName('heraldic_banner'), undefined);
+  assert.ok(keepDamaged.getObjectByName('heraldic_banner'));
+  assert.ok(keepCritical.getObjectByName('heraldic_banner'));
+  // No heraldic_banner, tier_flags, or tier_towers on pipeline Keep.
+  assert.equal(keepIntact.getObjectByName('heraldic_banner_cloth'), undefined);
+  assert.equal(keepIntact.visible, true);
+  assert.equal(keepDamaged.visible, false);
+  assert.equal(keepCritical.visible, false);
+
+  setPipelineStructureStage(keep, 'damaged');
+  assert.deepEqual([keepIntact.visible, keepDamaged.visible, keepCritical.visible], [false, true, false]);
+  setPipelineStructureStage(keep, 'critical');
+  assert.deepEqual([keepIntact.visible, keepDamaged.visible, keepCritical.visible], [false, false, true]);
+  setPipelineStructureStage(keep, 'destroyed');
+  assert.deepEqual([keepIntact.visible, keepDamaged.visible, keepCritical.visible], [false, false, true]);
+  setPipelineStructureStage(keep, 'intact');
+  assert.deepEqual([keepIntact.visible, keepDamaged.visible, keepCritical.visible], [true, false, false]);
+
+  // Closed gate with missing gate_critical falls back to gate_damaged for critical & destroyed, and shares intact scale & 90° rotation.
+  const closedGate = createPipelineGate(fullAssets, false, 0, true);
+  assert.equal(closedGate.children.length, 2);
+  const [gateIntact, gateDamaged] = closedGate.children;
+  assert.equal(gateIntact.userData.structureSpan, true);
+  assert.equal(gateDamaged.userData.structureSpan, true);
+  assert.equal(gateIntact.getObjectByName('heraldic_banner'), undefined);
+  assert.ok(gateDamaged.getObjectByName('heraldic_banner'));
+  const gateSpanBounds = new THREE.Box3();
+  gateSpanBounds.expandByObject(fittedLod(gateIntact));
+  gateSpanBounds.expandByObject(fittedLod(gateDamaged));
+  const gateSpanSize = gateSpanBounds.getSize(new THREE.Vector3());
+  assert.ok(Math.abs(gateSpanSize.x - 26) < 1e-4, 'span collapse uses the 26-unit fitted gate width');
+  assert.ok(Math.abs(gateSpanSize.y - 26 * 4 / 6) < 1e-4, 'gate wall height comes from its structureSpan child bounds');
+  assert.ok(Math.abs(gateSpanSize.z - 26 * 2 / 6) < 1e-4, 'gate wall thickness comes from its structureSpan child bounds');
+  assert.ok(Math.abs(new THREE.Box3().setFromObject(gateIntact).getSize(new THREE.Vector3()).x - 26) < 1e-4);
+  // gate_damaged has raw X=2, Z=3; with intact's rotationY=PI/2 and scale=26/6, its X extent is 3*(26/6)=13, not stretched to 26.
+  assert.ok(Math.abs(new THREE.Box3().setFromObject(gateDamaged).getSize(new THREE.Vector3()).x - 13) < 1e-4);
+  setPipelineStructureStage(closedGate, 'critical');
+  assert.deepEqual([gateIntact.visible, gateDamaged.visible], [false, true]);
+  setPipelineStructureStage(closedGate, 'destroyed');
+  assert.deepEqual([gateIntact.visible, gateDamaged.visible], [false, true]);
+
+  // Open gate uses gate_open, marks its root child as structureSpan, and ignores stage changes.
+  const openGate = createPipelineGate(fullAssets, true, 0, true);
+  assert.equal(openGate.children.length, 1);
+  assert.equal(openGate.children[0].userData.structureSpan, true);
+  setPipelineStructureStage(openGate, 'critical');
+  assert.equal(openGate.children[0].visible, true);
+
+  // Structure site level 0 uses scaffolding; level 2 keeps tier_flags above roof and skips tier_towers.
+  fullAssets.pipeline!.scaffolding = syntheticStaticAsset('scaffolding', [3, 2, 3]);
+  fullAssets.pipeline!.barracks = syntheticStaticAsset('barracks', [4, 5, 2]);
+  const scaffoldSite = createPipelineStructure(fullAssets, 'barracks', 0, 0);
+  assert.ok(Math.abs(new THREE.Box3().setFromObject(scaffoldSite).getSize(new THREE.Vector3()).x - 8) < 1e-4);
+  const upgradedBarracks = createPipelineStructure(fullAssets, 'barracks', 2, 0);
+  const tierFlags = upgradedBarracks.children.filter(child => child.userData.tierFlag === true);
+  const tierTowers = upgradedBarracks.children.filter(child => child.userData.tierTower === true);
+  assert.equal(tierFlags.length, 2);
+  assert.equal(tierTowers.length, 0);
+  assert.ok(tierFlags.every(flag => flag.position.y >= 9.9));
 });
 

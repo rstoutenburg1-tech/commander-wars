@@ -1,0 +1,10 @@
+{
+  "troop": 0.01,
+  "hero": 0.01,
+  "knight": 0.01,
+  "golem": 0.01,
+  "structure": 0.001,
+  "keep": 0.001,
+  "prop": 0,
+  "ruin": 0
+}

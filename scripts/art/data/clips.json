@@ -27,7 +27,8 @@
     "knight": ["Idle", "Hit_A", "Death_A", "Death"],
     "golem": ["Idle", "Hit_A", "Death_A"],
     "structure": [],
-    "keep": []
+    "keep": [],
+    "ruin": []
   },
   "optionalClips": [
     "Walk",
@@ -47,7 +48,8 @@
     "knight": ["Walk", "Combat_Guard", "Turn_Pivot", "Death_B", "Death_C", "Trot", "Canter"],
     "golem": ["Stomp_Walk"],
     "structure": [],
-    "keep": []
+    "keep": [],
+    "ruin": []
   },
   "tripoPresetToClip": {
     "preset:idle": "Idle",

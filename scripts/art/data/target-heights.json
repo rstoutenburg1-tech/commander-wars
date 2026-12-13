@@ -2,5 +2,8 @@
   "troop": 2.373,
   "hero": 3.183,
   "knight": 3.644,
-  "golem": 7.120
+  "golem": 7.12,
+  "structure": 6,
+  "keep": 10,
+  "ruin": 6
 }
