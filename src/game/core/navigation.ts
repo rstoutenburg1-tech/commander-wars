@@ -1,4 +1,4 @@
-import type { MapDefinition } from '../maps';
+import { terrainBlockingKey, terrainBlocksAt, type MapDefinition } from '../maps';
 import { STRUCTURES } from '../structures';
 import { unitDefinition } from '../units';
 import { clamp, copyPoint, distance, moveToward } from './math';
@@ -70,7 +70,7 @@ interface WalkabilityLayer { key: string; walkable: Uint8Array; footprintCells: 
 const grids = new WeakMap<MapDefinition, GridCache>();
 const livePlacementCache = new WeakMap<readonly Structure[], PlacementData>();
 const staticPlacementCache = new WeakMap<MapDefinition, { sites: { territory: number; index: number; structure: string; x: number; z: number }[]; data: PlacementData }>();
-const geometryKeys = new WeakMap<MapDefinition, { key: string; snapshot: MapGeometrySnapshot }>();
+const geometryKeys = new WeakMap<MapDefinition, { key: string; snapshot: MapGeometrySnapshot; terrainKey: string }>();
 const activeNavigation = new WeakMap<readonly Structure[], { map: MapDefinition; units: readonly Unit[]; grid: NavGrid }>();
 const gridBuildCounts = new WeakMap<MapDefinition, number>();
 const geometryLayers: GeometryLayer[] = [];
@@ -113,6 +113,7 @@ function walkableGeometry(p: Point, map: MapDefinition) {
   if (!onArena && !onBase && !onLane) return false;
   for (const area of map.ravines) if (insidePolygon(p, area)) return false;
   for (const area of map.obstacles) if (insidePolygon(p, area)) return false;
+  if (map.terrain && terrainBlocksAt(map, p.x, p.z)) return false;
   return true;
 }
 const CELL_GEOMETRY_RADIUS = Math.SQRT1_2;
@@ -121,6 +122,8 @@ function rectangleClearance(p: Point, center: Point, half: number) {
   return dx <= half && dz <= half ? Math.min(half - dx, half - dz) : -Infinity;
 }
 function geometryNeedsExactPointCheck(p: Point, map: MapDefinition) {
+  // Terrain blocking is rasterised on its own grid, so every cell takes the exact point check.
+  if (map.terrain) return true;
   let playableClearance = rectangleClearance(p, map.arena, map.arena.half);
   for (const { base } of map.territories) playableClearance = Math.max(playableClearance, rectangleClearance(p, base, base.half));
   for (const lane of map.lanes) playableClearance = Math.max(playableClearance, lane.width / 2 - distance(p, projectSegment(p, lane.from, lane.to)));
@@ -219,8 +222,8 @@ function walkableWithPlacements(p: Point, map: MapDefinition, placements: readon
   return walkableGeometry(p, map) && !occupies(p, placements);
 }
 function mapGeometryKey(map: MapDefinition) {
-  const cached = geometryKeys.get(map);
-  if (cached) {
+  const cached = geometryKeys.get(map), terrainKey = terrainBlockingKey(map);
+  if (cached && cached.terrainKey === terrainKey) {
     const previous = cached.snapshot;
     let same = previous.sizeHalf === map.size.half && previous.arena[0] === map.arena.x && previous.arena[1] === map.arena.z && previous.arena[2] === map.arena.half &&
       previous.lanes.length === map.lanes.length && previous.territories.length === map.territories.length && previous.ravines.length === map.ravines.length && previous.obstacles.length === map.obstacles.length;
@@ -253,8 +256,8 @@ function mapGeometryKey(map: MapDefinition) {
   const ravines = map.ravines.map(polygon => polygon.map(({ x, z }) => [x, z]));
   const obstacles = map.obstacles.map(polygon => polygon.map(({ x, z }) => [x, z]));
   const snapshot: MapGeometrySnapshot = { sizeHalf: map.size.half, arena: [map.arena.x, map.arena.z, map.arena.half], lanes: laneSnapshot, territories: territorySnapshot, ravines, obstacles };
-  const key = JSON.stringify([snapshot.sizeHalf, snapshot.arena, lanes, territories, ravines, obstacles]);
-  geometryKeys.set(map, { key, snapshot });
+  const key = JSON.stringify([snapshot.sizeHalf, snapshot.arena, lanes, territories, ravines, obstacles]) + terrainKey;
+  geometryKeys.set(map, { key, snapshot, terrainKey });
   return key;
 }
 export function navigationGeometryBuildCountForTests() { return geometryBuildCount; }
@@ -603,7 +606,7 @@ function segmentHitsRectangle(a: Point, b: Point, left: number, right: number, t
 }
 function geometrySegmentWalkable(a: Point, b: Point, map: MapDefinition, placements: readonly Placement[]) {
   if (!walkableWithPlacements(a, map, placements) || !walkableWithPlacements(b, map, placements)) return false;
-  if (lineCoveredByPlayableGeometry(a, b, map)) {
+  if (!map.terrain && lineCoveredByPlayableGeometry(a, b, map)) {
     for (const polygon of [...map.ravines, ...map.obstacles]) if (segmentHitsPolygon(a, b, polygon)) return false;
     for (const { x, z, halfWidth, halfDepth } of placements) {
       if (segmentHitsRectangle(a, b, x - halfWidth, x + halfWidth, z - halfDepth, z + halfDepth)) return false;
