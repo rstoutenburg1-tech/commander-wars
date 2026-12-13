@@ -71,7 +71,10 @@ export function createFallbackBuilding(team: number, scale = 1) {
 
 export function createFallbackGate(open: boolean, team: number, tower = false) {
   const root = new THREE.Group(), teamColor = teamHex(team);
-  const addWall = (x: number, width: number) => fallbackMesh(root, new THREE.BoxGeometry(width, 3.4, 1.2), W.ashStone, [x, 1.7, 0], [1, 1, 1]);
+  const addWall = (x: number, width: number) => {
+    const span = fallbackMesh(root, new THREE.BoxGeometry(width, 3.4, 1.2), W.ashStone, [x, 1.7, 0], [1, 1, 1]);
+    span.userData.structureSpan = true;
+  };
   if (open) { addWall(-9, 8); addWall(9, 8); }
   else addWall(0, 26);
   if (tower) for (const x of [-11, 11]) {
@@ -360,6 +363,7 @@ export function createAssetGate(assets: RuntimeAssets | undefined, open: boolean
   if (!source || !assets) return createFallbackGate(open, team, tower);
   const color = teamHex(team);
   const wall = cloneRuntimeModel(source, color, 1);
+  wall.userData.structureSpan = true;
   muteStructureSurfaces(wall);
   // KayKit's wall segment is two world units wide and 1.1 high; the
   // gameplay gate footprint is 26 units wide. Stretch only the wall axis and

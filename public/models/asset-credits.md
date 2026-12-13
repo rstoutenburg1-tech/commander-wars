@@ -23,6 +23,8 @@ The musket, selection indicators, UI labels, terrain floor, combat effects, and 
 
 - Combat VFX instance geometry (rings, faceted sparks, bolt streaks, spent bolts, and smoke cards) is procedural Three.js geometry authored for this project; no external asset or licence applies.
 
+- Project-authored structure damage and collapse art (procedural ember/fire and dust instances, smoke cards, and persistent instanced rubble) is implemented in `src/view/structure-effects.ts`; no external asset or licence applies.
+
 Phase 4B presents the Iron Golem with the KayKit Knight runtime model; no external golem model is used.
 
 - Footman arming sword and round shield: generated for this project from a Google Gemini armoury sheet with Tripo AI image-to-model, then processed with glTF-Transform and Blender; project-owned output.
