@@ -10,6 +10,6 @@ test('an enemy keep prevents field resupply even without defending troops', () =
   w.units = [h, keep]; homeStructure(w, 0, 'crafting')!.level = 1; p.gold = p.wood = p.ore = 1000;
   Object.assign(h, { x: MAP.territories[1].base.x + 12, z: MAP.territories[1].base.z, hp: 500 });
   assert.match(supportReason(w, 0, 'resupply')!, /Withdraw/); assert.equal(useSupport(w, 0, 'resupply'), false);
-  assert.equal(p.gold, 1000); h.x = MAP.territories[1].base.x + 23;
+  assert.equal(p.gold, 1000); h.x = MAP.territories[1].base.x + 30;
   assert.equal(useSupport(w, 0, 'resupply'), true);
 });

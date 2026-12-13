@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Commander Wars</title>
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="menu.css">
+  <link rel="stylesheet" href="setup.css">
+  <script defer src="menu.js"></script>
+</head>
+<body>
+  <main id="game" data-screen="home">
+    <div class="scene" aria-hidden="true"></div>
+
+    <section id="home" aria-labelledby="title">
+      <h1 id="title">
+        <img class="crown" src="img/crown.svg" alt="">
+        <span>Commander</span>
+        <span class="flourish">Wars</span>
+      </h1>
+      <nav class="frame stack" aria-label="Main menu">
+        <div class="rail" aria-hidden="true"><i></i></div>
+        <button class="choice primary" data-go="solo"><img src="img/helm.svg" alt="">Solo</button>
+        <button class="choice" data-go="online"><img src="img/globe.svg" alt="">Online</button>
+        <button class="choice" data-go="settings"><img src="img/gear.svg" alt="">Settings</button>
+        <button class="choice" data-go="quit"><img src="img/exit.svg" alt="">Quit</button>
+      </nav>
+    </section>
+
+    <section id="setup" class="frame window" aria-labelledby="mode" hidden>
+      <div class="rail" aria-hidden="true"><i></i></div>
+      <header>
+        <button class="back" data-go="home">Back</button>
+        <h1 id="mode"></h1>
+        <div id="room" hidden>Room code <strong>R7K4Q</strong></div>
+      </header>
+      <div class="columns">
+        <section class="teams" aria-labelledby="teams-title">
+          <div class="section-head">
+            <h2 id="teams-title">Teams</h2>
+            <div class="presets" role="group" aria-label="Alliance presets">
+              <button id="ffa">Free for all</button>
+              <button id="pairs">2 vs 2</button>
+            </div>
+          </div>
+          <div id="cards"></div>
+        </section>
+        <section class="maps" aria-labelledby="map-title">
+          <div class="section-head">
+            <h2 id="map-title">Map</h2>
+            <span id="size"></span>
+          </div>
+          <div class="atlas">
+            <div class="preview">
+              <img id="terrain" alt="">
+              <h3 id="map-name"></h3>
+            </div>
+            <p id="atmosphere" aria-live="polite"></p>
+            <div id="map-list" role="group" aria-label="Choose Map"></div>
+          </div>
+        </section>
+      </div>
+      <footer>
+        <p id="status" role="status"></p>
+        <button id="ready" hidden></button>
+        <button class="primary" id="start" data-go="match">Start</button>
+      </footer>
+    </section>
+
+    <section id="settings" class="frame window" aria-labelledby="settings-title" hidden>
+      <div class="rail" aria-hidden="true"><i></i></div>
+      <header>
+        <button class="back" data-go="back">Back</button>
+        <h1 id="settings-title">Settings</h1>
+      </header>
+      <div class="columns">
+        <section aria-labelledby="display-title">
+          <h2 id="display-title">Graphics</h2>
+          <div class="options">
+            <div>
+              <h3 id="quality">Graphics preset</h3>
+              <div id="presets" class="presets" role="group" aria-labelledby="quality">
+                <button>Low</button><button>Medium</button><button>High</button><button>Epic</button>
+              </div>
+            </div>
+            <label>Resolution
+              <select id="resolution">
+                <option>1280 × 720</option><option>1600 × 900</option><option>1920 × 1080</option>
+                <option>2560 × 1440</option><option>3840 × 2160</option>
+              </select>
+            </label>
+            <label>Window mode
+              <select id="window-mode"><option>Windowed</option><option>Borderless</option><option>Fullscreen</option></select>
+            </label>
+          </div>
+        </section>
+        <section aria-labelledby="audio-title">
+          <h2 id="audio-title">Audio</h2>
+          <div class="options" id="audio"></div>
+        </section>
+      </div>
+      <footer>
+        <button id="defaults">Restore defaults</button>
+        <button class="primary" id="apply">Apply</button>
+      </footer>
+    </section>
+
+    <section id="match" aria-label="Battlefield" hidden>
+      <button data-go="pause"><kbd>Esc</kbd> Menu</button>
+    </section>
+    <section id="pause" class="frame stack" aria-labelledby="pause-title" hidden>
+      <div class="rail" aria-hidden="true"><i></i></div>
+      <h1 id="pause-title">Game menu</h1>
+      <button class="choice primary" data-go="match"><img src="img/play.svg" alt="">Resume</button>
+      <button class="choice" data-go="settings"><img src="img/gear.svg" alt="">Settings</button>
+      <button class="choice" data-go="home"><img src="img/keep.svg" alt="">Home screen</button>
+      <button class="choice" data-go="quit"><img src="img/exit.svg" alt="">Quit</button>
+    </section>
+
+    <section id="quit" class="frame stack" aria-labelledby="quit-title" hidden>
+      <div class="rail" aria-hidden="true"><i></i></div>
+      <h1 id="quit-title">Quit game?</h1>
+      <button class="primary" data-go="back">Cancel</button>
+      <button data-go="end">Quit to desktop</button>
+    </section>
+    <section id="end" hidden aria-label="End of preview">
+      <button data-go="home">Reopen Commander Wars</button>
+    </section>
+  </main>
+
+  <template id="card">
+    <article>
+      <div class="banner"><img alt=""></div>
+      <div class="identity">
+        <h3></h3>
+        <p class="name"></p>
+        <span class="state"></span>
+      </div>
+      <label>Controller
+        <select class="controller"><option>Player</option><option>AI</option><option>Closed</option></select>
+      </label>
+      <label>AI difficulty
+        <select class="difficulty"><option>Easy</option><option>Normal</option><option>Hard</option><option disabled>—</option></select>
+      </label>
+      <label>Alliance
+        <select class="alliance"><option>1</option><option>2</option><option>3</option><option>4</option><option disabled>—</option></select>
+      </label>
+    </article>
+  </template>
+</body>
+</html>

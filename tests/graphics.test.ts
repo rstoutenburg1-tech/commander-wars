@@ -630,9 +630,9 @@ test('GLTF dressing points are kept off walkable terrain', () => {
 });
 
 test('static map label positions stay attached to their intended landmarks', () => {
-  assert.deepEqual(MAPS.default.labels.merchant, { x: -34, z: -5.2 });
-  assert.deepEqual(MAPS.default.labels.boss, { x: 0, z: 23 });
-  assert.deepEqual(MAPS.default.labels.villages[3], { x: 96, z: 107 });
+  assert.deepEqual(MAPS.default.labels.merchant, { x: -85, z: -13 });
+  assert.deepEqual(MAPS.default.labels.boss, { x: 0, z: 57.5 });
+  assert.deepEqual(MAPS.default.labels.villages[3], { x: 240, z: 267.5 });
 });
 
 test('generated character GLBs retain the props selected by each unit mapping', () => {

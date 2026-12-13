@@ -1,12 +1,15 @@
-import type { MapDefinition } from '../maps';
+import { terrainBlockingKey, terrainBlocksAt, terrainBlocksWithin, type MapDefinition } from '../maps';
 import { STRUCTURES } from '../structures';
 import { unitDefinition } from '../units';
 import { clamp, copyPoint, distance, moveToward } from './math';
 import type { Point, Structure, Unit } from './types';
 
-// One-unit cells leave usable clearance through narrow map passages while
-// keeping the 250-unit play area to a modest 250x250 search grid.
+// One-unit cells leave usable clearance through narrow map passages. The
+// 625 m default Map is a 625x625 grid; search scratch memory is shared between
+// grids of the same size (see sharedScratch) so rebuilding a grid stays cheap.
 const CELL_SIZE = 1;
+/** Pathfinding grid cell edge, exported so clients can describe the walkability grid. */
+export const NAVIGATION_CELL_SIZE = CELL_SIZE;
 const PATH_CACHE_LIMIT = 512;
 const DIAGONAL = Math.SQRT2;
 const PROJECTION_CLEARANCE = 0.4;
@@ -26,6 +29,8 @@ interface SearchScratch {
   previous: Int32Array;
   closedStamp: Uint32Array;
   heuristicCosts: Float64Array;
+  /** cost + weighted heuristic, set whenever a node's cost changes. */
+  priorities: Float64Array;
   heapNodes: Int32Array;
   heapPositions: Int32Array;
   heapStamp: Uint32Array;
@@ -70,7 +75,7 @@ interface WalkabilityLayer { key: string; walkable: Uint8Array; footprintCells: 
 const grids = new WeakMap<MapDefinition, GridCache>();
 const livePlacementCache = new WeakMap<readonly Structure[], PlacementData>();
 const staticPlacementCache = new WeakMap<MapDefinition, { sites: { territory: number; index: number; structure: string; x: number; z: number }[]; data: PlacementData }>();
-const geometryKeys = new WeakMap<MapDefinition, { key: string; snapshot: MapGeometrySnapshot }>();
+const geometryKeys = new WeakMap<MapDefinition, { key: string; snapshot: MapGeometrySnapshot; terrainKey: string }>();
 const activeNavigation = new WeakMap<readonly Structure[], { map: MapDefinition; units: readonly Unit[]; grid: NavGrid }>();
 const gridBuildCounts = new WeakMap<MapDefinition, number>();
 const geometryLayers: GeometryLayer[] = [];
@@ -113,14 +118,29 @@ function walkableGeometry(p: Point, map: MapDefinition) {
   if (!onArena && !onBase && !onLane) return false;
   for (const area of map.ravines) if (insidePolygon(p, area)) return false;
   for (const area of map.obstacles) if (insidePolygon(p, area)) return false;
+  if (map.terrain && terrainBlocksAt(map, p.x, p.z)) return false;
   return true;
 }
 const CELL_GEOMETRY_RADIUS = Math.SQRT1_2;
+// Routes keep this far from blocking Terrain (a cliff or deep water) so a unit steering along a route
+// never clips a Terrain corner and gets projected to the far side of it.
+const TERRAIN_CLEARANCE = 1;
+function terrainClear(p: Point, map: MapDefinition, clearance = TERRAIN_CLEARANCE) {
+  return !terrainBlocksWithin(map, p.x, p.z, clearance);
+}
+/** True when the cell around p straddles a Terrain cell boundary where blocking changes, so its centre cannot speak for the whole cell. */
+function terrainCellEdge(p: Point, map: MapDefinition) {
+  const blocked = terrainBlocksAt(map, p.x, p.z), reach = CELL_SIZE / 2 - 1e-6;
+  return terrainBlocksAt(map, p.x - reach, p.z - reach) !== blocked || terrainBlocksAt(map, p.x + reach, p.z - reach) !== blocked ||
+    terrainBlocksAt(map, p.x - reach, p.z + reach) !== blocked || terrainBlocksAt(map, p.x + reach, p.z + reach) !== blocked;
+}
 function rectangleClearance(p: Point, center: Point, half: number) {
   const dx = Math.abs(p.x - center.x), dz = Math.abs(p.z - center.z);
   return dx <= half && dz <= half ? Math.min(half - dx, half - dz) : -Infinity;
 }
 function geometryNeedsExactPointCheck(p: Point, map: MapDefinition) {
+  // Terrain blocking is rasterised on its own grid: cells that straddle a blocking change take the exact point check.
+  if (map.terrain && terrainCellEdge(p, map)) return true;
   let playableClearance = rectangleClearance(p, map.arena, map.arena.half);
   for (const { base } of map.territories) playableClearance = Math.max(playableClearance, rectangleClearance(p, base, base.half));
   for (const lane of map.lanes) playableClearance = Math.max(playableClearance, lane.width / 2 - distance(p, projectSegment(p, lane.from, lane.to)));
@@ -218,9 +238,18 @@ function occupies(p: Point, placements: readonly Placement[], margin = 0) {
 function walkableWithPlacements(p: Point, map: MapDefinition, placements: readonly Placement[]) {
   return walkableGeometry(p, map) && !occupies(p, placements);
 }
+// A real Map's blocking shapes serialise to many kilobytes and the geometry key is hashed and compared on
+// every grid lookup, so the key carries a compact signature of them instead of the text.
+const terrainSignatures = new WeakMap<object, string>();
+function terrainSignature(map: MapDefinition) {
+  if (!map.terrain) return '';
+  let signature = terrainSignatures.get(map.terrain);
+  if (signature === undefined) { signature = stableSignature(terrainBlockingKey(map)); terrainSignatures.set(map.terrain, signature); }
+  return signature;
+}
 function mapGeometryKey(map: MapDefinition) {
-  const cached = geometryKeys.get(map);
-  if (cached) {
+  const cached = geometryKeys.get(map), terrainKey = terrainSignature(map);
+  if (cached && cached.terrainKey === terrainKey) {
     const previous = cached.snapshot;
     let same = previous.sizeHalf === map.size.half && previous.arena[0] === map.arena.x && previous.arena[1] === map.arena.z && previous.arena[2] === map.arena.half &&
       previous.lanes.length === map.lanes.length && previous.territories.length === map.territories.length && previous.ravines.length === map.ravines.length && previous.obstacles.length === map.obstacles.length;
@@ -253,8 +282,8 @@ function mapGeometryKey(map: MapDefinition) {
   const ravines = map.ravines.map(polygon => polygon.map(({ x, z }) => [x, z]));
   const obstacles = map.obstacles.map(polygon => polygon.map(({ x, z }) => [x, z]));
   const snapshot: MapGeometrySnapshot = { sizeHalf: map.size.half, arena: [map.arena.x, map.arena.z, map.arena.half], lanes: laneSnapshot, territories: territorySnapshot, ravines, obstacles };
-  const key = JSON.stringify([snapshot.sizeHalf, snapshot.arena, lanes, territories, ravines, obstacles]);
-  geometryKeys.set(map, { key, snapshot });
+  const key = JSON.stringify([snapshot.sizeHalf, snapshot.arena, lanes, territories, ravines, obstacles]) + terrainKey;
+  geometryKeys.set(map, { key, snapshot, terrainKey });
   return key;
 }
 export function navigationGeometryBuildCountForTests() { return geometryBuildCount; }
@@ -303,6 +332,8 @@ function geometryLayerFor(map: MapDefinition, key: string) {
     const point = { x: min + (x + 0.5) * CELL_SIZE, z: min + (z + 0.5) * CELL_SIZE };
     const index = z * columns + x;
     if (!walkableGeometry(point, map)) continue;
+    // Cells within a metre of blocking Terrain stay out of the search; exact point queries still accept them.
+    if (map.terrain && !terrainClear(point, map)) continue;
     walkable[index] = 1;
     if (geometryNeedsExactPointCheck(point, map)) geometryEdge[index] = 1;
   }
@@ -490,6 +521,12 @@ export function projectWalkableOnMap(p: Point, map: MapDefinition): Point {
   const grid = staticGrid(map);
   return projectOnComponent(p, map, grid, grid.mainComponent);
 }
+/** True when both points lie in the same connected walkable region of the Map with its starting Structures in place. */
+export function connectedOnMap(a: Point, b: Point, map: MapDefinition) {
+  const grid = staticGrid(map);
+  const left = componentAt(a, grid);
+  return left >= 0 && left === componentAt(b, grid);
+}
 export function routeOnMap(a: Point, destination: Point, map: MapDefinition): Point[] {
   return routeOnGrid(a, destination, map, staticGrid(map));
 }
@@ -505,15 +542,18 @@ export function projectWalkable(p: Point, map: MapDefinition, structures: readon
 }
 
 function segmentWalkable(a: Point, b: Point, map: MapDefinition, grid: NavGrid) {
-  if (!walkableWithPlacements(a, map, grid.placements) || !walkableWithPlacements(b, map, grid.placements)) return false;
+  if (!walkableOnGrid(a, map, grid) || !walkableOnGrid(b, map, grid)) return false;
   const count = Math.max(1, Math.ceil(distance(a, b) / (CELL_SIZE / 2)));
+  const { columns, rows, min, walkable, geometryEdge } = grid;
   let previousX = -1, previousZ = -1;
   for (let i = 0; i <= count; i++) {
-    const t = i / count, point = { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t };
-    const cell = cellAt(grid, point), x = cell.index % grid.columns, z = Math.floor(cell.index / grid.columns);
-    if (!grid.walkable[cell.index]) return false;
+    const t = i / count, px = a.x + (b.x - a.x) * t, pz = a.z + (b.z - a.z) * t;
+    const x = clamp(Math.floor((px - min) / CELL_SIZE), 0, columns - 1), z = clamp(Math.floor((pz - min) / CELL_SIZE), 0, rows - 1), index = z * columns + x;
+    if (!walkable[index]) return false;
+    // A cell whose centre is open can still hold a sliver of Terrain (a narrow gap between a ford and a bridge): take the exact point test there.
+    if (geometryEdge[index] && !walkableGeometry({ x: px, z: pz }, map)) return false;
     if (previousX >= 0 && x !== previousX && z !== previousZ &&
-      (!grid.walkable[previousZ * grid.columns + x] || !grid.walkable[z * grid.columns + previousX])) return false;
+      (!walkable[previousZ * columns + x] || !walkable[z * columns + previousX])) return false;
     previousX = x; previousZ = z;
   }
   return true;
@@ -608,6 +648,14 @@ function geometrySegmentWalkable(a: Point, b: Point, map: MapDefinition, placeme
     for (const { x, z, halfWidth, halfDepth } of placements) {
       if (segmentHitsRectangle(a, b, x - halfWidth, x + halfWidth, z - halfDepth, z + halfDepth)) return false;
     }
+    if (!map.terrain) return true;
+    // Terrain is rasterised, so it is sampled along the line (the playable geometry above is exact).
+    // Half a Terrain cell apart cannot step over a blocking cell; the clearance reach overlaps neighbours.
+    const samples = Math.max(1, Math.ceil(distance(a, b) / Math.max(CELL_SIZE / 2, map.terrain.cell / 2)));
+    for (let i = 0; i <= samples; i++) {
+      const t = i / samples;
+      if (terrainBlocksWithin(map, a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t, TERRAIN_CLEARANCE / 2)) return false;
+    }
     return true;
   }
   const minX = Math.min(a.x, b.x), maxX = Math.max(a.x, b.x), minZ = Math.min(a.z, b.z), maxZ = Math.max(a.z, b.z);
@@ -616,78 +664,95 @@ function geometrySegmentWalkable(a: Point, b: Point, map: MapDefinition, placeme
   for (let i = 0; i <= count; i++) {
     const t = i / count;
     const point = { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t };
-    if (!walkableGeometry(point, map) || occupies(point, relevant)) return false;
+    if (!walkableGeometry(point, map) || occupies(point, relevant) || map.terrain && !terrainClear(point, map, TERRAIN_CLEARANCE / 2)) return false;
   }
   return true;
 }
-function heuristic(a: number, b: number, grid: NavGrid) {
-  const dx = Math.abs(a % grid.columns - b % grid.columns), dz = Math.abs(Math.floor(a / grid.columns) - Math.floor(b / grid.columns));
-  const diagonal = Math.min(dx, dz);
-  return (Math.max(dx, dz) - diagonal + diagonal * DIAGONAL) * CELL_SIZE;
+// A search finishes before the next starts and every array is stamped with the search generation, so
+// grids with the same cell count (a Structure change rebuilds the grid) can share one set of arrays.
+const sharedScratch = new Map<number, SearchScratch>();
+function scratchFor(count: number): SearchScratch {
+  let scratch = sharedScratch.get(count);
+  if (!scratch) {
+    scratch = {
+      costs: new Float64Array(count), costStamp: new Uint32Array(count), previous: new Int32Array(count),
+      closedStamp: new Uint32Array(count), heuristicCosts: new Float64Array(count), priorities: new Float64Array(count), heapNodes: new Int32Array(count),
+      heapPositions: new Int32Array(count), heapStamp: new Uint32Array(count), heapSize: 0, searchGeneration: 0,
+    };
+    sharedScratch.set(count, scratch);
+  }
+  return scratch;
 }
-function nodeBefore(grid: NavGrid, scratch: SearchScratch, left: number, right: number) {
-  const leftH = scratch.heuristicCosts[left], rightH = scratch.heuristicCosts[right];
-  const leftF = scratch.costs[left] + leftH * HEURISTIC_WEIGHT, rightF = scratch.costs[right] + rightH * HEURISTIC_WEIGHT;
-  return leftF < rightF || leftF === rightF && (leftH < rightH || leftH === rightH && left < right);
-}
+const NEIGHBOR_DX = Int32Array.from(NEIGHBORS, neighbor => neighbor.dx), NEIGHBOR_DZ = Int32Array.from(NEIGHBORS, neighbor => neighbor.dz);
+const NEIGHBOR_COST = Float64Array.from(NEIGHBORS, neighbor => neighbor.cost * CELL_SIZE);
 function findCells(start: number, goal: number, grid: NavGrid) {
   const count = grid.walkable.length;
-  const scratch = grid.search ?? (grid.search = {
-    costs: new Float64Array(count), costStamp: new Uint32Array(count), previous: new Int32Array(count),
-    closedStamp: new Uint32Array(count), heuristicCosts: new Float64Array(count), heapNodes: new Int32Array(count),
-    heapPositions: new Int32Array(count), heapStamp: new Uint32Array(count), heapSize: 0, searchGeneration: 0,
-  });
+  const scratch = grid.search ?? (grid.search = scratchFor(count));
   let generation = (scratch.searchGeneration + 1) >>> 0;
   if (!generation) { scratch.costStamp.fill(0); scratch.closedStamp.fill(0); scratch.heapStamp.fill(0); generation = 1; }
   scratch.searchGeneration = generation;
-  scratch.heapSize = 0;
-  scratch.costs[start] = 0; scratch.costStamp[start] = generation;
-  scratch.heuristicCosts[start] = heuristic(start, goal, grid);
+  // Hot loop: everything is read through locals (the cell arrays are large and the search runs per route).
+  const { costs, costStamp, previous, closedStamp, heuristicCosts, priorities, heapNodes, heapPositions, heapStamp } = scratch;
+  const { walkable, component, columns, rows } = grid, startComponent = component[start];
+  const goalX = goal % columns, goalZ = Math.floor(goal / columns);
+  const heuristicTo = (cellX: number, cellZ: number) => {
+    const dx = Math.abs(cellX - goalX), dz = Math.abs(cellZ - goalZ), diagonal = Math.min(dx, dz);
+    return (Math.max(dx, dz) - diagonal + diagonal * DIAGONAL) * CELL_SIZE;
+  };
+  const before = (left: number, right: number) => {
+    const leftF = priorities[left], rightF = priorities[right];
+    if (leftF !== rightF) return leftF < rightF;
+    const leftH = heuristicCosts[left], rightH = heuristicCosts[right];
+    return leftH < rightH || leftH === rightH && left < right;
+  };
+  let heapSize = 0;
+  costs[start] = 0; costStamp[start] = generation;
+  heuristicCosts[start] = heuristicTo(start % columns, Math.floor(start / columns)); priorities[start] = heuristicCosts[start] * HEURISTIC_WEIGHT;
   const push = (node: number) => {
     let index: number;
-    if (scratch.heapStamp[node] !== generation) {
-      index = scratch.heapSize++; scratch.heapNodes[index] = node; scratch.heapStamp[node] = generation; scratch.heapPositions[node] = index;
-    } else index = scratch.heapPositions[node];
+    if (heapStamp[node] !== generation) {
+      index = heapSize++; heapNodes[index] = node; heapStamp[node] = generation; heapPositions[node] = index;
+    } else index = heapPositions[node];
     while (index > 0) {
-      const parent = (index - 1) >> 1, parentNode = scratch.heapNodes[parent];
-      if (nodeBefore(grid, scratch, parentNode, node)) break;
-      scratch.heapNodes[index] = parentNode; scratch.heapPositions[parentNode] = index; index = parent;
+      const parent = (index - 1) >> 1, parentNode = heapNodes[parent];
+      if (before(parentNode, node)) break;
+      heapNodes[index] = parentNode; heapPositions[parentNode] = index; index = parent;
     }
-    scratch.heapNodes[index] = node; scratch.heapPositions[node] = index;
+    heapNodes[index] = node; heapPositions[node] = index;
   };
   const pop = () => {
-    const first = scratch.heapNodes[0], last = scratch.heapNodes[--scratch.heapSize];
-    if (scratch.heapSize > 0) {
+    const first = heapNodes[0], last = heapNodes[--heapSize];
+    if (heapSize > 0) {
       let index = 0;
-      while (index * 2 + 1 < scratch.heapSize) {
+      while (index * 2 + 1 < heapSize) {
         let child = index * 2 + 1;
-        if (child + 1 < scratch.heapSize && nodeBefore(grid, scratch, scratch.heapNodes[child + 1], scratch.heapNodes[child])) child++;
-        if (nodeBefore(grid, scratch, last, scratch.heapNodes[child])) break;
-        const node = scratch.heapNodes[child]; scratch.heapNodes[index] = node; scratch.heapPositions[node] = index; index = child;
+        if (child + 1 < heapSize && before(heapNodes[child + 1], heapNodes[child])) child++;
+        if (before(last, heapNodes[child])) break;
+        const node = heapNodes[child]; heapNodes[index] = node; heapPositions[node] = index; index = child;
       }
-      scratch.heapNodes[index] = last; scratch.heapPositions[last] = index;
+      heapNodes[index] = last; heapPositions[last] = index;
     }
-    scratch.heapPositions[first] = -1;
+    heapPositions[first] = -1;
     return first;
   };
   push(start);
   let reached = false;
-  while (scratch.heapSize) {
+  while (heapSize) {
     const current = pop();
-    if (scratch.closedStamp[current] === generation) continue;
-    scratch.closedStamp[current] = generation;
+    if (closedStamp[current] === generation) continue;
+    closedStamp[current] = generation;
     if (current === goal) { reached = true; break; }
-    const currentCost = scratch.costs[current], x = current % grid.columns, z = Math.floor(current / grid.columns);
-    for (const neighbor of NEIGHBORS) {
-      const nx = x + neighbor.dx, nz = z + neighbor.dz;
-      if (nx < 0 || nx >= grid.columns || nz < 0 || nz >= grid.rows) continue;
-      const next = nz * grid.columns + nx;
-      if (!grid.walkable[next] || grid.component[next] !== grid.component[start] || scratch.closedStamp[next] === generation) continue;
-      if (neighbor.dx && neighbor.dz && (!grid.walkable[z * grid.columns + nx] || !grid.walkable[nz * grid.columns + x])) continue;
-      const cost = currentCost + neighbor.cost * CELL_SIZE;
-      if (scratch.costStamp[next] === generation && cost >= scratch.costs[next]) continue;
-      scratch.costs[next] = cost; scratch.costStamp[next] = generation; scratch.previous[next] = current;
-      scratch.heuristicCosts[next] = heuristic(next, goal, grid); push(next);
+    const currentCost = costs[current], x = current % columns, z = (current - x) / columns;
+    for (let n = 0; n < 8; n++) {
+      const dx = NEIGHBOR_DX[n], dz = NEIGHBOR_DZ[n], nx = x + dx, nz = z + dz;
+      if (nx < 0 || nx >= columns || nz < 0 || nz >= rows) continue;
+      const next = nz * columns + nx;
+      if (!walkable[next] || component[next] !== startComponent || closedStamp[next] === generation) continue;
+      if (dx && dz && (!walkable[z * columns + nx] || !walkable[nz * columns + x])) continue;
+      const cost = currentCost + NEIGHBOR_COST[n];
+      if (costStamp[next] === generation && cost >= costs[next]) continue;
+      costs[next] = cost; costStamp[next] = generation; previous[next] = current;
+      const h = heuristicTo(nx, nz); heuristicCosts[next] = h; priorities[next] = cost + h * HEURISTIC_WEIGHT; push(next);
     }
   }
   if (!reached) {
@@ -700,7 +765,7 @@ function findCells(start: number, goal: number, grid: NavGrid) {
     goal = nearest;
   }
   const path: number[] = [];
-  for (let index = goal; index !== start && index >= 0; index = scratch.previous[index]) path.push(index);
+  for (let index = goal; index !== start && index >= 0; index = previous[index]) path.push(index);
   path.reverse();
   return path;
 }

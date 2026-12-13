@@ -14,10 +14,10 @@ function marchingWorld(kind: 'footman' | 'archer' | 'musketeer' | 'knight' = 'fo
   world.structures.push(structure);
   const spacing = world.balance.formations.line.spacing;
   const troops = Array.from({ length: count }, (_, index) => spawn(world, 0, kind, {
-    x: -20 - Math.floor(index / 8) * spacing,
+    x: -50 - Math.floor(index / 8) * spacing,
     z: (3.5 - index % 8) * spacing,
   }, 0));
-  commandRegiment(world, 0, 0, 'move', { x: 20, z: 0 });
+  commandRegiment(world, 0, 0, 'move', { x: 50, z: 0 });
   return { world, troops, structure };
 }
 
@@ -79,14 +79,16 @@ function gateMarchingWorld(open: boolean, count: number) {
   for (const other of world.gates) other.open = true;
   gate.open = open;
   const gatePoint = gatePosition(0, world.map), territory = world.map.territories[0];
-  const outward = { x: (territory.base.x - gatePoint.x) / 24.45, z: (territory.base.z - gatePoint.z) / 24.45 };
-  const start = { x: gatePoint.x + outward.x * 20, z: gatePoint.z + outward.z * 20 };
+  const toBase = Math.hypot(territory.base.x - gatePoint.x, territory.base.z - gatePoint.z);
+  const outward = { x: (territory.base.x - gatePoint.x) / toBase, z: (territory.base.z - gatePoint.z) / toBase };
+  const start = { x: gatePoint.x + outward.x * 40, z: gatePoint.z + outward.z * 40 };
   const facing = Math.atan2(-start.x, -start.z), spacing = world.balance.formations.line.spacing;
   const troops = Array.from({ length: count }, (_, index) => {
     const slot = formationSlot('line', index, count, facing, world.balance);
     return spawn(world, 0, 'footman', { x: start.x + slot.x, z: start.z + slot.z }, 0);
   });
-  commandRegiment(world, 0, 0, 'move', { x: 0, z: 0 });
+  // On the arena side of the Gate and of the river crossing behind it (lane 0 runs from (-240, 240) to the centre).
+  commandRegiment(world, 0, 0, 'move', { x: -100, z: 100 });
   return { world, gate, troops };
 }
 
@@ -136,10 +138,10 @@ function mixedSelectionWorld() {
   world.structures.push(structure);
   const spacing = world.balance.formations.line.spacing;
   const troops = Array.from({ length: 8 }, (_, index) => spawn(world, 0, index < 4 ? 'footman' : 'archer', {
-    x: -20,
+    x: -50,
     z: (3.5 - index) * spacing,
   }, index < 4 ? 0 : 1));
-  command(world, new Set(troops.map(unit => unit.id)), 'move', { x: 20, z: 0 });
+  command(world, new Set(troops.map(unit => unit.id)), 'move', { x: 50, z: 0 });
   return { world, troops, structure };
 }
 

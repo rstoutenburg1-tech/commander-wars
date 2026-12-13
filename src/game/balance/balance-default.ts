@@ -44,7 +44,7 @@ const defaultBalance = {
       "hp": 420,
       "damage": 37,
       "range": 2.2,
-      "speed": 4.8,
+      "speed": 6.5,
       "cooldown": 1.6,
       "cost": 55,
       "xp": 48,
@@ -53,12 +53,12 @@ const defaultBalance = {
     "base": {
       "hp": 6500,
       "damage": 32,
-      "range": 15,
+      "range": 22,
       "speed": 0,
       "cooldown": 1.7,
       "cost": 0,
       "xp": 300,
-      "radius": 4
+      "radius": 11
     },
     "boss": {
       "hp": 9000,
@@ -78,7 +78,7 @@ const defaultBalance = {
       "cooldown": 1,
       "cost": 0,
       "xp": 150,
-      "radius": 2
+      "radius": 5
     }
   },
   "rules": {
@@ -134,7 +134,7 @@ const defaultBalance = {
       "baseAssault": 360,
       "minAttackArmy": 12,
       "retreatHp": 0.3,
-      "defendRadius": 32
+      "defendRadius": 80
     }
   },
   "troopCosts": {
@@ -922,7 +922,7 @@ const defaultBalance = {
       "warfareRangedDamagePerRank": 5,
       "warfareMeleeDamagePerRank": 15,
       "baseRegenMultiplier": 8,
-      "baseRegenRadius": 12,
+      "baseRegenRadius": 19,
       "meleeDamageMultiplier": 3,
       "levelsPerTier": 10
     },
@@ -970,10 +970,10 @@ const defaultBalance = {
       "stuckProgressEpsilon": 0.02
     },
     "support": {
-      "enemyDistance": 22
+      "enemyDistance": 29
     },
     "gates": {
-      "garrisonDistance": 14
+      "garrisonDistance": 17
     },
     "world": {
       "merchantGold": 250,
@@ -991,7 +991,7 @@ const defaultBalance = {
       "infantryAdaptComposition": { "footman": 2, "archer": 2, "musketeer": 0, "knight": 0 },
       "fallbackInterval": 30,
       "visionRadius": 35,
-      "defenseVisionRadius": 18,
+      "defenseVisionRadius": 45,
       "maxResourceTier": 3,
       "waveResourceFactor": 3,
       "productionSafetyFactor": 0.85,
@@ -1018,9 +1018,9 @@ const defaultBalance = {
       "rallyTriggerRadius": 12,
       "resupplyInjuryRadius": 18,
       "resupplyHealthThreshold": 0.7,
-      "resupplyEnemyRadius": 22,
+      "resupplyEnemyRadius": 29,
       "siegeRangedMinimum": 2,
-      "siegeEnemyRadius": 18,
+      "siegeEnemyRadius": 25,
       "towerPrerequisiteTier": 2,
       "towerGoldThreshold": 1600,
       "territoryBarracksGoldThreshold": 600,

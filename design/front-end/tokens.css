@@ -1,0 +1,25 @@
+/* Share the installed game's palette, type fallbacks and timing. No web fonts. */
+@import url("../../src/ui/theme/tokens.css");
+
+:root {
+  font-size: min(1vw, 1.77778vh); /* Design grid of 100 × 56.25 at 16:9 */
+  --font-roman: "Cinzel", "Baskerville Old Face", "Times New Roman", serif;
+  --type-label: max(13px, 1.05rem);
+  --type-body: max(14px, 1.18rem);
+  --gap: 1.15rem;
+  --cut: .86rem;
+  --trim: .22rem;
+  --bevel: polygon(var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut),
+    100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, var(--cut) 100%,
+    0 calc(100% - var(--cut)), 0 var(--cut));
+  --noise: url("img/grain.svg");
+  --edge: linear-gradient(123deg, var(--color-rule), var(--color-brass-hi) 9%, var(--color-rule) 24%,
+    var(--color-paper-3) 46%, var(--color-steel-edge) 68%, var(--color-rule) 84%, var(--color-stone-hi));
+  --steel: var(--noise), linear-gradient(155deg, var(--color-paper-2), var(--color-chip) 56%, var(--color-steel-dark));
+  --face: var(--noise), linear-gradient(var(--color-paper-3), var(--color-steel-dark) 60%, var(--color-chip));
+  --well: var(--noise), linear-gradient(var(--color-inset-black), var(--color-chip));
+  --raised: inset 0 1px 0 var(--color-steel-edge), inset 0 -2px 1px var(--color-inset-black),
+    0 0 0 1px var(--color-grain), 0 2px 4px var(--color-drop);
+  --sunken: inset 0 2px 5px var(--color-drop), 0 1px 0 var(--color-paper-3);
+  --motion: var(--dur-panel) var(--ease-out);
+}
