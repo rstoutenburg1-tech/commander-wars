@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { TEAMS, projectSegment, walkableOnMap, distance, type Point, type Territory } from '../game/core';
+import { projectSegment, walkableOnMap, distance, type Point, type Territory } from '../game/core';
 import type { MapDefinition } from '../game/maps';
 import { CartoonArt, PALETTE as C } from './cartoon-art';
 import type { RuntimeAssets } from './asset-loader';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import { createHeraldicBanner, setHeraldicBannerOwner } from './heraldic-textures';
 import { createDetailTexture, createGroundMaterial, createWaterMaterial, planGroundSplat } from './terrain-ground';
-import { WORLD_GRADE_BALANCE, WORLD_PALETTE as W } from './terrain-palette';
+import { WORLD_PALETTE as W } from './terrain-palette';
 
 const WATER_HORIZON_MARGIN = 260;
 const noise = (i: number) => { const a = Math.sin(i * 127.1 + 311.7) * 43758.5453; return a - Math.floor(a); };
@@ -96,7 +97,7 @@ export function createCartoonMap(art: CartoonArt, mapDefinition: MapDefinition, 
   }
   island(arena.x, arena.z, arena.half * 2, arena.half * 2);
   groundTops.push({ x: arena.x, z: arena.z, width: arena.half * 2 - 0.4, depth: arena.half * 2 - 0.4, y: 0.121, rotation: 0 });
-  const territoryBannerTags: { site: number; tag: string }[] = [];
+  const territoryBanners: { site: number; banner: THREE.Group }[] = [];
   mapDefinition.territories.forEach(({ base: b, site, wallSides, flagPositions }) => {
     island(b.x, b.z, b.half * 2, b.half * 2);
     groundTops.push({ x: b.x, z: b.z, width: b.half * 2 - 0.4, depth: b.half * 2 - 0.4, y: 0.141, rotation: 0 });
@@ -117,13 +118,13 @@ export function createCartoonMap(art: CartoonArt, mapDefinition: MapDefinition, 
       if (Math.sign(x) === -dx && Math.sign(z) === -dz) continue;
       art.tree(decor, b.x + x, b.z + z, 0.64, site);
     }
-    for (const [index, flag] of flagPositions.entries()) {
-      const tag = `territory-banner-${site}-${index}`;
-      territoryBannerTags.push({ site, tag });
+    for (const flag of flagPositions) {
+      // S2's boundary stone stays in the baked decor; the heraldic banner on it stays unbaked so its owner can change.
       art.block(decor, C.stoneShade, [flag.x, 0.57, flag.z], [1.9, 1.15, 1.9]);
-      art.shape(decor, art.cylinder, C.woodDark, [flag.x, 2.0, flag.z], [0.07, 2.65, 0.07]);
-      const banner = art.block(decor, W.neutralSteel, [flag.x + 0.46, 2.83, flag.z], [0.9, 0.58, 0.08]);
-      banner.userData.bakedColorTag = tag;
+      const banner = createHeraldicBanner(null, 5);
+      banner.position.set(flag.x, 1.15, flag.z);
+      gltfDecor.add(banner);
+      territoryBanners.push({ site, banner });
     }
   });
   // Ravine polygons join the shared animated water geometry after the bake.
@@ -192,25 +193,16 @@ export function createCartoonMap(art: CartoonArt, mapDefinition: MapDefinition, 
   };
   floor.add(waterMesh);
 
-  const bannerRanges = art.bake(decor, { world: true });
+  art.bake(decor, { world: true });
   let ownershipSignature = '';
+  // Banner cloth uses its own heraldic material (team palette albedo, like unit cloth), not the baked
+  // world vertex material, so WORLD_GRADE_BALANCE is never multiplied in and needs no dividing out.
   root.syncTerritoryBanners = (territories: readonly Territory[]) => {
     const owners = new Map(territories.map(territory => [territory.site, territory.owner]));
-    const signature = territoryBannerTags.map(({ site }) => `${site}:${owners.get(site) ?? 'neutral'}`).join('|');
+    const signature = territoryBanners.map(({ site }) => `${site}:${owners.get(site) ?? 'neutral'}`).join('|');
     if (signature === ownershipSignature) return;
     ownershipSignature = signature;
-    for (const { site, tag } of territoryBannerTags) {
-      const owner = owners.get(site);
-      const color = new THREE.Color(owner === null || owner === undefined ? W.neutralSteel : TEAMS[owner]?.color ?? W.neutralSteel);
-      color.r /= WORLD_GRADE_BALANCE[0];
-      color.g /= WORLD_GRADE_BALANCE[1];
-      color.b /= WORLD_GRADE_BALANCE[2];
-      for (const range of bannerRanges.get(tag) ?? []) {
-        const colors = range.mesh.geometry.getAttribute('color') as THREE.BufferAttribute;
-        for (let vertex = range.start; vertex < range.start + range.count; vertex++) colors.setXYZ(vertex, color.r, color.g, color.b);
-        colors.needsUpdate = true;
-      }
-    }
+    for (const { site, banner } of territoryBanners) setHeraldicBannerOwner(banner, owners.get(site) ?? null);
   };
   return root;
 }

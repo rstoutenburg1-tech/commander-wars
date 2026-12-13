@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import type { Quality } from '../view/cartoon-battlefield';
 import { QUALITY } from '../view/graphics';
-import { beastEmblemPaths, computeTitleBannerLayout, titleBannerClothColor, titleBannerIdentity, type TitleBannerBounds } from '../view/title-art';
+import { computeTitleBannerLayout, titleBannerClothColor, titleBannerIdentity, type TitleBannerBounds } from '../view/title-art';
+import { beastEmblemPaths } from '../view/heraldry';
 import { chooseTitleBackdrop, titleBackdropOrbitAngle, transitionBackdropLifecycle, type TitleBackdropLifecycle } from './title-backdrop-state';
 
 interface TitleBackdropOptions {

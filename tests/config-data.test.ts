@@ -38,6 +38,9 @@ const VIEW_UI_ID_ALLOWLIST: Record<string, Record<string, { count: number; reaso
     gate: allowed(6, 'Gate is a SelectionView, panel and command mode; role checks use unit flags.'),
     hero: allowed(7, 'Hero is a SelectionView and action mode; role checks use unit flags.'),
   },
+  'src/view/pipeline-assets.ts': {
+    footman: allowed(1, 'D5 kind→pipeline-asset table: names the staged pipeline entity per unit kind'),
+  },
   'src/ui/bottom-hud.ts': {
     hero: allowed(35, 'Hero role lookups, player-facing hero panel/action names and the hero-mini-hp DOM id; no kind branch.'),
     gate: allowed(22, 'Gate role lookups and the gate panel/action mode; no kind branch.'),

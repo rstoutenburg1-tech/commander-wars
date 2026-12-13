@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "assets": {
+    "footman": "models/pipeline/footman/asset.json",
+    "shield_round": "models/pipeline/shield_round/asset.json",
+    "arming_sword": "models/pipeline/arming_sword/asset.json"
+  }
+}

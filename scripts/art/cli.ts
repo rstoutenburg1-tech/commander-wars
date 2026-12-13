@@ -7,6 +7,7 @@ import { splitTurnaroundSheet } from './png.ts';
 import { processAsset } from './process.ts';
 import { runTripoModel, runTripoRetargetOnly } from './tripo.ts';
 import { ASSET_CLASSES, type AssetClass, type QualityTier } from './lod.ts';
+import { stageAsset, type StageDependencies } from './stage.ts';
 
 interface ParsedArgs { positionals: string[]; flags: Map<string, string | true> }
 
@@ -78,7 +79,7 @@ function optionalNumber(args: ParsedArgs, name: string): number | undefined {
   return Number(value);
 }
 
-export async function runArtCommand(command: string, values: string[]): Promise<void> {
+export async function runArtCommand(command: string, values: string[], dependencies?: StageDependencies): Promise<void> {
   const args = parseArgs(values);
   if (command === 'image') {
     const promptId = requiredPosition(args, '<prompt-id>');
@@ -145,7 +146,13 @@ export async function runArtCommand(command: string, values: string[]): Promise<
     else console.log(`Asset checks passed with ${report.warnings.length} warning(s).`);
     return;
   }
-  throw new Error('Command must be image, views, model, process or check.');
+  if (command === 'stage') {
+    const entity = requiredPosition(args, '<entity>');
+    const result = await stageAsset(entity, dependencies);
+    console.log(`Staged ${entity} to ${result.outputDirectory}.`);
+    return;
+  }
+  throw new Error('Command must be image, views, model, process, check or stage.');
 }
 
 const invokedFile = process.argv[1] ? path.resolve(process.argv[1]) : '';

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { beastEmblemPaths, beastEmblemSvg, computeTitleBannerLayout, titleBannerClothColor, titleBannerIdentity } from '../src/view/title-art';
+import { computeTitleBannerLayout, titleBannerClothColor, titleBannerIdentity } from '../src/view/title-art';
+import { beastEmblemPaths, beastEmblemSvg } from '../src/view/heraldry';
 
 function hueDegrees(hex: string) {
   const values = hex.match(/[\da-f]{2}/gi)!.map(value => parseInt(value, 16) / 255);
