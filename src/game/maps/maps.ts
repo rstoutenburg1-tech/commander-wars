@@ -1,4 +1,5 @@
 import type { StructureId } from '../structures';
+import type { MapTerrain } from './terrain';
 import { cloneDefinition, deepFreeze, type Point } from '../core';
 
 export interface MapLane { territory: number; from: Point; to: Point; width: number }
@@ -30,6 +31,8 @@ export const DEFAULT_ATMOSPHERE: Readonly<Atmosphere> = Object.freeze({ biome: '
 export interface MapDefinition {
   /** Optional; see mapAtmosphere for the default. */
   atmosphere?: Atmosphere;
+  /** Optional Terrain: height field plus cliffs, deep water, fords and bridges. See MapTerrain. */
+  terrain?: MapTerrain;
   size: { half: number };
   arena: Point & { half: number };
   lanes: MapLane[];
