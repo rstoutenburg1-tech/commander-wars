@@ -2,7 +2,8 @@ import { spawn as nodeSpawn } from 'node:child_process';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { NodeIO } from '@gltf-transform/core';
-import { prune, simplify, weld } from '@gltf-transform/functions';
+import { compactPrimitive, getBounds, prune, simplify, weld } from '@gltf-transform/functions';
+import targetHeights from './data/target-heights.json' with { type: 'json' };
 import { nodeFs, type ArtFileSystem } from './spend.ts';
 import { getLodTargets, textureSizeBudget, type AssetClass, type LodLevel, type QualityTier } from './lod.ts';
 
@@ -28,6 +29,9 @@ export interface ProcessDependencies {
 export interface ProcessResult { stagingDir: string; lodFiles: Record<LodLevel, string> }
 
 const LEVELS: LodLevel[] = ['lod0', 'lod1', 'lod2'];
+const BIPED_CLASSES = new Set<AssetClass>(['troop', 'hero', 'knight']);
+const SIMPLIFICATION_ERROR_BOUNDS = [0.02, 0.05, 0.1, 0.25, 0.5, 1] as const;
+const POSITION_WELD_ERROR_BOUNDS = [0.02, 0.1, 0.5, 1, 2, 5] as const;
 
 function runProcess(command: string, args: string[]): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -75,6 +79,142 @@ function triangleCount(document: Awaited<ReturnType<NodeIO['read']>>): number {
   return count;
 }
 
+async function simplifyToBudget(
+  inputBytes: Uint8Array,
+  io: NodeIO,
+  simplifier: unknown,
+  target: number,
+  level: LodLevel,
+): Promise<Awaited<ReturnType<NodeIO['read']>>> {
+  const document = await io.readBinary(Buffer.from(inputBytes));
+  await document.transform(weld(), prune());
+  let currentCount = triangleCount(document);
+  if (currentCount <= target) return document;
+  for (const error of SIMPLIFICATION_ERROR_BOUNDS) {
+    await document.transform(simplify({ simplifier, ratio: target / currentCount, error }));
+    currentCount = triangleCount(document);
+    if (currentCount <= target) return document;
+  }
+  const welded = await simplifyWithPositionWeld(inputBytes, io, simplifier, target);
+  const weldedCount = triangleCount(welded);
+  if (weldedCount <= target) return welded;
+  throw new Error(`Could not simplify ${level.toUpperCase()} to the ${target}-triangle target; it remains at ${weldedCount} after ${SIMPLIFICATION_ERROR_BOUNDS.length + POSITION_WELD_ERROR_BOUNDS.length} bounded attempts (maximum error 5, including position-weld fallback).`);
+}
+
+function positionWeldKey(position: number[], skin: Array<{ values: ArrayLike<number>; size: number }>, vertex: number): string {
+  const parts = [...position];
+  for (const attribute of skin) for (let component = 0; component < attribute.size; component++) {
+    parts.push(attribute.values[vertex * attribute.size + component]);
+  }
+  return parts.join(',');
+}
+
+async function simplifyWithPositionWeld(
+  inputBytes: Uint8Array,
+  io: NodeIO,
+  simplifier: unknown,
+  target: number,
+): Promise<Awaited<ReturnType<NodeIO['read']>>> {
+  const document = await io.readBinary(Buffer.from(inputBytes));
+  await document.transform(weld(), prune());
+  const root = document.getRoot();
+  const buffer = root.listBuffers()[0] ?? document.createBuffer();
+  const trianglesBefore = triangleCount(document);
+  const api = simplifier as {
+    ready?: Promise<unknown>;
+    simplify?: (indices: Uint32Array, positions: Float32Array, stride: number, targetIndexCount: number, error: number) => [Uint32Array, number];
+  };
+  if (!api.simplify) throw new Error('LOD simplifier does not expose the Meshopt simplify function required by the position-weld fallback.');
+  await api.ready;
+
+  for (const mesh of root.listMeshes()) for (const primitive of mesh.listPrimitives()) {
+    if (primitive.getMode() !== 4) continue;
+    const positionAccessor = primitive.getAttribute('POSITION');
+    const sourcePositionArray = positionAccessor?.getArray();
+    if (!positionAccessor || !(sourcePositionArray instanceof Float32Array)) continue;
+    const count = positionAccessor.getCount();
+    const sourceIndices = primitive.getIndices()?.getArray();
+    if (!sourceIndices) continue;
+    const skinAttributes = primitive.listSemantics()
+      .filter(semantic => /^(?:JOINTS|WEIGHTS)_\d+$/.test(semantic))
+      .map(semantic => primitive.getAttribute(semantic)!)
+      .flatMap(attribute => {
+        const values = attribute.getArray();
+        return values ? [{ values, size: attribute.getElementSize() }] : [];
+      });
+    const canonicalByKey = new Map<string, number>();
+    const canonicalToOriginal: number[] = [];
+    const canonicalPositions = new Float32Array(count * 3);
+    const originalToCanonical = new Uint32Array(count);
+    for (let vertex = 0; vertex < count; vertex++) {
+      const position = [sourcePositionArray[vertex * 3], sourcePositionArray[vertex * 3 + 1], sourcePositionArray[vertex * 3 + 2]];
+      const key = positionWeldKey(position, skinAttributes, vertex);
+      let canonical = canonicalByKey.get(key);
+      if (canonical === undefined) {
+        canonical = canonicalToOriginal.length;
+        canonicalByKey.set(key, canonical);
+        canonicalToOriginal.push(vertex);
+        canonicalPositions.set(position, canonical * 3);
+      }
+      originalToCanonical[vertex] = canonical;
+    }
+    const originalIndexArray = sourceIndices as Uint16Array | Uint32Array;
+    const canonicalIndices = new Uint32Array(originalIndexArray.length);
+    for (let index = 0; index < originalIndexArray.length; index++) canonicalIndices[index] = originalToCanonical[originalIndexArray[index]];
+    const ratio = target / Math.max(1, trianglesBefore);
+    const targetIndexCount = Math.floor((ratio * canonicalIndices.length) / 3) * 3;
+    let simplified = canonicalIndices;
+    for (const error of POSITION_WELD_ERROR_BOUNDS) {
+      const [result] = api.simplify(canonicalIndices, canonicalPositions.subarray(0, canonicalToOriginal.length * 3), 3, targetIndexCount, error);
+      simplified = Uint32Array.from(result);
+      if (simplified.length / 3 <= target) break;
+    }
+    const mapped = new Uint32Array(simplified.length);
+    for (let index = 0; index < simplified.length; index++) {
+      const original = canonicalToOriginal[simplified[index]];
+      if (original === undefined) throw new Error('LOD position-weld fallback returned an invalid vertex index.');
+      mapped[index] = original;
+    }
+    const newIndices = document.createAccessor(`${mesh.getName() ?? 'mesh'}_position_weld_indices`)
+      .setType('SCALAR').setArray(mapped).setBuffer(buffer);
+    primitive.setIndices(newIndices);
+    compactPrimitive(primitive);
+  }
+  return document;
+}
+
+function normalizeModel(document: Awaited<ReturnType<NodeIO['read']>>, assetClass: AssetClass): void {
+  const root = document.getRoot();
+  const scene = root.getDefaultScene() ?? root.listScenes()[0];
+  if (!scene) throw new Error('The Tripo GLB has no scene to normalize.');
+  const bounds = getBounds(scene);
+  const sourceHeight = bounds.max[1] - bounds.min[1];
+  if (!Number.isFinite(sourceHeight) || sourceHeight <= 0) throw new Error('The Tripo GLB has no measurable vertical extent.');
+  const targetHeight = (targetHeights as Partial<Record<AssetClass, number>>)[assetClass];
+  const scale = targetHeight ? targetHeight / sourceHeight : 1;
+
+  let yaw = 0;
+  if (BIPED_CLASSES.has(assetClass) && root.listSkins().length) {
+    const joints = root.listSkins().flatMap(skin => skin.listJoints());
+    const hips = joints.find(node => node.getName() === 'mixamorig:Hips');
+    const leftArm = joints.find(node => node.getName() === 'mixamorig:LeftArm');
+    if (!hips || !leftArm) throw new Error(`${assetClass} rig needs mixamorig:Hips and mixamorig:LeftArm to set +Z forward.`);
+    const hipsPosition = hips.getWorldTranslation();
+    const armPosition = leftArm.getWorldTranslation();
+    const dx = armPosition[0] - hipsPosition[0];
+    const dz = armPosition[2] - hipsPosition[2];
+    if (Math.hypot(dx, dz) < 1e-6) throw new Error(`${assetClass} rig has no horizontal offset between Hips and LeftArm.`);
+    yaw = Math.atan2(dz, dx);
+  }
+
+  if (Math.abs(scale - 1) < 1e-9 && Math.abs(yaw) < 1e-9) return;
+  const wrapper = document.createNode(`${assetClass}_normalized`)
+    .setScale([scale, scale, scale])
+    .setRotation([0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)]);
+  for (const child of [...scene.listChildren()]) wrapper.addChild(child);
+  scene.addChild(wrapper);
+}
+
 export async function processAsset(options: ProcessOptions, dependencies: ProcessDependencies = {}): Promise<ProcessResult> {
   const cwd = dependencies.cwd ?? process.cwd();
   const files = dependencies.files ?? nodeFs;
@@ -89,18 +229,14 @@ export async function processAsset(options: ProcessOptions, dependencies: Proces
   const edge = textureSizeBudget(options.tier);
   const tempFiles: string[] = [];
   const lodFiles = {} as Record<LodLevel, string>;
+  const inputBytes = await files.readFile(inputPath);
   await files.mkdir(tempDir, { recursive: true });
   await files.mkdir(stagingDir, { recursive: true });
 
   try {
     for (const level of LEVELS) {
-      const document = await io.readBinary(Buffer.from(await files.readFile(inputPath)));
-      await document.transform(weld(), prune());
-      const before = triangleCount(document);
       const target = targets[level];
-      if (before > target && before > 0) {
-        await document.transform(simplify({ simplifier, ratio: target / before, error: 0.02 }));
-      }
+      const document = await simplifyToBudget(inputBytes, io, simplifier, target, level);
       const intermediate = path.join(tempDir, `${options.entity}_${level}.glb`);
       await files.writeFile(intermediate, await io.writeBinary(document));
       tempFiles.push(intermediate);
@@ -111,6 +247,9 @@ export async function processAsset(options: ProcessOptions, dependencies: Proces
         '--background', '--python', path.join(cwd, 'scripts', 'art', 'blender-process.py'), '--',
         intermediate, output, maskOutput, String(edge), options.tier,
       ]);
+      const processed = await io.readBinary(Buffer.from(await files.readFile(output)));
+      normalizeModel(processed, options.class);
+      await files.writeFile(output, await io.writeBinary(processed));
       lodFiles[level] = outputName;
     }
     await files.writeFile(path.join(stagingDir, 'asset.json'), JSON.stringify({

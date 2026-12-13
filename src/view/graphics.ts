@@ -33,6 +33,14 @@ export function smoothObservedSpeed(previousSpeed: number, observedSpeed: number
   return previous + (observed - previous) * alpha;
 }
 
+/** Decide whether an animation mixer should advance, including its first pose. */
+export function mixerStep(last: number | undefined, now: number, interval: number, maxDelta = 0.1): { update: boolean; delta: number; stamp: number } {
+  if (last === undefined) return { update: true, delta: 0, stamp: now };
+  const delta = Math.min(maxDelta, Math.max(0, now - last));
+  const update = delta >= interval;
+  return { update, delta, stamp: update ? now : last };
+}
+
 export const MIN_LOCOMOTION_TIME_SCALE = 0.1;
 export const MAX_LOCOMOTION_TIME_SCALE = 3;
 /** Match a clip's ground speed at timeScale 1, with guardrails for unusual samples. */
@@ -50,8 +58,8 @@ export function animationBlendDuration(_from: AnimationBlendState, _to: Animatio
 export const MELEE_CLIP_CONTACT_TIMES = {
   // Measured from the GLB hand IK: the weapon hand reaches its forward strike at frame 20 of 32.
   '1H_Melee_Attack_Chop': { contactTime: 20 / 30, duration: 32 / 30 },
-  // The 2H slice reaches its forward contact at frame 13 of 33.
-  '2H_Melee_Attack_Slice': { contactTime: 13 / 30, duration: 33 / 30 },
+  // The 2H slice crosses the target at frame 12 of 33.
+  '2H_Melee_Attack_Slice': { contactTime: 12 / 30, duration: 33 / 30 },
 } as const;
 export const MELEE_ANIMATION_FPS = 30;
 export const MELEE_HIT_STOP_FRAMES = 2;

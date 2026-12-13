@@ -12,8 +12,37 @@ import { setOrderTargetFlash, setSelectionEmissive, setSelectionLift } from '../
 import { createAssetBuilding, createAssetGate, createAssetTroop, createBoss, createCavalry } from '../src/view/cartoon-models';
 import { collectMeshCandidates, collectVisiblePickableMeshes } from '../src/view/picking';
 import { MAPS } from '../src/game/maps';
-import { advanceLargeBattleGrade, animationBlendDuration, animationClip, assetForKeep, assetForKind, assetForStructure, benchArmyFillPlan, benchFightCentroid, cameraPointInFrustum, characterPropNodes, GATE_ASSETS, gradeState, HORSE_MODEL_SCALE, HORSE_YAW_CORRECTION, horseAnimationClip, landSmokePositions, largeBattleActive, lateAfternoonKeyPosition, locomotionCyclePhaseRate, locomotionReferenceSpeed, locomotionTimeScale, matchStartExposure, matchStartHazeOpacity, meleeAnimationTimeAt, meleeAnimationTiming, meleeAttackTimeAt, QUALITY, resolveInitialQuality, selectLocomotionGait, shadowPolicyForQuality, smoothObservedSpeed, teamColour } from '../src/view/graphics';
 import { teamHex } from '../src/view/team-palette';
+import { advanceLargeBattleGrade, animationBlendDuration, animationClip, assetForKeep, assetForKind, assetForStructure, benchArmyFillPlan, benchFightCentroid, cameraPointInFrustum, characterPropNodes, GATE_ASSETS, gradeState, HORSE_MODEL_SCALE, HORSE_YAW_CORRECTION, horseAnimationClip, landSmokePositions, largeBattleActive, lateAfternoonKeyPosition, locomotionCyclePhaseRate, locomotionReferenceSpeed, locomotionTimeScale, matchStartExposure, matchStartHazeOpacity, meleeAnimationTimeAt, meleeAnimationTiming, meleeAttackTimeAt, mixerStep, QUALITY, resolveInitialQuality, selectLocomotionGait, shadowPolicyForQuality, smoothObservedSpeed, teamColour } from '../src/view/graphics';
+
+test('mixer step advances the first frame at zero delta and stamps the current time', () => {
+  assert.deepEqual(mixerStep(undefined, 2.5, 1 / 60), { update: true, delta: 0, stamp: 2.5 });
+});
+
+test('mixer step advances by elapsed time after the interval', () => {
+  assert.deepEqual(mixerStep(1, 1.0625, 0.05), { update: true, delta: 0.0625, stamp: 1.0625 });
+});
+
+test('mixer step retains its timestamp when the interval has not elapsed', () => {
+  assert.deepEqual(mixerStep(1, 1.015625, 0.02), { update: false, delta: 0.015625, stamp: 1 });
+});
+
+test('mixer step clamps elapsed deltas to the maximum', () => {
+  assert.deepEqual(mixerStep(1, 1.5, 1 / 60), { update: true, delta: 0.1, stamp: 1.5 });
+});
+
+test('mixer step advances through a sequence that starts without a timestamp', () => {
+  let last: number | undefined;
+  const steps = [0, 0.01, 0.02, 0.03].map(now => {
+    const step = mixerStep(last, now, 0.015);
+    last = step.stamp;
+    return step;
+  });
+
+  assert.deepEqual(steps.map(step => step.update), [true, false, true, false]);
+  assert.equal(steps.filter(step => step.update).length, 2);
+  assert.equal(last, 0.02);
+});
 
 test('every gameplay kind has an explicit runtime asset mapping', () => {
   const kinds: Kind[] = ['hero', 'footman', 'archer', 'musketeer', 'knight', 'base', 'boss', 'gate'];
@@ -240,9 +269,9 @@ test('animation state selection prioritizes death, hit, attack, movement, then i
 test('melee clips contact on the footman, knight, hero, and Golem hit frames and recover within their windows', () => {
   const cases = [
     { kind: 'footman' as const, clip: '1H_Melee_Attack_Chop', contact: 20 / 30, hitFrame: 0.2, duration: 0.4 },
-    { kind: 'knight' as const, clip: '2H_Melee_Attack_Slice', contact: 13 / 30, hitFrame: 0.2, duration: 0.4 },
+    { kind: 'knight' as const, clip: '2H_Melee_Attack_Slice', contact: 12 / 30, hitFrame: 0.2, duration: 0.4 },
     { kind: 'hero' as const, clip: '1H_Melee_Attack_Chop', contact: 20 / 30, hitFrame: 0.2, duration: 0.4 },
-    { kind: 'boss' as const, clip: '2H_Melee_Attack_Slice', contact: 13 / 30, hitFrame: 0.3, duration: 0.6 },
+    { kind: 'boss' as const, clip: '2H_Melee_Attack_Slice', contact: 12 / 30, hitFrame: 0.3, duration: 0.6 },
   ];
 
   for (const expected of cases) {

@@ -11,6 +11,8 @@ The musket, selection indicators, UI labels, terrain floor, combat effects, and 
 
 - Project-authored title dusk scene: procedural Three.js ridge, canvas-drawn banner and smoke textures, shader ember field, and `public/title/dusk-fallback.svg`.
 
+- A3 field-loam and ochre lane surfaces, mottled olive wild-ground patches, slate water with a vertex-colour sky reflection and map-edge silt shelf, sandstone and bronze arena domes, boundary banners, and instanced battle-scar decals are project-authored procedural geometry and palette code in `src/view/cartoon-map.ts`, `src/view/cartoon-art.ts`, and `src/view/terrain-palette.ts`.
+
 - Quaternius LowPoly Animals by Quaternius — CC0 1.0, Horse.gltf, downloaded by hand on 2026-12-09 (quaternius.com).
 
 - Combat VFX instance geometry (rings, faceted sparks, bolt streaks, spent bolts, and smoke cards) is procedural Three.js geometry authored for this project; no external asset or licence applies.

@@ -6,6 +6,7 @@ import heightBounds from './data/height-bounds.json' with { type: 'json' };
 import skeletonData from './data/skeleton-mixamo.json' with { type: 'json' };
 import { getLodTargets, textureSizeBudget, type AssetClass, type LodLevel, type QualityTier } from './lod.ts';
 import { nodeFs, type ArtFileSystem } from './spend.ts';
+import { whitePixelCoverage } from './png.ts';
 
 export interface LodFacts {
   triangles: number;
@@ -16,6 +17,10 @@ export interface LodFacts {
   rootTranslationClips: string[];
   boneNames: string[];
   bounds?: { x: number; y: number; z: number };
+  meshCount?: number;
+  skinnedMeshCount?: number;
+  boneWorldPositions?: Record<string, { x: number; y: number; z: number }>;
+  teamMaskCoverage?: number;
 }
 
 export interface AssetFacts {
@@ -31,6 +36,8 @@ export interface AssetFacts {
 export interface CheckReport { ok: boolean; errors: string[]; warnings: string[] }
 
 const LEVELS: LodLevel[] = ['lod0', 'lod1', 'lod2'];
+const CHARACTER_CLASSES = new Set<AssetClass>(['troop', 'hero', 'knight', 'golem']);
+const BIPED_CLASSES = new Set<AssetClass>(['troop', 'hero', 'knight']);
 const MASK_CLASSES = new Set<AssetClass>(['troop', 'hero', 'knight', 'golem', 'structure', 'keep']);
 const UPRIGHT_CLASSES = new Set<AssetClass>(['troop', 'hero', 'knight', 'golem']);
 const REQUIRED_BY_CLASS = clipData.requiredByClass as Record<string, string[]>;
@@ -67,6 +74,20 @@ export function checkAssetFacts(facts: AssetFacts): CheckReport {
     for (const edge of lod.textureEdges) if (edge > textureLimit) errors.push(`${level.toUpperCase()} texture longest edge ${edge}px exceeds the ${facts.tier} limit of ${textureLimit}px.`);
     if (lod.hasNormalMap && facts.tier !== 'high') errors.push(`${level.toUpperCase()} normal map is not allowed on the ${facts.tier} tier.`);
     if (MASK_CLASSES.has(facts.class) && !lod.hasTeamMask) errors.push(`Team-colour mask is missing from ${facts.class} ${level.toUpperCase()}.`);
+    if (MASK_CLASSES.has(facts.class) && (!Number.isFinite(lod.teamMaskCoverage) || lod.teamMaskCoverage! < 0.01)) {
+      errors.push(`${level.toUpperCase()} team-colour mask coverage ${Number.isFinite(lod.teamMaskCoverage) ? `${(lod.teamMaskCoverage! * 100).toFixed(2)}%` : 'could not be measured'} is below the required 1%.`);
+    }
+    if (CHARACTER_CLASSES.has(facts.class) && (lod.meshCount !== 1 || lod.skinnedMeshCount !== 1)) {
+      errors.push(`${facts.class} ${level.toUpperCase()} must contain exactly one skinned mesh and no extra meshes (found ${lod.skinnedMeshCount ?? 0} skinned of ${lod.meshCount ?? 0} total).`);
+    }
+    if (BIPED_CLASSES.has(facts.class)) {
+      const hips = lod.boneWorldPositions?.['mixamorig:Hips'];
+      const leftArm = lod.boneWorldPositions?.['mixamorig:LeftArm'];
+      if (!hips || !leftArm) errors.push(`${facts.class} ${level.toUpperCase()} is missing Hips or LeftArm world positions for facing validation.`);
+      else if (leftArm.x <= hips.x) errors.push(`${facts.class} ${level.toUpperCase()} LeftArm must be at positive X relative to Hips for +Z forward.`);
+      if (lod.bounds && lod.bounds.x <= lod.bounds.z) errors.push(`${facts.class} ${level.toUpperCase()} must face +Z with X extent greater than Z (X=${lod.bounds.x.toFixed(2)}, Z=${lod.bounds.z.toFixed(2)}).`);
+      else if (!lod.bounds) errors.push(`${facts.class} ${level.toUpperCase()} has no measured bounds for facing validation.`);
+    }
     for (const clip of lod.clips) if (!ALLOWED_CLIPS.has(clip)) errors.push(`Unknown clip name "${clip}" in ${level.toUpperCase()}.`);
     for (const clip of lod.rootTranslationClips) errors.push(`Root translation is present in ${level.toUpperCase()} clip "${clip}"; locomotion must be in place.`);
     if (facts.class === 'troop') {
@@ -133,6 +154,14 @@ export async function inspectGlb(bytes: Uint8Array, io: NodeIO, measureBounds = 
   }
   const hasNormalMap = root.listMaterials().some(material => Boolean(material.getNormalTexture()));
   const jointSet = new Set(root.listSkins().flatMap(skin => skin.listJoints()));
+  const meshNodes = root.listNodes().filter(node => node.getMesh());
+  const skinnedMeshCount = meshNodes.filter(node => node.getSkin()).length;
+  const boneWorldPositions = Object.fromEntries([...jointSet].flatMap(node => {
+    const name = node.getName();
+    if (!name) return [];
+    const [x, y, z] = node.getWorldTranslation();
+    return [[name, { x, y, z }]];
+  }));
   const roots = new Set(root.listNodes().filter(node => !node.getParentNode()));
   for (const joint of jointSet) if (!joint.getParentNode() || !jointSet.has(joint.getParentNode()!)) roots.add(joint);
   const rootTranslationClips: string[] = [];
@@ -154,6 +183,7 @@ export async function inspectGlb(bytes: Uint8Array, io: NodeIO, measureBounds = 
     hasTeamMask: textureNames.some(name => /team[-_ ]?(?:colour|color)?[-_ ]?mask|team[-_ ]?mask/.test(name)),
     clips, rootTranslationClips,
     boneNames: [...jointSet].map(node => node.getName() ?? ''),
+    meshCount: meshNodes.length, skinnedMeshCount, boneWorldPositions,
     ...(extents ? { bounds: extents } : {}),
   };
 }
@@ -202,13 +232,16 @@ export async function checkStagedAsset(assetPath: string, dependencies: { files?
   for (const level of LEVELS) {
     const file = lodFiles[level];
     if (!file) continue;
-    const facts = await inspectGlb(await fs.readFile(path.resolve(directory, file)), io, level === 'lod0');
+    const facts = await inspectGlb(await fs.readFile(path.resolve(directory, file)), io, true);
     const maskFile = metadata.maskFiles?.[level];
     if (maskFile) {
       try {
         const maskPath = path.resolve(directory, maskFile);
         const mask = await fs.readFile(maskPath);
-        if (mask.byteLength >= 24 && Buffer.from(mask).subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) facts.hasTeamMask = true;
+        if (mask.byteLength >= 24 && Buffer.from(mask).subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) {
+          facts.teamMaskCoverage = whitePixelCoverage(mask);
+          facts.hasTeamMask = true;
+        }
       }
       catch { /* The normal validation below reports the missing team mask. */ }
     }

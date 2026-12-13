@@ -106,17 +106,67 @@ function encodeRgbaPng(width: number, height: number, pixels: Uint8Array): Uint8
 
 export function splitFourColumnPng(png: Uint8Array): FourViewPngs {
   const source = decodePng(png);
-  if (source.width % 4 !== 0) throw new Error(`Turnaround sheet width ${source.width} is not divisible into four equal views.`);
-  const viewWidth = source.width / 4;
+  const background = source.rgba.subarray(0, 4);
+  const colourThresholdSquared = 35 * 35;
+  const columns: boolean[] = new Array(source.width).fill(false);
+  for (let x = 0; x < source.width; x++) {
+    for (let y = 0; y < source.height; y++) {
+      const offset = (y * source.width + x) * 4;
+      const dr = source.rgba[offset] - background[0];
+      const dg = source.rgba[offset + 1] - background[1];
+      const db = source.rgba[offset + 2] - background[2];
+      const alphaChanged = source.rgba[offset + 3] !== background[3];
+      if (alphaChanged || dr * dr + dg * dg + db * db > colourThresholdSquared) {
+        columns[x] = true;
+        break;
+      }
+    }
+  }
+  const rawRuns: Array<{ start: number; end: number }> = [];
+  let runStart = -1;
+  for (let x = 0; x <= source.width; x++) {
+    if (x < source.width && columns[x]) {
+      if (runStart < 0) runStart = x;
+    } else if (runStart >= 0) {
+      rawRuns.push({ start: runStart, end: x - 1 });
+      runStart = -1;
+    }
+  }
+  const mergedRuns: Array<{ start: number; end: number }> = [];
+  for (const run of rawRuns) {
+    const previous = mergedRuns[mergedRuns.length - 1];
+    if (previous && run.start - previous.end - 1 < 12) previous.end = run.end;
+    else mergedRuns.push({ ...run });
+  }
+  const runs = mergedRuns.filter(run => run.end - run.start + 1 >= 40);
+  if (runs.length !== 4) {
+    throw new Error(`Turnaround sheet must contain exactly 4 figure runs after merging gaps under 12 px and dropping runs under 40 px; found ${runs.length}.`);
+  }
+  const widest = Math.max(...runs.map(run => run.end - run.start + 1));
+  const canvasWidth = widest + 80;
   const names: TurnaroundView[] = ['front', 'left', 'back', 'right'];
   return Object.fromEntries(names.map((name, index) => {
-    const pixels = new Uint8Array(viewWidth * source.height * 4);
+    const run = runs[index];
+    const runWidth = run.end - run.start + 1;
+    const xOffset = 40 + Math.floor((widest - runWidth) / 2);
+    const pixels = new Uint8Array(canvasWidth * source.height * 4);
+    for (let offset = 0; offset < pixels.length; offset += 4) pixels.set(background, offset);
     for (let y = 0; y < source.height; y++) {
-      const start = (y * source.width + index * viewWidth) * 4;
-      pixels.set(source.rgba.subarray(start, start + viewWidth * 4), y * viewWidth * 4);
+      const start = (y * source.width + run.start) * 4;
+      const end = start + runWidth * 4;
+      pixels.set(source.rgba.subarray(start, end), (y * canvasWidth + xOffset) * 4);
     }
-    return [name, encodeRgbaPng(viewWidth, source.height, pixels)];
+    return [name, encodeRgbaPng(canvasWidth, source.height, pixels)];
   })) as FourViewPngs;
+}
+
+export function whitePixelCoverage(png: Uint8Array): number {
+  const image = decodePng(png);
+  let white = 0;
+  for (let offset = 0; offset < image.rgba.length; offset += 4) {
+    if (image.rgba[offset] >= 128 && image.rgba[offset + 1] >= 128 && image.rgba[offset + 2] >= 128) white++;
+  }
+  return white / (image.width * image.height);
 }
 
 export async function splitTurnaroundSheet(

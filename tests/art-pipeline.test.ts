@@ -5,8 +5,8 @@ import test from 'node:test';
 import { Document, NodeIO } from '@gltf-transform/core';
 import { runImageGeneration } from '../scripts/art/gemini.ts';
 import { appendLedgerRecord, type ArtFileSystem } from '../scripts/art/spend.ts';
-import { splitFourColumnPng, splitTurnaroundSheet } from '../scripts/art/png.ts';
-import { runTripoModel } from '../scripts/art/tripo.ts';
+import { splitFourColumnPng, splitTurnaroundSheet, whitePixelCoverage } from '../scripts/art/png.ts';
+import { runTripoModel, runTripoRetargetOnly } from '../scripts/art/tripo.ts';
 import { getLodTargets } from '../scripts/art/lod.ts';
 import { checkAssetFacts, checkStagedAsset, inspectGlb, type AssetFacts, type LodFacts } from '../scripts/art/checker.ts';
 import clipData from '../scripts/art/data/clips.json' with { type: 'json' };
@@ -27,9 +27,23 @@ test('prompt ids resolve named turnaround and concept prompts from the prompt do
 
 test('pipeline data exposes the Mixamo skeleton, clip allowlist, required classes and Tripo clip mappings', () => {
   assert.equal(skeletonData.bones.length, 65);
+  assert.ok(skeletonData.bones.includes('mixamorig:LeftHandThumb4'));
+  assert.ok(skeletonData.bones.includes('mixamorig:RightHandThumb4'));
+  assert.equal(skeletonData.bones.includes('mixamorig:LeftEye'), false);
+  assert.equal(skeletonData.bones.includes('mixamorig:RightEye'), false);
   assert.ok(clipData.allowedClips.includes('Death'));
   assert.deepEqual(clipData.requiredByClass.troop, ['Idle', 'Running_A', 'Hit_A', 'Death_A']);
-  assert.equal(clipData.tripoPresetToClip.horse_death, 'Death');
+  assert.deepEqual(clipData.tripoPresetToClip, {
+    'preset:idle': 'Idle',
+    'preset:walk': 'Walk',
+    'preset:run': 'Running_A',
+    'preset:slash': '1H_Melee_Attack_Chop',
+    'preset:shoot': '1H_Ranged_Shoot',
+    'preset:hurt': 'Hit_A',
+    'preset:turn': 'Turn_Pivot',
+    'preset:fall': 'Death_A',
+  });
+  assert.equal('preset:death' in clipData.tripoPresetToClip, false);
   assert.deepEqual(Object.keys(clipData.requiredByClass).sort(), ['golem', 'hero', 'keep', 'knight', 'structure', 'troop']);
   assert.deepEqual(Object.keys(clipData.optionalByClass).sort(), ['golem', 'hero', 'keep', 'knight', 'structure', 'troop']);
   assert.equal(clipData.requiredByClass.knight.includes('Walk'), false);
@@ -208,20 +222,48 @@ function pngChunk(type: string, data: Uint8Array): Buffer {
   return Buffer.concat([length, name, Buffer.from(data), checksum]);
 }
 
-function makeFourColumnPng(): Buffer {
+function makeFourColumnPng(runs: Array<[number, number]> = [[10, 110], [130, 189], [214, 313], [338, 397]]): Buffer {
+  const width = 400, height = 80;
   const header = Buffer.alloc(13);
-  header.writeUInt32BE(8, 0); header.writeUInt32BE(1, 4);
+  header.writeUInt32BE(width, 0); header.writeUInt32BE(height, 4);
   header[8] = 8; header[9] = 6;
-  const row = Buffer.alloc(1 + 8 * 4);
-  const colours = [[255, 0, 0, 255], [0, 255, 0, 255], [0, 0, 255, 255], [255, 255, 0, 255]];
-  for (let x = 0; x < 8; x++) Buffer.from(colours[Math.floor(x / 2)]).copy(row, 1 + x * 4);
+  const raw = Buffer.alloc((1 + width * 4) * height);
+  const background = [240, 240, 240, 255];
+  const colours = [[220, 20, 20, 255], [20, 180, 20, 255], [20, 20, 220, 255], [220, 190, 20, 255]];
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const run = runs.findIndex(([start, end]) => x >= start && x <= end && !(runIndexIsGap(y, x, start, end)));
+    Buffer.from(run < 0 ? background : colours[run]).copy(raw, y * (width * 4 + 1) + 1 + x * 4);
+  }
   return Buffer.concat([
     Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
-    pngChunk('IHDR', header), pngChunk('IDAT', deflateSync(row)), pngChunk('IEND', Buffer.alloc(0)),
+    pngChunk('IHDR', header), pngChunk('IDAT', deflateSync(raw)), pngChunk('IEND', Buffer.alloc(0)),
   ]);
 }
 
-function decodedFirstPixel(png: Uint8Array): number[] {
+function makeMaskPng(whitePixels: number, width = 10, height = 10): Buffer {
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0); header.writeUInt32BE(height, 4); header[8] = 8; header[9] = 6;
+  const raw = Buffer.alloc((1 + width * 4) * height);
+  for (let index = 0; index < width * height; index++) {
+    const value = index < whitePixels ? 255 : 0;
+    raw.set([value, value, value, 255], Math.floor(index / width) * (width * 4 + 1) + 1 + (index % width) * 4);
+  }
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    pngChunk('IHDR', header), pngChunk('IDAT', deflateSync(raw)), pngChunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
+test('team mask coverage counts white pixels instead of accepting a nonempty PNG', () => {
+  assert.equal(whitePixelCoverage(makeMaskPng(12)), 0.12);
+  assert.equal(whitePixelCoverage(makeMaskPng(0)), 0);
+});
+
+function runIndexIsGap(y: number, x: number, start: number, end: number): boolean {
+  return start === 10 && y > 10 && y < 70 && x >= 55 && x < 63;
+}
+
+function decodedPixelAt(png: Uint8Array, x: number, y: number): number[] {
   const bytes = Buffer.from(png);
   const chunks: Buffer[] = [];
   let offset = 8, width = 0, height = 0, bitDepth = 0, colourType = 0;
@@ -232,16 +274,20 @@ function decodedFirstPixel(png: Uint8Array): number[] {
     if (kind === 'IDAT') chunks.push(data);
     offset += size + 12;
   }
-  assert.deepEqual([width, height, bitDepth, colourType], [2, 1, 8, 6]);
-  return [...inflateSync(Buffer.concat(chunks)).subarray(1, 5)];
+  assert.equal(bitDepth, 8); assert.equal(colourType, 6);
+  const raw = inflateSync(Buffer.concat(chunks));
+  return [...raw.subarray(y * (width * 4 + 1) + 1 + x * 4, y * (width * 4 + 1) + 1 + x * 4 + 4)];
 }
 
-test('four-column turnaround sheets split to aligned front, left, back and right PNGs', () => {
+test('turnaround sheets find figure runs across quarter boundaries and centre them on equal canvases', () => {
   const views = splitFourColumnPng(makeFourColumnPng());
   assert.deepEqual(Object.keys(views), ['front', 'left', 'back', 'right']);
-  assert.deepEqual(Object.values(views).map(decodedFirstPixel), [
-    [255, 0, 0, 255], [0, 255, 0, 255], [0, 0, 255, 255], [255, 255, 0, 255],
+  assert.deepEqual(Object.values(views).map(png => [Buffer.from(png).readUInt32BE(16), Buffer.from(png).readUInt32BE(20)]), [[181, 80], [181, 80], [181, 80], [181, 80]]);
+  assert.deepEqual(Object.values(views).map(png => decodedPixelAt(png, Math.floor(Buffer.from(png).readUInt32BE(16) / 2), 5)), [
+    [220, 20, 20, 255], [20, 180, 20, 255], [20, 20, 220, 255], [220, 190, 20, 255],
   ]);
+  assert.deepEqual(decodedPixelAt(views.front, 0, 40), [240, 240, 240, 255]);
+  assert.throws(() => splitFourColumnPng(makeFourColumnPng([[10, 110], [130, 189], [214, 313]])), /exactly 4 figure runs.*found 3/i);
 });
 
 test('art:views writes the four images below art-src/raw using the sheet name as the entity', async () => {
@@ -362,23 +408,28 @@ test('Tripo paid task JSON parse failures log bad-body and do not echo response 
   assert.deepEqual(files.ledger.map(line => JSON.parse(line).status), ['submitted', 'bad_body']);
 });
 
-test('Tripo stops before paid rigging when free rig-check says the model is not riggable', async () => {
+test('Tripo polls the free rig-check task and stops before paid rigging when output.riggable is false', async () => {
   const files = memoryFiles();
   const urls: string[] = [];
+  const bodies = new Map<string, string>();
   let upload = 0;
   const viewsDir = path.join('virtual', 'art-src', 'raw', 'footman', 'views');
   for (const view of ['front', 'left', 'back', 'right']) files.data.set(path.join(viewsDir, `${view}.png`), Buffer.from('view'));
   await assert.rejects(runTripoModel({ entity: 'footman', spend: true, maxUsd: 1, rig: true }, {
     cwd: 'virtual', env: { TRIPO_API_KEY: 'secret-test-key' }, files,
-    fetch: async input => {
+    fetch: async (input, init = {}) => {
       const url = String(input); urls.push(url);
+      if (url.endsWith('/rig-check')) bodies.set('rig-check', String(init.body));
       if (url.endsWith('/files')) return new Response(JSON.stringify({ code: 0, data: { file_token: `v${++upload}` } }));
       if (url.endsWith('/multiview-to-model')) return new Response(JSON.stringify({ code: 0, data: { task_id: 'model' } }));
       if (url.endsWith('/tasks/model')) return new Response(JSON.stringify({ code: 0, data: { status: 'success', output: { model_url: 'https://cdn.example/model.glb' }, cost_amount: 0.2 } }));
-      if (url.endsWith('/rig-check')) return new Response(JSON.stringify({ code: 0, data: { status: 'success', is_riggable: false, reason: 'not riggable' } }));
+      if (url.endsWith('/rig-check')) return new Response(JSON.stringify({ code: 0, data: { task_id: 'check' } }));
+      if (url.endsWith('/tasks/check')) return new Response(JSON.stringify({ code: 0, data: { status: 'success', output: { riggable: false } } }));
       throw new Error(`unexpected ${url}`);
     }, sleep: async () => undefined,
   }), /rig-check.*not riggable/i);
+  assert.equal(bodies.get('rig-check'), JSON.stringify({ input: 'model' }));
+  assert.ok(urls.some(url => url.endsWith('/tasks/check')));
   assert.equal(urls.some(url => url.endsWith('/animations/rig')), false);
   assert.deepEqual(files.ledger.map(line => JSON.parse(line).status), ['submitted', 'success']);
 });
@@ -404,6 +455,27 @@ test('Tripo stops before paid rigging when the free rig-check endpoint errors', 
   assert.deepEqual(files.ledger.map(line => JSON.parse(line).status), ['submitted', 'success']);
 });
 
+test('Tripo rejects an unrecognised rig-check task result before paid rigging', async () => {
+  const files = memoryFiles();
+  const urls: string[] = [];
+  let upload = 0;
+  const viewsDir = path.join('virtual', 'art-src', 'raw', 'footman', 'views');
+  for (const view of ['front', 'left', 'back', 'right']) files.data.set(path.join(viewsDir, `${view}.png`), Buffer.from('view'));
+  await assert.rejects(runTripoModel({ entity: 'footman', spend: true, maxUsd: 1, rig: true }, {
+    cwd: 'virtual', env: { TRIPO_API_KEY: 'secret-test-key' }, files,
+    fetch: async input => {
+      const url = String(input); urls.push(url);
+      if (url.endsWith('/files')) return new Response(JSON.stringify({ code: 0, data: { file_token: `v${++upload}` } }));
+      if (url.endsWith('/multiview-to-model')) return new Response(JSON.stringify({ code: 0, data: { task_id: 'model' } }));
+      if (url.endsWith('/tasks/model')) return new Response(JSON.stringify({ code: 0, data: { status: 'success', output: { model_url: 'https://cdn.example/model.glb' } } }));
+      if (url.endsWith('/rig-check')) return new Response(JSON.stringify({ code: 0, data: { task_id: 'check' } }));
+      if (url.endsWith('/tasks/check')) return new Response(JSON.stringify({ code: 0, data: { status: 'success', output: { riggable: 'true' } } }));
+      throw new Error(`unexpected ${url}`);
+    }, sleep: async () => undefined,
+  }), /unrecognised.*output\.riggable.*boolean/i);
+  assert.equal(urls.some(url => url.endsWith('/animations/rig')), false);
+});
+
 test('Tripo uses upper-range estimates and refuses a later paid step using actual accumulated cost', async () => {
   const files = memoryFiles();
   let uploads = 0;
@@ -417,7 +489,8 @@ test('Tripo uses upper-range estimates and refuses a later paid step using actua
       if (url.endsWith('/files')) return new Response(JSON.stringify({ code: 0, data: { file_token: `v${++uploads}` } }));
       if (url.endsWith('/multiview-to-model')) return new Response(JSON.stringify({ code: 0, data: { task_id: 'model' } }));
       if (url.endsWith('/tasks/model')) return new Response(JSON.stringify({ code: 0, data: { status: 'success', output: { model_url: 'https://cdn.example/model.glb' }, cost_amount: 0.32 } }));
-      if (url.endsWith('/rig-check')) return new Response(JSON.stringify({ code: 0, data: { status: 'success', is_riggable: true } }));
+      if (url.endsWith('/rig-check')) return new Response(JSON.stringify({ code: 0, data: { task_id: 'check' } }));
+      if (url.endsWith('/tasks/check')) return new Response(JSON.stringify({ code: 0, data: { status: 'success', output: { riggable: true } } }));
       throw new Error(`unexpected ${url}`);
     }, sleep: async () => undefined,
   }), /actual.*\$0\.32.*next estimate.*\$0\.25.*\$0\.55 cap/i);
@@ -441,7 +514,8 @@ test('Tripo checks the key before upload and retargets Mixamo clips in place whe
     if (url.endsWith('/files')) return new Response(JSON.stringify({ code: 0, data: { file_token: `v${++upload}` } }));
     if (url.endsWith('/multiview-to-model')) return new Response(JSON.stringify({ code: 0, data: { task_id: 'model' } }));
     if (url.endsWith('/tasks/model')) return new Response(JSON.stringify({ code: 0, data: { status: 'success', output: { model_url: 'https://cdn.example/model.glb' }, cost_amount: 0.24 } }));
-    if (url.endsWith('/rig-check')) return new Response(JSON.stringify({ code: 0, data: { status: 'success' } }));
+    if (url.endsWith('/rig-check')) return new Response(JSON.stringify({ code: 0, data: { task_id: 'check' } }));
+    if (url.endsWith('/tasks/check')) return new Response(JSON.stringify({ code: 0, data: { status: 'success', output: { riggable: true } } }));
     if (url.endsWith('/animations/rig')) return new Response(JSON.stringify({ code: 0, data: { task_id: 'rig' } }));
     if (url.endsWith('/tasks/rig')) return new Response(JSON.stringify({ code: 0, data: { status: 'success', output: { model_url: 'https://cdn.example/rig.glb' }, cost_amount: 0.25 } }));
     if (url.endsWith('/animations/retarget')) return new Response(JSON.stringify({ code: 0, data: { task_id: 'retarget' } }));
@@ -451,12 +525,12 @@ test('Tripo checks the key before upload and retargets Mixamo clips in place whe
   };
   const viewDirectory = path.join('virtual', 'art-src', 'raw', 'footman', 'views');
   for (const view of ['front', 'left', 'back', 'right']) files.data.set(path.join(viewDirectory, `${view}.png`), Buffer.from('view'));
-  await runTripoModel({ entity: 'footman', spend: true, maxUsd: 1, rig: true, animations: ['walk', 'melee_attack_chop'], faceLimit: 12000, smartLowPoly: false }, {
+  await runTripoModel({ entity: 'footman', spend: true, maxUsd: 1, rig: true, animations: ['preset:walk', 'preset:slash'], faceLimit: 12000, smartLowPoly: false }, {
     cwd: 'virtual', env: { TRIPO_API_KEY: 'secret-test-key' }, files, fetch: fetchMock,
     sleep: async () => undefined,
   });
   const retarget = JSON.parse(String(calls.find(call => call.url.endsWith('/animations/retarget'))!.body));
-  assert.deepEqual(retarget, { input: 'rig', animations: ['walk', 'melee_attack_chop'], animate_in_place: true, out_format: 'glb' });
+  assert.deepEqual(retarget, { input: 'rig', animations: ['preset:walk', 'preset:slash'], animate_in_place: true, out_format: 'glb' });
   const metadata = JSON.parse(String(files.data.get(path.join('virtual', 'art-src', 'raw', 'footman', 'model.json'))));
   assert.deepEqual(metadata.clips, ['Walk', '1H_Melee_Attack_Chop']);
   assert.equal(String(files.data.get(path.join('virtual', 'art-src', 'raw', 'footman', 'model.json'))).includes('secret-test-key'), false);
@@ -466,6 +540,55 @@ test('Tripo checks the key before upload and retargets Mixamo clips in place whe
   const generationBody = JSON.parse(String(calls.find(call => call.url.endsWith('/multiview-to-model'))!.body)) as Record<string, unknown>;
   assert.equal(generationBody.face_limit, 12000);
   assert.equal(generationBody.smart_low_poly, false);
+});
+
+test('Tripo retarget-only reads the saved rig task, appends clips, and records its paid task', async () => {
+  const files = memoryFiles();
+  const rawDir = path.join('virtual', 'art-src', 'raw', 'footman');
+  const metadataPath = path.join(rawDir, 'model.json');
+  files.data.set(metadataPath, JSON.stringify({ entity: 'footman', task_ids: ['model-task', 'rig-task'], clips: ['Idle'] }));
+  const calls: Array<{ url: string; method: string; body?: BodyInit | null }> = [];
+  const fetchMock: typeof fetch = async (input, init = {}) => {
+    const url = String(input); calls.push({ url, method: init.method ?? 'GET', body: init.body });
+    if (url.endsWith('/animations/retarget')) return new Response(JSON.stringify({ code: 0, data: { task_id: 'retarget-task' } }));
+    if (url.endsWith('/tasks/retarget-task')) return new Response(JSON.stringify({ code: 0, data: { status: 'success', output: { model_url: 'https://cdn.example/retargeted.glb' }, cost_amount: 0.18 } }));
+    if (url === 'https://cdn.example/retargeted.glb') return new Response(Buffer.from('animated-glb'));
+    throw new Error(`unexpected ${url}`);
+  };
+  const result = await runTripoRetargetOnly({ entity: 'footman', spend: true, maxUsd: 1, animations: ['preset:walk', 'preset:slash'] }, {
+    cwd: 'virtual', env: { TRIPO_API_KEY: 'secret-test-key' }, files, fetch: fetchMock, sleep: async () => undefined,
+  });
+  assert.equal(result.status, 'saved');
+  assert.deepEqual(calls.map(call => call.url), [
+    'https://openapi.tripo3d.ai/v3/animations/retarget',
+    'https://openapi.tripo3d.ai/v3/tasks/retarget-task',
+    'https://cdn.example/retargeted.glb',
+  ]);
+  assert.deepEqual(JSON.parse(String(calls[0].body)), {
+    input: 'rig-task', animations: ['preset:walk', 'preset:slash'], animate_in_place: true, out_format: 'glb',
+  });
+  const metadata = JSON.parse(String(files.data.get(metadataPath)));
+  assert.deepEqual(metadata.task_ids, ['model-task', 'rig-task', 'retarget-task']);
+  assert.deepEqual(metadata.clips, ['Idle', 'Walk', '1H_Melee_Attack_Chop']);
+  assert.equal(Buffer.from(files.data.get(path.join(rawDir, 'footman.glb')) as Uint8Array).toString(), 'animated-glb');
+  assert.deepEqual(files.ledger.map(line => {
+    const row = JSON.parse(line); return [row.status, row.operation, row.estimate, row.cost_amount];
+  }), [['submitted', 'retarget', 0.2, undefined], ['success', 'retarget', 0.2, 0.18]]);
+});
+
+test('Tripo retarget-only explains when a saved task has expired', async () => {
+  const files = memoryFiles();
+  const metadataPath = path.join('virtual', 'art-src', 'raw', 'footman', 'model.json');
+  files.data.set(metadataPath, JSON.stringify({ entity: 'footman', task_ids: ['model-task', 'expired-rig-task'], clips: [] }));
+  await assert.rejects(runTripoRetargetOnly({ entity: 'footman', spend: true, maxUsd: 1, animations: ['preset:walk'] }, {
+    cwd: 'virtual', env: { TRIPO_API_KEY: 'secret-test-key' }, files,
+    fetch: async () => new Response('provider body is hidden', { status: 404 }), sleep: async () => undefined,
+  }), /rig task.*unavailable.*expired.*7 days/i);
+  assert.deepEqual(files.ledger.map(line => JSON.parse(line).status), ['submitted', 'failed']);
+});
+
+test('Tripo points a death request at the preset:fall stand-in until D1 brings Mixamo clips', async () => {
+  await assert.rejects(runTripoModel({ entity: 'footman', rig: true, animations: ['preset:death'] }), /no death preset.*preset:fall.*Death_A.*D1.*Mixamo/i);
 });
 
 test('LOD targets use the class and tier triangle budgets and reproduce troop reference values', () => {
@@ -500,8 +623,19 @@ test('art:process writes all three LODs and delegates texture and mask processin
   const inputPath = path.resolve(process.cwd(), 'source.glb');
   files.data.set(inputPath, sourceGlb);
   const blenderCalls: string[][] = [];
+  const simplificationErrors: number[] = [];
+  const syntheticSimplifier = {
+    ready: Promise.resolve(),
+    simplify(indices: Uint32Array, _positions: Float32Array, _dimensions: number, targetCount: number, error: number) {
+      simplificationErrors.push(error);
+      const requestedCount = error < 0.1 ? Math.ceil(targetCount * 1.5 / 3) * 3 : targetCount;
+      const outputCount = Math.min(indices.length, requestedCount);
+      return [indices.slice(0, outputCount), error] as const;
+    },
+  };
   const result = await processAsset({ entity: 'footman', class: 'troop', tier: 'low', inputPath: 'source.glb' }, {
     cwd: process.cwd(), files, now: () => new Date('2026-12-12T14:00:00.000Z'),
+    simplifier: syntheticSimplifier,
     spawn: async (_command, args) => {
       blenderCalls.push(args);
       const separator = args.indexOf('--');
@@ -526,6 +660,67 @@ test('art:process writes all three LODs and delegates texture and mask processin
   }
   assert.ok(lodTriangles[0] <= 1500 && lodTriangles[1] <= 800 && lodTriangles[2] <= 300, `LOD triangle counts: ${lodTriangles.join('/')}`);
   assert.ok(lodTriangles[0] > lodTriangles[1] && lodTriangles[1] > lodTriangles[2]);
+  assert.ok(simplificationErrors.includes(0.1), `expected a looser error retry, got ${simplificationErrors.join(', ')}`);
+
+  const failedAttempts: number[] = [];
+  await assert.rejects(processAsset({ entity: 'footman', class: 'troop', tier: 'low', inputPath: 'source.glb' }, {
+    cwd: process.cwd(), files,
+    simplifier: {
+      ready: Promise.resolve(),
+      simplify(indices: Uint32Array, _positions: Float32Array, _dimensions: number, _targetCount: number, error: number) {
+        failedAttempts.push(error);
+        return [indices, error] as const;
+      },
+    },
+    spawn: async () => { throw new Error('Blender must not run when simplification fails.'); },
+  }), /Could not simplify LOD0.*after 12 bounded attempts/i);
+  assert.equal(failedAttempts.length, 12);
+});
+
+test('art:process scales a rigged biped to its game target height and rotates left arm toward +X', async () => {
+  const document = new Document();
+  const buffer = document.createBuffer();
+  const vertices = [
+    -0.1, 0, -0.3, 0.1, 0, -0.3, 0.1, 0, 0.3, -0.1, 0, 0.3,
+    -0.1, 1, -0.3, 0.1, 1, -0.3, 0.1, 1, 0.3, -0.1, 1, 0.3,
+  ];
+  const faces = [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7];
+  const positions = document.createAccessor('positions').setType('VEC3').setArray(new Float32Array(vertices)).setBuffer(buffer);
+  const joints = document.createAccessor('joints').setType('VEC4').setArray(new Uint16Array(8 * 4)).setBuffer(buffer);
+  const weightsArray = new Float32Array(8 * 4);
+  for (let index = 0; index < 8; index++) weightsArray[index * 4] = 1;
+  const weights = document.createAccessor('weights').setType('VEC4').setArray(weightsArray).setBuffer(buffer);
+  const indices = document.createAccessor('indices').setType('SCALAR').setArray(new Uint16Array(faces)).setBuffer(buffer);
+  const primitive = document.createPrimitive().setAttribute('POSITION', positions).setAttribute('JOINTS_0', joints).setAttribute('WEIGHTS_0', weights).setIndices(indices);
+  const mesh = document.createMesh('body').addPrimitive(primitive);
+  const skeleton = document.createNode('Armature');
+  const hips = document.createNode('mixamorig:Hips').setTranslation([0, 0.5, 0]);
+  const leftArm = document.createNode('mixamorig:LeftArm').setTranslation([0, 0.25, -0.25]);
+  hips.addChild(leftArm); skeleton.addChild(hips);
+  const skin = document.createSkin('skin').setSkeleton(skeleton).addJoint(hips).addJoint(leftArm);
+  const skinnedMesh = document.createNode('skinned-body').setMesh(mesh).setSkin(skin);
+  const scene = document.createScene('scene').addChild(skeleton).addChild(skinnedMesh);
+  document.getRoot().setDefaultScene(scene);
+  const inputGlb = await new NodeIO().writeBinary(document);
+  const files = memoryFiles();
+  files.data.set(path.resolve('source.glb'), inputGlb);
+  const result = await processAsset({ entity: 'footman', class: 'troop', tier: 'medium', inputPath: 'source.glb' }, {
+    cwd: process.cwd(), files,
+    spawn: async (_command, args) => {
+      const separator = args.indexOf('--');
+      const intermediateFacts = await inspectGlb(files.data.get(args[separator + 1]) as Uint8Array, new NodeIO(), true);
+      assert.ok(intermediateFacts.bounds);
+      assert.ok(Math.abs(intermediateFacts.bounds.y - 1) < 0.01, `normalization should follow Blender; intermediate height ${intermediateFacts.bounds.y}`);
+      assert.ok(intermediateFacts.bounds.z > intermediateFacts.bounds.x, 'the Tripo input should reach Blender in its original facing');
+      files.data.set(args[separator + 2], files.data.get(args[separator + 1]) as Uint8Array);
+      files.data.set(args[separator + 3], Buffer.from('mask'));
+    },
+  });
+  const lod0 = Buffer.from(files.data.get(path.join(result.stagingDir, result.lodFiles.lod0)) as Uint8Array);
+  const measured = await inspectGlb(lod0, new NodeIO(), true);
+  assert.ok(measured.bounds);
+  assert.ok(Math.abs(measured.bounds.y - 2.373) < 0.01, `normalized height ${measured.bounds.y}`);
+  assert.ok(measured.bounds.x > measured.bounds.z, `expected +X-facing body bounds, got X=${measured.bounds.x}, Z=${measured.bounds.z}`);
 });
 
 test('meshoptimizer fallback resolves from the installed package store and fails clearly when absent', async () => {
@@ -536,9 +731,9 @@ test('meshoptimizer fallback resolves from the installed package store and fails
 
 function validLodFacts(): Record<'lod0' | 'lod1' | 'lod2', LodFacts> {
   return {
-    lod0: { triangles: 1, textureEdges: [256], hasNormalMap: false, hasTeamMask: true, clips: [...clipData.allowedClips], rootTranslationClips: [], boneNames: [...skeletonData.bones], bounds: { x: 0.7, y: 1.8, z: 0.4 } },
-    lod1: { triangles: 1, textureEdges: [256], hasNormalMap: false, hasTeamMask: true, clips: [...clipData.allowedClips], rootTranslationClips: [], boneNames: [...skeletonData.bones] },
-    lod2: { triangles: 1, textureEdges: [256], hasNormalMap: false, hasTeamMask: true, clips: [...clipData.allowedClips], rootTranslationClips: [], boneNames: [...skeletonData.bones] },
+    lod0: { triangles: 1, textureEdges: [256], hasNormalMap: false, hasTeamMask: true, teamMaskCoverage: 0.05, meshCount: 1, skinnedMeshCount: 1, boneWorldPositions: { 'mixamorig:Hips': { x: 0, y: 0.5, z: 0 }, 'mixamorig:LeftArm': { x: 0.2, y: 0.8, z: 0 } }, clips: [...clipData.allowedClips], rootTranslationClips: [], boneNames: [...skeletonData.bones], bounds: { x: 0.7, y: 1.8, z: 0.4 } },
+    lod1: { triangles: 1, textureEdges: [256], hasNormalMap: false, hasTeamMask: true, teamMaskCoverage: 0.05, meshCount: 1, skinnedMeshCount: 1, boneWorldPositions: { 'mixamorig:Hips': { x: 0, y: 0.5, z: 0 }, 'mixamorig:LeftArm': { x: 0.2, y: 0.8, z: 0 } }, clips: [...clipData.allowedClips], rootTranslationClips: [], boneNames: [...skeletonData.bones], bounds: { x: 0.7, y: 1.8, z: 0.4 } },
+    lod2: { triangles: 1, textureEdges: [256], hasNormalMap: false, hasTeamMask: true, teamMaskCoverage: 0.05, meshCount: 1, skinnedMeshCount: 1, boneWorldPositions: { 'mixamorig:Hips': { x: 0, y: 0.5, z: 0 }, 'mixamorig:LeftArm': { x: 0.2, y: 0.8, z: 0 } }, clips: [...clipData.allowedClips], rootTranslationClips: [], boneNames: [...skeletonData.bones], bounds: { x: 0.7, y: 1.8, z: 0.4 } },
   };
 }
 
@@ -607,6 +802,8 @@ test('checker measures LOD0 Y height against per-class bounds and catches lying-
   assert.deepEqual(withBounds({ x: 0.7, y: 1.8, z: 0.4 }).errors, []);
   assert.match(withBounds({ x: 0.7, y: 0.8, z: 0.4 }).errors.join('\n'), /height.*0\.8.*troop/i);
   assert.match(withBounds({ x: 2.0, y: 1.8, z: 2.1 }).errors.join('\n'), /lying down|Y extent.*smaller/i);
+  const heroLods = validLodFacts(); heroLods.lod0.bounds = { x: 0.9, y: 3.183, z: 0.7 };
+  assert.deepEqual(checkAssetFacts(validAssetFacts({ class: 'hero', lods: heroLods })).errors, [], 'the current hero render scale must fit the accepted hero height range');
 });
 
 test('checker sums every asset below the staging root for the first-load 30 MB budget', async () => {
@@ -656,7 +853,19 @@ test('checker sums every asset below the staging root for the first-load 30 MB b
 test('CLI validates model classes and tiers and image sizes using shared values', async () => {
   await assert.rejects(runArtCommand('model', ['footman', '--class', 'horse']), /--class.*troop.*keep/i);
   await assert.rejects(runArtCommand('model', ['footman', '--tier', 'premium']), /--tier.*low.*medium.*high/i);
+  await assert.rejects(runArtCommand('model', ['footman', '--retarget-only', '--class', 'horse']), /--class.*troop.*keep/i);
+  await assert.rejects(runArtCommand('model', ['footman', '--retarget-only', '--tier', 'premium']), /--tier.*low.*medium.*high/i);
   await assert.rejects(runArtCommand('image', ['turnaround-footman', '--image-size', '8K']), /image-size.*1K.*2K.*4K/i);
+});
+
+test('CLI routes retarget-only to a dry-run without a paid call by default', async () => {
+  const originalLog = console.log;
+  let output = '';
+  try {
+    console.log = (...values: unknown[]) => { output = values.join(' '); };
+    await runArtCommand('model', ['footman', '--retarget-only', '--animations', 'preset:walk,preset:slash']);
+  } finally { console.log = originalLog; }
+  assert.match(output, /Dry run: footman, estimated \$0\.20/);
 });
 
 test('checker rejects root translation and Mixamo skeleton name mismatches', () => {
@@ -664,6 +873,24 @@ test('checker rejects root translation and Mixamo skeleton name mismatches', () 
   assert.match(checkAssetFacts(validAssetFacts({ lods: translated })).errors.join('\n'), /root translation.*Running_A/i);
   const wrongSkeleton = validLodFacts(); wrongSkeleton.lod0.boneNames.pop();
   assert.match(checkAssetFacts(validAssetFacts({ lods: wrongSkeleton })).errors.join('\n'), /skeleton.*mixamo/i);
+});
+
+test('checker requires one skinned mesh per character LOD and rejects orientation errors', () => {
+  const extraMesh = validLodFacts(); extraMesh.lod1.meshCount = 2;
+  assert.match(checkAssetFacts(validAssetFacts({ lods: extraMesh })).errors.join('\n'), /exactly one skinned mesh and no extra meshes/i);
+  const unskinned = validLodFacts(); unskinned.lod2.skinnedMeshCount = 0;
+  assert.match(checkAssetFacts(validAssetFacts({ lods: unskinned })).errors.join('\n'), /exactly one skinned mesh and no extra meshes/i);
+  const wrongArm = validLodFacts(); wrongArm.lod0.boneWorldPositions!['mixamorig:LeftArm'].x = -0.1;
+  assert.match(checkAssetFacts(validAssetFacts({ lods: wrongArm })).errors.join('\n'), /LeftArm.*positive X|LeftArm.*\+X/i);
+  const wrongWidth = validLodFacts(); wrongWidth.lod0.bounds = { x: 0.3, y: 1.8, z: 0.6 };
+  assert.match(checkAssetFacts(validAssetFacts({ lods: wrongWidth })).errors.join('\n'), /X extent.*greater than Z|X.*Z.*facing/i);
+});
+
+test('checker requires at least one percent white mask coverage for a character and a structure', () => {
+  for (const assetClass of ['troop', 'structure'] as const) {
+    const lods = validLodFacts(); lods.lod0.teamMaskCoverage = 0.009;
+    assert.match(checkAssetFacts(validAssetFacts({ class: assetClass, lods })).errors.join('\n'), /mask coverage.*1%/i);
+  }
 });
 
 test('checker requires a team mask and rejects a staged total above 30 MB', () => {
