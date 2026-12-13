@@ -18,6 +18,8 @@ export function sanitizeName(value: unknown, fallback = 'Commander') {
   return value.replace(/[<>\u0000-\u001f\u007f]/g, '').trim().slice(0, 24) || fallback;
 }
 function fail(message: string): never { throw new Error(message); }
+/** A refusal that carries machine-readable fields next to its human-readable message. */
+class CodedError extends Error { constructor(message: string, readonly fields: { code: string } & Record<string, unknown>) { super(message); } }
 
 export class RoomManager {
   readonly rooms = new Map<string, Room>();
@@ -45,7 +47,7 @@ export class RoomManager {
         if (binary) fail('Use JSON text messages');
         const message: unknown = JSON.parse(data.toString());
         this.receive(socket, connection, message);
-      } catch (error) { this.send(socket, { type: 'error', message: error instanceof Error ? error.message : 'Invalid message' }); }
+      } catch (error) { this.send(socket, { type: 'error', message: error instanceof Error ? error.message : 'Invalid message', ...(error instanceof CodedError ? error.fields : {}) }); }
     });
     socket.on('close', () => this.disconnected(socket));
     socket.on('error', () => { /* close performs reservation and host transfer. */ });
@@ -109,7 +111,10 @@ export class RoomManager {
       this.send(socket, { type: 'pong', sent: message.sent }); return;
     }
     if (message.type === 'create' || message.type === 'join' || message.type === 'resume') {
-      if (message.version !== PROTOCOL_VERSION) fail(`This game is out of date (yours: protocol ${typeof message.version === 'number' ? message.version : 'unknown'}, server: ${PROTOCOL_VERSION}). Reload the page or update your client, then try again.`);
+      if (message.version !== PROTOCOL_VERSION) {
+        const clientVersion = typeof message.version === 'number' ? message.version : null;
+        throw new CodedError(`This game is out of date (yours: protocol ${clientVersion ?? 'unknown'}, server: ${PROTOCOL_VERSION}). Reload the page or update your client, then try again.`, { code: 'protocol-version', clientVersion, serverVersion: PROTOCOL_VERSION });
+      }
       if (connection.member) fail('Leave your current lobby first');
       if (message.type === 'create') {
         if (this.rooms.size >= 256) fail('Lobby server is full');
