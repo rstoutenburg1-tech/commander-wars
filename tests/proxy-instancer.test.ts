@@ -447,6 +447,31 @@ function compileFakeDepthShader(material: THREE.Material) {
   return shader;
 }
 
+test('ProxyInstancer computes a missing skinned bounding sphere on adoption and preserves an existing sphere', () => {
+  const scene = new THREE.Scene();
+  const instancer = new ProxyInstancer(scene);
+
+  const expectedRig = makeSkinnedRig(makeSkinnedGeometry(2), new THREE.MeshStandardMaterial(), 2, 'footman|lod0');
+  expectedRig.mesh.computeBoundingSphere();
+  const expectedRadius = expectedRig.mesh.boundingSphere!.radius;
+
+  const rig = makeSkinnedRig(makeSkinnedGeometry(2), new THREE.MeshStandardMaterial(), 2, 'footman|lod0');
+  scene.add(rig.root);
+  assert.equal(rig.mesh.boundingSphere, null);
+  assert.equal(instancer.adopt(rig.mesh), true);
+  assert.ok(rig.mesh.boundingSphere);
+  assert.equal(rig.mesh.boundingSphere.radius, expectedRadius);
+
+  const existingRig = makeSkinnedRig(makeSkinnedGeometry(2), new THREE.MeshStandardMaterial(), 2, 'footman|lod0');
+  const existingSphere = new THREE.Sphere(new THREE.Vector3(1, 2, 3), 0.4);
+  existingRig.mesh.boundingSphere = existingSphere;
+  scene.add(existingRig.root);
+  assert.equal(instancer.adopt(existingRig.mesh), true);
+  assert.equal(existingRig.mesh.boundingSphere, existingSphere);
+
+  instancer.dispose();
+});
+
 test('ProxyInstancer adopts skinned meshes only with proxyBatchKey + skinIndex/skinWeight and batches clones', () => {
   const scene = new THREE.Scene();
   const batches: THREE.InstancedMesh[] = [];

@@ -330,6 +330,7 @@ export class ProxyInstancer {
     if (!(mesh.material instanceof THREE.MeshStandardMaterial)) return false;
     if (!mesh.skeleton || !Array.isArray(mesh.skeleton.bones) || mesh.skeleton.bones.length === 0) return false;
     if (!mesh.geometry?.getAttribute('skinIndex') || !mesh.geometry?.getAttribute('skinWeight')) return false;
+    if (mesh.boundingSphere === null) mesh.computeBoundingSphere();
 
     const boneCount = mesh.skeleton.bones.length;
     const key = `skinned|${batchKey}|${mesh.geometry.uuid}|${boneCount}`;
