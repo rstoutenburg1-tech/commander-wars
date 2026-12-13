@@ -330,8 +330,8 @@ export function landSmokePositions(candidates: readonly Point[], isLand: (point:
 
 export const KEY_LIGHT_ELEVATION_DEGREES = 33;
 /** Southwest key position relative to its look-at point, at a low late-afternoon angle. */
-export function lateAfternoonKeyPosition(focus: Point): { x: number; y: number; z: number } {
-  const horizontalX = -55, horizontalZ = 35;
+export function lateAfternoonKeyPosition(focus: Point, span = 1): { x: number; y: number; z: number } {
+  const horizontalX = -0.22 * span, horizontalZ = 0.14 * span;
   const horizontalDistance = Math.hypot(horizontalX, horizontalZ);
   const elevation = KEY_LIGHT_ELEVATION_DEGREES * Math.PI / 180;
   return {

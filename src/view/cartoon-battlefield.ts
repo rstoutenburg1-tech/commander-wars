@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { TEAMS, clamp, walkableOnMap, type Effect, type Point, type Unit, type World, type Structure, type Gate } from '../game/core';
-import type { MapDefinition } from '../game/maps';
+import { mapLane, type MapDefinition } from '../game/maps';
 import { CartoonArt } from './cartoon-art';
 import { createAssetBuilding, createAssetGate, createAssetTroop, createBoss, createCavalry, createPipelineGate, createPipelineKeep, createPipelineStructure, poseCavalryRider, setPipelineStructureStage, syncCavalryMount, type UnitRig } from './cartoon-models';
 import { type RuntimeAssets } from './asset-loader';
@@ -18,10 +18,10 @@ import { collectMeshCandidates, collectVisiblePickableMeshes } from './picking';
 import { hasUnitFlag, isArmyUnit, isBossKind, unitDefinition, unitDefinitionWithFlag, type UnitModelType } from '../game/units';
 import { auraRingData, type AuraRingData } from '../game/abilities';
 import { STRUCTURES, hasTerritoryPanel } from '../game/structures';
-import { PIPELINE_GATE_OPEN_ASSET, PIPELINE_GATE_STAGES, PIPELINE_KEEP_STAGES, pipelineAssetForStructure } from './pipeline-assets';
+import { PIPELINE_GATE_OPEN_ASSET, PIPELINE_GATE_STAGES, PIPELINE_KEEP_STAGES, gateFitWidth, pipelineAssetForStructure } from './pipeline-assets';
 import { createOrderMarkerState, ORDER_MARKER_LIFT, orderMarkerVisual, sampleGroundHeight, targetFlashIntensity, type OrderMarkerState } from './order-marker';
 import { advanceDamageNumbers, createDamageNumberState, DAMAGE_NUMBER_DURATION, DAMAGE_NUMBER_LIMIT, DAMAGE_NUMBER_RISE, observeDamage, setDamageNumbersEnabled as setDamageNumberStateEnabled, type DamageNumberState } from './damage-numbers';
-import { orbitCameraPosition } from './camera-orbit';
+import { viewDimensions, orbitCameraPosition } from './camera-orbit';
 import { GroundDecals } from './ground-decals';
 import { BloodSpray } from './blood-spray';
 import { type CorpseAppearance, prepareCorpseMaterials, setCorpseDarkening, setCorpseOpacity } from './corpse-materials';
@@ -39,6 +39,8 @@ interface UnitView {
 type DrawCallCategory = 'world' | 'terrain' | 'decor' | 'units' | 'structures' | 'effects' | 'other';
 type DrawCallCategoryCounts = Record<DrawCallCategory, number> & { unclassified: number };
 const TEAM_DISC_CAPACITY = 256;
+// Authored world-space radii shared by Structure Sites and the claimed Keep tower.
+const SITE_RADIUS = 5.3, SITE_SHADOW_DEPTH = 4.5;
 interface BattleScarMark { x: number; z: number; radius: number; rotation: number; color: string }
 interface StructureView { root: THREE.Group; model: THREE.Group; pickCandidates: THREE.Mesh[]; ring: THREE.Mesh; level: number; team: number; label: THREE.Sprite }
 interface DeathView { root: THREE.Group; rootY: number; start: number; sinkAt: number; remains: boolean; yawFrom: number; yawTo: number; appearance: CorpseAppearance; lastMixerUpdate: number; ring: THREE.Material; aura: THREE.Material[]; corpseMaterials: THREE.Material[]; mixer?: THREE.AnimationMixer; horseMixer?: THREE.AnimationMixer; toppleBoss: boolean; unitId?: number; structureSite?: number; collapseMode?: 'sink' | 'span-drop'; collapseStart?: number; collapseDuration?: number; collapseHeight?: number; collapseSpanDistance?: number; collapseSpans?: THREE.Object3D[]; collapseComplete?: boolean }
@@ -143,17 +145,16 @@ export class Battlefield {
   private proxies = new ProxyInstancer(this.scene, { onBatchCreated: mesh => this.trackDrawCalls(mesh, 'units') });
   private healthBarFillMaterial = new THREE.MeshBasicMaterial({ color: '#ffffff' });
   /** WC3-style view: fixed 55° tilt, no rotation, zoom moves the camera along its view ray. */
-  readonly camera = new THREE.PerspectiveCamera(40, 1, 1, 1000);
+  readonly camera: THREE.PerspectiveCamera;
+  private readonly dimensions: ReturnType<typeof viewDimensions>;
   static readonly TILT = 55 * Math.PI / 180;
-  static readonly MIN_ZOOM = 25;
-  static readonly MAX_ZOOM = 110;
   readonly canvas = this.renderer.domElement;
   readonly focus = new THREE.Vector3();
   readonly keys = new Set<string>();
   /** Screen-edge pan direction in screen axes, set by the input layer (-1, 0 or 1 each). */
   readonly edge = { x: 0, y: 0 };
   /** Height in world units of the view slice through the focus point. */
-  zoom = 60;
+  zoom: number;
   private ray = new THREE.Raycaster();
   private rayNdc = new THREE.Vector2();
   private plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -227,6 +228,10 @@ export class Battlefield {
   private onScroll = () => this.refreshViewport();
 
   constructor(private container: HTMLElement, private assets: RuntimeAssets | undefined, private mapDefinition: MapDefinition) {
+    const dimensions = viewDimensions(mapDefinition);
+    this.dimensions = dimensions;
+    this.zoom = dimensions.initialZoom;
+    this.camera = new THREE.PerspectiveCamera(40, 1, dimensions.near, dimensions.far);
     this.healthBarFillMaterial.userData.sharedRuntimeMaterial = true;
     this.ray.layers.enable(PROXY_LAYER);
     this.focus.set(this.mapDefinition.territories[0].base.x, 0, this.mapDefinition.territories[0].base.z);
@@ -237,7 +242,10 @@ export class Battlefield {
     this.renderer.toneMappingExposure = 1;
     this.renderer.info.autoReset = false;
     this.scene.add(new THREE.HemisphereLight('#8A94A0', '#4A4038', 1.0));
-    const sun = new THREE.DirectionalLight('#FFC489', 2.1); sun.position.set(-55, 42, 35); sun.castShadow = true; this.sun = sun; this.scene.add(sun);
+    const sun = new THREE.DirectionalLight('#FFC489', 2.1);
+    sun.shadow.camera.near = dimensions.near / 2;
+    sun.shadow.camera.far = dimensions.far / 2;
+    sun.castShadow = true; this.sun = sun; this.scene.add(sun);
     this.teamDiscPool.name = 'pooled_team_discs';
     this.teamDiscPool.count = 0;
     this.teamDiscPool.frustumCulled = false;
@@ -391,7 +399,7 @@ export class Battlefield {
     this.updateShadowCamera();
     this.resize();
   }
-  setZoom(zoom: number) { this.zoom = clamp(zoom, Battlefield.MIN_ZOOM, Battlefield.MAX_ZOOM); this.updateCamera(); }
+  setZoom(zoom: number) { this.zoom = clamp(zoom, this.dimensions.minZoom, this.dimensions.maxZoom); this.updateCamera(); }
   setOrbit(angle: number) { this.orbitAngle = Number.isFinite(angle) ? angle : 0; this.updateCamera(); }
   setShowcase(enabled: boolean) { this.showcase = enabled; }
   dispose() {
@@ -489,10 +497,10 @@ export class Battlefield {
   private sun!: THREE.DirectionalLight;
   private updateShadowCamera() {
     if (!this.sun) return;
-    const half = Math.max(45, this.zoom * 0.72), mapSize = QUALITY[this.quality].shadowMap || 512;
+    const half = Math.max(this.dimensions.minShadowHalf, this.zoom * 0.72), mapSize = QUALITY[this.quality].shadowMap || 512;
     const texel = (half * 2) / mapSize;
     const x = Math.round(this.focus.x / texel) * texel, z = Math.round(this.focus.z / texel) * texel;
-    const key = lateAfternoonKeyPosition({ x, z });
+    const key = lateAfternoonKeyPosition({ x, z }, this.dimensions.span);
     this.sun.position.set(key.x, key.y, key.z); this.sun.target.position.set(x, 0, z); this.sun.target.updateMatrixWorld();
     this.sun.shadow.camera.left = -half; this.sun.shadow.camera.right = half; this.sun.shadow.camera.top = half; this.sun.shadow.camera.bottom = -half;
     this.sun.shadow.camera.updateProjectionMatrix();
@@ -501,9 +509,7 @@ export class Battlefield {
     const step = dt * this.zoom * 0.9;
     const x = Number(this.keys.has('arrowright')) - Number(this.keys.has('arrowleft')) + this.edge.x;
     const z = Number(this.keys.has('arrowdown')) - Number(this.keys.has('arrowup')) + this.edge.y;
-    this.focus.x = clamp(this.focus.x + Math.sign(x) * step, -this.mapDefinition.size.half, this.mapDefinition.size.half);
-    this.focus.z = clamp(this.focus.z + Math.sign(z) * step, -this.mapDefinition.size.half, this.mapDefinition.size.half);
-    this.updateCamera();
+    this.moveFocus(this.focus.x + Math.sign(x) * step, this.focus.z + Math.sign(z) * step);
   }
   /** Ground corners of the visible area (top-left, top-right, bottom-right, bottom-left), for the minimap. */
   footprint(): Point[] {
@@ -511,16 +517,19 @@ export class Battlefield {
     return [[r.left, r.top], [r.right, r.top], [r.right, r.bottom], [r.left, r.bottom]]
       .map(([x, y]) => { this.setRay(x, y); const p = this.ray.ray.intersectPlane(this.plane, new THREE.Vector3()); return p ? { x: p.x, z: p.z } : { x: this.focus.x, z: this.focus.z }; });
   }
-  center(p: Point) { this.focus.set(p.x, 0, p.z); this.updateCamera(); }
+  private moveFocus(x: number, z: number) {
+    const { half } = this.mapDefinition.size;
+    this.focus.set(clamp(x, -half, half), 0, clamp(z, -half, half));
+    this.updateCamera();
+  }
+  center(p: Point) { this.moveFocus(p.x, p.z); }
   dragPan(fromX: number, fromY: number, toX: number, toY: number) {
     this.setRay(fromX, fromY);
     const from = this.ray.ray.intersectPlane(this.plane, new THREE.Vector3());
     this.setRay(toX, toY);
     const to = this.ray.ray.intersectPlane(this.plane, new THREE.Vector3());
     if (!from || !to) return;
-    this.focus.x = clamp(this.focus.x + from.x - to.x, -this.mapDefinition.size.half, this.mapDefinition.size.half);
-    this.focus.z = clamp(this.focus.z + from.z - to.z, -this.mapDefinition.size.half, this.mapDefinition.size.half);
-    this.updateCamera();
+    this.moveFocus(this.focus.x + from.x - to.x, this.focus.z + from.z - to.z);
   }
   ground(clientX: number, clientY: number): Point | null {
     this.setRay(clientX, clientY);
@@ -630,6 +639,9 @@ export class Battlefield {
       },
     };
     const { model, rig } = modelBuilders[modelSpec.type]();
+    // Stretch the complete gate (including its towers and pick meshes) along the wall only.
+    const gateWidth = gate ? gateFitWidth(mapLane(w.map, gate.site)) : undefined;
+    if (gateWidth !== undefined) model.scale.x *= gateWidth / (2 * modelSpec.shadowRadius!);
     root.add(model); model.updateMatrixWorld(true);
     model.userData.shadowClass = modelSpec.type === 'character' ? 'unit' : 'building';
     root.traverse(object => {
@@ -645,7 +657,7 @@ export class Battlefield {
         if (modelSpec.shadowRadius !== undefined) this.art.shadow(root, modelSpec.shadowRadius);
       },
       keep: () => this.art.shadow(root, modelSpec.shadowRadius!),
-      gate: () => this.art.shadow(root, modelSpec.shadowRadius!, modelSpec.shadowHeight!),
+      gate: () => this.art.shadow(root, gateWidth! / 2, modelSpec.shadowHeight!),
     };
     shadowBuilders[modelSpec.type]();
     const ring = this.selectionRing(w.balance.stats[definition.statsKey].radius * (modelSpec.ringScale ?? 1.55)); root.add(ring);
@@ -723,7 +735,10 @@ export class Battlefield {
   }
   private createStructure(s: Structure, level: number): StructureView {
     const root = new THREE.Group(); root.userData.id = s.id; root.position.set(s.x, 0.24, s.z);
-    this.art.shadow(root, 5.3, 4.5);
+    const definition = STRUCTURES[s.structure];
+    const { halfWidth, halfDepth } = definition.footprint;
+    const radius = Math.max(SITE_RADIUS, halfWidth, halfDepth);
+    this.art.shadow(root, radius, SITE_SHADOW_DEPTH * (radius / SITE_RADIUS));
     const pipelineAsset = this.assets ? pipelineAssetForStructure(s.structure, level, this.assets) : undefined;
     let model: THREE.Group;
     if (pipelineAsset) model = createPipelineStructure(this.assets, s.structure, level, s.team);
@@ -738,8 +753,7 @@ export class Battlefield {
       object.castShadow = policy.castShadow; object.receiveShadow = policy.receiveShadow;
     });
     root.traverse(object => { if (object instanceof THREE.Mesh) object.frustumCulled = true; });
-    const ring = this.selectionRing(5.3); root.add(ring);
-    const definition = STRUCTURES[s.structure];
+    const ring = this.selectionRing(radius); root.add(ring);
     const label = this.makeLabel(`${definition.label}${level ? ` ${'I'.repeat(level)}` : ' · BUILD'}`, 7.5);
     label.position.set(0, definition.labelHeight, 0); root.add(label);
     applyHeightHaze(root);
@@ -750,7 +764,7 @@ export class Battlefield {
   private createClaimedKeep(site: number, team: number): StructureView {
     const root = new THREE.Group(), position = this.mapDefinition.territories[site].base;
     root.position.set(position.x, 0.24, position.z);
-    this.art.shadow(root, 5.3, 4.5);
+    this.art.shadow(root, SITE_RADIUS, SITE_SHADOW_DEPTH);
     const choice = assetForKeep(0, true), model = createAssetBuilding(this.assets!, choice.asset, team, 4.4, choice.props);
     model.userData.shadowClass = 'building'; root.add(model);
     model.traverse(object => {
@@ -759,7 +773,7 @@ export class Battlefield {
       object.castShadow = policy.castShadow; object.receiveShadow = policy.receiveShadow;
     });
     root.traverse(object => { if (object instanceof THREE.Mesh) object.frustumCulled = true; });
-    const ring = this.selectionRing(5.3); root.add(ring);
+    const ring = this.selectionRing(SITE_RADIUS); root.add(ring);
     const hud = unitDefinitionWithFlag('keep').hud;
     const label = this.makeLabel(hud.claimedTerritoryLabel ?? 'CLAIMED OUTPOST', 7.5);
     label.position.set(0, hud.claimedTerritoryLabelHeight ?? 5.85, 0); root.add(label);
@@ -812,7 +826,7 @@ export class Battlefield {
         if (action) { action.setEffectiveTimeScale(0); action.time = meleeAnimationTimeAt(attackElapsed, meleeTiming); }
       }
       if (selectedClip === 'Running_A') rig.actions.get(selectedClip)?.setEffectiveTimeScale(locomotionTimeScale(v.smoothedSpeed, runReferenceSpeed));
-      const interval = distance > 150 ? (1 / 60) / QUALITY[this.quality].distantAnimationRate : 1 / 60;
+      const interval = distance > this.dimensions.distantAnimation ? (1 / 60) / QUALITY[this.quality].distantAnimationRate : 1 / 60;
       const step = mixerStep(v.root.userData.lastMixerUpdate, w.time, interval);
       if (step.update) { rig.mixer.update(step.delta); if (rig.rider) poseCavalryRider(rig.rider); }
       v.root.userData.lastMixerUpdate = step.stamp;
@@ -824,7 +838,7 @@ export class Battlefield {
         if (blendClip(rig.horseActions, rig.horseActiveClip, horseClip, animationBlendDuration(animationBlendState(rig.horseActiveClip ?? 'Idle'), animationBlendState(horseClip)), showcaseDead)) rig.horseActiveClip = horseClip;
       }
       if (horseClip === 'Walk' || horseClip === 'Gallop') rig.horseActions.get(horseClip)?.setEffectiveTimeScale(locomotionTimeScale(v.smoothedSpeed, locomotionReferenceSpeed('horse', horseClip, HORSE_MODEL_SCALE)));
-      const horseInterval = distance > 150 ? (1 / 60) / QUALITY[this.quality].distantAnimationRate : 1 / 60;
+      const horseInterval = distance > this.dimensions.distantAnimation ? (1 / 60) / QUALITY[this.quality].distantAnimationRate : 1 / 60;
       const horseStep = mixerStep(v.root.userData.lastHorseMixerUpdate, w.time, horseInterval);
       if (horseStep.update) { rig.horseMixer.update(horseStep.delta); horseAdvanced = true; }
       v.root.userData.lastHorseMixerUpdate = horseStep.stamp;
@@ -871,7 +885,7 @@ export class Battlefield {
     if (effect.kind !== 'impact' && effect.kind !== 'melee' && effect.kind !== 'charge' && effect.kind !== 'boss-smash') return;
     if (!walkableOnMap({ x: effect.x, z: effect.z }, this.mapDefinition)) return;
     const serial = this.scarSerial++;
-    const radius = effect.kind === 'boss-smash' ? 3.4 : effect.kind === 'charge' ? 1.8 : 1.15;
+    const radius = effect.kind === 'boss-smash' ? effect.radius * 0.34 : effect.kind === 'charge' ? effect.radius * 0.6 : 1.15;
     this.battleScars = capBattleScars([...this.battleScars, {
       x: effect.x, z: effect.z, radius, rotation: serial * 1.73,
       color: effect.kind === 'boss-smash' ? W.wetLoam : W.roadRut,
@@ -926,7 +940,8 @@ export class Battlefield {
     this.postProcessing.setGrade(gradeState(this.largeBattleMix, matchStartExposure(this.presentationSeconds)));
     this.atmosphere.update(w, this.camera, this.presentationSeconds, this.largeBattleMix, fightingUnitsOnScreen);
     if (++this.decorFrame % 8 === 0) {
-      if (this.gltfDecor) for (const child of this.gltfDecor.children) child.visible = child.position.distanceTo(this.focus) <= QUALITY[this.quality].decorDistance;
+      const decorDistance = QUALITY[this.quality].decorDistance * this.dimensions.maxZoomScale;
+      if (this.gltfDecor) for (const child of this.gltfDecor.children) child.visible = child.position.distanceTo(this.focus) <= decorDistance;
     }
     const structures = new Map(w.structures.map(s => [s.id, s]));
     for (const [id, b] of this.structures) {
@@ -940,7 +955,7 @@ export class Battlefield {
       let b = this.structures.get(s.id); if (!b) { b = this.createStructure(s, s.level); this.structures.set(s.id, b); }
       b.ring.visible = selected.has(s.id) || s.id === cursorTarget;
       this.setSelectionLift(b.root, selected.has(s.id));
-      b.label.visible = this.zoom < 100 || b.ring.visible;
+      b.label.visible = this.zoom < this.dimensions.labelZoom || b.ring.visible;
     }
     const claimed = claimedKeepOwners(w);
     for (const [site, view] of this.claimedKeeps) if (!claimed.has(site) || claimed.get(site) !== view.team) {
@@ -951,7 +966,7 @@ export class Battlefield {
       if (!view) { view = this.createClaimedKeep(site, team); this.claimedKeeps.set(site, view); }
       view.ring.visible = selectedTerritorySite === site;
       this.setSelectionLift(view.root, selectedTerritorySite === site);
-      view.label.visible = this.zoom < 100 || view.ring.visible;
+      view.label.visible = this.zoom < this.dimensions.labelZoom || view.ring.visible;
     }
     const living = w.units.filter(u => u.hp > 0);
     const ids = new Set(living.map(u => u.id));
@@ -1042,7 +1057,7 @@ export class Battlefield {
       const elapsed = Math.max(0, w.time - d.start), topple = d.toppleBoss ? clamp(elapsed / 0.8, 0, 1) : 0;
       if (d.toppleBoss) d.root.rotation.z = topple * 1.25;
       if (elapsed <= DEATH_TURN_DURATION + 0.05) d.root.rotation.y = lerpYaw(d.yawFrom, d.yawTo, elapsed / DEATH_TURN_DURATION);
-      const distance = d.root.position.distanceTo(this.camera.position), interval = distance > 150 ? (1 / 60) / QUALITY[this.quality].distantAnimationRate : 1 / 60;
+      const distance = d.root.position.distanceTo(this.camera.position), interval = distance > this.dimensions.distantAnimation ? (1 / 60) / QUALITY[this.quality].distantAnimationRate : 1 / 60;
       const mixerDelta = clamp(w.time - d.lastMixerUpdate, 0, 0.1);
       if (mixerDelta >= interval) { d.mixer?.update(mixerDelta); d.horseMixer?.update(mixerDelta); d.lastMixerUpdate = w.time; }
       const darkening = corpseDarkeningAmount(elapsed);

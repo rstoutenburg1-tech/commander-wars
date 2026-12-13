@@ -193,7 +193,7 @@ ${DERIVATIVE_BUMP}`);
 }
 
 /** Make a subdued, animated Phong water material with grazing-angle sheen and ripple highlights. */
-export function createWaterMaterial(detail: THREE.DataTexture, half = 125): THREE.MeshPhongMaterial {
+export function createWaterMaterial(detail: THREE.DataTexture, half: number): THREE.MeshPhongMaterial {
   if (!Number.isFinite(half) || half <= 0) throw new RangeError('Water material needs a positive Map half-size');
   const uniforms = {
     uDetail: { value: detail },
@@ -228,8 +228,9 @@ export function createWaterMaterial(detail: THREE.DataTexture, half = 125): THRE
   float terrainHeight = (texture2D(uDetail, waterUvA).a + texture2D(uDetail, waterUvB).a) * 0.5;
 ${DERIVATIVE_BUMP.replace('0.14 * terrainGradient', '0.10 * terrainGradient')}
   float waterFresnel = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 4.0);
-  float waterFarEdge = smoothstep(uHalf, uHalf + 18.0, max(abs(waterWorldXZ.x), abs(waterWorldXZ.y)));
-  float waterSky = smoothstep(-uHalf - 18.0, uHalf + 18.0, waterWorldXZ.y);
+  float waterHorizon = uHalf + uHalf * 0.144;
+  float waterFarEdge = smoothstep(uHalf, waterHorizon, max(abs(waterWorldXZ.x), abs(waterWorldXZ.y)));
+  float waterSky = smoothstep(-waterHorizon, waterHorizon, waterWorldXZ.y);
   vec3 waterGradient = mix(uWaterColor * 0.84, uWaterColor, waterFarEdge);
   waterGradient = mix(waterGradient, uWaterSheen, waterFarEdge * 0.20 + waterSky * 0.08);
   vec2 windDirection = normalize(vec2(0.8, 0.35));
@@ -239,7 +240,7 @@ ${DERIVATIVE_BUMP.replace('0.14 * terrainGradient', '0.10 * terrainGradient')}
   float slickNoise = texture2D(uDetail, slickUv).g;
   float windSlick = smoothstep(0.44, 0.72, slickNoise) * 0.35;
   vec2 sunDirection = normalize(vec2(-55.0, 35.0));
-  float sunSheen = (0.5 + 0.5 * dot(waterWorldXZ / (uHalf + 18.0), sunDirection)) * 0.15;
+  float sunSheen = (0.5 + 0.5 * dot(waterWorldXZ / waterHorizon, sunDirection)) * 0.15;
   waterGradient = mix(waterGradient, uWaterSheen, clamp(sunSheen, 0.0, 0.15));
   waterGradient = mix(waterGradient, uWaterSheen, windSlick);
   diffuseColor.rgb = mix(waterGradient, uWaterSheen, waterFresnel * 0.55);
@@ -422,7 +423,7 @@ export function planGroundSplat(map: MapDefinition, resolution = 512): GroundSpl
         const inBase = Math.abs(x - base.x) <= base.half - 5 && Math.abs(z - base.z) <= base.half - 5;
         if (inBase && (Math.abs(x - base.x) < 1.8 || Math.abs(z - base.z) < 1.8)) grassWeight = 0;
       }
-      const centerWet = Math.exp(-Math.hypot(x - map.arena.x, z - map.arena.z) / 42) * 0.28;
+      const centerWet = Math.exp(-Math.hypot(x - map.arena.x, z - map.arena.z) / (map.arena.half * 0.84)) * 0.28;
       const wet = clamp01(0.045 + smoothstep(0.52, 0.79, broad) * 0.28 + centerWet);
       const offset = index * 4;
       data[offset] = Math.round(clamp01(ochre) * 255);
