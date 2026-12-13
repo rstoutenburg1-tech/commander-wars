@@ -3,9 +3,10 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { NodeIO } from '@gltf-transform/core';
 import { compactPrimitive, getBounds, prune, simplify, weld } from '@gltf-transform/functions';
+import clipData from './data/clips.json' with { type: 'json' };
 import targetHeights from './data/target-heights.json' with { type: 'json' };
 import { nodeFs, type ArtFileSystem } from './spend.ts';
-import { getLodTargets, textureSizeBudget, type AssetClass, type LodLevel, type QualityTier } from './lod.ts';
+import { getLodTargets, textureSizeForClassLod, type AssetClass, type LodLevel, type QualityTier } from './lod.ts';
 
 export interface ProcessOptions {
   entity: string;
@@ -32,6 +33,53 @@ const LEVELS: LodLevel[] = ['lod0', 'lod1', 'lod2'];
 const BIPED_CLASSES = new Set<AssetClass>(['troop', 'hero', 'knight']);
 const SIMPLIFICATION_ERROR_BOUNDS = [0.02, 0.05, 0.1, 0.25, 0.5, 1] as const;
 const POSITION_WELD_ERROR_BOUNDS = [0.02, 0.1, 0.5, 1, 2, 5] as const;
+const ALLOWED_CLIPS = new Set(clipData.allowedClips);
+const TRIPO_PRESET_TO_CLIP = clipData.tripoPresetToClip as Record<string, string>;
+
+export function mapTripoClipName(name: string): string {
+  if (ALLOWED_CLIPS.has(name)) return name;
+  const clip = TRIPO_PRESET_TO_CLIP[`preset:${name}`];
+  if (!clip) throw new Error(`Unknown animation name "${name}" in Tripo GLB; expected an allowed game clip or a mapped Tripo preset.`);
+  return clip;
+}
+
+export function makeTranslationInPlace(
+  keyframes: ArrayLike<number>,
+  restPose: readonly [number, number, number],
+  interpolation = 'LINEAR',
+): Float32Array<ArrayBuffer> {
+  if (keyframes.length % 3 !== 0) throw new Error('Root translation animation data must contain VEC3 values.');
+  if (interpolation === 'CUBICSPLINE' && keyframes.length % 9 !== 0) {
+    throw new Error('Cubic-spline translation animation data must contain tangent/value/tangent VEC3 triplets.');
+  }
+  const output = new Float32Array(keyframes.length);
+  for (let index = 0; index < keyframes.length; index += 3) {
+    const vector = index / 3;
+    const isKeyframe = interpolation !== 'CUBICSPLINE' || vector % 3 === 1;
+    output[index] = isKeyframe ? restPose[0] : 0;
+    output[index + 1] = keyframes[index + 1];
+    output[index + 2] = isKeyframe ? restPose[2] : 0;
+  }
+  return output;
+}
+
+function prepareAnimations(document: Awaited<ReturnType<NodeIO['read']>>): void {
+  const hips = document.getRoot().listSkins().flatMap(skin => skin.listJoints())
+    .find(node => /(?:^|:)hips$/i.test(node.getName() ?? ''));
+  for (const animation of document.getRoot().listAnimations()) {
+    const currentName = animation.getName();
+    if (!currentName) throw new Error('Unknown animation name "<unnamed>" in Tripo GLB; expected an allowed game clip or a mapped Tripo preset.');
+    animation.setName(mapTripoClipName(currentName));
+    for (const channel of animation.listChannels()) {
+      const target = channel.getTargetNode();
+      if (channel.getTargetPath() !== 'translation' || target !== hips || !hips) continue;
+      const sampler = channel.getSampler();
+      const output = sampler?.getOutput();
+      if (!output?.getArray()) throw new Error(`Animation "${animation.getName()}" has no Hips translation keyframes.`);
+      output.setArray(makeTranslationInPlace(output.getArray()!, hips.getTranslation(), sampler?.getInterpolation()));
+    }
+  }
+}
 
 function runProcess(command: string, args: string[]): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -184,6 +232,7 @@ async function simplifyWithPositionWeld(
 }
 
 function normalizeModel(document: Awaited<ReturnType<NodeIO['read']>>, assetClass: AssetClass): void {
+  if (assetClass === 'prop') return;
   const root = document.getRoot();
   const scene = root.getDefaultScene() ?? root.listScenes()[0];
   if (!scene) throw new Error('The Tripo GLB has no scene to normalize.');
@@ -226,17 +275,19 @@ export async function processAsset(options: ProcessOptions, dependencies: Proces
   const io = dependencies.io ?? new NodeIO();
   const simplifier = dependencies.simplifier ?? await loadSimplifier(cwd);
   const targets = getLodTargets(options.class, options.tier);
-  const edge = textureSizeBudget(options.tier);
   const tempFiles: string[] = [];
   const lodFiles = {} as Record<LodLevel, string>;
   const inputBytes = await files.readFile(inputPath);
+  const sourceDocument = await io.readBinary(Buffer.from(inputBytes));
+  if (options.class !== 'prop') prepareAnimations(sourceDocument);
+  const preparedInputBytes = await io.writeBinary(sourceDocument);
   await files.mkdir(tempDir, { recursive: true });
   await files.mkdir(stagingDir, { recursive: true });
 
   try {
     for (const level of LEVELS) {
       const target = targets[level];
-      const document = await simplifyToBudget(inputBytes, io, simplifier, target, level);
+      const document = await simplifyToBudget(preparedInputBytes, io, simplifier, target, level);
       const intermediate = path.join(tempDir, `${options.entity}_${level}.glb`);
       await files.writeFile(intermediate, await io.writeBinary(document));
       tempFiles.push(intermediate);
@@ -245,9 +296,10 @@ export async function processAsset(options: ProcessOptions, dependencies: Proces
       const maskOutput = path.join(stagingDir, `${options.entity}_${level}_team_mask.png`);
       await (dependencies.spawn ?? runProcess)(blender, [
         '--background', '--python', path.join(cwd, 'scripts', 'art', 'blender-process.py'), '--',
-        intermediate, output, maskOutput, String(edge), options.tier,
+        intermediate, output, maskOutput, String(textureSizeForClassLod(options.class, options.tier, level)), options.tier,
       ]);
       const processed = await io.readBinary(Buffer.from(await files.readFile(output)));
+      if (options.class !== 'prop') prepareAnimations(processed);
       normalizeModel(processed, options.class);
       await files.writeFile(output, await io.writeBinary(processed));
       lodFiles[level] = outputName;
