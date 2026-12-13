@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createWorld } from '../src/game/core';
-import { Minimap } from '../src/ui/minimap';
+import { insideMinimapDisc, Minimap } from '../src/ui/minimap';
 import { teamHex } from '../src/view/team-palette';
 
 function drawMinimap(world: ReturnType<typeof createWorld>) {
@@ -34,6 +34,13 @@ function drawMinimap(world: ReturnType<typeof createWorld>) {
   }
 }
 
+test('insideMinimapDisc preserves interior points and clamps corner points along their bearing', () => {
+  assert.deepEqual(insideMinimapDisc(100, 80, 8), { x: 100, y: 80 });
+  const corner = insideMinimapDisc(160, 160, 8);
+  assert.ok(Math.abs(Math.hypot(corner.x - 80, corner.y - 80) - 70) < 1e-10);
+  assert.ok(Math.abs((corner.x - 80) - (corner.y - 80)) < 1e-10, 'corner keeps its 45 degree bearing');
+});
+
 test('default Map minimap uses the art-bible palette for terrain', () => {
   const world = createWorld(); world.units = []; world.structures = [];
   assert.deepEqual(drawMinimap(world), [
@@ -53,18 +60,28 @@ test('default Map minimap uses the art-bible palette for terrain', () => {
 test('minimap draws dead Keeps still present in world state as crests', () => {
   const world = createWorld(), dead = world.units.find(unit => unit.team === 0 && unit.kind === 'base')!;
   dead.hp = 0;
-  const half = world.map.size.half, x = (dead.x / half + 1) * 80, z = (dead.z / half + 1) * 80;
+  const half = world.map.size.half, mappedX = (dead.x / half + 1) * 80, mappedY = (dead.z / half + 1) * 80;
+  const { x, y } = insideMinimapDisc(mappedX, mappedY, 8);
   assert.ok(drawMinimap(world).some(call => call[0] === 'arc' && call[1] === teamHex(dead.team)
-    && Math.abs(Number(call[2]) - x) < 1e-10 && Math.abs(Number(call[3]) - z) < 1e-10 && call[4] === 8));
+    && Math.abs(Number(call[2]) - x) < 1e-10 && Math.abs(Number(call[3]) - y) < 1e-10 && call[4] === 8));
 });
 
 test('minimap draws Keeps as team-colour crests with dark outlines and bone beasts', () => {
-  const world = createWorld(), keep = world.units.find(unit => unit.kind === 'base')!;
-  world.units = [keep]; world.structures = [];
-  const x = (keep.x / world.map.size.half + 1) * 80, z = (keep.z / world.map.size.half + 1) * 80;
+  const world = createWorld(), keeps = world.units.filter(unit => unit.kind === 'base');
+  assert.equal(keeps.length, 4, 'default Map has four Keeps');
+  world.units = keeps; world.structures = [];
   const calls = drawMinimap(world);
-  assert.ok(calls.some(call => call[0] === 'arc' && call[1] === teamHex(keep.team)
-    && Math.abs(Number(call[2]) - x) < 1e-9 && Math.abs(Number(call[3]) - z) < 1e-9 && call[4] === 8), 'Keep has a 16 px team-colour crest');
+  for (const keep of keeps) {
+    const x = (keep.x / world.map.size.half + 1) * 80, y = (keep.z / world.map.size.half + 1) * 80;
+    const center = insideMinimapDisc(x, y, 8);
+    const crest = calls.find(call => call[0] === 'arc' && call[1] === teamHex(keep.team)
+      && Math.abs(Number(call[2]) - center.x) < 1e-9 && Math.abs(Number(call[3]) - center.y) < 1e-9 && call[4] === 8);
+    assert.ok(crest, `Keep ${keep.team} has a 16 px team-colour crest`);
+    assert.ok(Math.hypot(Number(crest[2]) - 80, Number(crest[3]) - 80) + 8 <= 80 + 1e-9,
+      `Keep ${keep.team} crest disc lies inside the minimap frame`);
+  }
+  const keep = keeps[0]!;
+  const x = (keep.x / world.map.size.half + 1) * 80, z = (keep.z / world.map.size.half + 1) * 80;
   assert.ok(calls.some(call => call[0] === 'stroke' && call[1] === '#2B2F34' && call[2] === 1), 'crest has a dark outline');
   assert.ok(calls.some(call => call[0] === 'fill' && call[1] === '#E8E2D4'), 'crest has a bone beast silhouette');
   assert.ok(!calls.some(call => call[0] === 'fillRect' && call[1] === teamHex(keep.team)

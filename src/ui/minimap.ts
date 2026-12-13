@@ -18,6 +18,14 @@ const MINIMAP_PALETTE = {
   bone: BONE_TRIM,
 } as const;
 
+export function insideMinimapDisc(x: number, y: number, radius: number, inset = 2): { x: number; y: number } {
+  const dx = x - 80, dy = y - 80, distance = Math.hypot(dx, dy);
+  const maxDistance = Math.max(0, 80 - radius - inset);
+  if (distance <= maxDistance) return { x, y };
+  const scale = maxDistance / distance;
+  return { x: 80 + dx * scale, y: 80 + dy * scale };
+}
+
 export class Minimap {
   readonly canvas = document.createElement('canvas');
   private c: CanvasRenderingContext2D;
@@ -69,11 +77,13 @@ export class Minimap {
     for (const ravine of definition.ravines) polygon(ravine, MINIMAP_PALETTE.smoke);
     for (const obstacle of definition.obstacles) polygon(obstacle, MINIMAP_PALETTE.stone);
     const crest = (team: number, x: number, y: number, radius: number) => {
+      // Pull the crest inward along its bearing so it stays readable at the circular frame edge.
+      const center = insideMinimapDisc(x, y, radius);
       c.fillStyle = teamHex(team); c.strokeStyle = MINIMAP_PALETTE.darkOutline; c.lineWidth = 1;
-      c.beginPath(); c.arc(x, y, radius, 0, Math.PI * 2); c.fill(); c.stroke();
+      c.beginPath(); c.arc(center.x, center.y, radius, 0, Math.PI * 2); c.fill(); c.stroke();
       c.fillStyle = MINIMAP_PALETTE.bone;
       const emblemSize = radius * 1.6;
-      drawEmblemPolygons(c, [beastEmblemPaths(teamBeast(team)).minimap], x - emblemSize / 2, y - emblemSize / 2, emblemSize);
+      drawEmblemPolygons(c, [beastEmblemPaths(teamBeast(team)).minimap], center.x - emblemSize / 2, center.y - emblemSize / 2, emblemSize);
     };
     c.fillStyle = MINIMAP_PALETTE.neutralSteel; c.strokeStyle = MINIMAP_PALETTE.ember; c.lineWidth = 1.5;
     c.beginPath(); c.arc(map(definition.boss.x), map(definition.boss.z), definition.boss.radius / (half * 2) * 160, 0, Math.PI * 2); c.fill(); c.stroke();
