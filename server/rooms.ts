@@ -1,7 +1,7 @@
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { WebSocket } from 'ws';
 import { applyAction, defaultSettings, validateSettings, createWorld, notify, step, type MatchSettings, type World } from '../src/game/core';
-import type { LobbyMember, LobbyState, ServerMessage } from '../src/network/protocol';
+import { PROTOCOL_VERSION, type LobbyMember, type LobbyState, type ServerMessage } from '../src/network/protocol';
 import { SnapshotEncoder, worldSnapshot } from '../src/network/delta';
 
 /** baseSeq: the last snapshot this member's socket was sent; undefined means the next one must be full. */
@@ -104,6 +104,7 @@ export class RoomManager {
       this.send(socket, { type: 'pong', sent: message.sent }); return;
     }
     if (message.type === 'create' || message.type === 'join' || message.type === 'resume') {
+      if (message.version !== PROTOCOL_VERSION) fail(`This game is out of date (yours: protocol ${typeof message.version === 'number' ? message.version : 'unknown'}, server: ${PROTOCOL_VERSION}). Reload the page or update your client, then try again.`);
       if (connection.member) fail('Leave your current lobby first');
       if (message.type === 'create') {
         if (this.rooms.size >= 256) fail('Lobby server is full');
