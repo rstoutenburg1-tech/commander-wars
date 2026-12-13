@@ -7,6 +7,8 @@ All runtime models and textures in this phase are from KayKit by Kay Lousberg an
 
 The musket, selection indicators, UI labels, terrain floor, combat effects, and the A2 height haze and pooled smoke-card texture remain project-authored.
 
+- Project-authored blood and remains (B2): canvas-drawn blood stain texture, instanced pool/stain quads and spray droplets, and the corpse darkening shader (`src/view/ground-decals.ts`, `blood-spray.ts`, `corpse-materials.ts`).
+
 - Project-authored title dusk scene: procedural Three.js ridge, canvas-drawn banner and smoke textures, shader ember field, and `public/title/dusk-fallback.svg`.
 
 - A3 field-loam and ochre lane surfaces, mottled olive wild-ground patches, slate water with a vertex-colour sky reflection and map-edge silt shelf, sandstone and bronze arena domes, boundary banners, and instanced battle-scar decals are project-authored procedural geometry and palette code in `src/view/cartoon-map.ts`, `src/view/cartoon-art.ts`, and `src/view/terrain-palette.ts`.
