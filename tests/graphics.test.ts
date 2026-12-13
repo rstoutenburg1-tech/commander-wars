@@ -12,6 +12,7 @@ import { setOrderTargetFlash, setSelectionEmissive, setSelectionLift } from '../
 import { createAssetBuilding, createAssetGate, createAssetTroop, createBoss, createCavalry } from '../src/view/cartoon-models';
 import { collectMeshCandidates, collectVisiblePickableMeshes } from '../src/view/picking';
 import { MAPS } from '../src/game/maps';
+import { teamHex } from '../src/view/team-palette';
 import { advanceLargeBattleGrade, animationBlendDuration, animationClip, assetForKeep, assetForKind, assetForStructure, benchArmyFillPlan, benchFightCentroid, cameraPointInFrustum, characterPropNodes, GATE_ASSETS, gradeState, HORSE_MODEL_SCALE, HORSE_YAW_CORRECTION, horseAnimationClip, landSmokePositions, largeBattleActive, lateAfternoonKeyPosition, locomotionCyclePhaseRate, locomotionReferenceSpeed, locomotionTimeScale, matchStartExposure, matchStartHazeOpacity, meleeAnimationTimeAt, meleeAnimationTiming, meleeAttackTimeAt, mixerStep, QUALITY, resolveInitialQuality, selectLocomotionGait, shadowPolicyForQuality, smoothObservedSpeed, teamColour } from '../src/view/graphics';
 
 test('mixer step advances the first frame at zero delta and stamps the current time', () => {
@@ -120,9 +121,9 @@ test('level-three tier flags rest on measured building or tower roofs', () => {
     const choice = kind === 'base' ? assetForKeep(3, claimedTerritory) : assetForStructure(kind, 3), scale = kind === 'base' ? 4.5 : 4.4;
     const visual = createAssetBuilding(assets, choice.asset, 0, scale, choice.props);
     visual.updateMatrixWorld(true);
-    const flags: THREE.Mesh[] = [], towers: THREE.Object3D[] = [];
+    const flags: THREE.Object3D[] = [], towers: THREE.Object3D[] = [];
     visual.traverse(object => {
-      if (object instanceof THREE.Mesh && object.userData.ownedGeometry) flags.push(object);
+      if (object.userData.tierFlag === true) flags.push(object);
       else if (object.userData.tierTower === true) towers.push(object);
     });
     assert.equal(flags.length, 2, `${kind}: expected one flag for each side`);
@@ -135,12 +136,19 @@ test('level-three tier flags rest on measured building or tower roofs', () => {
       const supportIndex = towers.length
         ? towers.reduce((best, tower, index) => Math.abs(tower.position.x - flag.position.x) < Math.abs(towers[best].position.x - flag.position.x) ? index : best, 0)
         : 0;
-      const flagBottom = flag.position.y - flagHeight / 2;
+      const flagBottom = flag.position.y;
       assert.ok(Math.abs(flagBottom - supportTops[supportIndex]) <= 0.05, `${kind}: flag bottom ${flagBottom} does not meet support top ${supportTops[supportIndex]}`);
       if (towers.length) assert.ok(Math.abs(towers[supportIndex].position.x - flag.position.x) <= 0.05, `${kind}: flag is not over its tower`);
     }
-    const footprintHeight = new THREE.Box3().setFromObject(visual).getSize(new THREE.Vector3()).y / scale;
+    // A Keep also flies its heraldic banner on top (art bible §3); measure tier flags without it.
+    const keepBanners = visual.children.filter(child => child.name === 'heraldic_banner' && child.userData.tierFlag !== true);
+    assert.equal(keepBanners.length, kind === 'base' ? 1 : 0, `${kind}: Keep banner count`);
+    for (const banner of keepBanners) banner.visible = false;
+    const footprint = new THREE.Box3();
+    visual.traverseVisible(object => { if (object instanceof THREE.Mesh) footprint.expandByObject(object); });
+    const footprintHeight = footprint.getSize(new THREE.Vector3()).y / scale;
     assert.ok(footprintHeight <= Math.max(...supportTops) + flagHeight + 0.05, `${kind}: flag extends beyond its support`);
+    for (const banner of keepBanners) assert.ok(banner.position.y >= Math.max(...supportTops) * 0.95, `${kind}: Keep banner sits on the roof`);
   };
 
   for (const kind of kinds) verify(kind);
@@ -150,7 +158,7 @@ test('level-three tier flags rest on measured building or tower roofs', () => {
 test('a claimed Keep uses the level-zero ruined tower visual without tier flags', () => {
   const choice = assetForKeep(0, true);
   assert.equal(choice.asset, 'building_tower_A');
-  assert.deepEqual(choice.props, []);
+  assert.deepEqual(choice.props, ['heraldic_banner']);
 });
 
 test('tier flag roof measurement leaves the shared asset matrices and geometry untouched', () => {
@@ -161,10 +169,10 @@ test('tier flag roof measurement leaves the shared asset matrices and geometry u
   const matrix = [...source.matrix.elements], matrixWorld = [...source.matrixWorld.elements];
   const assets = { buildings: { building_mine: source }, teamUvRegions: {} } as never;
   const visual = createAssetBuilding(assets, 'building_mine', 0, 4.4, ['tier_flags']);
-  const flags: THREE.Mesh[] = [];
-  visual.traverse(object => { if (object instanceof THREE.Mesh && object.name === 'tier_flag') flags.push(object); });
+  const flags: THREE.Object3D[] = [];
+  visual.traverse(object => { if (object.userData.tierFlag === true) flags.push(object); });
   assert.equal(flags.length, 2);
-  assert.ok(flags.every(flag => Math.abs(flag.position.y - 0.45 - 1.1) < 0.05), 'flags should use the cloned roof height in unscaled local space');
+  assert.ok(flags.every(flag => Math.abs(flag.position.y - 1.1) < 0.05), 'banner pole bottoms should use the cloned roof height in unscaled local space');
   assert.deepEqual(source.matrix.elements, matrix);
   assert.deepEqual(source.matrixWorld.elements, matrixWorld);
   assert.equal(geometry.boundingBox, null, 'measuring the clone must not cache bounds on shared geometry');
@@ -478,8 +486,8 @@ test('land smoke selection rejects water positions, removes duplicates, and hono
   assert.deepEqual(landSmokePositions([{ x: 8, z: 0 }, { x: 7, z: 0 }], point => point.x < 10, 2, 2), [{ x: 7, z: 0 }]);
 });
 
-test('team recolour uses the authoritative team colour exactly', () => {
-  TEAMS.forEach((team, index) => assert.equal(teamColour(index), team.color));
+test('team recolour uses the view palette', () => {
+  TEAMS.forEach((_, index) => assert.equal(teamColour(index), teamHex(index)));
 });
 
 test('generated manifest points only at existing runtime files and credits cover used packs', () => {

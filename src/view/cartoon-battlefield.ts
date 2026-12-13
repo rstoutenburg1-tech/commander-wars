@@ -8,6 +8,7 @@ import { advanceLargeBattleGrade, animationBlendDuration, type AnimationBlendSta
 import { BattleAtmosphere } from './battle-atmosphere';
 import { applyHeightHaze } from './height-haze';
 import { BattlefieldPostProcessing } from './post-processing';
+import { teamHex } from './team-palette';
 import { createCartoonMap, type CartoonMapScene } from './cartoon-map';
 import { battleScarCap, capBattleScars, WORLD_PALETTE as W, type ScarQuality } from './terrain-palette';
 import { CartoonEffects, type EffectView } from './cartoon-effects';
@@ -234,7 +235,7 @@ export class Battlefield {
     const map = createCartoonMap(this.art, this.mapDefinition, this.assets); this.mapVisual = map; this.gltfDecor = map.userData.gltfDecor; this.scene.add(map); this.trackDrawCalls(map, 'world'); applyHeightHaze(map); this.freezeStatic(map);
     this.label('TRADER’S HAVEN', this.mapDefinition.labels.merchant.x, this.mapDefinition.labels.merchant.z, 1, 12);
     this.label('IRON GOLEM ARENA', this.mapDefinition.labels.boss.x, this.mapDefinition.labels.boss.z, 0.8, 14);
-    this.mapDefinition.labels.villages.forEach((position, i) => this.label(`${TEAMS[i].name.toUpperCase()} VILLAGE`, position.x, position.z, 0.7, 12, TEAMS[i].color));
+    this.mapDefinition.labels.villages.forEach((position, i) => this.label(`${TEAMS[i].name.toUpperCase()} VILLAGE`, position.x, position.z, 0.7, 12, teamHex(i)));
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(container);
     window.addEventListener('scroll', this.onScroll, { passive: true });
@@ -625,7 +626,7 @@ export class Battlefield {
       this.teamDiscDummy.scale.setScalar(model.discScale ?? 0.8);
       this.teamDiscDummy.updateMatrix();
       this.teamDiscPool.setMatrixAt(count, this.teamDiscDummy.matrix);
-      this.teamDiscPool.setColorAt(count, this.teamDiscColor.set(TEAMS[unit.team]?.color ?? TEAMS[0].color));
+      this.teamDiscPool.setColorAt(count, this.teamDiscColor.set(teamHex(unit.team)));
       count++;
     }
     this.teamDiscPool.count = count;
