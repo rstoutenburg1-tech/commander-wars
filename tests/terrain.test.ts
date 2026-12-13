@@ -15,8 +15,13 @@ function riverMap(terrain: Partial<MapTerrain>) {
   map.terrain = { cell: 2, deepWater: [RIVER], ...terrain };
   return map;
 }
-function withMap(name: string, terrain: Partial<MapTerrain>, body: (world: ReturnType<typeof createWorld>) => void) {
-  const off = registerMap(name, riverMap(terrain));
+// Registered Maps are validated (#84): the river must not sit on the Gate, and a river without a ford
+// would cut Territory 0 off from the arena, so `detour` adds a lane that goes round the river's end.
+function withMap(name: string, terrain: Partial<MapTerrain>, body: (world: ReturnType<typeof createWorld>) => void, detour = false) {
+  const map = riverMap(terrain);
+  map.gates[0] = { ...map.gates[0], x: -66, z: 66 };
+  if (detour) map.lanes.push({ territory: 0, from: { x: -96, z: 96 }, to: { x: -96, z: 10 }, width: 24 }, { territory: 0, from: { x: -96, z: 10 }, to: { x: -40, z: 10 }, width: 24 });
+  const off = registerMap(name, map);
   try { body(createWorld({ ...defaultSettings(), map: name })); } finally { off(); }
 }
 function walkOrder(world: ReturnType<typeof createWorld>, target: { x: number; z: number }) {
@@ -41,18 +46,14 @@ test('a unit crosses a river only at the ford and never stands in deep water', (
   });
 });
 
-test('without the ford the far side is unreachable and the unit stays on its own bank', () => {
+test('without the ford the unit never crosses the river and only reaches the far side by the detour', () => {
   withMap('terrain-no-ford', {}, world => {
     assert.equal(walkable({ x: -60, z: 60 }, world.map, world.structures, world.units), false);
-    const { unit, visited } = walkOrder(world, FAR);
-    for (const p of visited) {
-      assert.equal(terrainBlocksAt(world.map, p.x, p.z), false);
-      assert.ok(side(p) > 0, `unit crossed the river at ${p.x}, ${p.z}`);
-    }
-    const last = visited.at(-1)!, before = visited.at(-100)!;
-    assert.deepEqual(last, before, 'the order has ended and the unit is at rest');
-    assert.ok(Math.hypot(unit.x - FAR.x, unit.z - FAR.z) > 5);
-  });
+    const { visited } = walkOrder(world, FAR);
+    for (const p of visited) assert.equal(terrainBlocksAt(world.map, p.x, p.z), false);
+    const crossing = visited.find(p => side(p) <= 0);
+    assert.ok(crossing && crossing.x < -83, `unit first crossed at ${crossing?.x}, ${crossing?.z}, not by the detour`);
+  }, true);
 });
 
 test('routes and projection respect Terrain', () => {
