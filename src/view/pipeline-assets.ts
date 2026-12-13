@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { MapLane } from '../game/maps';
 import type { Kind } from '../game/units';
 import { STRUCTURES, type StructureId } from '../game/structures';
 import type { PipelineAsset, RuntimeAssets } from './asset-loader';
@@ -23,7 +24,8 @@ export const PIPELINE_SCAFFOLDING_ASSET = 'scaffolding';
 export const PIPELINE_KEEP_STAGES = { intact: 'keep', damaged: 'keep_damaged', critical: 'keep_critical' } as const;
 export const PIPELINE_GATE_STAGES = { intact: 'gate', damaged: 'gate_damaged', critical: 'gate_critical' } as const;
 export const PIPELINE_GATE_OPEN_ASSET = 'gate_open';
-export const PIPELINE_GATE_FIT_WIDTH = 26;
+/** The wall overlaps each bank by one world unit. */
+export function gateFitWidth(lane: MapLane) { return lane.width + 2; }
 export const PIPELINE_RUIN_TOWER_ASSET = 'ruin_tower';
 export const PIPELINE_RUIN_WALL_ASSET = 'ruin_wall';
 

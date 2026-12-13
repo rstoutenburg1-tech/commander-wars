@@ -126,7 +126,7 @@ test('ground and water materials expose stable terrain uniforms without a render
   assert.ok(water.specular.equals(new THREE.Color(WORLD_PALETTE.waterReflection).multiplyScalar(0.6).multiply(balance)));
   assert.equal(water.userData.uTime, waterUniforms.uTime);
   const secondGround = createGroundMaterial(splat, detail, MAPS.default.size.half);
-  const secondWater = createWaterMaterial(detail);
+  const secondWater = createWaterMaterial(detail, MAPS.default.size.half);
   assert.equal(ground.customProgramCacheKey(), secondGround.customProgramCacheKey());
   assert.equal(water.customProgramCacheKey(), secondWater.customProgramCacheKey());
   ground.dispose(); water.dispose(); secondGround.dispose(); secondWater.dispose(); detail.dispose(); splat.dispose();

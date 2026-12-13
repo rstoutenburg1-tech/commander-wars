@@ -11,7 +11,6 @@ import { createDetailTexture, createGroundMaterial, createWaterMaterial, planGro
 import { PIPELINE_RUIN_TOWER_ASSET, PIPELINE_RUIN_WALL_ASSET } from './pipeline-assets';
 import { WORLD_PALETTE as W } from './terrain-palette';
 
-const WATER_HORIZON_MARGIN = 260;
 const noise = (i: number) => { const a = Math.sin(i * 127.1 + 311.7) * 43758.5453; return a - Math.floor(a); };
 
 function polygonGeometry(polygon: Point[]) {
@@ -38,9 +37,7 @@ function groundTopGeometry(planes: readonly GroundTopPlane[]) {
   return merged;
 }
 
-function waterSurfaceGeometry(half: number, ravines: readonly Point[][]) {
-  // Keep the existing half + 18 shader transition near the islands; the flat sea carries it into the haze.
-  const extent = half + WATER_HORIZON_MARGIN;
+function waterSurfaceGeometry(extent: number, ravines: readonly Point[][]) {
   const parts: THREE.BufferGeometry[] = [new THREE.PlaneGeometry(extent * 2, extent * 2, 1, 1)];
   parts[0].rotateX(-Math.PI / 2);
   parts[0].translate(0, -2.235, 0);
@@ -70,8 +67,9 @@ export function createCartoonMap(art: CartoonArt, mapDefinition: MapDefinition, 
   decor.userData.decor = true;
   gltfDecor.userData.decor = true; gltfDecor.userData.shadowGroup = 'environment'; gltfDecor.userData.drawCallCategory = 'decor'; root.userData.gltfDecor = gltfDecor; root.add(gltfDecor);
   const { size, arena, lanes, merchant, boss } = mapDefinition;
-  // The water plane is added after the static terrain batch is baked.
-  art.shape(floor, art.box, W.water, [0, -2.75, 0], [size.half * 2 + WATER_HORIZON_MARGIN * 2, 1, size.half * 2 + WATER_HORIZON_MARGIN * 2]);
+  // Extend both water layers beyond the edge for the widest camera view.
+  const waterExtent = size.half * 3.08;
+  art.shape(floor, art.box, W.water, [0, -2.75, 0], [waterExtent * 2, 1, waterExtent * 2]);
   // A low silt shelf marks the square map edge against the darker water.
   const edge = size.half + 1;
   art.shape(floor, art.box, W.siltBank, [0, -2.1, -edge], [size.half * 2 + 4, 0.18, 1.8]);
@@ -185,7 +183,7 @@ export function createCartoonMap(art: CartoonArt, mapDefinition: MapDefinition, 
   floor.add(groundMesh);
 
   const waterMaterial = createWaterMaterial(detailTexture, size.half);
-  const waterMesh = new THREE.Mesh(waterSurfaceGeometry(size.half, mapDefinition.ravines), waterMaterial);
+  const waterMesh = new THREE.Mesh(waterSurfaceGeometry(waterExtent, mapDefinition.ravines), waterMaterial);
   waterMesh.name = 'terrain-water-sheen';
   waterMesh.castShadow = false;
   waterMesh.userData.ownedGeometry = true;
@@ -325,7 +323,7 @@ function createArena(
     gltfDecor.add(model);
   }
   for (let i = 0; i < 8; i++) {
-    const angle = i / 8 * Math.PI * 2, px = x + Math.sin(angle) * 6.8, pz = z + Math.cos(angle) * 6.8;
+    const angle = i / 8 * Math.PI * 2, px = x + Math.sin(angle) * (radius * 0.34), pz = z + Math.cos(angle) * (radius * 0.34);
     art.block(floor, W.roadEdge, [px, 0.3, pz], [1.25, 0.035, 2.3], [0, angle, 0]);
   }
 }
