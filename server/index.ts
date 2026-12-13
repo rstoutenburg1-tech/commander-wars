@@ -6,6 +6,7 @@ import { resolve, relative, isAbsolute, extname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { RoomManager, type RoomOptions } from './rooms';
+import { listeningLine, parseServerArgs, watchParent, watchStdin } from './cli';
 
 export interface GameServerOptions extends RoomOptions { port?: number; host?: string; distDir?: string; heartbeatMs?: number }
 export interface GameServer { http: Server; wss: WebSocketServer; rooms: RoomManager; url: string; port: number; close(): Promise<void> }
@@ -71,9 +72,12 @@ export async function createGameServer(options: GameServerOptions = {}): Promise
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  const port = Number(process.env.PORT ?? 8787);
-  if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('PORT must be between 0 and 65535');
-  const game = await createGameServer({ port, host: process.env.HOST ?? '0.0.0.0' });
+  const cli = parseServerArgs(process.argv.slice(2), process.env);
+  const game = await createGameServer({ port: cli.port, host: cli.host });
   console.log(`Commander Wars multiplayer server: ${game.url} (LAN access on port ${game.port})`);
-  for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => { void game.close().then(() => process.exit(0)); });
+  if (cli.reportPort) console.log(listeningLine(game.port));
+  const shutdown = () => { void game.close().then(() => process.exit(0), () => process.exit(1)); };
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, shutdown);
+  if (cli.exitOnStdinClose) watchStdin(shutdown);
+  if (cli.parentPid !== undefined) watchParent(cli.parentPid, shutdown);
 }
