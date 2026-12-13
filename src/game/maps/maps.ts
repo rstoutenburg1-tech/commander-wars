@@ -1,5 +1,6 @@
 import type { StructureId } from '../structures';
 import type { MapTerrain } from './terrain';
+import { validateMap } from './map-validation';
 import { cloneDefinition, deepFreeze, type Point } from '../core';
 
 export interface MapLane { territory: number; from: Point; to: Point; width: number }
@@ -139,6 +140,8 @@ export const MAPS: Record<string, MapDefinition> = { default: deepFreeze(default
 export function registerMap(name: string, map: MapDefinition): () => void {
   if (!name.trim() || name === 'default' || Object.hasOwn(MAPS, name)) throw new Error(`Map name is unavailable: ${name}`);
   const entry = deepFreeze(cloneDefinition(map));
+  const problems = validateMap(entry);
+  if (problems.length) throw new Error(`Map ${name} is not playable:\n- ${problems.join('\n- ')}`);
   MAPS[name] = entry;
   return () => { if (MAPS[name] === entry) delete MAPS[name]; };
 }

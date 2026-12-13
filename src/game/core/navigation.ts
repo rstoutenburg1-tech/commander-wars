@@ -495,6 +495,12 @@ export function projectWalkableOnMap(p: Point, map: MapDefinition): Point {
   const grid = staticGrid(map);
   return projectOnComponent(p, map, grid, grid.mainComponent);
 }
+/** True when both points lie in the same connected walkable region of the Map with its starting Structures in place. */
+export function connectedOnMap(a: Point, b: Point, map: MapDefinition) {
+  const grid = staticGrid(map);
+  const left = componentAt(a, grid);
+  return left >= 0 && left === componentAt(b, grid);
+}
 export function routeOnMap(a: Point, destination: Point, map: MapDefinition): Point[] {
   return routeOnGrid(a, destination, map, staticGrid(map));
 }
