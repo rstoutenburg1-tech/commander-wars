@@ -17,7 +17,7 @@ import { CommandCardView } from './command-card';
 import { Minimap } from './minimap';
 import { Tooltip, escapeHtml } from './tooltip';
 import { structureSelectionHudState } from './structure-display';
-import { GameMenu, savedDamageNumbers, savedQuality } from './game-menu';
+import { GameMenu, savedDamageNumbers, savedQuality, savedScreenShake } from './game-menu';
 
 const setText = (id: string, value: string) => { const e = document.getElementById(id); if (e && e.textContent !== value) e.textContent = value; };
 const setBar = (id: string, value: number, max: number) => {
@@ -111,6 +111,8 @@ export class HUD {
     this.minimap = new Minimap(document.querySelector('#minimap-slot')!, w, view, point => input.orderSelection('move', point));
     let damageNumbersEnabled = savedDamageNumbers();
     view.setDamageNumbersEnabled(damageNumbersEnabled);
+    let screenShakeEnabled = savedScreenShake();
+    view.setScreenShakeEnabled(screenShakeEnabled);
     view.setQuality(resolveInitialQuality(opts.quality, savedQuality()));
     this.menu = new GameMenu(app, document.querySelector('#battlefield')!, {
       balance: w.balance,
@@ -122,6 +124,8 @@ export class HUD {
       setQuality: q => view.setQuality(q),
       damageNumbersEnabled: () => damageNumbersEnabled,
       setDamageNumbersEnabled: enabled => { damageNumbersEnabled = enabled; view.setDamageNumbersEnabled(enabled); },
+      screenShakeEnabled: () => screenShakeEnabled,
+      setScreenShakeEnabled: enabled => { screenShakeEnabled = enabled; view.setScreenShakeEnabled(enabled); },
       renderMatch: body => this.matchInfo(body),
     });
     document.querySelector('#menu-button')!.addEventListener('click', () => this.menu.show());

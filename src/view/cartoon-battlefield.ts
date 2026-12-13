@@ -24,9 +24,12 @@ import { GroundDecals } from './ground-decals';
 import { BloodSpray } from './blood-spray';
 import { prepareCorpseMaterials, setCorpseDarkening, setCorpseOpacity } from './corpse-materials';
 import { CORPSE_SINK_DURATION, CORPSE_SINK_START, corpseCap, corpseDarkeningAmount, corpseOpacity, corpseSinkOffset, corpsesToSinkEarly, DEATH_TURN_DURATION, deathVariation, deathYaw, groundStainCap, lerpYaw } from './remains';
+import { collapseProgress, screenShakeOffset, structureDamageStage, type ScreenShakeEvent } from './structure-damage';
+import { setStructureDamageTint, StructureEffects, type StructureDamageAnchor } from './structure-effects';
 
 interface UnitView {
-  root: THREE.Group; pickCandidates: THREE.Mesh[]; ring: THREE.Mesh; bar: THREE.Group; fill: THREE.Mesh; rig?: UnitRig; state: string; kind: string; label?: THREE.Sprite;
+  root: THREE.Group; model: THREE.Group; pickCandidates: THREE.Mesh[]; ring: THREE.Mesh; bar: THREE.Group; fill: THREE.Mesh; rig?: UnitRig; state: string; kind: string; label?: THREE.Sprite;
+  structureHeight?: number; structureFootprintWidth?: number; structureSite?: number;
   lastX: number; lastZ: number; lastTimer: number; lastHp: number; lastAnimTime: number; walkPhase: number; lastBossFootfall: number; movingUntil: number; attackStarted: number; attackUntil: number; hitUntil: number; hitStarted: number; knockbackX: number; knockbackZ: number; feedbackMaterials: THREE.MeshStandardMaterial[]; smoothedSpeed: number; gait: LocomotionGait; attackKind?: string;
   lastUnit?: Unit; aura?: THREE.Group; buffAuras?: { id: string; ring: THREE.Mesh; emblem: THREE.Group }[];
 }
@@ -35,10 +38,8 @@ type DrawCallCategoryCounts = Record<DrawCallCategory, number> & { unclassified:
 const TEAM_DISC_CAPACITY = 256;
 interface BattleScarMark { x: number; z: number; radius: number; rotation: number; color: string }
 interface StructureView { root: THREE.Group; model: THREE.Group; pickCandidates: THREE.Mesh[]; ring: THREE.Mesh; level: number; team: number; label: THREE.Sprite }
-interface DeathView { root: THREE.Group; rootY: number; start: number; sinkAt: number; remains: boolean; yawFrom: number; yawTo: number; lastDarkening: number; lastMixerUpdate: number; ring: THREE.Material; fill: THREE.Material; aura: THREE.Material[]; corpseMaterials: THREE.Material[]; mixer?: THREE.AnimationMixer; horseMixer?: THREE.AnimationMixer; toppleBoss: boolean }
+interface DeathView { root: THREE.Group; rootY: number; start: number; sinkAt: number; remains: boolean; yawFrom: number; yawTo: number; lastDarkening: number; lastMixerUpdate: number; ring: THREE.Material; fill: THREE.Material; aura: THREE.Material[]; corpseMaterials: THREE.Material[]; mixer?: THREE.AnimationMixer; horseMixer?: THREE.AnimationMixer; toppleBoss: boolean; unitId?: number; structureSite?: number; collapseMode?: 'sink' | 'span-drop'; collapseStart?: number; collapseDuration?: number; collapseHeight?: number; collapseSpanDistance?: number; collapseSpans?: THREE.Object3D[]; collapseComplete?: boolean }
 /** Unit position and the direction of the blow, away from the attacker. */
-/** Seconds a destroyed Keep or Gate stands before it sinks away (until B4 adds collapses). */
-const STRUCTURE_SETTLE_DELAY = 0.6;
 function unitHitDirection(w: World, unit: Unit) {
   let source: Unit | undefined;
   for (let i = w.effects.length - 1; i >= 0 && !source; i--) {
@@ -174,6 +175,10 @@ export class Battlefield {
   private shadowDrawCallCounts: DrawCallCategoryCounts = { world: 0, terrain: 0, decor: 0, units: 0, structures: 0, effects: 0, other: 0, unclassified: 0 };
   private captureSceneDrawCalls = false;
   private deaths: DeathView[] = [];
+  private screenShakeEvents: ScreenShakeEvent[] = [];
+  private screenShakeEnabled = true;
+  private readonly renderCameraPosition = new THREE.Vector3();
+  private readonly structureEffects = new StructureEffects(this.scene);
   private groundDecals = new GroundDecals(groundStainCap('medium'));
   private bloodSpray = new BloodSpray();
   private lastWorldTime = 0;
@@ -242,6 +247,7 @@ export class Battlefield {
     this.postProcessing = new BattlefieldPostProcessing(this.renderer, this.scene, this.camera);
     this.atmosphere = new BattleAtmosphere(this.scene, this.mapDefinition);
     for (const mesh of this.effectArt.batchMeshes) this.trackDrawCalls(mesh, 'effects');
+    for (const mesh of this.structureEffects.batchMeshes) this.trackDrawCalls(mesh, 'effects');
     this.scene.add(this.groundDecals.mesh, this.bloodSpray.mesh);
     this.trackDrawCalls(this.groundDecals.mesh, 'effects'); this.trackDrawCalls(this.bloodSpray.mesh, 'effects');
     this.lastPresentationTime = performance.now() / 1000;
@@ -339,6 +345,7 @@ export class Battlefield {
     this.quality = quality;
     const settings = QUALITY[quality];
     this.effectArt.setQuality(quality);
+    this.structureEffects.setQuality(quality);
     this.trimBattleScars(quality);
     this.groundDecals.setCap(groundStainCap(quality), this.lastWorldTime);
     this.bloodSpray.setQuality(quality);
@@ -382,9 +389,11 @@ export class Battlefield {
     for (const animation of this.damageNumberAnimations) animation?.cancel();
     this.damageNumberLayer.remove();
     this.canvas.remove();
+    for (const death of this.deaths) this.disposeDeath(death);
     this.atmosphere.dispose();
     this.postProcessing.dispose();
     this.effectArt.dispose();
+    this.structureEffects.dispose();
     this.groundDecals.dispose(); this.bloodSpray.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
@@ -398,6 +407,16 @@ export class Battlefield {
       this.damageNumberAnimations[index]?.cancel();
       this.damageNumberAnimations[index] = undefined;
     }
+  }
+  setScreenShakeEnabled(enabled: boolean) {
+    this.screenShakeEnabled = enabled;
+    if (!enabled) this.screenShakeEvents.length = 0;
+  }
+  private addScreenShake(amplitude: number, duration: number) {
+    if (!this.screenShakeEnabled) return;
+    this.screenShakeEvents = this.screenShakeEvents.filter(event => this.presentationSeconds - event.startedAt < event.duration);
+    this.screenShakeEvents.push({ amplitude, duration, startedAt: this.presentationSeconds });
+    if (this.screenShakeEvents.length > 32) this.screenShakeEvents.shift();
   }
   private renderDamageNumbers() {
     const numbers = this.damageNumberState.numbers, viewport = this.viewport;
@@ -607,6 +626,7 @@ export class Battlefield {
     shadowBuilders[modelSpec.type]();
     const ring = this.selectionRing(w.balance.stats[definition.statsKey].radius * (modelSpec.ringScale ?? 1.55)); root.add(ring);
     const modelBounds = new THREE.Box3().setFromObject(model);
+    const modelSize = modelBounds.getSize(new THREE.Vector3());
     const bar = new THREE.Group(); bar.userData.dynamic = true; bar.userData.pickable = false; bar.name = 'health_bar'; bar.position.y = Number.isFinite(modelBounds.max.y) ? modelBounds.max.y + 0.35 : 3;
     const width = modelSpec.healthBarWidth ?? 1.75;
     const back = new THREE.Mesh(this.art.box, this.art.basic('#2d3b42')); back.scale.set(width + 0.13, 0.27, 0.04); bar.add(back);
@@ -637,7 +657,7 @@ export class Battlefield {
         seenMaterials.add(material); feedbackMaterials.push(material);
       }
     });
-    return { root, pickCandidates, ring, bar, fill, rig, state: this.unitState(u, w, gate), kind: u.kind, lastX: u.x, lastZ: u.z, lastTimer: u.attackTimer, lastHp: u.hp,
+    return { root, model, pickCandidates, ring, bar, fill, rig, state: this.unitState(u, w, gate), kind: u.kind, structureHeight: Math.max(1, modelSize.y), structureFootprintWidth: Math.max(1, modelSize.x, modelSize.z), structureSite: gate?.site, lastX: u.x, lastZ: u.z, lastTimer: u.attackTimer, lastHp: u.hp,
       lastAnimTime: w.time, walkPhase: u.id * 1.6, lastBossFootfall: Math.floor(u.id * 1.6 / Math.PI), movingUntil: 0, attackStarted: Number.NEGATIVE_INFINITY, attackUntil: 0, hitUntil: 0, hitStarted: Number.NEGATIVE_INFINITY, knockbackX: 0, knockbackZ: 0,
       feedbackMaterials, smoothedSpeed: 0, gait: 'walk', aura, buffAuras, label };
   }
@@ -837,6 +857,7 @@ export class Battlefield {
     const presentationDelta = clamp(presentationNow - this.lastPresentationTime, 0, 0.1);
     this.lastPresentationTime = presentationNow;
     this.presentationSeconds += presentationDelta;
+    this.screenShakeEvents = this.screenShakeEvents.filter(event => this.presentationSeconds - event.startedAt < event.duration);
     this.mapVisual?.syncTerritoryBanners(w.territories);
     this.camera.updateMatrixWorld();
     this.frustumMatrix.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse); this.frustum.setFromProjectionMatrix(this.frustumMatrix);
@@ -891,8 +912,14 @@ export class Battlefield {
     const ids = new Set(living.map(u => u.id));
     for (const [id, v] of this.views) if (!ids.has(id)) {
       const deadUnit = w.units.find(unit => unit.id === id) ?? v.lastUnit;
-      // Only characters leave bodies and blood; structure units (Keep, Gate) just settle away.
+      const flags = deadUnit ? unitDefinition(deadUnit.kind).flags : undefined;
+      const gateSite = deadUnit && flags?.gate ? w.gates.find(gate => gate.id === deadUnit.id)?.site ?? v.structureSite : undefined;
       const remains = v.rig !== undefined, yawFrom = v.root.rotation.y;
+      const collapseMode = flags?.keep ? 'sink' : flags?.gate ? 'span-drop' : undefined;
+      const collapseDuration = flags?.keep ? 3 : flags?.gate ? 1.5 : undefined;
+      const collapseHeight = collapseMode ? Math.max(1, v.structureHeight ?? v.bar.position.y - 0.35) : undefined;
+      const collapseSpans: THREE.Object3D[] = [];
+      let collapseSpanDistance = 3;
       let yawTo = yawFrom;
       if (deadUnit && remains) {
         v.root.position.x = deadUnit.x; v.root.position.z = deadUnit.z;
@@ -903,6 +930,26 @@ export class Battlefield {
         this.bloodSpray.spawn(deadUnit.x, deadUnit.z, w.time, hit.x, hit.z, v.root.position.y + (unitDefinition(v.kind).flags.boss ? 2.2 : 0.9));
       } else if (deadUnit) {
         v.root.position.x = deadUnit.x; v.root.position.z = deadUnit.z;
+        if (collapseMode) {
+          v.root.matrixAutoUpdate = true; v.root.matrixWorldAutoUpdate = true;
+          if (collapseMode === 'sink') v.root.traverse(object => { object.matrixWorldAutoUpdate = true; });
+          v.root.position.y = 0.24; v.root.updateMatrix();
+          if (collapseMode === 'span-drop') v.root.traverse(object => {
+            if (object.userData.structureSpan !== true) return;
+            object.traverse(part => { part.matrixWorldAutoUpdate = true; });
+            object.matrixAutoUpdate = true;
+            collapseSpans.push(object);
+            const bounds = new THREE.Box3().setFromObject(object);
+            collapseSpanDistance = Math.max(collapseSpanDistance, bounds.getSize(new THREE.Vector3()).y + 0.4);
+          });
+          const definition = unitDefinition(deadUnit.kind);
+          const visible = this.isInCameraFrustum(deadUnit);
+          this.structureEffects.startCollapse({ id: deadUnit.id, x: deadUnit.x, z: deadUnit.z, height: collapseHeight!,
+            footprintWidth: v.structureFootprintWidth ?? 1, baseY: v.root.position.y,
+            startedAt: this.presentationSeconds, duration: collapseDuration!, spanDrop: !!definition.flags.gate,
+            spanAxisX: Math.cos(v.root.rotation.y), spanAxisZ: -Math.sin(v.root.rotation.y) });
+          if (visible && (definition.flags.keep || definition.flags.gate)) this.addScreenShake(0.3, 0.6);
+        }
       }
       const death = deathPresentation(v.kind, !!v.rig?.actions?.has('Death_A'), !!v.rig?.horseActions?.has('Death'));
       if (death.character && v.rig?.actions) {
@@ -912,15 +959,39 @@ export class Battlefield {
         blendClip(v.rig.horseActions, v.rig.horseActiveClip, death.horse, animationBlendDuration(animationBlendState(v.rig.horseActiveClip ?? 'Idle'), 'death'), true); v.rig.horseActiveClip = death.horse; v.rig.horseMixer?.update(0);
       } else v.rig?.horseMixer?.stopAllAction();
       v.ring.visible = false; v.bar.visible = false; if (v.aura) v.aura.visible = false;
-      const corpse: DeathView = { root: v.root, rootY: v.root.position.y, start: w.time, sinkAt: w.time + (remains ? CORPSE_SINK_START : STRUCTURE_SETTLE_DELAY), remains, yawFrom, yawTo, lastDarkening: -1, lastMixerUpdate: w.time,
+      const corpse: DeathView = { root: v.root, rootY: v.root.position.y, start: w.time, sinkAt: w.time + (remains ? CORPSE_SINK_START : 0), remains, yawFrom, yawTo, lastDarkening: -1, lastMixerUpdate: w.time,
         ring: v.ring.material as THREE.Material, fill: v.fill.material as THREE.Material,
-        aura: v.buffAuras?.map(a => a.ring.material as THREE.Material) ?? [], corpseMaterials: prepareCorpseMaterials(v.root), mixer: v.rig?.mixer, horseMixer: v.rig?.horseMixer, toppleBoss: death.toppleBoss };
+        aura: v.buffAuras?.map(a => a.ring.material as THREE.Material) ?? [], corpseMaterials: prepareCorpseMaterials(v.root), mixer: v.rig?.mixer, horseMixer: v.rig?.horseMixer, toppleBoss: death.toppleBoss,
+        unitId: id, structureSite: gateSite, collapseMode, collapseStart: collapseMode ? this.presentationSeconds : undefined, collapseDuration, collapseHeight, collapseSpanDistance, collapseSpans };
       const standing = remains ? this.deaths.filter(d => d.remains && d.sinkAt > w.time) : [];
       for (let count = corpsesToSinkEarly(standing.length + 1, corpseCap(this.quality)), index = 0; count > 0 && index < standing.length; count--, index++) standing[index].sinkAt = w.time;
       this.deaths.push(corpse); this.views.delete(id);
     }
     for (let i = this.deaths.length - 1; i >= 0; i--) {
-      const d = this.deaths[i], elapsed = Math.max(0, w.time - d.start), topple = d.toppleBoss ? clamp(elapsed / 0.8, 0, 1) : 0;
+      const d = this.deaths[i];
+      if (d.collapseMode) {
+        if (d.collapseComplete) continue;
+        const elapsed = Math.max(0, this.presentationSeconds - (d.collapseStart ?? this.presentationSeconds));
+        const progress = collapseProgress(elapsed, d.collapseDuration ?? 0);
+        if (d.collapseMode === 'sink') {
+          d.root.position.y = d.rootY - ((d.collapseHeight ?? 4.5) + 0.5) * progress;
+          d.root.updateMatrix(); d.root.updateMatrixWorld(true);
+        } else {
+          for (const span of d.collapseSpans ?? []) {
+            span.position.y = -(d.collapseSpanDistance ?? Math.max(3, (d.collapseHeight ?? 4.5) * 0.7)) * progress;
+            span.updateMatrix(); span.updateMatrixWorld(true);
+          }
+        }
+        if (elapsed >= (d.collapseDuration ?? Number.POSITIVE_INFINITY)) {
+          if (d.collapseMode === 'sink') { this.disposeDeath(d); this.deaths.splice(i, 1); }
+          else {
+            for (const span of d.collapseSpans ?? []) { span.removeFromParent(); this.art.disposeObject(span); }
+            d.collapseSpans = []; d.collapseComplete = true;
+          }
+        }
+        continue;
+      }
+      const elapsed = Math.max(0, w.time - d.start), topple = d.toppleBoss ? clamp(elapsed / 0.8, 0, 1) : 0;
       if (d.toppleBoss) d.root.rotation.z = topple * 1.25;
       if (elapsed <= DEATH_TURN_DURATION + 0.05) d.root.rotation.y = lerpYaw(d.yawFrom, d.yawTo, elapsed / DEATH_TURN_DURATION);
       const distance = d.root.position.distanceTo(this.camera.position), interval = distance > 150 ? (1 / 60) / QUALITY[this.quality].distantAnimationRate : 1 / 60;
@@ -935,9 +1006,20 @@ export class Battlefield {
       }
       if (sinkElapsed >= CORPSE_SINK_DURATION) { this.disposeDeath(d); this.deaths.splice(i, 1); }
     }
+    const structureDamage: StructureDamageAnchor[] = [];
     for (const u of living) {
       let v = this.views.get(u.id);
       const gate = hasUnitFlag(u.kind, 'gate') ? w.gates.find(g => g.id === u.id) : undefined;
+      if (unitDefinition(u.kind).flags.gate && gate) {
+        for (let index = this.deaths.length - 1; index >= 0; index--) {
+          const death = this.deaths[index];
+          if (death.collapseMode && death.structureSite === gate.site) {
+            this.disposeDeath(death);
+            this.deaths.splice(index, 1);
+            if (death.unitId !== undefined) this.structureEffects.removeStructure(death.unitId);
+          }
+        }
+      }
       if (v && v.state !== this.unitState(u, w, gate)) {
         this.scene.remove(v.root); this.art.disposeObject(v.root); (v.ring.material as THREE.Material).dispose(); (v.fill.material as THREE.Material).dispose(); v.buffAuras?.forEach(a => (a.ring.material as THREE.Material).dispose()); this.views.delete(u.id); v = undefined;
       }
@@ -959,6 +1041,14 @@ export class Battlefield {
       this.inverseRotation.copy(v.root.quaternion).invert();
       v.bar.quaternion.copy(this.inverseRotation.multiply(this.camera.quaternion));
       const ratio = clamp(u.hp / u.maxHp, 0, 1);
+      const flags = unitDefinition(u.kind).flags;
+      if (flags.keep || flags.gate) {
+        const stage = structureDamageStage(ratio);
+        setStructureDamageTint(v.model, stage);
+        structureDamage.push({ id: u.id, x: u.x, z: u.z, height: v.structureHeight ?? 4.5,
+          footprintWidth: v.structureFootprintWidth ?? 1, baseY: v.root.position.y, hpFraction: ratio,
+          ...(flags.gate ? { spanAxisX: Math.cos(v.root.rotation.y), spanAxisZ: -Math.sin(v.root.rotation.y) } : {}) });
+      }
       v.fill.scale.x = v.fill.userData.width * ratio;
       v.fill.position.x = -v.fill.userData.width * (1 - ratio) / 2;
       v.bar.updateMatrixWorld(true);
@@ -968,6 +1058,7 @@ export class Battlefield {
       setOrderTargetFlash(v.root, selected.has(u.id), targetFlashIntensity(this.orderMarkerState, u.id),
         hitFlashIntensity(w.time - v.hitStarted, HIT_FEEDBACK_DURATION), v.feedbackMaterials);
     }
+    this.structureEffects.update(structureDamage, this.presentationSeconds, this.camera);
     this.updateTeamDiscPool(w);
     const liveEffects = new Set(w.effects);
     for (const [e] of this.effects) if (!liveEffects.has(e)) this.effects.delete(e);
@@ -976,6 +1067,7 @@ export class Battlefield {
       if (!v) {
         this.addBattleScar(e);
         v = this.effectArt.create(e, w); this.effects.set(e, v);
+        if (e.kind === 'boss-smash' && this.isInCameraFrustum(e)) this.addScreenShake(0.15, 0.25);
         if (e.source !== undefined && e.kind !== 'impact') {
           const source = this.views.get(e.source);
           if (source) {
@@ -1003,7 +1095,17 @@ export class Battlefield {
     }
     this.renderer.info.reset();
     this.captureSceneDrawCalls = true;
+    const shake = this.screenShakeEnabled ? screenShakeOffset(this.screenShakeEvents, this.presentationSeconds) : { x: 0, z: 0 };
+    const shaken = shake.x !== 0 || shake.z !== 0;
+    if (shaken) {
+      this.renderCameraPosition.copy(this.camera.position);
+      this.camera.position.x += shake.x; this.camera.position.z += shake.z;
+      this.camera.updateMatrixWorld();
+    }
     try { this.postProcessing.render(); }
-    finally { this.captureSceneDrawCalls = false; }
+    finally {
+      this.captureSceneDrawCalls = false;
+      if (shaken) { this.camera.position.copy(this.renderCameraPosition); this.camera.updateMatrixWorld(); }
+    }
   }
 }
