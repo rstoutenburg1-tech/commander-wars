@@ -7,6 +7,8 @@ import type { Point, Structure, Unit } from './types';
 // One-unit cells leave usable clearance through narrow map passages while
 // keeping the 250-unit play area to a modest 250x250 search grid.
 const CELL_SIZE = 1;
+/** Pathfinding grid cell edge, exported so clients can describe the walkability grid. */
+export const NAVIGATION_CELL_SIZE = CELL_SIZE;
 const PATH_CACHE_LIMIT = 512;
 const DIAGONAL = Math.SQRT2;
 const PROJECTION_CLEARANCE = 0.4;

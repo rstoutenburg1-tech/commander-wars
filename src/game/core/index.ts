@@ -12,3 +12,4 @@ export * from './selection';
 export * from './navigation';
 export * from './objectives';
 export * from './command-card';
+export * from './map-export';
