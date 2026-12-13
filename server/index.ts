@@ -76,7 +76,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   const game = await createGameServer({ port: cli.port, host: cli.host });
   console.log(`Commander Wars multiplayer server: ${game.url} (LAN access on port ${game.port})`);
   if (cli.reportPort) console.log(listeningLine(game.port));
-  const shutdown = () => { void game.close().then(() => process.exit(0), () => process.exit(1)); };
+  let stopping = false;
+  const shutdown = () => { if (stopping) return; stopping = true; void game.close().then(() => process.exit(0), () => process.exit(1)); };
   for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, shutdown);
   if (cli.exitOnStdinClose) watchStdin(shutdown);
   if (cli.parentPid !== undefined) watchParent(cli.parentPid, shutdown);
