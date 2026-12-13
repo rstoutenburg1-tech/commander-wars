@@ -40,6 +40,7 @@ const VIEW_UI_ID_ALLOWLIST: Record<string, Record<string, { count: number; reaso
   },
   'src/view/pipeline-assets.ts': {
     footman: allowed(1, 'D5 kind→pipeline-asset table: names the staged pipeline entity per unit kind'),
+    musketeer: allowed(1, 'D5 kind→pipeline-asset table: names the staged pipeline entity per unit kind'),
   },
   'src/ui/bottom-hud.ts': {
     hero: allowed(35, 'Hero role lookups, player-facing hero panel/action names and the hero-mini-hp DOM id; no kind branch.'),

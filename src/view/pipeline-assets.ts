@@ -1,8 +1,13 @@
+import * as THREE from 'three';
 import type { Kind } from '../game/units';
 import type { PipelineAsset, RuntimeAssets } from './asset-loader';
 
 export const PIPELINE_ASSET_FOR_KIND: Partial<Record<Kind, string>> = {
   footman: 'footman',
+  archer: 'crossbowman',
+  musketeer: 'musketeer',
+  hero: 'warlord',
+  knight: 'knight_rider',
 };
 
 // 40° camera distance is zoom / (2·tan(20°)) ≈ zoom × 1.374.
@@ -131,4 +136,241 @@ export function pipelineAttachmentTransform(
 export function pipelineAssetForKind(kind: Kind, assets: Pick<RuntimeAssets, 'pipeline'>): PipelineAsset | undefined {
   const entity = PIPELINE_ASSET_FOR_KIND[kind];
   return entity ? assets.pipeline?.[entity] : undefined;
+}
+
+export interface PipelineClipTiming {
+  start: number;
+  end: number;
+  contact?: number;
+}
+
+export interface PipelineTargetTiming {
+  contactTime: number;
+  duration: number;
+}
+
+export function parsePipelineClipTimings(raw: unknown): Record<string, Record<string, PipelineClipTiming>> {
+  if (!isPlainRecord(raw) || raw.version !== 1 || !isPlainRecord(raw.clips)) return {};
+  const parsed: Record<string, Record<string, PipelineClipTiming>> = {};
+  for (const [entity, clips] of Object.entries(raw.clips)) {
+    if (!PIPELINE_ENTITY_PATTERN.test(entity) || !isPlainRecord(clips)) continue;
+    const validClips: Record<string, PipelineClipTiming> = {};
+    for (const [clipName, entry] of Object.entries(clips)) {
+      if (clipName.trim().length === 0 || !isPlainRecord(entry)) continue;
+      if (typeof entry.start !== 'number' || !Number.isFinite(entry.start) || entry.start < 0) continue;
+      if (typeof entry.end !== 'number' || !Number.isFinite(entry.end) || entry.end <= entry.start) continue;
+      if (entry.contact !== undefined) {
+        if (
+          typeof entry.contact !== 'number' ||
+          !Number.isFinite(entry.contact) ||
+          entry.contact <= entry.start ||
+          entry.contact >= entry.end
+        ) {
+          continue;
+        }
+        validClips[clipName] = { start: entry.start, end: entry.end, contact: entry.contact };
+      } else {
+        validClips[clipName] = { start: entry.start, end: entry.end };
+      }
+    }
+    if (Object.keys(validClips).length > 0) parsed[entity] = validClips;
+  }
+  return parsed;
+}
+
+const CLIP_TIME_EPSILON = 1e-6;
+
+const KNOWN_INTERPOLATIONS = new Set<THREE.InterpolationModes>([
+  THREE.InterpolateDiscrete,
+  THREE.InterpolateLinear,
+  THREE.InterpolateSmooth,
+]);
+
+interface TrackSampling {
+  interpolant: THREE.Interpolant;
+  values: ArrayLike<number>;
+  valueSize: number;
+  isCubicSpline: boolean;
+}
+
+function prepareTrackSampling(track: THREE.KeyframeTrack): TrackSampling {
+  const rawValueSize = track.getValueSize();
+  const interpolation = track.getInterpolation();
+  const isCubicSpline =
+    rawValueSize >= 3 &&
+    rawValueSize % 3 === 0 &&
+    (!KNOWN_INTERPOLATIONS.has(interpolation) ||
+      (track instanceof THREE.VectorKeyframeTrack && rawValueSize === 9) ||
+      (track instanceof THREE.QuaternionKeyframeTrack && rawValueSize === 12));
+
+  if (isCubicSpline) {
+    const keySize = rawValueSize / 3;
+    const keyCount = track.times.length;
+    const keyValues = new Float32Array(keyCount * keySize);
+    for (let i = 0; i < keyCount; i++) {
+      const srcOffset = i * rawValueSize + keySize;
+      const dstOffset = i * keySize;
+      for (let j = 0; j < keySize; j++) {
+        keyValues[dstOffset + j] = track.values[srcOffset + j];
+      }
+    }
+    const resultBuffer = new Float32Array(keySize);
+    const interpolant = track instanceof THREE.QuaternionKeyframeTrack
+      ? new THREE.QuaternionLinearInterpolant(track.times, keyValues, keySize, resultBuffer)
+      : new THREE.LinearInterpolant(track.times, keyValues, keySize, resultBuffer);
+    return { interpolant, values: keyValues, valueSize: keySize, isCubicSpline: true };
+  }
+
+  const resultBuffer = new Float32Array(rawValueSize);
+  let interpolant: THREE.Interpolant;
+  if (interpolation === THREE.InterpolateDiscrete) {
+    interpolant = new THREE.DiscreteInterpolant(track.times, track.values, rawValueSize, resultBuffer);
+  } else if (track instanceof THREE.QuaternionKeyframeTrack) {
+    interpolant = new THREE.QuaternionLinearInterpolant(track.times, track.values, rawValueSize, resultBuffer);
+  } else if (interpolation === THREE.InterpolateSmooth) {
+    interpolant = new THREE.CubicInterpolant(track.times, track.values, rawValueSize, resultBuffer);
+  } else {
+    interpolant = new THREE.LinearInterpolant(track.times, track.values, rawValueSize, resultBuffer);
+  }
+  return { interpolant, values: track.values, valueSize: rawValueSize, isCubicSpline: false };
+}
+
+function cloneTrackWithSamples(
+  track: THREE.KeyframeTrack,
+  times: number[],
+  values: number[],
+  resetToLinear = false,
+): THREE.KeyframeTrack {
+  const cloned = track.clone();
+  cloned.times = new Float32Array(times);
+  cloned.values = new Float32Array(values);
+  if (resetToLinear) cloned.setInterpolation(THREE.InterpolateLinear);
+  return cloned;
+}
+
+export function trimAnimationClip(clip: THREE.AnimationClip, start: number, end: number): THREE.AnimationClip {
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) return clip;
+  const duration = end - start;
+  const trimmedTracks = clip.tracks.map(track => {
+    const rawValueSize = track.getValueSize();
+    if (track.times.length === 0 || !(rawValueSize > 0)) return cloneTrackWithSamples(track, [], []);
+
+    const { interpolant, values: sourceValues, valueSize, isCubicSpline } = prepareTrackSampling(track);
+    const times: number[] = [];
+    const values: number[] = [];
+    const pushSample = (time: number, sample: ArrayLike<number>) => {
+      times.push(time);
+      for (let i = 0; i < valueSize; i++) values.push(sample[i]);
+    };
+
+    pushSample(0, interpolant.evaluate(start));
+    for (let i = 0; i < track.times.length; i++) {
+      const t = track.times[i];
+      if (t > start + CLIP_TIME_EPSILON && t < end - CLIP_TIME_EPSILON) {
+        times.push(t - start);
+        const offset = i * valueSize;
+        for (let j = 0; j < valueSize; j++) values.push(sourceValues[offset + j]);
+      }
+    }
+    pushSample(duration, interpolant.evaluate(end));
+    return cloneTrackWithSamples(track, times, values, isCubicSpline);
+  });
+  return new THREE.AnimationClip(clip.name, duration, trimmedTracks, clip.blendMode);
+}
+
+export function warpAnimationClip(
+  clip: THREE.AnimationClip,
+  sourceContact: number,
+  targetContact: number,
+  targetDuration: number,
+  sourceDuration = clip.duration,
+): THREE.AnimationClip {
+  if (
+    !Number.isFinite(sourceContact) ||
+    !Number.isFinite(sourceDuration) ||
+    !Number.isFinite(targetContact) ||
+    !Number.isFinite(targetDuration) ||
+    sourceContact <= 0 ||
+    sourceContact >= sourceDuration ||
+    targetContact <= 0 ||
+    targetContact >= targetDuration
+  ) {
+    return clip;
+  }
+
+  const warpTime = (t: number): number => {
+    if (t <= 0) return 0;
+    if (t <= sourceContact) return (t / sourceContact) * targetContact;
+    if (t < sourceDuration) {
+      return targetContact + ((t - sourceContact) / (sourceDuration - sourceContact)) * (targetDuration - targetContact);
+    }
+    return targetDuration;
+  };
+
+  const warpedTracks = clip.tracks.map(track => {
+    const rawValueSize = track.getValueSize();
+    if (track.times.length === 0 || !(rawValueSize > 0)) return cloneTrackWithSamples(track, [], []);
+
+    const { interpolant, values: sourceValues, valueSize, isCubicSpline } = prepareTrackSampling(track);
+    const times: number[] = [];
+    const values: number[] = [];
+    let insertedContact = false;
+
+    for (let i = 0; i < track.times.length; i++) {
+      const t = track.times[i];
+      if (!insertedContact && t >= sourceContact - CLIP_TIME_EPSILON) {
+        if (Math.abs(t - sourceContact) <= CLIP_TIME_EPSILON) {
+          times.push(targetContact);
+          const offset = i * valueSize;
+          for (let j = 0; j < valueSize; j++) values.push(sourceValues[offset + j]);
+          insertedContact = true;
+          continue;
+        }
+        const contactSample = interpolant.evaluate(sourceContact);
+        times.push(targetContact);
+        for (let j = 0; j < valueSize; j++) values.push(contactSample[j]);
+        insertedContact = true;
+      }
+      times.push(warpTime(t));
+      const offset = i * valueSize;
+      for (let j = 0; j < valueSize; j++) values.push(sourceValues[offset + j]);
+    }
+
+    if (!insertedContact) {
+      const contactSample = interpolant.evaluate(sourceContact);
+      times.push(targetContact);
+      for (let j = 0; j < valueSize; j++) values.push(contactSample[j]);
+    }
+
+    return cloneTrackWithSamples(track, times, values, isCubicSpline);
+  });
+
+  return new THREE.AnimationClip(clip.name, targetDuration, warpedTracks, clip.blendMode);
+}
+
+const retimedClipCache = new WeakMap<THREE.AnimationClip, Map<string, THREE.AnimationClip>>();
+
+export function retimePipelineClip(
+  entity: string,
+  clip: THREE.AnimationClip,
+  timing: PipelineClipTiming | undefined,
+  target?: PipelineTargetTiming,
+): THREE.AnimationClip {
+  if (!timing) return clip;
+  const shouldWarp = timing.contact !== undefined && target !== undefined;
+  const cacheKey = `${entity}|${clip.name}|${timing.start}|${timing.end}|${timing.contact ?? ''}|${shouldWarp ? `${target.contactTime}|${target.duration}` : ''}`;
+  let byTiming = retimedClipCache.get(clip);
+  const cached = byTiming?.get(cacheKey);
+  if (cached) return cached;
+
+  let retimed = trimAnimationClip(clip, timing.start, timing.end);
+  if (shouldWarp && timing.contact !== undefined) {
+    retimed = warpAnimationClip(retimed, timing.contact - timing.start, target.contactTime, target.duration, timing.end - timing.start);
+  }
+  if (!byTiming) {
+    byTiming = new Map();
+    retimedClipCache.set(clip, byTiming);
+  }
+  byTiming.set(cacheKey, retimed);
+  return retimed;
 }

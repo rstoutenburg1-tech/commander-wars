@@ -32,6 +32,74 @@
         ],
         "length": 0.85
       }
+    ],
+    "crossbowman": [
+      {
+        "prop": "crossbow",
+        "bone": "mixamorig:RightHand",
+        "position": [
+          0.194,
+          0.131,
+          0.096
+        ],
+        "rotationDeg": [
+          9.7,
+          -24.4,
+          -75
+        ],
+        "length": 0.85
+      }
+    ],
+    "musketeer": [
+      {
+        "prop": "musket",
+        "bone": "mixamorig:RightHand",
+        "position": [
+          0.049,
+          -0.148,
+          0.252
+        ],
+        "rotationDeg": [
+          127.5,
+          -35.5,
+          -9.9
+        ],
+        "length": 1.5
+      }
+    ],
+    "warlord": [
+      {
+        "prop": "great_axe",
+        "bone": "mixamorig:RightHand",
+        "position": [
+          0.239,
+          0.019,
+          -0.019
+        ],
+        "rotationDeg": [
+          107.8,
+          -17,
+          -89.2
+        ],
+        "length": 1.3
+      }
+    ],
+    "knight_rider": [
+      {
+        "prop": "greatsword",
+        "bone": "mixamorig:RightHand",
+        "position": [
+          0.474,
+          -0.068,
+          0.007
+        ],
+        "rotationDeg": [
+          102.7,
+          -17.8,
+          -85.3
+        ],
+        "length": 1.4
+      }
     ]
   }
 }

@@ -2,7 +2,12 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { parsePipelineAttachments, type PipelineAttachment } from './pipeline-assets';
+import {
+  parsePipelineAttachments,
+  parsePipelineClipTimings,
+  type PipelineAttachment,
+  type PipelineClipTiming,
+} from './pipeline-assets';
 
 export interface RuntimeAssets {
   characters: Record<string, THREE.Group>;
@@ -16,6 +21,7 @@ export interface RuntimeAssets {
   horseAnimations: THREE.AnimationClip[];
   pipeline?: Record<string, PipelineAsset>;
   pipelineAttachments?: Record<string, PipelineAttachment[]>;
+  pipelineClipTimings?: Record<string, Record<string, PipelineClipTiming>>;
 }
 
 export interface PipelineAsset {
@@ -158,6 +164,7 @@ export async function preloadAssets(onProgress?: (progress: RuntimeAssetProgress
     }));
     const pipeline: Record<string, PipelineAsset> = {};
     const pipelineAttachments: Record<string, PipelineAttachment[]> = {};
+    const pipelineClipTimings: Record<string, Record<string, PipelineClipTiming>> = {};
     const assets: RuntimeAssets = {
       characters: cloneRecord(Object.keys(manifest.characters).filter(k => k !== 'animations'), true),
       buildings: cloneRecord(Object.keys(manifest.buildings)),
@@ -170,18 +177,27 @@ export async function preloadAssets(onProgress?: (progress: RuntimeAssetProgress
       horseAnimations: loaded.get('horse')?.animations ?? [],
       pipeline,
       pipelineAttachments,
+      pipelineClipTimings,
     };
 
     try {
-      const [pipelineManifestText, attachmentsText] = await Promise.all([
+      const [pipelineManifestText, attachmentsText, clipTimingText] = await Promise.all([
         trackedText('models/pipeline/manifest.json', true),
         trackedText('models/pipeline/attachments.json', true).catch(() => undefined),
+        trackedText('models/pipeline/clip-timing.json', true).catch(() => undefined),
       ]);
       if (attachmentsText) {
         try {
           Object.assign(pipelineAttachments, parsePipelineAttachments(JSON.parse(attachmentsText)));
         } catch {
           // Malformed attachments JSON leaves pipelineAttachments empty without breaking pipeline assets.
+        }
+      }
+      if (clipTimingText) {
+        try {
+          Object.assign(pipelineClipTimings, parsePipelineClipTimings(JSON.parse(clipTimingText)));
+        } catch {
+          // Malformed clip-timing JSON leaves clips unretimed without breaking pipeline assets.
         }
       }
       if (pipelineManifestText) {

@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "clips": {
+    "footman": { "1H_Melee_Attack_Chop": { "start": 0.75, "contact": 2.125, "end": 3.5 } },
+    "warlord": { "1H_Melee_Attack_Chop": { "start": 0.75, "contact": 2.125, "end": 3.5 } },
+    "knight_rider": { "1H_Melee_Attack_Chop": { "start": 0.75, "contact": 2.125, "end": 3.5 } },
+    "crossbowman": { "1H_Ranged_Shoot": { "start": 0, "end": 1.6 } },
+    "musketeer": { "1H_Ranged_Shoot": { "start": 0, "end": 1.6 } }
+  }
+}
