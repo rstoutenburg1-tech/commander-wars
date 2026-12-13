@@ -1,4 +1,4 @@
-export const ASSET_CLASSES = ['troop', 'hero', 'knight', 'golem', 'structure', 'keep', 'prop'] as const;
+export const ASSET_CLASSES = ['troop', 'hero', 'knight', 'golem', 'structure', 'keep', 'prop', 'ruin'] as const;
 export type AssetClass = typeof ASSET_CLASSES[number];
 export type QualityTier = 'low' | 'medium' | 'high';
 export type LodLevel = 'lod0' | 'lod1' | 'lod2';
@@ -11,6 +11,7 @@ const LOD0_BUDGETS: Record<AssetClass, Record<QualityTier, number>> = {
   structure: { low: 2000, medium: 4000, high: 8000 },
   keep: { low: 4000, medium: 8000, high: 15000 },
   prop: { low: 500, medium: 1000, high: 1500 },
+  ruin: { low: 2000, medium: 4000, high: 8000 },
 };
 
 const TIER_RATIOS: Record<QualityTier, [number, number]> = {

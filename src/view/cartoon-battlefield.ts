@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { TEAMS, clamp, walkableOnMap, type Effect, type Point, type Unit, type World, type Structure, type Gate } from '../game/core';
 import type { MapDefinition } from '../game/maps';
 import { CartoonArt } from './cartoon-art';
-import { createAssetBuilding, createAssetGate, createAssetTroop, createBoss, createCavalry, poseCavalryRider, syncCavalryMount, type UnitRig } from './cartoon-models';
+import { createAssetBuilding, createAssetGate, createAssetTroop, createBoss, createCavalry, createPipelineGate, createPipelineKeep, createPipelineStructure, poseCavalryRider, setPipelineStructureStage, syncCavalryMount, type UnitRig } from './cartoon-models';
 import { type RuntimeAssets } from './asset-loader';
 import { advanceLargeBattleGrade, animationBlendDuration, type AnimationBlendState, animationClip, assetForKeep, assetForKind, assetForStructure, cameraPointInFrustum, deathPresentation, gradeState, HIT_FEEDBACK_DURATION, hitFlashIntensity, hitIsInsideFront90, HORSE_GAIT_HYSTERESIS, HORSE_GAIT_THRESHOLD, HORSE_MODEL_SCALE, horseAnimationClip, KNOCKBACK_DISTANCE, KNOCKBACK_DURATION, knockbackOffset, lateAfternoonKeyPosition, locomotionClipDuration, locomotionCyclePhaseRate, type LocomotionGait, locomotionReferenceSpeed, locomotionTimeScale, matchStartExposure, meleeAnimationTimeAt, meleeAnimationTiming, type MeleeAnimationTiming, meleeAttackTimeAt, mixerStep, QUALITY, selectLocomotionGait, shadowPolicyForQuality, type ShadowRole, smoothObservedSpeed, teamColour } from './graphics';
 import { BattleAtmosphere } from './battle-atmosphere';
@@ -18,6 +18,7 @@ import { collectMeshCandidates, collectVisiblePickableMeshes } from './picking';
 import { hasUnitFlag, isArmyUnit, isBossKind, unitDefinition, unitDefinitionWithFlag, type UnitModelType } from '../game/units';
 import { auraRingData, type AuraRingData } from '../game/abilities';
 import { STRUCTURES, hasTerritoryPanel } from '../game/structures';
+import { PIPELINE_GATE_OPEN_ASSET, PIPELINE_GATE_STAGES, PIPELINE_KEEP_STAGES, pipelineAssetForStructure } from './pipeline-assets';
 import { createOrderMarkerState, ORDER_MARKER_LIFT, orderMarkerVisual, sampleGroundHeight, targetFlashIntensity, type OrderMarkerState } from './order-marker';
 import { advanceDamageNumbers, createDamageNumberState, DAMAGE_NUMBER_DURATION, DAMAGE_NUMBER_LIMIT, DAMAGE_NUMBER_RISE, observeDamage, setDamageNumbersEnabled as setDamageNumberStateEnabled, type DamageNumberState } from './damage-numbers';
 import { orbitCameraPosition } from './camera-orbit';
@@ -603,8 +604,17 @@ export class Battlefield {
     const root = new THREE.Group(); root.userData.id = u.id;
     const modelBuilders: Record<UnitModelType, () => { model: THREE.Group; rig?: UnitRig }> = {
       character: () => { const rig = definition.flags.boss ? createBoss(this.assets!, u) : definition.flags.mounted ? createCavalry(this.assets!, u) : createAssetTroop(this.assets!, u); return { model: rig.root, rig }; },
-      keep: () => { const choice = assetForKeep(w.players[u.team].tier); return { model: createAssetBuilding(this.assets!, choice.asset, u.team, 4.5, choice.props) }; },
-      gate: () => ({ model: createAssetGate(this.assets!, gate!.open, u.team, gate!.tower) }),
+      keep: () => {
+        const tier = w.players[u.team].tier;
+        if (this.assets?.pipeline?.[PIPELINE_KEEP_STAGES.intact]) return { model: createPipelineKeep(this.assets, u.team, tier) };
+        const choice = assetForKeep(tier);
+        return { model: createAssetBuilding(this.assets!, choice.asset, u.team, 4.5, choice.props) };
+      },
+      gate: () => {
+        const asset = gate!.open ? PIPELINE_GATE_OPEN_ASSET : PIPELINE_GATE_STAGES.intact;
+        if (this.assets?.pipeline?.[asset]) return { model: createPipelineGate(this.assets, gate!.open, u.team, gate!.tower) };
+        return { model: createAssetGate(this.assets!, gate!.open, u.team, gate!.tower) };
+      },
     };
     const { model, rig } = modelBuilders[modelSpec.type]();
     root.add(model); model.updateMatrixWorld(true);
@@ -689,7 +699,13 @@ export class Battlefield {
   private createStructure(s: Structure, level: number): StructureView {
     const root = new THREE.Group(); root.userData.id = s.id; root.position.set(s.x, 0.24, s.z);
     this.art.shadow(root, 5.3, 4.5);
-    const choice = assetForStructure(s.structure, level), model = createAssetBuilding(this.assets!, choice.asset, s.team, 4.4, choice.props);
+    const pipelineAsset = this.assets ? pipelineAssetForStructure(s.structure, level, this.assets) : undefined;
+    let model: THREE.Group;
+    if (pipelineAsset) model = createPipelineStructure(this.assets, s.structure, level, s.team);
+    else {
+      const choice = assetForStructure(s.structure, level);
+      model = createAssetBuilding(this.assets!, choice.asset, s.team, 4.4, choice.props);
+    }
     model.userData.shadowClass = 'building'; root.add(model);
     model.traverse(object => {
       if (!(object instanceof THREE.Mesh)) return;
@@ -1050,6 +1066,7 @@ export class Battlefield {
       if (flags.keep || flags.gate) {
         const stage = structureDamageStage(ratio);
         setStructureDamageTint(v.model, stage);
+        setPipelineStructureStage(v.model, stage);
         structureDamage.push({ id: u.id, x: u.x, z: u.z, height: v.structureHeight ?? 4.5,
           footprintWidth: v.structureFootprintWidth ?? 1, baseY: v.root.position.y, hpFraction: ratio,
           ...(flags.gate ? { spanAxisX: Math.cos(v.root.rotation.y), spanAxisZ: -Math.sin(v.root.rotation.y), wallHeight: v.structureWallHeight, wallThickness: v.structureWallThickness } : {}) });

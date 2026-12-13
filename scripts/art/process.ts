@@ -2,7 +2,7 @@ import { spawn as nodeSpawn } from 'node:child_process';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { NodeIO } from '@gltf-transform/core';
-import { compactPrimitive, getBounds, prune, simplify, weld } from '@gltf-transform/functions';
+import { compactPrimitive, dedup, getBounds, prune, resample, simplify, weld } from '@gltf-transform/functions';
 import clipData from './data/clips.json' with { type: 'json' };
 import targetHeights from './data/target-heights.json' with { type: 'json' };
 import { nodeFs, type ArtFileSystem } from './spend.ts';
@@ -299,7 +299,27 @@ export async function processAsset(options: ProcessOptions, dependencies: Proces
         intermediate, output, maskOutput, String(textureSizeForClassLod(options.class, options.tier, level)), options.tier,
       ]);
       const processed = await io.readBinary(Buffer.from(await files.readFile(output)));
-      if (options.class !== 'prop') prepareAnimations(processed);
+      if (level === 'lod0') {
+        if (options.class !== 'prop') {
+          prepareAnimations(processed);
+          if (processed.getRoot().listAnimations().length) {
+            await processed.transform(resample({ tolerance: 1e-4 }), dedup(), prune());
+          }
+        }
+      } else if (processed.getRoot().listAnimations().length) {
+        for (const animation of processed.getRoot().listAnimations()) {
+          for (const channel of animation.listChannels()) channel.dispose();
+          for (const sampler of animation.listSamplers()) sampler.dispose();
+          animation.dispose();
+        }
+        await processed.transform(prune());
+      }
+      for (const material of processed.getRoot().listMaterials()) {
+        const metallicFactor = options.class === 'prop'
+          ? Math.min(material.getMetallicFactor(), 0.3)
+          : 0;
+        material.setMetallicFactor(metallicFactor);
+      }
       normalizeModel(processed, options.class);
       await files.writeFile(output, await io.writeBinary(processed));
       lodFiles[level] = outputName;

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Kind } from '../game/units';
+import { STRUCTURES, type StructureId } from '../game/structures';
 import type { PipelineAsset, RuntimeAssets } from './asset-loader';
 
 export const PIPELINE_ASSET_FOR_KIND: Partial<Record<Kind, string>> = {
@@ -9,6 +10,66 @@ export const PIPELINE_ASSET_FOR_KIND: Partial<Record<Kind, string>> = {
   hero: 'warlord',
   knight: 'knight_rider',
 };
+
+export const PIPELINE_ASSET_FOR_STRUCTURE: Record<StructureId, string> = {
+  barracks: 'barracks',
+  crafting: 'workshop',
+  goldmine: 'goldmine',
+  forest: 'forest',
+  quarry: 'quarry',
+};
+
+export const PIPELINE_SCAFFOLDING_ASSET = 'scaffolding';
+export const PIPELINE_KEEP_STAGES = { intact: 'keep', damaged: 'keep_damaged', critical: 'keep_critical' } as const;
+export const PIPELINE_GATE_STAGES = { intact: 'gate', damaged: 'gate_damaged', critical: 'gate_critical' } as const;
+export const PIPELINE_GATE_OPEN_ASSET = 'gate_open';
+export const PIPELINE_GATE_FIT_WIDTH = 26;
+export const PIPELINE_RUIN_TOWER_ASSET = 'ruin_tower';
+export const PIPELINE_RUIN_WALL_ASSET = 'ruin_wall';
+
+export interface PipelineStaticFit {
+  width: number;
+  alignLongAxisToX?: boolean;
+}
+
+export interface PipelineStaticFitTransform {
+  scale: number;
+  rotationY: number;
+}
+
+export function pipelineStaticFitTransform(
+  bounds: { x: number; z: number },
+  fit: PipelineStaticFit,
+): PipelineStaticFitTransform {
+  const extentX = Number.isFinite(bounds.x) ? Math.max(0, bounds.x) : 0;
+  const extentZ = Number.isFinite(bounds.z) ? Math.max(0, bounds.z) : 0;
+  const maxHorizontal = Math.max(extentX, extentZ);
+  const scale = maxHorizontal > 0 && Number.isFinite(fit.width) && fit.width > 0
+    ? fit.width / maxHorizontal
+    : 1;
+  const rotationY = fit.alignLongAxisToX && extentZ > extentX ? Math.PI / 2 : 0;
+  return { scale, rotationY };
+}
+
+export function pipelineStructureFitWidth(structure: StructureId): number {
+  const { halfWidth, halfDepth } = STRUCTURES[structure].footprint;
+  return 2 * Math.max(halfWidth, halfDepth);
+}
+
+export function pipelineKeepFitWidth(kaykitSize?: { x: number; z: number }): number {
+  if (!kaykitSize) return 11;
+  const horizontal = Math.max(kaykitSize.x, kaykitSize.z);
+  return Number.isFinite(horizontal) && horizontal > 0 ? horizontal * 4.5 : 11;
+}
+
+export function pipelineAssetForStructure(
+  structure: StructureId,
+  level: number,
+  assets: Pick<RuntimeAssets, 'pipeline'>,
+): PipelineAsset | undefined {
+  const entity = level === 0 ? PIPELINE_SCAFFOLDING_ASSET : PIPELINE_ASSET_FOR_STRUCTURE[structure];
+  return entity ? assets.pipeline?.[entity] : undefined;
+}
 
 // 40° camera distance is zoom / (2·tan(20°)) ≈ zoom × 1.374.
 export const PIPELINE_LOD_DISTANCES = [0, 60, 115] as const;

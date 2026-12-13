@@ -3,6 +3,7 @@ import { NodeIO } from '@gltf-transform/core';
 import { getBounds } from '@gltf-transform/functions';
 import clipData from './data/clips.json' with { type: 'json' };
 import heightBounds from './data/height-bounds.json' with { type: 'json' };
+import teamMaskMinimumCoverage from './data/team-mask-minimum-coverage.json' with { type: 'json' };
 import skeletonData from './data/skeleton-mixamo.json' with { type: 'json' };
 import { getLodTargets, textureSizeForClassLod, type AssetClass, type LodLevel, type QualityTier } from './lod.ts';
 import { nodeFs, type ArtFileSystem } from './spend.ts';
@@ -40,6 +41,7 @@ const LEVELS: LodLevel[] = ['lod0', 'lod1', 'lod2'];
 const CHARACTER_CLASSES = new Set<AssetClass>(['troop', 'hero', 'knight', 'golem']);
 const BIPED_CLASSES = new Set<AssetClass>(['troop', 'hero', 'knight']);
 const MASK_CLASSES = new Set<AssetClass>(['troop', 'hero', 'knight', 'golem', 'structure', 'keep']);
+const TEAM_MASK_MINIMUM_COVERAGE = teamMaskMinimumCoverage as Record<AssetClass, number>;
 const UPRIGHT_CLASSES = new Set<AssetClass>(['troop', 'hero', 'knight', 'golem']);
 const REQUIRED_BY_CLASS = clipData.requiredByClass as Record<string, string[]>;
 const OPTIONAL_BY_CLASS = clipData.optionalByClass as Record<string, string[]>;
@@ -56,6 +58,7 @@ export function checkAssetFacts(facts: AssetFacts): CheckReport {
   catch (error) { errors.push(error instanceof Error ? error.message : 'Asset class has no LOD budget.'); return { ok: false, errors, warnings }; }
 
   if (!Number.isFinite(facts.totalBytes) || facts.totalBytes > 30_000_000) errors.push(`Staged download size ${facts.totalBytes} bytes exceeds the 30 MB total budget.`);
+  const coverageMinimum = /_(?:damaged|critical)$/.test(facts.entity) ? 0 : TEAM_MASK_MINIMUM_COVERAGE[facts.class];
   const bounds = facts.lods.lod0?.bounds;
   const classHeight = (heightBounds as Record<AssetClass, { min: number; max: number }>)[facts.class];
   if (!bounds || ![bounds.x, bounds.y, bounds.z].every(Number.isFinite)) {
@@ -77,11 +80,26 @@ export function checkAssetFacts(facts: AssetFacts): CheckReport {
     for (const edge of lod.textureEdges) if (edge > textureLimit) errors.push(`${level.toUpperCase()} texture longest edge ${edge}px exceeds the ${facts.tier} limit of ${textureLimit}px.`);
     if (lod.hasNormalMap && facts.tier !== 'high') errors.push(`${level.toUpperCase()} normal map is not allowed on the ${facts.tier} tier.`);
     if (MASK_CLASSES.has(facts.class) && !lod.hasTeamMask) errors.push(`Team-colour mask is missing from ${facts.class} ${level.toUpperCase()}.`);
-    if (MASK_CLASSES.has(facts.class) && (!Number.isFinite(lod.teamMaskCoverage) || lod.teamMaskCoverage! < 0.01)) {
-      errors.push(`${level.toUpperCase()} team-colour mask coverage ${Number.isFinite(lod.teamMaskCoverage) ? `${(lod.teamMaskCoverage! * 100).toFixed(2)}%` : 'could not be measured'} is below the required 1%.`);
+    if (MASK_CLASSES.has(facts.class) && coverageMinimum > 0 && (!Number.isFinite(lod.teamMaskCoverage) || lod.teamMaskCoverage! < coverageMinimum)) {
+      errors.push(`${level.toUpperCase()} team-colour mask coverage ${Number.isFinite(lod.teamMaskCoverage) ? `${(lod.teamMaskCoverage! * 100).toFixed(2)}%` : 'could not be measured'} is below the required ${coverageMinimum * 100}%.`);
     }
     if (CHARACTER_CLASSES.has(facts.class) && (lod.meshCount !== 1 || lod.skinnedMeshCount !== 1)) {
       errors.push(`${facts.class} ${level.toUpperCase()} must contain exactly one skinned mesh and no extra meshes (found ${lod.skinnedMeshCount ?? 0} skinned of ${lod.meshCount ?? 0} total).`);
+    }
+    if (CHARACTER_CLASSES.has(facts.class) && level !== 'lod0') {
+      if ((lod.skinCount ?? 0) < 1) errors.push(`${facts.class} ${level.toUpperCase()} must contain a skin for rebinding to LOD0 bones.`);
+      const lod0 = facts.lods.lod0;
+      if (lod0) {
+        const lod0Joints = new Set(lod0.boneNames);
+        const extraJoints = lod.boneNames.filter(name => !lod0Joints.has(name));
+        if (extraJoints.length) errors.push(`${facts.class} ${level.toUpperCase()} joint names must be a subset of LOD0 (unexpected: ${extraJoints.join(', ')}).`);
+        if (lod.clips.length > 0) {
+          const lowerClips = new Set(lod.clips), lod0Clips = new Set(lod0.clips);
+          if (lowerClips.size !== lod0Clips.size || [...lowerClips].some(clip => !lod0Clips.has(clip))) {
+            errors.push(`${facts.class} ${level.toUpperCase()} animation clips must be empty or match LOD0.`);
+          }
+        }
+      }
     }
     if (facts.class === 'prop') {
       if (lod.meshCount !== 1 || lod.skinnedMeshCount !== 0 || (lod.skinCount ?? 0) !== 0) {
@@ -99,11 +117,13 @@ export function checkAssetFacts(facts: AssetFacts): CheckReport {
       if (lod.bounds && lod.bounds.x <= lod.bounds.z) errors.push(`${facts.class} ${level.toUpperCase()} must face +Z with X extent greater than Z (X=${lod.bounds.x.toFixed(2)}, Z=${lod.bounds.z.toFixed(2)}).`);
       else if (!lod.bounds) errors.push(`${facts.class} ${level.toUpperCase()} has no measured bounds for facing validation.`);
     }
-    for (const clip of lod.clips) if (!ALLOWED_CLIPS.has(clip)) errors.push(`Unknown clip name "${clip}" in ${level.toUpperCase()}.`);
-    for (const clip of lod.horizontalRootTranslationClips) {
-      errors.push(`Horizontal root/Hips translation in ${level.toUpperCase()} clip "${clip}" exceeds the ${ROOT_HORIZONTAL_TOLERANCE_METERS} m rest-pose or clip-range tolerance; X and Z must stay in place (vertical Y motion is allowed).`);
+    if (level === 'lod0') {
+      for (const clip of lod.clips) if (!ALLOWED_CLIPS.has(clip)) errors.push(`Unknown clip name "${clip}" in LOD0.`);
+      for (const clip of lod.horizontalRootTranslationClips) {
+        errors.push(`Horizontal root/Hips translation in LOD0 clip "${clip}" exceeds the ${ROOT_HORIZONTAL_TOLERANCE_METERS} m rest-pose or clip-range tolerance; X and Z must stay in place (vertical Y motion is allowed).`);
+      }
     }
-    if (facts.class === 'troop') {
+    if (facts.class === 'troop' && level === 'lod0') {
       const actual = new Set(lod.boneNames);
       const missing = [...EXPECTED_SKELETON].filter(name => !actual.has(name));
       const extra = [...actual].filter(name => !EXPECTED_SKELETON.has(name));
@@ -118,10 +138,7 @@ export function checkAssetFacts(facts: AssetFacts): CheckReport {
       ...(facts.requiredClips ?? REQUIRED_BY_CLASS[facts.class] ?? []),
       ...(facts.attackClip ? [facts.attackClip] : []),
     ];
-    for (const level of LEVELS) {
-      const clips = facts.lods[level]?.clips ?? [];
-      for (const clip of required) if (!clips.includes(clip)) errors.push(`Missing required clip "${clip}" in ${level.toUpperCase()} for ${facts.class}.`);
-    }
+    for (const clip of required) if (!lod0.clips.includes(clip)) errors.push(`Missing required clip "${clip}" in LOD0 for ${facts.class}.`);
     for (const clip of OPTIONAL_BY_CLASS[facts.class] ?? []) {
       if (!lod0.clips.includes(clip)) warnings.push(`Optional clip "${clip}" is missing for ${facts.class}.`);
     }
