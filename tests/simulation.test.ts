@@ -65,10 +65,11 @@ test('shield wall protection depends on frontage and cohesion', () => {
 });
 test('regiment movement follows hero while individual orders remain independent', () => {
   const w = createWorld(), hero = w.units.find(u => u.team === 0 && u.kind === 'hero')!;
-  Object.assign(hero, { x: 0, z: 0, facing: 0, goal: { x: 0, z: 0 }, order: 'hold' });
+  // Beside the starting army: troops walk at 2.4 m/s and a base is 280 m from the centre.
+  Object.assign(hero, { x: -190, z: 190, facing: 0, goal: { x: -190, z: 190 }, order: 'hold' });
   w.units = w.units.filter(u => u.team === 0);
   commandRegiment(w, 0, 0, 'follow'); for (let i = 0; i < 1800; i++) { stepRegiments(w, 0.05); stepCombat(w, 0.05); }
-  assert.ok(Math.hypot(w.regiments[0].anchor.x, w.regiments[0].anchor.z - 9) < 0.6);
+  assert.ok(Math.hypot(w.regiments[0].anchor.x + 190, w.regiments[0].anchor.z - 199) < 0.6);
   const troop = w.units.find(u => u.team === 0 && u.kind === 'footman')!;
   command(w, new Set([troop.id]), 'move', { x: 20, z: 20 }); stepRegiments(w, 0.1);
   assert.equal(troop.tactical, true); assert.equal(troop.goal.x, 20);
@@ -94,11 +95,11 @@ test('mana and cooldowns gate abilities, Rally restores cohesion', () => {
 });
 test('merchant blocks combat, allows trade, and heroes can leave the safe zone', () => {
   const w = createWorld(), hero = w.units.find(u => u.team === 0 && u.kind === 'hero')!, enemy = w.units.find(u => u.team === 1 && u.kind === 'hero')!;
-  hero.x = MAP.merchant.x; hero.z = MAP.merchant.z; hero.goal = { x: MAP.merchant.x, z: MAP.merchant.z + 20 }; hero.order = 'move';
+  hero.x = MAP.merchant.x; hero.z = MAP.merchant.z; hero.goal = { x: MAP.merchant.x, z: MAP.merchant.z + 40 }; hero.order = 'move';
   hero.hp = 300; enemy.x = 2; enemy.z = MAP.merchant.z;
   damageUnit(w, hero, enemy, 100); assert.equal(hero.hp, 300);
   const gold = w.players[0].gold; assert.equal(merchant(w, 'buy'), true); assert.equal(w.players[0].gold, gold - 90);
-  stepCombat(w, 3); assert.equal(inMerchantZone(hero, MAP), false);
+  stepCombat(w, 3); stepCombat(w, 3); assert.equal(inMerchantZone(hero, MAP), false);
 });
 test('crafting requires workshop, charges once, equips after five seconds', () => {
   const w = createWorld(), p = w.players[0]; p.wood = 100; p.ore = 100;
@@ -171,8 +172,8 @@ test('boss is present, uses damaging AOE and grants a substantial kill reward', 
 });
 test('adjacent corner routes go through the arena and never cross the ravines', () => {
   const a = { ...MAP.territories[0].base }, b = { ...MAP.territories[1].base }, path = routeOnMap(a, b, MAP);
-  assert.ok(path.length > 1); assert.equal(walkableOnMap({ x: -96, z: 0 }, MAP), false);
-  for (let i = 0; i < 4000 && Math.hypot(a.x - b.x, a.z - b.z) > 0.5; i++) { moveOnMapStatic(a, b, 0.1, MAP); assert.ok(walkableOnMap(a, MAP)); }
+  assert.ok(path.length > 1); assert.equal(walkableOnMap({ x: -240, z: 0 }, MAP), false);
+  for (let i = 0; i < 9000 && Math.hypot(a.x - b.x, a.z - b.z) > 0.5; i++) { moveOnMapStatic(a, b, 0.1, MAP); assert.ok(walkableOnMap(a, MAP)); }
   assert.ok(Math.hypot(a.x - b.x, a.z - b.z) < 0.5);
 });
 test('AI opening leaves two minutes to set up and troop duels are slower', () => {

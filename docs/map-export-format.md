@@ -4,7 +4,7 @@
 
 ## Conventions
 
-- Units are world units (to become metres). Axes: `x` and `z` are the ground plane; `y` is up (height).
+- Units are metres (one world unit is one metre). Axes: `x` and `z` are the ground plane; `y` is up (height).
 - All grids cover the square `[origin, origin + extent]` on both axes, `origin = -map.size.half`.
 - Grid cell `(column c, row r)` spans `x in [origin.x + c*cell, origin.x + (c+1)*cell]`, `z in [origin.z + r*cell, ...]`; its centre is `+ 0.5*cell`. Column index increases with +x, row index with +z. Row 0 is the minimum-z row.
 - Grids that are arrays of strings: `array[r]` is row `r`, `array[r][c]` is column `c`. Each array's length equals its `...Rows` and each string's length its `...Columns` (see `terrain.grid`).
