@@ -29,5 +29,5 @@ export type ServerMessage =
   | { type: 'delta'; seq: number; base: number; ack?: number; patch: Patch; fx: Effect[] }
   | { type: 'actionResult'; sequence: number; accepted: boolean }
   | { type: 'pong'; sent: number }
-  | { type: 'error'; message: string }
+  | { type: 'error'; message: string; code?: string; clientVersion?: number | null; serverVersion?: number }
   | { type: 'left' };

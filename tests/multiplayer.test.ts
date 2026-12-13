@@ -276,6 +276,9 @@ test('protocol version: matching clients connect, mismatched and version-less on
       peer.sendRaw({ ...entry, ...extra });
       const error = await peer.wait('error');
       assert.match(error.message, /out of date.*(Reload|update)/i, `${label} ${entry.type}`);
+      assert.equal(error.code, 'protocol-version', `${label} ${entry.type}`);
+      assert.equal(error.clientVersion, typeof (extra as { version?: unknown }).version === 'number' ? (extra as { version: number }).version : null, `${label} ${entry.type}`);
+      assert.equal(error.serverVersion, PROTOCOL_VERSION, `${label} ${entry.type}`);
     }
     assert.equal(peer.messages.filter(message => message.type === 'welcome' || message.type === 'lobby').length, 0);
   }
