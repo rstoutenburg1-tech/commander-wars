@@ -1,5 +1,5 @@
 import { applyAction, type MatchSettings, type Effect, type World, type GameAction } from '../game/core';
-import type { ClientMessage, LobbyState, ServerMessage } from './protocol';
+import { PROTOCOL_VERSION, type ClientMessage, type LobbyState, type ServerMessage } from './protocol';
 import { effectIdentity, SnapshotPlayback } from './playback';
 import { SnapshotDecoder } from './delta';
 import { MovementPredictor } from './prediction';
@@ -126,9 +126,9 @@ export class NetworkClient {
       if (this.socket !== socket || this.intentionalClose) return;
       const options = this.connectOptions!;
       const message: ClientMessage = resume || options.mode === 'resume'
-        ? { type: 'resume', code: this.code, token: this.token }
-        : options.mode === 'host' ? { type: 'create', name: options.name, settings: options.settings }
-        : { type: 'join', name: options.name, code: this.code };
+        ? { type: 'resume', version: PROTOCOL_VERSION, code: this.code, token: this.token }
+        : options.mode === 'host' ? { type: 'create', version: PROTOCOL_VERSION, name: options.name, settings: options.settings }
+        : { type: 'join', version: PROTOCOL_VERSION, name: options.name, code: this.code };
       socket.send(JSON.stringify(message));
     });
     socket.addEventListener('message', event => {

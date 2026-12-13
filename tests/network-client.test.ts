@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { NetworkClient, reconcileEffects, websocketUrl } from '../src/network/client';
 import { createWorld, defaultSettings, applyAction, type World, step } from '../src/game/core';
-import type { LobbyState, ServerMessage } from '../src/network/protocol';
+import { PROTOCOL_VERSION, type LobbyState, type ServerMessage } from '../src/network/protocol';
 
 test('public lobby endpoints use secure sockets and preserve custom server paths', () => {
   assert.equal(websocketUrl(undefined, 'https://game.example/play?room=ABC'), 'wss://game.example/ws');
@@ -100,7 +100,7 @@ test('resume restores the same world and seat without opening a second match or 
   try {
     client.connect({ mode: 'join', name: 'Friend', code: 'ABC123' });
     const first = FakeSocket.instances.at(-1)!;
-    first.open(); assert.deepEqual(JSON.parse(first.sent[0]), { type: 'join', name: 'Friend', code: 'ABC123' });
+    first.open(); assert.deepEqual(JSON.parse(first.sent[0]), { type: 'join', version: PROTOCOL_VERSION, name: 'Friend', code: 'ABC123' });
     first.receive({ type: 'welcome', id: 'friend', token: 'reservation', seat: 2, lobby });
     assert.equal(client.status, 'connected');
     assert.equal(NetworkClient.savedSession()?.token, 'reservation');
@@ -113,7 +113,7 @@ test('resume restores the same world and seat without opening a second match or 
     assert.equal(client.sendAction({ type: 'upgradeStructure', id: -1 }), false);
     client.reconnect();
     const resumed = FakeSocket.instances.at(-1)!;
-    resumed.open(); assert.deepEqual(JSON.parse(resumed.sent[0]), { type: 'resume', code: 'ABC123', token: 'reservation' });
+    resumed.open(); assert.deepEqual(JSON.parse(resumed.sent[0]), { type: 'resume', version: PROTOCOL_VERSION, code: 'ABC123', token: 'reservation' });
     resumed.receive({ type: 'welcome', id: 'friend', token: 'reservation', seat: 2, lobby });
     const next = createWorld(); next.time = 100; next.players[2].gold = 123;
     resumed.receive({ type: 'start', world: next, seat: 2 });

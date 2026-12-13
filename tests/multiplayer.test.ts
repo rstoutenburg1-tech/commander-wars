@@ -9,7 +9,7 @@ import { gunzipSync } from 'node:zlib';
 import { WebSocket } from 'ws';
 import { createGameServer, type GameServerOptions } from '../server/index.ts';
 import { defaultSettings } from '../src/game/core';
-import type { ClientMessage, ServerMessage } from '../src/network/protocol.ts';
+import { PROTOCOL_VERSION, type ClientMessage, type ServerMessage } from '../src/network/protocol.ts';
 import { SnapshotDecoder, quantize } from '../src/network/delta.ts';
 import { BALANCES, registerBalance, type Balance } from '../src/game/balance';
 
@@ -31,7 +31,12 @@ class Peer {
     const index = this.waiters.findIndex(waiter => waiter.test(message));
     if (index >= 0) this.waiters.splice(index, 1)[0].resolve(message); else this.messages.push(message);
   }); }
-  send(message: ClientMessage | object) { this.socket.send(JSON.stringify(message)); }
+  /** Lobby-entry messages get the current protocol version unless the test sets its own (or sendRaw). */
+  send(message: Omit<ClientMessage, 'version'> & { version?: number } | object) {
+    const entry = ['create', 'join', 'resume'].includes((message as { type?: string }).type ?? '');
+    this.socket.send(JSON.stringify(entry ? { version: PROTOCOL_VERSION, ...message } : message));
+  }
+  sendRaw(message: object) { this.socket.send(JSON.stringify(message)); }
   async wait<T extends ServerMessage['type']>(type: T, check: (message: Extract<ServerMessage, { type: T }>) => boolean = () => true): Promise<Extract<ServerMessage, { type: T }>> {
     const matches = (message: ServerMessage) => message.type === type && check(message as Extract<ServerMessage, { type: T }>);
     const index = this.messages.findIndex(matches);
@@ -259,4 +264,20 @@ test('after one full snapshot the server streams small deltas at 20 Hz and resen
   guest.messages.length = 0; raw.length = 0; guest.send({ type: 'resync' });
   await guest.wait('snapshot'); await guest.wait('snapshot');
   assert.ok(raw.some(message => message.type === 'snapshot'), 'resync answers with a full world');
+});
+
+test('protocol version: matching clients connect, mismatched and version-less ones are refused before any lobby traffic', async t => {
+  const { server, open } = await fixture(t), host = await open();
+  host.send({ type: 'create', name: 'Host', settings: twoHumans() }); const welcome = await host.wait('welcome');
+  assert.equal(welcome.lobby.members.length, 1);
+  for (const [label, extra] of [['older', { version: PROTOCOL_VERSION - 1 }], ['newer', { version: PROTOCOL_VERSION + 1 }], ['non-numeric', { version: 'one' }], ['missing', {}]] as const) {
+    const peer = await open();
+    for (const entry of [{ type: 'create', name: 'X' }, { type: 'join', name: 'X', code: welcome.lobby.code }, { type: 'resume', code: welcome.lobby.code, token: welcome.token }]) {
+      peer.sendRaw({ ...entry, ...extra });
+      const error = await peer.wait('error');
+      assert.match(error.message, /out of date.*(Reload|update)/i, `${label} ${entry.type}`);
+    }
+    assert.equal(peer.messages.filter(message => message.type === 'welcome' || message.type === 'lobby').length, 0);
+  }
+  assert.equal(server.rooms.rooms.size, 1);
 });

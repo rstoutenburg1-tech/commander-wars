@@ -1,14 +1,16 @@
 import type { MatchSettings, Effect, GameAction } from '../game/core';
 import type { Patch, WorldSnapshot } from './delta';
+/** Bump on any wire-incompatible change. Every client sends it with create/join/resume; the server refuses a different or missing value. */
+export const PROTOCOL_VERSION = 1;
 export interface LobbyMember { id: string; seat: number; name: string; ready: boolean; connected: boolean }
 export interface LobbyState {
   code: string; hostId: string; phase: 'lobby' | 'playing' | 'finished';
   settings: MatchSettings; members: LobbyMember[]; revision: number;
 }
 export type ClientMessage =
-  | { type: 'create'; name: string; settings?: MatchSettings }
-  | { type: 'join'; code: string; name: string }
-  | { type: 'resume'; code: string; token: string }
+  | { type: 'create'; version: number; name: string; settings?: MatchSettings }
+  | { type: 'join'; version: number; code: string; name: string }
+  | { type: 'resume'; version: number; code: string; token: string }
   | { type: 'configure'; settings: MatchSettings }
   | { type: 'team'; alliance: number }
   | { type: 'ready'; ready: boolean }
