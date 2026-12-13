@@ -12,7 +12,37 @@ import { setOrderTargetFlash, setSelectionEmissive, setSelectionLift } from '../
 import { createAssetBuilding, createAssetGate, createAssetTroop, createBoss, createCavalry } from '../src/view/cartoon-models';
 import { collectMeshCandidates, collectVisiblePickableMeshes } from '../src/view/picking';
 import { MAPS } from '../src/game/maps';
-import { animationBlendDuration, animationClip, assetForStructure, assetForKeep, assetForKind, characterPropNodes, GATE_ASSETS, horseAnimationClip, HORSE_MODEL_SCALE, HORSE_YAW_CORRECTION, locomotionCyclePhaseRate, locomotionReferenceSpeed, locomotionTimeScale, QUALITY, selectLocomotionGait, smoothObservedSpeed, teamColour } from '../src/view/graphics';
+import { teamHex } from '../src/view/team-palette';
+import { advanceLargeBattleGrade, animationBlendDuration, animationClip, assetForKeep, assetForKind, assetForStructure, benchArmyFillPlan, benchFightCentroid, cameraPointInFrustum, characterPropNodes, GATE_ASSETS, gradeState, HORSE_MODEL_SCALE, HORSE_YAW_CORRECTION, horseAnimationClip, landSmokePositions, largeBattleActive, lateAfternoonKeyPosition, locomotionCyclePhaseRate, locomotionReferenceSpeed, locomotionTimeScale, matchStartExposure, matchStartHazeOpacity, meleeAnimationTimeAt, meleeAnimationTiming, meleeAttackTimeAt, mixerStep, QUALITY, resolveInitialQuality, selectLocomotionGait, shadowPolicyForQuality, smoothObservedSpeed, teamColour } from '../src/view/graphics';
+
+test('mixer step advances the first frame at zero delta and stamps the current time', () => {
+  assert.deepEqual(mixerStep(undefined, 2.5, 1 / 60), { update: true, delta: 0, stamp: 2.5 });
+});
+
+test('mixer step advances by elapsed time after the interval', () => {
+  assert.deepEqual(mixerStep(1, 1.0625, 0.05), { update: true, delta: 0.0625, stamp: 1.0625 });
+});
+
+test('mixer step retains its timestamp when the interval has not elapsed', () => {
+  assert.deepEqual(mixerStep(1, 1.015625, 0.02), { update: false, delta: 0.015625, stamp: 1 });
+});
+
+test('mixer step clamps elapsed deltas to the maximum', () => {
+  assert.deepEqual(mixerStep(1, 1.5, 1 / 60), { update: true, delta: 0.1, stamp: 1.5 });
+});
+
+test('mixer step advances through a sequence that starts without a timestamp', () => {
+  let last: number | undefined;
+  const steps = [0, 0.01, 0.02, 0.03].map(now => {
+    const step = mixerStep(last, now, 0.015);
+    last = step.stamp;
+    return step;
+  });
+
+  assert.deepEqual(steps.map(step => step.update), [true, false, true, false]);
+  assert.equal(steps.filter(step => step.update).length, 2);
+  assert.equal(last, 0.02);
+});
 
 test('every gameplay kind has an explicit runtime asset mapping', () => {
   const kinds: Kind[] = ['hero', 'footman', 'archer', 'musketeer', 'knight', 'base', 'boss', 'gate'];
@@ -91,9 +121,9 @@ test('level-three tier flags rest on measured building or tower roofs', () => {
     const choice = kind === 'base' ? assetForKeep(3, claimedTerritory) : assetForStructure(kind, 3), scale = kind === 'base' ? 4.5 : 4.4;
     const visual = createAssetBuilding(assets, choice.asset, 0, scale, choice.props);
     visual.updateMatrixWorld(true);
-    const flags: THREE.Mesh[] = [], towers: THREE.Object3D[] = [];
+    const flags: THREE.Object3D[] = [], towers: THREE.Object3D[] = [];
     visual.traverse(object => {
-      if (object instanceof THREE.Mesh && object.userData.ownedGeometry) flags.push(object);
+      if (object.userData.tierFlag === true) flags.push(object);
       else if (object.userData.tierTower === true) towers.push(object);
     });
     assert.equal(flags.length, 2, `${kind}: expected one flag for each side`);
@@ -106,12 +136,19 @@ test('level-three tier flags rest on measured building or tower roofs', () => {
       const supportIndex = towers.length
         ? towers.reduce((best, tower, index) => Math.abs(tower.position.x - flag.position.x) < Math.abs(towers[best].position.x - flag.position.x) ? index : best, 0)
         : 0;
-      const flagBottom = flag.position.y - flagHeight / 2;
+      const flagBottom = flag.position.y;
       assert.ok(Math.abs(flagBottom - supportTops[supportIndex]) <= 0.05, `${kind}: flag bottom ${flagBottom} does not meet support top ${supportTops[supportIndex]}`);
       if (towers.length) assert.ok(Math.abs(towers[supportIndex].position.x - flag.position.x) <= 0.05, `${kind}: flag is not over its tower`);
     }
-    const footprintHeight = new THREE.Box3().setFromObject(visual).getSize(new THREE.Vector3()).y / scale;
+    // A Keep also flies its heraldic banner on top (art bible §3); measure tier flags without it.
+    const keepBanners = visual.children.filter(child => child.name === 'heraldic_banner' && child.userData.tierFlag !== true);
+    assert.equal(keepBanners.length, kind === 'base' ? 1 : 0, `${kind}: Keep banner count`);
+    for (const banner of keepBanners) banner.visible = false;
+    const footprint = new THREE.Box3();
+    visual.traverseVisible(object => { if (object instanceof THREE.Mesh) footprint.expandByObject(object); });
+    const footprintHeight = footprint.getSize(new THREE.Vector3()).y / scale;
     assert.ok(footprintHeight <= Math.max(...supportTops) + flagHeight + 0.05, `${kind}: flag extends beyond its support`);
+    for (const banner of keepBanners) assert.ok(banner.position.y >= Math.max(...supportTops) * 0.95, `${kind}: Keep banner sits on the roof`);
   };
 
   for (const kind of kinds) verify(kind);
@@ -121,7 +158,7 @@ test('level-three tier flags rest on measured building or tower roofs', () => {
 test('a claimed Keep uses the level-zero ruined tower visual without tier flags', () => {
   const choice = assetForKeep(0, true);
   assert.equal(choice.asset, 'building_tower_A');
-  assert.deepEqual(choice.props, []);
+  assert.deepEqual(choice.props, ['heraldic_banner']);
 });
 
 test('tier flag roof measurement leaves the shared asset matrices and geometry untouched', () => {
@@ -132,10 +169,10 @@ test('tier flag roof measurement leaves the shared asset matrices and geometry u
   const matrix = [...source.matrix.elements], matrixWorld = [...source.matrixWorld.elements];
   const assets = { buildings: { building_mine: source }, teamUvRegions: {} } as never;
   const visual = createAssetBuilding(assets, 'building_mine', 0, 4.4, ['tier_flags']);
-  const flags: THREE.Mesh[] = [];
-  visual.traverse(object => { if (object instanceof THREE.Mesh && object.name === 'tier_flag') flags.push(object); });
+  const flags: THREE.Object3D[] = [];
+  visual.traverse(object => { if (object.userData.tierFlag === true) flags.push(object); });
   assert.equal(flags.length, 2);
-  assert.ok(flags.every(flag => Math.abs(flag.position.y - 0.45 - 1.1) < 0.05), 'flags should use the cloned roof height in unscaled local space');
+  assert.ok(flags.every(flag => Math.abs(flag.position.y - 1.1) < 0.05), 'banner pole bottoms should use the cloned roof height in unscaled local space');
   assert.deepEqual(source.matrix.elements, matrix);
   assert.deepEqual(source.matrixWorld.elements, matrixWorld);
   assert.equal(geometry.boundingBox, null, 'measuring the clone must not cache bounds on shared geometry');
@@ -229,6 +266,42 @@ test('animation state selection prioritizes death, hit, attack, movement, then i
   assert.equal(animationClip({ moving: false, attacking: false, attackKind: undefined, hit: false, dead: false, combatStyle: 'melee' }), 'Idle');
 });
 
+test('melee clips contact on the footman, knight, hero, and Golem hit frames and recover within their windows', () => {
+  const cases = [
+    { kind: 'footman' as const, clip: '1H_Melee_Attack_Chop', contact: 20 / 30, hitFrame: 0.2, duration: 0.4 },
+    { kind: 'knight' as const, clip: '2H_Melee_Attack_Slice', contact: 12 / 30, hitFrame: 0.2, duration: 0.4 },
+    { kind: 'hero' as const, clip: '1H_Melee_Attack_Chop', contact: 20 / 30, hitFrame: 0.2, duration: 0.4 },
+    { kind: 'boss' as const, clip: '2H_Melee_Attack_Slice', contact: 12 / 30, hitFrame: 0.3, duration: 0.6 },
+  ];
+
+  for (const expected of cases) {
+    const timing = meleeAnimationTiming(expected.kind);
+    assert.equal(timing.clip, expected.clip, expected.kind);
+    assert.equal(timing.clipContactTime, expected.contact, expected.kind);
+    assert.equal(timing.hitFrame, expected.hitFrame, expected.kind);
+    assert.equal(timing.attackDuration, expected.duration, expected.kind);
+    assert.ok(Math.abs(meleeAnimationTimeAt(timing.hitFrame, timing) - expected.contact) < 1e-9, `${expected.kind} contact must align with hitFrame`);
+    assert.ok(timing.recoveryEndTime < timing.attackDuration, `${expected.kind} recovery must finish before blending back`);
+    assert.ok(Math.abs(meleeAnimationTimeAt(timing.recoveryEndTime, timing) - timing.clipDuration) < 1e-9, `${expected.kind} follow-through must complete`);
+  }
+});
+
+test('melee hit-stop holds contact for two frames and catches up over the next two', () => {
+  const timing = meleeAnimationTiming('footman');
+  const contact = timing.hitFrame;
+  const frame = 1 / 30;
+  const pose = timing.clipContactTime;
+  assert.equal(meleeAnimationTimeAt(contact, timing), pose);
+  assert.equal(meleeAttackTimeAt(contact + frame, timing), contact);
+  assert.equal(meleeAttackTimeAt(contact + 2 * frame, timing), contact);
+  assert.ok(Math.abs(meleeAttackTimeAt(contact + 3 * frame, timing) - (contact + 2 * frame)) < 1e-9);
+  assert.ok(Math.abs(meleeAttackTimeAt(contact + 4 * frame, timing) - (contact + 4 * frame)) < 1e-9);
+  assert.equal(meleeAnimationTimeAt(contact + frame, timing), pose);
+  assert.equal(meleeAnimationTimeAt(contact + 2 * frame, timing), pose);
+  assert.ok(meleeAnimationTimeAt(contact + 3 * frame, timing) > pose);
+  assert.ok(Math.abs(meleeAnimationTimeAt(contact + 4 * frame, timing) - (pose + timing.recoveryTimeScale * 4 * frame)) < 1e-9);
+});
+
 test('horse animation selection follows cavalry state and speed', () => {
   assert.equal(horseAnimationClip({ moving: false, speed: 0, attacking: false, hit: false, dead: false }), 'Idle');
   assert.equal(horseAnimationClip({ moving: true, speed: 3, attacking: false, hit: false, dead: false }), 'Walk');
@@ -304,10 +377,117 @@ test('quality table encodes the three requested rendering budgets', () => {
   assert.equal(QUALITY.medium.shadowMap, 1024);
   assert.equal(QUALITY.high.shadowMap, 2048);
   assert.ok(QUALITY.high.pixelRatio <= 1.5);
+  assert.equal(QUALITY.low.smokeCards, 16);
+  assert.equal(QUALITY.medium.smokeCards, 32);
+  assert.equal(QUALITY.high.smokeCards, 64);
+  assert.deepEqual(QUALITY.low.post, { vignette: false, bloom: false });
+  assert.deepEqual(QUALITY.medium.post, { vignette: true, bloom: false });
+  assert.deepEqual(QUALITY.high.post, { vignette: true, bloom: true });
 });
 
-test('team recolour uses the authoritative team colour exactly', () => {
-  TEAMS.forEach((team, index) => assert.equal(teamColour(index), team.color));
+test('cast-shadow policy keeps unit shadows High-only and reserves Medium shadows for environment', () => {
+  assert.deepEqual(shadowPolicyForQuality('low', 'unit'), { castShadow: false, receiveShadow: false });
+  assert.deepEqual(shadowPolicyForQuality('medium', 'unit'), { castShadow: false, receiveShadow: true });
+  assert.deepEqual(shadowPolicyForQuality('high', 'unit'), { castShadow: true, receiveShadow: true });
+  assert.deepEqual(shadowPolicyForQuality('medium', 'structure'), { castShadow: true, receiveShadow: true });
+  assert.deepEqual(shadowPolicyForQuality('medium', 'environment'), { castShadow: true, receiveShadow: true });
+  assert.deepEqual(shadowPolicyForQuality('medium', 'ground'), { castShadow: false, receiveShadow: true });
+  assert.deepEqual(shadowPolicyForQuality('medium', 'other'), { castShadow: false, receiveShadow: false });
+});
+
+test('match exposure ramps from ten percent under to neutral over three seconds', () => {
+  assert.equal(matchStartExposure(0), 0.9);
+  assert.ok(Math.abs(matchStartExposure(1.5) - 0.95) < 1e-12);
+  assert.equal(matchStartExposure(3), 1);
+  assert.equal(matchStartExposure(30), 1);
+  assert.equal(matchStartExposure(-1), 0.9);
+  assert.equal(matchStartHazeOpacity(0), 0.6);
+  assert.ok(Math.abs(matchStartHazeOpacity(1.5) - 0.425) < 1e-12);
+  assert.equal(matchStartHazeOpacity(3), 0.25);
+});
+
+test('large-battle grade uses the 40-fighting-unit threshold and eases both ways', () => {
+  assert.equal(largeBattleActive(39), false);
+  assert.equal(largeBattleActive(40), true);
+  assert.equal(largeBattleActive(80), true);
+  assert.equal(advanceLargeBattleGrade(0, 40, 1), 0.5);
+  assert.equal(advanceLargeBattleGrade(0.5, 39, 1), 0);
+  assert.deepEqual(gradeState(0), { exposure: 1, contrast: 1.03, saturation: 1 });
+  assert.deepEqual(gradeState(1), { exposure: 1, contrast: 1.05, saturation: 0.95 });
+});
+
+test('full-army bench layout fills each team cap with all troop kinds around one arena', () => {
+  const center = { x: 12, z: -8 };
+  const layout = benchArmyFillPlan([0, 1, 2, 3], 40, ['footman', 'archer', 'musketeer', 'knight'], center);
+  assert.equal(layout.troops.length, 160);
+  assert.equal(layout.heroes.length, 4);
+  for (const team of [0, 1, 2, 3]) {
+    const troops = layout.troops.filter(unit => unit.team === team);
+    assert.equal(troops.length, 40);
+    for (const kind of ['footman', 'archer', 'musketeer', 'knight']) {
+      assert.equal(troops.filter(unit => unit.kind === kind).length, 10);
+    }
+    assert.equal(layout.heroes.filter(hero => hero.team === team).length, 1);
+  }
+  for (const unit of [...layout.troops, ...layout.heroes]) {
+    assert.ok(Math.hypot(unit.x - center.x, unit.z - center.z) < 10, 'every army should fit in the central camera view');
+    assert.ok(Number.isFinite(unit.facing));
+  }
+});
+
+test('full-army bench camera follows the fight centroid and ignores invalid positions', () => {
+  assert.deepEqual(benchFightCentroid([{ x: -4, z: 2 }, { x: 8, z: 6 }, { x: Number.NaN, z: 3 }], { x: 20, z: 30 }), { x: 2, z: 4 });
+  assert.deepEqual(benchFightCentroid([], { x: 20, z: 30 }), { x: 20, z: 30 });
+});
+
+test('full-army bench zoom frames the arena and its reset radius at 1920 by 1080', () => {
+  const center = { x: 12, z: -8 }, zoom = 84, tilt = 55 * Math.PI / 180;
+  const camera = new THREE.PerspectiveCamera(40, 1920 / 1080, 1, 1000);
+  const distance = zoom / (2 * Math.tan(20 * Math.PI / 180));
+  camera.position.set(center.x, distance * Math.sin(tilt), center.z + distance * Math.cos(tilt));
+  camera.lookAt(new THREE.Vector3(center.x, 0, center.z)); camera.updateMatrixWorld();
+  const points = Array.from({ length: 8 }, (_, index) => ({
+    x: center.x + Math.cos(index * Math.PI / 4) * 18,
+    z: center.z + Math.sin(index * Math.PI / 4) * 18,
+  }));
+  for (const point of points) {
+    const projected = new THREE.Vector3(point.x, 1, point.z).project(camera);
+    assert.ok(cameraPointInFrustum(projected.x, projected.y, projected.z), `point at ${point.x.toFixed(1)},${point.z.toFixed(1)} should remain in view`);
+  }
+});
+
+test('explicit session quality overrides the saved quality selected by the HUD', () => {
+  assert.equal(resolveInitialQuality('high', 'low'), 'high');
+  assert.equal(resolveInitialQuality(undefined, 'medium'), 'medium');
+});
+
+test('camera-frustum helper excludes projected points behind the camera and beyond any clip plane', () => {
+  assert.equal(cameraPointInFrustum(0, 0, 0), true);
+  assert.equal(cameraPointInFrustum(-1, 1, -1), true);
+  assert.equal(cameraPointInFrustum(1.01, 0, 0), false);
+  assert.equal(cameraPointInFrustum(0, -1.01, 0), false);
+  assert.equal(cameraPointInFrustum(0, 0, 1.01), false);
+  assert.equal(cameraPointInFrustum(0, 0, Number.NaN), false);
+});
+
+test('late-afternoon key position has a 30 to 35 degree south-west elevation', () => {
+  const focus = { x: 12, z: -8 };
+  const light = lateAfternoonKeyPosition(focus);
+  assert.ok(light.x < focus.x, 'key should come from the west');
+  assert.ok(light.z > focus.z, 'key should come from the south');
+  const elevation = Math.atan2(light.y, Math.hypot(light.x - focus.x, light.z - focus.z)) * 180 / Math.PI;
+  assert.ok(elevation >= 30 && elevation <= 35, `expected a low sun, got ${elevation.toFixed(1)} degrees`);
+});
+
+test('land smoke selection rejects water positions, removes duplicates, and honors its cap', () => {
+  const candidates = [{ x: 0, z: 0 }, { x: 0.4, z: 0.3 }, { x: 8, z: 0 }, { x: 16, z: 0 }];
+  const land = landSmokePositions(candidates, point => point.x !== 8, 2);
+  assert.deepEqual(land, [{ x: 0, z: 0 }, { x: 16, z: 0 }]);
+  assert.deepEqual(landSmokePositions([{ x: 8, z: 0 }, { x: 7, z: 0 }], point => point.x < 10, 2, 2), [{ x: 7, z: 0 }]);
+});
+
+test('team recolour uses the view palette', () => {
+  TEAMS.forEach((_, index) => assert.equal(teamColour(index), teamHex(index)));
 });
 
 test('generated manifest points only at existing runtime files and credits cover used packs', () => {

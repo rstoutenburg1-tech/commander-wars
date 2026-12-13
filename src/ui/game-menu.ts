@@ -8,6 +8,7 @@ const TABS: [MenuTab, string][] = [['controls', 'Controls'], ['tips', 'Tips'], [
 const QUALITY_KEY = 'commander-wars.quality';
 const HINT_KEY = 'commander-wars.f10-hint-dismissed';
 export const DAMAGE_NUMBERS_KEY = 'commander-wars.damage-numbers';
+export const SCREEN_SHAKE_KEY = 'commander-wars.screen-shake';
 
 export type DamageNumbersStorage = Pick<Storage, 'getItem' | 'setItem'>;
 
@@ -25,6 +26,18 @@ function browserStorage(): DamageNumbersStorage | undefined {
 
 export function savedDamageNumbers(): boolean {
   return readDamageNumbersPreference(browserStorage());
+}
+
+export function readScreenShakePreference(storage: Pick<DamageNumbersStorage, 'getItem'> | undefined): boolean {
+  try { return storage?.getItem(SCREEN_SHAKE_KEY) !== '0'; } catch { return true; }
+}
+
+export function saveScreenShakePreference(enabled: boolean, storage: Pick<DamageNumbersStorage, 'setItem'> | undefined = browserStorage()): void {
+  try { storage?.setItem(SCREEN_SHAKE_KEY, enabled ? '1' : '0'); } catch { /* The current match setting still works. */ }
+}
+
+export function savedScreenShake(): boolean {
+  return readScreenShakePreference(browserStorage());
 }
 
 export function savedQuality(): Quality {
@@ -72,6 +85,7 @@ export function gameplayTips(balance: Balance) {
 
 export interface GameMenuHooks {
   balance: Balance;
+  teamColor: string;
   /** Practice matches only. */
   canPause: boolean;
   isPaused(): boolean;
@@ -80,6 +94,8 @@ export interface GameMenuHooks {
   setQuality(q: Quality): void;
   damageNumbersEnabled(): boolean;
   setDamageNumbersEnabled(enabled: boolean): void;
+  screenShakeEnabled(): boolean;
+  setScreenShakeEnabled(enabled: boolean): void;
   /** Fill the Match tab (scores, log, developer controls). */
   renderMatch(body: HTMLElement): void;
   /** Called as the menu opens or closes. */
@@ -96,19 +112,27 @@ export class GameMenu {
 
   constructor(parent: HTMLElement, hintParent: HTMLElement, private hooks: GameMenuHooks) {
     this.root.id = 'game-menu'; this.root.hidden = true;
+    this.root.dataset.graphicsQuality = savedQuality();
     this.root.setAttribute('role', 'dialog'); this.root.setAttribute('aria-modal', 'true'); this.root.setAttribute('aria-label', 'Game menu');
-    this.root.innerHTML = `<div class="menu-card theme-frame"><span class="theme-frame__fitting theme-frame__fitting--tl" aria-hidden="true"></span><span class="theme-frame__fitting theme-frame__fitting--tr" aria-hidden="true"></span><span class="theme-frame__fitting theme-frame__fitting--bl" aria-hidden="true"></span><span class="theme-frame__fitting theme-frame__fitting--br" aria-hidden="true"></span><div class="menu-card-inner theme-timber"><header><strong>Menu</strong><nav>${TABS.map(([id, label]) => `<button type="button" data-menu-tab="${id}">${label}</button>`).join('')}</nav></header><section class="menu-body"></section><footer>${hooks.canPause ? '<button type="button" data-menu="pause"></button>' : ''}<button type="button" data-menu="leave">Leave match</button><button type="button" data-menu="close" class="primary">Return to game <kbd>F10</kbd></button></footer></div></div>`;
+    this.root.innerHTML = `<div class="menu-card theme-frame"><span class="theme-frame__fitting theme-frame__fitting--tl" aria-hidden="true"></span><span class="theme-frame__fitting theme-frame__fitting--tr" aria-hidden="true"></span><span class="theme-frame__fitting theme-frame__fitting--bl" aria-hidden="true"></span><span class="theme-frame__fitting theme-frame__fitting--br" aria-hidden="true"></span><div class="menu-card-inner theme-steel"><div class="menu-leather-header theme-leather" aria-hidden="true"><span class="menu-header-jewel"></span></div><header><strong>Menu</strong><nav>${TABS.map(([id, label]) => `<button type="button" data-menu-tab="${id}">${label}</button>`).join('')}</nav></header><section class="menu-body"></section><footer>${hooks.canPause ? '<button type="button" data-menu="pause"></button>' : ''}<button type="button" data-menu="leave">Leave match</button><button type="button" data-menu="close" class="primary">Return to game <kbd>F10</kbd></button></footer></div></div>`;
+    this.root.querySelector<HTMLElement>('.menu-header-jewel')!.style.backgroundColor = hooks.teamColor;
     this.body = this.root.querySelector('.menu-body')!;
     parent.append(this.root);
     this.root.addEventListener('click', e => {
       if (e.target === this.root) { this.close(); return; }
-      const b = (e.target as Element).closest<HTMLElement>('[data-menu],[data-menu-tab],[data-quality],[data-damage-numbers]'); if (!b) return;
+      const b = (e.target as Element).closest<HTMLElement>('[data-menu],[data-menu-tab],[data-quality],[data-damage-numbers],[data-screen-shake]'); if (!b) return;
       if (b.dataset.menuTab) { this.tab = b.dataset.menuTab as MenuTab; this.render(); }
-      if (b.dataset.quality) { localStorage.setItem(QUALITY_KEY, b.dataset.quality); hooks.setQuality(b.dataset.quality as Quality); this.render(); }
+      if (b.dataset.quality) { localStorage.setItem(QUALITY_KEY, b.dataset.quality); this.root.dataset.graphicsQuality = b.dataset.quality; hooks.setQuality(b.dataset.quality as Quality); this.render(); }
       if (b.dataset.damageNumbers !== undefined) {
         const enabled = (b as HTMLInputElement).checked;
         saveDamageNumbersPreference(enabled);
         hooks.setDamageNumbersEnabled(enabled);
+        this.update();
+      }
+      if (b.dataset.screenShake !== undefined) {
+        const enabled = (b as HTMLInputElement).checked;
+        saveScreenShakePreference(enabled);
+        hooks.setScreenShakeEnabled(enabled);
         this.update();
       }
       if (b.dataset.menu === 'close') this.close();
@@ -146,7 +170,7 @@ export class GameMenu {
     const quality = savedQuality();
     this.body.innerHTML = this.tab === 'controls' ? `<table class="controls-table">${CONTROLS.map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join('')}</table>`
       : this.tab === 'tips' ? `<ul class="tips">${gameplayTips(this.hooks.balance).map(t => `<li>${t}</li>`).join('')}</ul>`
-      : this.tab === 'graphics' ? `<h2>Graphics quality</h2><div class="quality-options">${(['low', 'medium', 'high'] as const).map(q => `<button type="button" data-quality="${q}" class="${q === quality ? 'active' : ''}" aria-pressed="${q === quality}"><strong>${q[0].toUpperCase()}${q.slice(1)}</strong><small>${q === 'low' ? '0.75× resolution, blob shadows and fewer particles' : q === 'medium' ? '1× resolution, 1024px sun shadows' : 'Up to 1.5× resolution, 2048px shadows and full detail'}</small></button>`).join('')}</div><label class="damage-numbers-option"><input type="checkbox" data-damage-numbers aria-label="Damage numbers"><span><strong>Damage numbers</strong><small>Show damage above units. Saved on this computer.</small></span></label><p>Credits: <a href="/models/asset-credits.md" target="_blank" rel="noreferrer">KayKit + Quaternius CC0 asset credits</a></p>`
+      : this.tab === 'graphics' ? `<h2>Graphics quality</h2><div class="quality-options">${(['low', 'medium', 'high'] as const).map(q => `<button type="button" data-quality="${q}" class="${q === quality ? 'active' : ''}" aria-pressed="${q === quality}"><strong>${q[0].toUpperCase()}${q.slice(1)}</strong><small>${q === 'low' ? '0.75× resolution, blob shadows and fewer particles' : q === 'medium' ? '1× resolution, 1024px sun shadows' : 'Up to 1.5× resolution, 2048px shadows and full detail'}</small></button>`).join('')}</div><label class="damage-numbers-option"><input type="checkbox" data-damage-numbers aria-label="Damage numbers"><span><strong>Damage numbers</strong><small>Show damage above units. Saved on this computer.</small></span></label><label class="damage-numbers-option"><input type="checkbox" data-screen-shake aria-label="Screen shake"><span><strong>Screen shake</strong><small>Show impact shake for major collapses. Saved on this computer.</small></span></label><p>Credits: <a href="/models/asset-credits.md" target="_blank" rel="noreferrer">KayKit + Quaternius CC0 asset credits</a></p>`
       : '<div id="menu-match"></div>';
     if (this.tab === 'match') this.hooks.renderMatch(this.body.querySelector('#menu-match')!);
     this.update();
@@ -160,6 +184,8 @@ export class GameMenu {
     leave.textContent = this.confirmLeave ? 'Really leave? Click again' : 'Leave match'; leave.classList.toggle('danger', this.confirmLeave);
     const damageNumbers = this.body.querySelector<HTMLInputElement>('[data-damage-numbers]');
     if (damageNumbers) damageNumbers.checked = this.hooks.damageNumbersEnabled();
+    const screenShake = this.body.querySelector<HTMLInputElement>('[data-screen-shake]');
+    if (screenShake) screenShake.checked = this.hooks.screenShakeEnabled();
     const match = this.body.querySelector<HTMLElement>('#menu-match'); if (match) this.hooks.renderMatch(match);
   }
 }

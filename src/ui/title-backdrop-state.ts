@@ -7,8 +7,8 @@ export function titleBackdropOrbitAngle(elapsedSeconds: number, periodSeconds = 
 export type TitleBackdropLifecycle = 'idle' | 'running' | 'paused' | 'disposed';
 export type TitleBackdropLifecycleEvent = 'start' | 'pause' | 'resume' | 'dispose';
 
-export function chooseTitleBackdrop(webglAvailable: boolean, assetsLoaded: boolean): 'live' | 'image' {
-  return webglAvailable && assetsLoaded ? 'live' : 'image';
+export function chooseTitleBackdrop(webglAvailable: boolean): 'live' | 'image' {
+  return webglAvailable ? 'live' : 'image';
 }
 
 /** Idempotent transitions let visibility changes and teardown race safely. */

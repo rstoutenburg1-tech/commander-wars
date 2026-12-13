@@ -1,0 +1,16 @@
+{
+  "entity": "great_axe",
+  "class": "prop",
+  "tier": "medium",
+  "lodFiles": {
+    "lod0": "great_axe_lod0.glb",
+    "lod1": "great_axe_lod1.glb",
+    "lod2": "great_axe_lod2.glb"
+  },
+  "maskFiles": {
+    "lod0": "great_axe_lod0_team_mask.png",
+    "lod1": "great_axe_lod1_team_mask.png",
+    "lod2": "great_axe_lod2_team_mask.png"
+  },
+  "processed_at": "2026-12-13T05:54:00.644Z"
+}

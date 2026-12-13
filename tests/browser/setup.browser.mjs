@@ -39,6 +39,10 @@ if (!puppeteerPath || !chromePath) {
             fittings: card?.querySelectorAll('.theme-frame__fitting').length,
             names: seats.map(seat => seat.querySelector('.setup-team-pill')?.textContent.trim()),
             classes: seats.map(seat => [...seat.classList]),
+            emblems: seats.map(seat => {
+              const emblem = seat.querySelector('.setup-team-emblem');
+              return { beast: emblem?.dataset.beast, color: emblem?.dataset.teamColor, label: emblem?.getAttribute('aria-label') };
+            }),
             aiNames: seats.slice(1).map(seat => seat.querySelector('.seat-name')?.textContent.trim()),
             selectsThemed: seats.every(seat => [...seat.querySelectorAll('select')].every(select => select.classList.contains('theme-input'))),
             teamOptions: [...seats[0].querySelector('[data-field="alliance"]').options].map(option => option.textContent.trim()),
@@ -53,9 +57,13 @@ if (!puppeteerPath || !chromePath) {
         assert.equal(result.frame, true);
         assert.equal(result.fittings, 4);
         assert.deepEqual(result.names, teams);
+        assert.deepEqual(result.emblems.map(({ beast, color }) => [beast, color]), [
+          ['hawk', '#3FA9F5'], ['wolf', '#D7263D'], ['lion', '#F2B630'], ['stag', '#8E3FD9'],
+        ]);
+        assert.deepEqual(result.emblems.map(({ label }) => label), ['Azure hawk', 'Crimson wolf', 'Amber lion', 'Violet stag']);
         assert.deepEqual(result.aiNames, teams.slice(1).map(name => `${name} commander`));
         assert.deepEqual(result.teamOptions, teams);
-        assert.equal(result.classes.every(classes => classes.includes('theme-stone')), true);
+        assert.equal(result.classes.every(classes => classes.includes('theme-steel')), true);
         assert.equal(result.classes.every(classes => classes.some(name => name.startsWith('team-'))), true);
         assert.equal(result.selectsThemed, true);
         assert.equal(result.noLegacyTeamNames, true);
@@ -79,6 +87,10 @@ if (!puppeteerPath || !chromePath) {
             inviteRoom: inviteUrl ? new URL(inviteUrl).searchParams.get('room') : null,
             seatNames: seats.map(seat => seat.querySelector('.setup-team-pill')?.textContent.trim()),
             seatClasses: seats.map(seat => [...seat.classList]),
+            emblems: seats.map(seat => {
+              const emblem = seat.querySelector('.setup-team-emblem');
+              return { beast: emblem?.dataset.beast, color: emblem?.dataset.teamColor };
+            }),
             ready: !!document.querySelector('[data-setup="ready"]'),
             start: !!document.querySelector('[data-setup="start"]'),
             startReason: document.querySelector('#setup-start-reason')?.textContent.trim(),
@@ -89,6 +101,10 @@ if (!puppeteerPath || !chromePath) {
         assert.ok(lobby.code);
         assert.equal(lobby.inviteRoom, lobby.code);
         assert.deepEqual(lobby.seatNames, teams);
+        assert.deepEqual(lobby.emblems, [
+          { beast: 'hawk', color: '#3FA9F5' }, { beast: 'wolf', color: '#D7263D' },
+          { beast: 'lion', color: '#F2B630' }, { beast: 'stag', color: '#8E3FD9' },
+        ]);
         assert.equal(lobby.seatClasses[0].includes('team-azure'), true);
         assert.equal(lobby.seatClasses[1].includes('team-crimson'), true);
         assert.equal(lobby.ready && lobby.start && lobby.shareButton, true);

@@ -1,0 +1,64 @@
+{
+  "allowedClips": [
+    "Idle",
+    "Idle_HitReact1",
+    "Running_A",
+    "1H_Melee_Attack_Chop",
+    "2H_Melee_Attack_Slice",
+    "1H_Ranged_Shoot",
+    "Spellcast_Shoot",
+    "Hit_A",
+    "Death_A",
+    "Death",
+    "Walk",
+    "Combat_Guard",
+    "Turn_Pivot",
+    "Reload_Crossbow",
+    "Reload_Musket",
+    "Death_B",
+    "Death_C",
+    "Trot",
+    "Canter",
+    "Stomp_Walk"
+  ],
+  "requiredByClass": {
+    "troop": ["Idle", "Running_A", "Hit_A", "Death_A"],
+    "hero": ["Idle", "Running_A", "Hit_A", "Death_A"],
+    "knight": ["Idle", "Hit_A", "Death_A", "Death"],
+    "golem": ["Idle", "Hit_A", "Death_A"],
+    "structure": [],
+    "keep": [],
+    "ruin": []
+  },
+  "optionalClips": [
+    "Walk",
+    "Combat_Guard",
+    "Turn_Pivot",
+    "Reload_Crossbow",
+    "Reload_Musket",
+    "Death_B",
+    "Death_C",
+    "Trot",
+    "Canter",
+    "Stomp_Walk"
+  ],
+  "optionalByClass": {
+    "troop": ["Walk", "Combat_Guard", "Turn_Pivot", "Reload_Crossbow", "Reload_Musket", "Death_B", "Death_C"],
+    "hero": ["Walk", "Combat_Guard", "Turn_Pivot", "Death_B", "Death_C"],
+    "knight": ["Walk", "Combat_Guard", "Turn_Pivot", "Death_B", "Death_C", "Trot", "Canter"],
+    "golem": ["Stomp_Walk"],
+    "structure": [],
+    "keep": [],
+    "ruin": []
+  },
+  "tripoPresetToClip": {
+    "preset:idle": "Idle",
+    "preset:walk": "Walk",
+    "preset:run": "Running_A",
+    "preset:slash": "1H_Melee_Attack_Chop",
+    "preset:shoot": "1H_Ranged_Shoot",
+    "preset:hurt": "Hit_A",
+    "preset:turn": "Turn_Pivot",
+    "preset:fall": "Death_A"
+  }
+}

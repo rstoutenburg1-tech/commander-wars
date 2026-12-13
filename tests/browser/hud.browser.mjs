@@ -70,11 +70,34 @@ if (!puppeteerPath || !chromePath) {
           });
           const group = document.querySelector('#group-bar').getBoundingClientRect();
           const bottom = document.querySelector('#bottom-bar').getBoundingClientRect();
+          const hotkeys = [...document.querySelectorAll('#command-card button')].map(button => {
+            const key = button.querySelector('kbd');
+            const rect = key?.getBoundingClientRect();
+            const style = key ? getComputedStyle(key) : null;
+            return {
+              key: key?.textContent.trim() ?? '',
+              visible: !!key && style.display !== 'none' && style.visibility !== 'hidden' && Number(style.opacity) > 0
+                && rect.width > 0 && rect.height > 0,
+            };
+          });
+          const commandIcons = [...document.querySelectorAll('#command-card button:not(.empty)')].map(button => {
+            const icon = button.querySelector('.icon');
+            const rect = icon?.getBoundingClientRect();
+            const style = icon ? getComputedStyle(icon) : null;
+            return {
+              glyph: icon?.textContent.trim() ?? '',
+              visible: !!icon && style.display !== 'none' && style.visibility !== 'hidden'
+                && rect.width > 0 && rect.height > 0,
+            };
+          });
           return {
             surfaces,
             panelNotClipped: panel.scrollHeight <= panel.clientHeight + 1,
             textElements,
             groupAboveBottom: group.bottom <= bottom.top + 1,
+            bottomHeightRatio: bottom.height / innerHeight,
+            hotkeys,
+            commandIcons,
           };
         }, surfaces);
 
@@ -90,6 +113,10 @@ if (!puppeteerPath || !chromePath) {
           assert.equal(element.inside, true, `info text stays inside its column and panel: ${element.tag} ${element.text}`);
         }
         assert.equal(layout.groupAboveBottom, true, '#group-bar does not overlap #bottom-bar');
+        assert.ok(layout.bottomHeightRatio <= 0.22, `#bottom-bar stays within 22% of the viewport height (${(layout.bottomHeightRatio * 100).toFixed(1)}%)`);
+        assert.deepEqual(layout.hotkeys.map(({ key }) => key), ['Q', 'W', 'E', 'R', 'A', 'S', 'D', 'F', 'Z', 'X', 'C', 'V'], 'the command card shows all twelve grid hotkeys');
+        assert.ok(layout.hotkeys.every(({ visible }) => visible), 'every command slot keeps its hotkey letter visible');
+        assert.ok(layout.commandIcons.length > 0 && layout.commandIcons.every(({ glyph, visible }) => glyph && visible), 'occupied command slots show a centered icon glyph');
 
         const button = await page.$('#command-card button:not(.empty)');
         assert.ok(button, 'the selected hero has a command-card button');

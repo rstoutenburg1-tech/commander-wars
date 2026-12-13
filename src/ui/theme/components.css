@@ -1,47 +1,156 @@
-/* Shared timber, stone, brass and control components. See docs/ui-theme.md. */
-.theme-timber { position: relative; isolation: isolate; background-color: var(--color-wood); background-image: repeating-linear-gradient(180deg, var(--color-wood-light) 0 1px, var(--color-wood) 1px 92px, var(--color-seam) 92px 95px); }
-.theme-timber::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background-image: var(--texture-wood); background-size: 600px 300px; opacity: var(--texture-wood-opacity); }
-.theme-timber::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; box-shadow: inset 0 0 0 1px var(--color-seam), inset 0 0 48px var(--color-wood-dark); }
-.theme-stone { position: relative; isolation: isolate; background-color: var(--color-stone); box-shadow: inset 2px 2px 0 var(--color-stone-hi), inset -2px -4px 0 var(--color-stone-lo), 0 3px 0 var(--color-seam); }
-.theme-stone::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background-image: var(--texture-stone); background-size: 300px 300px; opacity: var(--texture-stone-opacity); }
-.theme-chamfer { border-radius: 0; clip-path: polygon(var(--chamfer) 0, calc(100% - var(--chamfer)) 0, 100% var(--chamfer), 100% calc(100% - var(--chamfer)), calc(100% - var(--chamfer)) 100%, var(--chamfer) 100%, 0 calc(100% - var(--chamfer)), 0 var(--chamfer)); }
-.theme-frame { position: relative; isolation: isolate; padding: var(--trim); background: linear-gradient(160deg, var(--color-brass-hi), var(--color-brass) 45%, var(--color-brass-lo)); filter: drop-shadow(0 10px 18px var(--color-glow-shadow)); }
-.theme-frame__fitting { position: absolute; width: 44px; height: 44px; z-index: 3; pointer-events: none; clip-path: polygon(0 0, 100% 0, 100% 14px, 14px 14px, 14px 100%, 0 100%); background: radial-gradient(circle at 7px 7px, var(--color-rivet-hi) 0 1.5px, var(--color-rivet) 2.5px 3.5px, transparent 4px), radial-gradient(circle at 34px 7px, var(--color-rivet-hi) 0 1.5px, var(--color-rivet) 2.5px 3.5px, transparent 4px), radial-gradient(circle at 7px 34px, var(--color-rivet-hi) 0 1.5px, var(--color-rivet) 2.5px 3.5px, transparent 4px), linear-gradient(160deg, var(--color-brass-hi), var(--color-brass) 45%, var(--color-brass-lo)); }
-.theme-frame__fitting--tl { top: -4px; left: -4px; }
-.theme-frame__fitting--tr { top: -4px; right: -4px; transform: scaleX(-1); }
-.theme-frame__fitting--bl { bottom: -4px; left: -4px; transform: scaleY(-1); }
-.theme-frame__fitting--br { bottom: -4px; right: -4px; transform: scale(-1, -1); }
-.theme-button { position: relative; isolation: isolate; display: grid; gap: var(--space-3xs); justify-items: start; width: 100%; min-height: 48px; padding: var(--space-sm) var(--space-md) var(--space-sm) var(--space-xl); text-align: left; color: var(--color-ink); border: 1px solid var(--color-seam); border-radius: 3px; background: var(--color-wood-light); box-shadow: inset 0 1px 0 var(--color-brass-lo), inset 0 -4px 0 var(--color-wood-dark), 0 2px 0 var(--color-seam); cursor: pointer; transition: transform var(--dur-micro) var(--ease-out), background-color var(--dur-micro) var(--ease-out); }
-.theme-button::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; background-image: var(--texture-wood); background-size: 600px 300px; opacity: var(--texture-wood-opacity); }
-.theme-button::after { content: ""; position: absolute; left: 12px; top: calc(50% - 4px); width: 8px; height: 8px; border-radius: 50%; pointer-events: none; background: radial-gradient(circle at 35% 35%, var(--color-rivet-hi), var(--color-rivet) 60%); box-shadow: 0 1px 0 var(--color-seam); }
-.theme-button strong { font: 400 var(--text-section)/1.1 var(--font-display); text-shadow: 0 1px 0 var(--color-seam); }
+/* Shared steel panels, stitched leather insets and controls. See docs/ui-theme.md. */
+.theme-steel, .theme-timber {
+  position: relative;
+  isolation: isolate;
+  color: var(--color-ink);
+  background-color: var(--color-steel-dark);
+  background-image: repeating-linear-gradient(0deg, rgb(232 236 239 / 2%) 0 1px, transparent 1px 3px), linear-gradient(165deg, #41474E 0%, #30353B 32%, #25292E 100%);
+  box-shadow: inset 2px 2px 0 #9AA3AD, inset -3px -3px 0 #16181B, 0 2px 5px rgb(0 0 0 / 42%);
+}
+.theme-steel::after {
+  content: "";
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle, #D5DADE 0 1px, #707B85 1.5px 2.5px, #16181B 3px, transparent 3.5px),
+    radial-gradient(circle, #D5DADE 0 1px, #707B85 1.5px 2.5px, #16181B 3px, transparent 3.5px),
+    radial-gradient(circle, #D5DADE 0 1px, #707B85 1.5px 2.5px, #16181B 3px, transparent 3.5px),
+    radial-gradient(circle, #D5DADE 0 1px, #707B85 1.5px 2.5px, #16181B 3px, transparent 3.5px);
+  background-position: 7px 7px, calc(100% - 7px) 7px, 7px calc(100% - 7px), calc(100% - 7px) calc(100% - 7px);
+  background-size: 7px 7px;
+  background-repeat: no-repeat;
+}
+.theme-stone {
+  position: relative;
+  isolation: isolate;
+  color: var(--color-ink);
+  background: repeating-linear-gradient(0deg, rgb(232 236 239 / 2%) 0 1px, transparent 1px 3px), linear-gradient(155deg, #454C53, #30353B 58%, #25292E);
+  box-shadow: inset 2px 2px 0 #9AA3AD, inset -3px -3px 0 #16181B, 0 2px 5px rgb(0 0 0 / 42%);
+}
+.theme-leather {
+  position: relative;
+  isolation: isolate;
+  color: var(--color-ink);
+  background: repeating-linear-gradient(0deg, rgb(232 226 212 / 3%) 0 1px, transparent 1px 4px), linear-gradient(180deg, #77302A, var(--color-red-leather) 42%, #431613);
+  box-shadow: inset 0 2px 0 rgb(232 226 212 / 10%), inset 0 -3px 0 #35120F;
+}
+.theme-leather::after {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border: 1px dashed rgb(232 226 212 / 46%);
+  pointer-events: none;
+}
+.theme-chamfer {
+  border-radius: 0;
+  clip-path: polygon(var(--chamfer) 0, calc(100% - var(--chamfer)) 0, 100% var(--chamfer), 100% calc(100% - var(--chamfer)), calc(100% - var(--chamfer)) 100%, var(--chamfer) 100%, 0 calc(100% - var(--chamfer)), 0 var(--chamfer));
+}
+.theme-frame {
+  position: relative;
+  isolation: isolate;
+  padding: var(--trim);
+  background: linear-gradient(150deg, #D5DADE, var(--color-steel-edge) 24%, #59636D 60%, #25292E);
+  filter: drop-shadow(0 10px 18px var(--color-glow-shadow));
+  clip-path: polygon(var(--chamfer) 0, calc(100% - var(--chamfer)) 0, 100% var(--chamfer), 100% calc(100% - var(--chamfer)), calc(100% - var(--chamfer)) 100%, var(--chamfer) 100%, 0 calc(100% - var(--chamfer)), 0 var(--chamfer));
+}
+.theme-frame__fitting {
+  position: absolute;
+  width: 42px;
+  height: 42px;
+  z-index: 3;
+  pointer-events: none;
+  clip-path: polygon(0 0, 100% 0, 100% 9px, 70% 9px, 58% 20px, 42% 12px, 32% 22px, 22px 22px, 9px 32%, 9px 68%, 0 100%);
+  background: radial-gradient(circle at 7px 7px, #E8E2D4 0 1px, #71808B 2px 3px, transparent 4px), linear-gradient(145deg, #D5DADE, #78838D 45%, #33383E);
+}
+.theme-frame__fitting--tl { top: -3px; left: -3px; }
+.theme-frame__fitting--tr { top: -3px; right: -3px; transform: scaleX(-1); }
+.theme-frame__fitting--bl { bottom: -3px; left: -3px; transform: scaleY(-1); }
+.theme-frame__fitting--br { bottom: -3px; right: -3px; transform: scale(-1, -1); }
+
+.theme-button {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  gap: var(--space-3xs);
+  justify-items: start;
+  width: 100%;
+  min-height: 48px;
+  padding: var(--space-sm) var(--space-md) var(--space-sm) var(--space-xl);
+  text-align: left;
+  color: var(--color-ink);
+  border: 1px solid var(--color-steel-edge);
+  border-radius: 0;
+  background: linear-gradient(165deg, #4A5158, #30353B 58%, #24282D);
+  box-shadow: inset 0 1px 0 rgb(213 218 222 / 35%), inset 0 -4px 0 #1A1D20, 0 2px 0 #111315;
+  cursor: pointer;
+  transition: transform var(--dur-micro) var(--ease-out), background-color var(--dur-micro) var(--ease-out);
+  clip-path: polygon(8px 0, calc(100% - 8px) 0, 100% 8px, 100% calc(100% - 8px), calc(100% - 8px) 100%, 8px 100%, 0 calc(100% - 8px), 0 8px);
+}
+.theme-button::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgb(255 255 255 / 7%), transparent 42%);
+}
+.theme-button::after {
+  content: "";
+  position: absolute;
+  left: 12px;
+  top: calc(50% - 4px);
+  width: 8px;
+  height: 8px;
+  pointer-events: none;
+  background: radial-gradient(circle at 35% 35%, #E8E2D4, #65707A 62%);
+  box-shadow: 0 1px 0 #111315;
+}
+.theme-button strong { font: 600 var(--text-section)/1.1 var(--font-display); text-shadow: 0 1px 0 #111315; }
 .theme-button small { color: var(--color-ink-2); font: 400 var(--text-sm)/1.3 var(--font-body); }
-.theme-button:hover:not(:disabled) { background-color: var(--color-paper-hover); transform: translateY(-1px); }
+.theme-button:hover:not(:disabled) { background-color: #4A5158; transform: translateY(-1px); }
 .theme-button:active:not(:disabled) { transform: translateY(1px); box-shadow: inset 0 2px 4px var(--color-glow-shadow); }
 .theme-button:focus-visible, .theme-input:focus-visible, .theme-chip:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
 .theme-button:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
-.theme-button--primary { color: var(--color-accent-ink); border-color: var(--color-brass-lo); background: linear-gradient(170deg, var(--color-brass-hi), var(--color-brass)); box-shadow: inset 0 1px 0 var(--color-brass-hi), inset 0 -4px 0 var(--color-brass-lo), 0 2px 0 var(--color-seam); }
-.theme-button--primary::before { display: none; }
-.theme-button--primary strong { text-shadow: 0 1px 0 var(--color-brass-hi); }
+.theme-button--primary {
+  color: var(--color-accent-ink);
+  border-color: #D5DADE;
+  background: linear-gradient(170deg, #D5DADE, var(--color-steel-edge));
+  box-shadow: inset 0 1px 0 #F3F4F5, inset 0 -4px 0 #66717B, 0 2px 0 #111315;
+}
+.theme-button--primary::before, .theme-button--primary::after { display: none; }
+.theme-button--primary strong { text-shadow: 0 1px 0 #E4E7E9; }
 .theme-button--primary small { color: var(--color-accent-ink); }
-.theme-button--primary:hover:not(:disabled) { background: linear-gradient(170deg, var(--color-brass-hi), var(--color-accent-2)); }
+.theme-button--primary:hover:not(:disabled) { background: linear-gradient(170deg, #E2E6E9, #AEB6BE); }
 .theme-button--quiet { display: inline-grid; justify-items: center; width: auto; min-height: 44px; padding: var(--space-xs) var(--space-md); text-align: center; }
 .theme-button--quiet::after { display: none; }
-.theme-button--quiet strong { font: 700 var(--text-md)/1.2 var(--font-body); }
+.theme-button--quiet strong { font: 600 var(--text-md)/1.2 var(--font-body); }
+
 .theme-field { display: grid; gap: var(--space-2xs); }
-.theme-field > label, .theme-label { display: block; color: var(--color-ink-2); font-size: var(--text-sm); text-shadow: 0 1px 0 var(--color-seam); }
-.theme-input { width: 100%; min-height: 44px; padding: 0 var(--space-sm); color: var(--color-ink); border: 1px solid var(--color-muted); border-radius: 2px; background: var(--color-well); box-shadow: inset 0 2px 6px var(--color-glow-shadow), 0 1px 0 var(--color-wood-light); transition: border-color var(--dur-micro) var(--ease-out); }
-.theme-input:hover { border-color: var(--color-ink-2); }
+.theme-field > label, .theme-label { display: block; color: var(--color-ink-2); font-size: var(--text-sm); }
+.theme-input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 var(--space-sm);
+  color: var(--color-ink);
+  border: 1px solid var(--color-steel-edge);
+  border-radius: 0;
+  background: var(--color-inset-black);
+  box-shadow: inset 0 2px 6px var(--color-glow-shadow), 0 1px 0 #4A5158;
+  transition: border-color var(--dur-micro) var(--ease-out);
+}
+.theme-input:hover { border-color: #D5DADE; }
 .theme-input::placeholder { color: var(--color-muted); }
 .theme-input:disabled { opacity: 0.55; cursor: not-allowed; }
 .theme-input--code { font-variant-numeric: tabular-nums; text-transform: uppercase; letter-spacing: 0.08em; }
 .theme-input--code::placeholder { text-transform: none; letter-spacing: normal; }
 .theme-divider { position: relative; border: 0; margin: 0; padding: var(--space-md) 0 0; }
-.theme-divider::before { content: ""; position: absolute; inset: 0 0 auto; height: 3px; border-radius: 2px; pointer-events: none; background: linear-gradient(90deg, var(--color-brass-lo), var(--color-brass-hi) 50%, var(--color-brass-lo)); box-shadow: 0 1px 0 var(--color-seam); }
-.theme-divider legend { padding: 0; color: var(--color-ink-2); font-size: var(--text-sm); text-shadow: 0 1px 0 var(--color-seam); }
-.theme-chip { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-xs); min-height: 44px; padding: 0 var(--space-md); color: var(--color-ink); border: 1px solid var(--color-brass-lo); border-radius: 3px; background: var(--color-chip); cursor: pointer; }
+.theme-divider::before { content: ""; position: absolute; inset: 0 0 auto; height: 2px; pointer-events: none; background: linear-gradient(90deg, #66717B, #D5DADE 50%, #66717B); box-shadow: 0 1px 0 #111315; }
+.theme-divider legend { padding: 0; color: var(--color-ink-2); font-size: var(--text-sm); }
+.theme-chip { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-xs); min-height: 44px; padding: 0 var(--space-md); color: var(--color-ink); border: 1px solid var(--color-steel-edge); border-radius: 0; background: var(--color-chip); cursor: pointer; clip-path: polygon(8px 0, calc(100% - 8px) 0, 100% 8px, 100% calc(100% - 8px), calc(100% - 8px) 100%, 8px 100%, 0 calc(100% - 8px), 0 8px); }
 .theme-chip:hover { background: var(--color-chip-hover); }
-.theme-pill { display: inline-flex; align-items: center; gap: var(--space-2xs); min-height: 24px; padding: 0 var(--space-sm); border: 1px solid var(--color-rule); border-radius: var(--radius-pill); color: var(--color-ink); background: var(--color-chip); font-size: var(--text-xs); white-space: nowrap; }
+.theme-pill { display: inline-flex; align-items: center; gap: var(--space-2xs); min-height: 24px; padding: 2px 8px; border: 1px solid var(--color-rule); border-radius: 0; color: var(--color-ink); background: var(--color-chip); font-size: var(--text-xs); white-space: nowrap; clip-path: polygon(6px 0, calc(100% - 6px) 0, 100% 6px, 100% calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px), 0 6px); }
 .team-azure { --team-color: var(--team-azure); }
 .team-crimson { --team-color: var(--team-crimson); }
 .team-amber { --team-color: var(--team-amber); }

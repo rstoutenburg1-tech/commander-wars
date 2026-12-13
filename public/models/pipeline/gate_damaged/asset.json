@@ -1,0 +1,16 @@
+{
+  "entity": "gate_damaged",
+  "class": "structure",
+  "tier": "medium",
+  "lodFiles": {
+    "lod0": "gate_damaged_lod0.glb",
+    "lod1": "gate_damaged_lod1.glb",
+    "lod2": "gate_damaged_lod2.glb"
+  },
+  "maskFiles": {
+    "lod0": "gate_damaged_lod0_team_mask.png",
+    "lod1": "gate_damaged_lod1_team_mask.png",
+    "lod2": "gate_damaged_lod2_team_mask.png"
+  },
+  "processed_at": "2026-12-13T05:56:47.578Z"
+}

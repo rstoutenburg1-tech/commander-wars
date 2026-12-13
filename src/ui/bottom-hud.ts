@@ -8,16 +8,25 @@ import { troopRoleDescription, type Balance } from '../game/balance';
 import { hasTerritoryPanel, playerStructureRoleLevel, selectedStructure, gatePosition, STRUCTURES, type StructureId } from '../game/structures';
 import type { Input } from '../view/input';
 import type { Battlefield } from '../view/cartoon-battlefield';
+import { TEAM_BEASTS, teamHex } from '../view/team-palette';
+import { healthBarColor } from '../view/hud-palette';
+import { resolveInitialQuality, type Quality } from '../view/graphics';
 import { heroProgressionPanel, equipmentPanel, merchantPanel, workshopPanel } from './hero-panels';
 import { gatePanel, territoriesPanel, territoryPanel, updateGatePanel, updateTerritoryPanel } from './territory-panels';
 import { CommandCardView } from './command-card';
 import { Minimap } from './minimap';
 import { Tooltip, escapeHtml } from './tooltip';
 import { structureSelectionHudState } from './structure-display';
-import { GameMenu, savedDamageNumbers, savedQuality } from './game-menu';
+import { GameMenu, savedDamageNumbers, savedQuality, savedScreenShake } from './game-menu';
 
 const setText = (id: string, value: string) => { const e = document.getElementById(id); if (e && e.textContent !== value) e.textContent = value; };
-const setBar = (id: string, value: number, max: number) => { const e = document.getElementById(id); if (e) e.style.width = `${Math.max(0, Math.min(100, max ? value / max * 100 : 0)).toFixed(1)}%`; };
+const setBar = (id: string, value: number, max: number) => {
+  const e = document.getElementById(id);
+  if (!e) return;
+  const fraction = max ? value / max : 0;
+  e.style.width = `${Math.max(0, Math.min(100, fraction * 100)).toFixed(1)}%`;
+  if (id === 'info-hp-fill' || id === 'hero-mini-hp') e.style.setProperty('--health-color', healthBarColor(fraction));
+};
 const pct = (value: number, max: number) => `${Math.max(0, Math.min(100, max ? value / max * 100 : 0)).toFixed(0)}%`;
 
 const unitName = (kind: string) => unitHudInfo(kind).name;
@@ -41,7 +50,7 @@ function baseButtons() { return [
 export function hudMarkup(online: boolean, balance: Balance) {
   const regimentCount = balance.rules.regimentCount;
   return `
-    <header id="top-strip" class="theme-timber">
+    <header id="top-strip" class="theme-steel">
       <div class="brand"><strong>COMMANDER WARS</strong><span id="network-status">${online ? 'Online match' : 'Practice match'}</span></div>
       <div class="resources" aria-label="Resources">
         <span class="res gold" data-tip="Gold: troops, upgrades and gear"><i>●</i><b id="res-gold"></b><small id="rate-gold"></small></span>
@@ -62,9 +71,12 @@ export function hudMarkup(online: boolean, balance: Balance) {
       </div>
       <div id="outcome" class="theme-stone" hidden></div>
     </main>
-    <footer id="bottom-bar" class="theme-timber">
+    <footer id="bottom-bar" class="theme-steel">
       <div id="minimap-slot"></div>
-      <section id="info-panel" class="theme-stone" aria-live="polite"></section>
+      <section id="info-panel" class="theme-steel" aria-live="polite">
+        <header class="hud-leather-header theme-leather"><span id="team-jewel" class="hud-team-jewel" role="img"></span></header>
+        <div id="info-content" class="info-content"></div>
+      </section>
       <div id="base-buttons" role="toolbar" aria-label="Base buildings">${baseButtons().map(b => `<button type="button" ${b.attr} data-tip="${b.tip}">${b.glyph}</button>`).join('')}</div>
       <div id="card-slot"></div>
     </footer>`;
@@ -83,18 +95,28 @@ export class HUD {
   private leave: () => void;
   private showcaseMode = false;
 
-  constructor(private w: World, private input: Input, private view: Battlefield, opts: { online: boolean; leave: () => void; showcase?: boolean }) {
+  constructor(private w: World, private input: Input, private view: Battlefield, opts: { online: boolean; leave: () => void; showcase?: boolean; quality?: Quality }) {
     const app = document.querySelector<HTMLElement>('#app')!;
     this.leave = opts.leave;
     this.showcaseMode = !!opts.showcase;
+    const alliance = w.players[this.team]?.alliance ?? this.team;
+    const jewel = document.querySelector<HTMLElement>('#team-jewel');
+    if (jewel) {
+      jewel.style.setProperty('--team-color', teamHex(alliance));
+      jewel.setAttribute('aria-label', `${TEAMS[alliance]?.name ?? 'Team'} · ${TEAM_BEASTS[alliance as 0 | 1 | 2 | 3] ?? TEAM_BEASTS[0]} crest`);
+    }
+    document.querySelector<HTMLElement>('#group-bar')?.style.setProperty('--team-color', teamHex(alliance));
     this.tooltip = new Tooltip(app);
     this.card = new CommandCardView(document.querySelector('#card-slot')!, input, this.tooltip);
     this.minimap = new Minimap(document.querySelector('#minimap-slot')!, w, view, point => input.orderSelection('move', point));
     let damageNumbersEnabled = savedDamageNumbers();
     view.setDamageNumbersEnabled(damageNumbersEnabled);
-    view.setQuality(savedQuality());
+    let screenShakeEnabled = savedScreenShake();
+    view.setScreenShakeEnabled(screenShakeEnabled);
+    view.setQuality(resolveInitialQuality(opts.quality, savedQuality()));
     this.menu = new GameMenu(app, document.querySelector('#battlefield')!, {
       balance: w.balance,
+      teamColor: teamHex(alliance),
       canPause: !opts.online,
       isPaused: () => w.paused,
       togglePause: () => { if (!w.networked && w.winner === null) input.dispatch({ type: 'pause' }); },
@@ -102,6 +124,8 @@ export class HUD {
       setQuality: q => view.setQuality(q),
       damageNumbersEnabled: () => damageNumbersEnabled,
       setDamageNumbersEnabled: enabled => { damageNumbersEnabled = enabled; view.setDamageNumbersEnabled(enabled); },
+      screenShakeEnabled: () => screenShakeEnabled,
+      setScreenShakeEnabled: enabled => { screenShakeEnabled = enabled; view.setScreenShakeEnabled(enabled); },
       renderMatch: body => this.matchInfo(body),
     });
     document.querySelector('#menu-button')!.addEventListener('click', () => this.menu.show());
@@ -207,7 +231,7 @@ export class HUD {
   }
   private renderInfo(key: string) {
     this.infoKey = key;
-    const w = this.w, { s, units } = this.selection(), root = document.querySelector('#info-panel')!;
+    const w = this.w, { s, units } = this.selection(), root = document.querySelector('#info-content')!;
     const portrait = (glyph: string, cls: string) => `<div class="portrait ${cls}"><span>${glyph}</span></div>`;
     const bar = (id: string, cls: string) => `<div class="bar ${cls}"><b id="${id}-fill"></b><span id="${id}"></span></div>`;
     let html = '';
@@ -275,7 +299,10 @@ export class HUD {
       const r = regiments.length === 1 ? w.regiments.find(r => r.team === this.team && r.index === regiments[0]) : undefined;
       setText('info-stats', r ? `Regiment ${r.index + 1} · Cohesion ${Math.round(r.cohesion)}% · ${r.engagement}` : regiments.length ? `Regiments ${regiments.map(i => i + 1).join(', ')}` : '');
       if (regiments.length === 1) this.editingRegiment = regiments[0];
-      document.querySelectorAll<HTMLElement>('#info-panel [data-hp]').forEach(b => { const u = units.find(u => u.id === Number(b.dataset.hp)); if (u) b.style.width = pct(u.hp, u.maxHp); });
+      document.querySelectorAll<HTMLElement>('#info-panel [data-hp]').forEach(b => {
+        const u = units.find(u => u.id === Number(b.dataset.hp));
+        if (u) { b.style.width = pct(u.hp, u.maxHp); b.style.setProperty('--health-color', healthBarColor(u.hp / u.maxHp)); }
+      });
     } else if (key === 'none') {
       const hero = w.units.find(u => u.team === this.team && hasUnitFlag(u.kind, 'hero') && u.hp > 0);
       setText('info-name', `${p.name} · ${PLAYER_TIER_TITLES[p.tier - 1]}`);

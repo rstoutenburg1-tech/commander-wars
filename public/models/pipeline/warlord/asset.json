@@ -1,0 +1,17 @@
+{
+  "entity": "warlord",
+  "class": "troop",
+  "tier": "medium",
+  "attackClip": "1H_Melee_Attack_Chop",
+  "lodFiles": {
+    "lod0": "warlord_lod0.glb",
+    "lod1": "warlord_lod1.glb",
+    "lod2": "warlord_lod2.glb"
+  },
+  "maskFiles": {
+    "lod0": "warlord_lod0_team_mask.png",
+    "lod1": "warlord_lod1_team_mask.png",
+    "lod2": "warlord_lod2_team_mask.png"
+  },
+  "processed_at": "2026-12-13T05:52:10.129Z"
+}

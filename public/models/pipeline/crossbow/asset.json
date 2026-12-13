@@ -1,0 +1,16 @@
+{
+  "entity": "crossbow",
+  "class": "prop",
+  "tier": "medium",
+  "lodFiles": {
+    "lod0": "crossbow_lod0.glb",
+    "lod1": "crossbow_lod1.glb",
+    "lod2": "crossbow_lod2.glb"
+  },
+  "maskFiles": {
+    "lod0": "crossbow_lod0_team_mask.png",
+    "lod1": "crossbow_lod1_team_mask.png",
+    "lod2": "crossbow_lod2_team_mask.png"
+  },
+  "processed_at": "2026-12-13T05:53:27.268Z"
+}

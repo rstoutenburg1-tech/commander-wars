@@ -1,0 +1,16 @@
+{
+  "entity": "musket",
+  "class": "prop",
+  "tier": "medium",
+  "lodFiles": {
+    "lod0": "musket_lod0.glb",
+    "lod1": "musket_lod1.glb",
+    "lod2": "musket_lod2.glb"
+  },
+  "maskFiles": {
+    "lod0": "musket_lod0_team_mask.png",
+    "lod1": "musket_lod1_team_mask.png",
+    "lod2": "musket_lod2_team_mask.png"
+  },
+  "processed_at": "2026-12-13T05:53:43.927Z"
+}
