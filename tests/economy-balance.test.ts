@@ -111,12 +111,12 @@ test('hero experience and keep technology have independent stat effects', () => 
 test('field resupply requires withdrawal, heals nearby living army only and restores cohesion', () => {
   const w = createWorld(), p = w.players[0], h = w.units.find(u => u.team === 0 && u.kind === 'hero')!;
   home(w, 'crafting').level = 1; p.gold = p.wood = p.ore = 1000;
-  Object.assign(h, { x: 20, z: 20, hp: 500 });
-  const nearby = spawn(w, 0, 'footman', { x: 22, z: 20 }), far = spawn(w, 0, 'footman', { x: 45, z: 20 }, 1);
+  Object.assign(h, { x: 60, z: 60, hp: 500 });
+  const nearby = spawn(w, 0, 'footman', { x: 62, z: 60 }), far = spawn(w, 0, 'footman', { x: 85, z: 60 }, 1);
   nearby.hp = 100; far.hp = 100; w.regiments[0].cohesion = 40; w.regiments[1].cohesion = 40;
-  const enemy = spawn(w, 1, 'footman', { x: 30, z: 20 });
+  const enemy = spawn(w, 1, 'footman', { x: 70, z: 60 });
   assert.match(supportReason(w, 0, 'resupply')!, /Withdraw/); assert.equal(useSupport(w, 0, 'resupply'), false);
-  assert.equal(p.wood, 1000); enemy.x = 60;
+  assert.equal(p.wood, 1000); enemy.x = 100;
   assert.equal(useSupport(w, 0, 'resupply'), true);
   assert.equal(h.hp, 860); assert.equal(nearby.hp, 148); assert.equal(far.hp, 100);
   assert.equal(w.regiments[0].cohesion, 60); assert.equal(w.regiments[1].cohesion, 40);

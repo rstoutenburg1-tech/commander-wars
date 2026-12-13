@@ -126,6 +126,19 @@ export function terrainBlocksAt(map: MapDefinition, x: number, z: number): boole
   return kind === 'cliff' || kind === 'deepWater';
 }
 
+/** True when any cell within `clearance` of (x, z) (a square reach, read straight from the raster) blocks movement. */
+export function terrainBlocksWithin(map: MapDefinition, x: number, z: number, clearance: number): boolean {
+  const grid = terrainGrid(map);
+  if (!grid) return false;
+  const c0 = Math.max(0, Math.floor((x - clearance - grid.min) / grid.cell)), c1 = Math.min(grid.columns - 1, Math.floor((x + clearance - grid.min) / grid.cell));
+  const r0 = Math.max(0, Math.floor((z - clearance - grid.min) / grid.cell)), r1 = Math.min(grid.rows - 1, Math.floor((z + clearance - grid.min) / grid.cell));
+  for (let row = r0; row <= r1; row++) for (let column = c0; column <= c1; column++) {
+    const kind = grid.kinds[row * grid.columns + column];
+    if (kind === CLIFF || kind === DEEP_WATER) return true;
+  }
+  return false;
+}
+
 /** Bilinearly interpolated ground height at (x, z); 0 on a Map without Terrain or heights. Clamped at the Map edge. */
 export function terrainHeightAt(map: MapDefinition, x: number, z: number): number {
   const terrain = map.terrain;
@@ -140,9 +153,16 @@ export function terrainHeightAt(map: MapDefinition, x: number, z: number): numbe
   return top * (1 - tz) + bottom * tz;
 }
 
-/** Navigation cache key fragment: everything that affects blocking. Heights are excluded. */
+const blockingKeys = new WeakMap<MapTerrain, string>();
+/**
+ * Navigation cache key fragment: everything that affects blocking. Heights are excluded. Cached per
+ * Terrain object (like the raster above, a Terrain is replaced, not edited in place): the key is read
+ * on every navigation query and a real Map's shapes serialise to several kilobytes.
+ */
 export function terrainBlockingKey(map: MapDefinition): string {
   const terrain = map.terrain;
   if (!terrain) return '';
-  return JSON.stringify([terrain.cell, terrain.deepWater, terrain.cliffs, terrain.fords, terrain.bridges]);
+  let key = blockingKeys.get(terrain);
+  if (key === undefined) { key = JSON.stringify([terrain.cell, terrain.deepWater, terrain.cliffs, terrain.fords, terrain.bridges]); blockingKeys.set(terrain, key); }
+  return key;
 }

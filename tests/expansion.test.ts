@@ -79,7 +79,8 @@ test('paid command training buffs nearby troops and the hero march toggle contro
 });
 test('army escorts occupy distinct positions and an independent regiment detaches', () => {
   const w = createWorld(), h = w.units.find(u => u.team === 0 && u.kind === 'hero')!;
-  Object.assign(h, { x: 0, z: 0, facing: 0, goal: { x: 0, z: 0 }, order: 'hold' });
+  // Beside the starting army: troops walk at 2.4 m/s and bases are 280 m from the centre.
+  Object.assign(h, { x: -190, z: 190, facing: 0, goal: { x: -190, z: 190 }, order: 'hold' });
   w.units = w.units.filter(u => u.team === 0);
   const troops = w.units.filter(u => u.team === 0 && u.kind === 'footman'); troops.slice(2).forEach(u => u.regiment = 1);
   gatherArmy(w);
@@ -91,7 +92,7 @@ test('army escorts occupy distinct positions and an independent regiment detache
 });
 test('boss is contained even after separation, rejects outside targets and returns home', () => {
   const w = createWorld(), boss = w.units.find(u => u.kind === 'boss')!, h = w.units.find(u => u.team === 0 && u.kind === 'hero')!;
-  w.units = [boss, h]; boss.x = MAP.boss.x + 19; h.x = MAP.boss.x + 22; h.z = MAP.boss.z; h.order = 'hold'; boss.target = h.id;
+  w.units = [boss, h]; boss.x = MAP.boss.x + 49; h.x = MAP.boss.x + 55; h.z = MAP.boss.z; h.order = 'hold'; boss.target = h.id;
   const before = h.hp; stepObjectives(w, 20); assert.equal(h.hp, before);
   stepCombat(w, 0.05); assert.equal(boss.target, undefined);
   assert.ok(Math.hypot(boss.x - MAP.boss.x, boss.z - MAP.boss.z) <= MAP.boss.radius - w.balance.stats.boss.radius + 0.0001);

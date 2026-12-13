@@ -61,7 +61,7 @@ function makeWorld(multiplayer: boolean) {
     target.hp = 1;
     targets.set(seat, target.id);
     const hero = world.units.find(unit => unit.team === seat && unit.kind === 'hero')!;
-    hero.x = target.x + Math.sign(MAP.territories[seat].base.x - target.x || 1) * 4.5;
+    hero.x = target.x + Math.sign(MAP.territories[seat].base.x - target.x || 1) * (world.balance.stats.base.radius + 0.5);
     hero.z = target.z;
     hero.goal = { x: hero.x, z: hero.z };
     hero.order = 'hold';
@@ -309,12 +309,22 @@ export function runCombatReplay() {
 
   const gate = world.units.find(unit => unit.id === world.gates.find(value => value.site === 0)!.id)!;
   const garrisonArcher = addFighter(0, 'archer', 6, gate.x, gate.z);
-  const garrisonMusketeer = addFighter(1, 'musketeer', 4, gate.x + 12, gate.z);
-  const siegeGateArcher = addFighter(0, 'archer', 6, -61, -50);
-  const siegeKeepMusketeer = addFighter(0, 'musketeer', 6, -79.5, -96);
+  // Reach is measured to a building's edge, and the gate (2 -> 5 m) and Keep (4 -> 11 m) grew at metre scale (#86):
+  // each offset from their centre grows by the radius it gained, so every unit keeps its original distance to the edge.
+  const gateGrowth = world.balance.stats.gate.radius - 2, keepGrowth = world.balance.stats.base.radius - 4;
+  const siegeGate = world.units.find(unit => unit.id === world.gates.find(value => value.site === 1)!.id)!;
+  const siegeKeep = world.units.find(unit => unit.team === 1 && unit.kind === 'base')!;
+  const garrisonMusketeer = addFighter(1, 'musketeer', 4, gate.x + 12 + gateGrowth, gate.z);
+  const siegeGateArcher = addFighter(0, 'archer', 6, siegeGate.x + 0.44, siegeGate.z + 11.44 + gateGrowth);
+  const siegeKeepMusketeer = addFighter(0, 'musketeer', 6, siegeKeep.x + 16.5 + keepGrowth, siegeKeep.z);
   world.regiments.find(regiment => regiment.team === 0 && regiment.index === 1)!.cohesion = 50;
   const hero0 = world.units.find(unit => unit.team === 0 && unit.kind === 'hero')!;
   const hero1 = world.units.find(unit => unit.team === 1 && unit.kind === 'hero')!;
+  // The scenario times the heroes' walk from the merchant to the pocket they fight in. The merchant sits 2.5 times as
+  // far from the arena centre at metre scale (#86), so the heroes start where it used to be (still inside the arena).
+  for (const hero of [hero0, hero1]) {
+    hero.x = MAP.merchant.x / 2.5; hero.z = MAP.merchant.z / 2.5; hero.goal = { x: hero.x, z: hero.z };
+  }
 
   const actions: ScheduledAction[] = [];
   const add = (at: number, seat: number, action: GameAction) => actions.push({ at, seat, action });
