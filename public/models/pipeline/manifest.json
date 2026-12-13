@@ -11,6 +11,20 @@
     "crossbow": "models/pipeline/crossbow/asset.json",
     "musket": "models/pipeline/musket/asset.json",
     "great_axe": "models/pipeline/great_axe/asset.json",
-    "greatsword": "models/pipeline/greatsword/asset.json"
+    "greatsword": "models/pipeline/greatsword/asset.json",
+    "keep": "models/pipeline/keep/asset.json",
+    "keep_damaged": "models/pipeline/keep_damaged/asset.json",
+    "keep_critical": "models/pipeline/keep_critical/asset.json",
+    "gate": "models/pipeline/gate/asset.json",
+    "gate_damaged": "models/pipeline/gate_damaged/asset.json",
+    "gate_critical": "models/pipeline/gate_critical/asset.json",
+    "gate_open": "models/pipeline/gate_open/asset.json",
+    "barracks": "models/pipeline/barracks/asset.json",
+    "workshop": "models/pipeline/workshop/asset.json",
+    "goldmine": "models/pipeline/goldmine/asset.json",
+    "forest": "models/pipeline/forest/asset.json",
+    "quarry": "models/pipeline/quarry/asset.json",
+    "ruin_tower": "models/pipeline/ruin_tower/asset.json",
+    "ruin_wall": "models/pipeline/ruin_wall/asset.json"
   }
 }

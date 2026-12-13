@@ -7,7 +7,7 @@ const LODS = ['lod0', 'lod1', 'lod2'] as const;
 interface StagedMetadata {
   entity: string;
   lodFiles: Record<(typeof LODS)[number], string>;
-  maskFiles: Record<(typeof LODS)[number], string>;
+  maskFiles?: Partial<Record<(typeof LODS)[number], string>>;
 }
 
 export interface StageDependencies {
@@ -50,7 +50,7 @@ export async function stageAsset(entity: string, dependencies: StageDependencies
   const runtimeFiles = [
     ['asset.json', metadataBytes] as const,
     ...LODS.map(lod => metadataFile(metadata, 'lodFiles', lod)),
-    ...LODS.map(lod => metadataFile(metadata, 'maskFiles', lod)),
+    ...LODS.flatMap(lod => metadata.maskFiles?.[lod] ? [metadataFile(metadata, 'maskFiles', lod)] : []),
   ];
   const outputFiles = await Promise.all(runtimeFiles.map(async entry => {
     const [file, contents] = typeof entry === 'string'

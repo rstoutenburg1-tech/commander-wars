@@ -1,20 +1,32 @@
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { type Unit } from '../game/core';
-import { cloneRuntimeModel, mergeSkinnedMeshes, type RuntimeAssets } from './asset-loader';
-import { assetForKind, characterPropNodes, GATE_ASSETS, HORSE_MODEL_SCALE, HORSE_YAW_CORRECTION, meleeAnimationTiming } from './graphics';
+import { cloneRuntimeModel, mergeSkinnedMeshes, type PipelineAsset, type RuntimeAssets } from './asset-loader';
+import { assetForKeep, assetForKind, assetForStructure, characterPropNodes, GATE_ASSETS, HORSE_MODEL_SCALE, HORSE_YAW_CORRECTION, meleeAnimationTiming } from './graphics';
+import { STRUCTURES, type StructureId } from '../game/structures';
 import { unitDefinition, unitDefinitionWithFlag } from '../game/units';
 import { addKeepHeraldicBanner, addShieldEmblem, createHeraldicBanner } from './heraldic-textures';
+import type { StructureDamageStage } from './structure-damage';
 import { teamClothColor, teamHex } from './team-palette';
 import { WORLD_PALETTE as W } from './terrain-palette';
 import {
+  PIPELINE_GATE_FIT_WIDTH,
+  PIPELINE_GATE_OPEN_ASSET,
+  PIPELINE_GATE_STAGES,
+  PIPELINE_KEEP_STAGES,
   pipelineAssetForKind,
+  pipelineAssetForStructure,
   pipelineAttachmentTransform,
   pipelineClipAliases,
+  pipelineKeepFitWidth,
   PIPELINE_LOD_DISTANCES,
+  pipelineStaticFitTransform,
+  pipelineStructureFitWidth,
   pipelineTeamMaskShaderSnippet,
   resolvePipelineAttachments,
   retimePipelineClip,
+  type PipelineStaticFit,
+  type PipelineStaticFitTransform,
 } from './pipeline-assets';
 
 export interface UnitRig {
@@ -182,7 +194,8 @@ function createPipelineTroop(
     const materials = (isMaterialArray ? original : [original]).map(material => {
       const owned = material.clone();
       owned.userData.ownedRuntimeMaterial = true;
-      if (owned instanceof THREE.MeshStandardMaterial) addPipelineTeamMask(owned, asset.masks[index], teamClothColor(u.team));
+      const mask = asset.masks?.[index];
+      if (owned instanceof THREE.MeshStandardMaterial && mask) addPipelineTeamMask(owned, mask, teamClothColor(u.team));
       return owned;
     });
     mesh.material = (isMaterialArray ? materials : materials[0]) as THREE.Material | THREE.Material[];
@@ -227,7 +240,8 @@ function createPipelineTroop(
           const materials = (isMaterialArray ? original : [original]).map(material => {
             const owned = material.clone();
             owned.userData.ownedRuntimeMaterial = true;
-            if (owned instanceof THREE.MeshStandardMaterial) addPipelineTeamMask(owned, prop.masks[index], teamColor);
+            const propMask = prop.masks?.[index];
+            if (owned instanceof THREE.MeshStandardMaterial && propMask) addPipelineTeamMask(owned, propMask, teamColor);
             return owned;
           });
           object.material = (isMaterialArray ? materials : materials[0]) as THREE.Material | THREE.Material[];
@@ -451,4 +465,189 @@ export function createBoss(assets: RuntimeAssets | undefined, u: Unit): UnitRig 
   const body = new THREE.Group(); root.add(body);
   const mixer = new THREE.AnimationMixer(root), actions = new Map(assets.animations.map(clip => [clip.name, mixer.clipAction(clip)]));
   return { root, body, head: new THREE.Group(), leftArm: new THREE.Group(), rightArm: new THREE.Group(), legs: [], mixer, actions };
+}
+
+interface StagedStructureModels {
+  intact: THREE.Object3D;
+  damaged: THREE.Object3D;
+  critical: THREE.Object3D;
+}
+
+export function createPipelineStatic(
+  asset: PipelineAsset,
+  team: number | null,
+  fit: PipelineStaticFit,
+  sharedTransform?: PipelineStaticFitTransform,
+): THREE.Group {
+  const lodRoots = asset.lods.map(source => source.clone(true) as THREE.Group);
+  const clothColor = teamClothColor(team !== null && team < 0 ? null : team);
+  for (let index = 0; index < lodRoots.length; index++) {
+    const lodRoot = lodRoots[index];
+    lodRoot.visible = index === 0;
+    const mask = asset.masks?.[index];
+    lodRoot.traverse(object => {
+      if (!(object instanceof THREE.Mesh)) return;
+      const original = object.material as THREE.Material | THREE.Material[];
+      const isMaterialArray = Array.isArray(original);
+      const materials = (isMaterialArray ? original : [original]).filter(Boolean).map(material => {
+        const owned = material.clone();
+        owned.userData.ownedRuntimeMaterial = true;
+        if (owned instanceof THREE.MeshStandardMaterial && mask) {
+          addPipelineTeamMask(owned, mask, clothColor);
+        }
+        return owned;
+      });
+      object.material = (isMaterialArray ? materials : materials[0]) as THREE.Material | THREE.Material[];
+    });
+  }
+
+  let transform = sharedTransform;
+  if (!transform) {
+    const rawBounds = localMeshBounds(lodRoots[0]);
+    const rawSize = rawBounds.isEmpty() ? new THREE.Vector3(1, 1, 1) : rawBounds.getSize(new THREE.Vector3());
+    transform = pipelineStaticFitTransform({ x: rawSize.x, z: rawSize.z }, fit);
+  }
+
+  const lod = new THREE.LOD();
+  lod.autoUpdate = true;
+  for (let index = 0; index < lodRoots.length; index++) {
+    lod.addLevel(lodRoots[index], PIPELINE_LOD_DISTANCES[index] ?? 0);
+  }
+  lod.scale.setScalar(transform.scale);
+  lod.rotation.y = transform.rotationY;
+
+  const root = new THREE.Group();
+  root.add(lod);
+  root.updateMatrixWorld(true);
+  const fittedBounds = localMeshBounds(root);
+  if (!fittedBounds.isEmpty() && Number.isFinite(fittedBounds.min.y)) {
+    lod.position.y -= fittedBounds.min.y;
+  }
+  root.updateMatrixWorld(true);
+  return root;
+}
+
+export function setPipelineStructureStage(model: THREE.Object3D, stage: StructureDamageStage): void {
+  const stages = model.userData.pipelineStages as StagedStructureModels | undefined;
+  if (!stages) return;
+  const target = stage === 'intact' ? stages.intact
+    : stage === 'damaged' ? stages.damaged
+    : stages.critical;
+  for (const child of model.children) {
+    if (child === stages.intact || child === stages.damaged || child === stages.critical) {
+      child.visible = child === target;
+    }
+  }
+}
+
+function createPipelineStagedStatic(
+  assets: RuntimeAssets,
+  stageEntities: { intact: string; damaged: string; critical: string },
+  team: number,
+  fit: PipelineStaticFit,
+): THREE.Group | undefined {
+  const intactAsset = assets.pipeline?.[stageEntities.intact];
+  if (!intactAsset) return undefined;
+  const intactModel = createPipelineStatic(intactAsset, team, fit);
+  const intactLod = intactModel.children.find((child): child is THREE.LOD => child instanceof THREE.LOD);
+  const sharedTransform: PipelineStaticFitTransform | undefined = intactLod
+    ? { scale: intactLod.scale.x, rotationY: intactLod.rotation.y }
+    : undefined;
+
+  const damagedAsset = assets.pipeline?.[stageEntities.damaged];
+  const criticalAsset = assets.pipeline?.[stageEntities.critical];
+  const damagedModel = damagedAsset ? createPipelineStatic(damagedAsset, team, fit, sharedTransform) : undefined;
+  const criticalModel = criticalAsset ? createPipelineStatic(criticalAsset, team, fit, sharedTransform) : undefined;
+  if (damagedModel) addKeepHeraldicBanner(damagedModel, team);
+  if (criticalModel) addKeepHeraldicBanner(criticalModel, team);
+
+  const root = new THREE.Group();
+  root.add(intactModel);
+  if (damagedModel) root.add(damagedModel);
+  if (criticalModel) root.add(criticalModel);
+  const stages: StagedStructureModels = {
+    intact: intactModel,
+    damaged: damagedModel ?? intactModel,
+    critical: criticalModel ?? damagedModel ?? intactModel,
+  };
+  root.userData.pipelineStages = stages;
+  setPipelineStructureStage(root, 'intact');
+  return root;
+}
+
+export function createPipelineKeep(assets: RuntimeAssets | undefined, team: number, tier: number): THREE.Group {
+  const choice = assetForKeep(tier);
+  if (assets) {
+    const kaykitSource = assets.buildings[choice.asset];
+    const kaykitSize = kaykitSource ? localMeshBounds(kaykitSource).getSize(new THREE.Vector3()) : undefined;
+    const width = pipelineKeepFitWidth(kaykitSize);
+    const staged = createPipelineStagedStatic(assets, PIPELINE_KEEP_STAGES, team, { width });
+    if (staged) return staged;
+  }
+  return createAssetBuilding(assets, choice.asset, team, 4.5, choice.props);
+}
+
+export function createPipelineStructure(
+  assets: RuntimeAssets | undefined,
+  structure: StructureId,
+  level: number,
+  team: number,
+): THREE.Group {
+  const choice = assetForStructure(structure, level);
+  const pipelineAsset = assets ? pipelineAssetForStructure(structure, level, assets) : undefined;
+  if (pipelineAsset) {
+    const width = pipelineStructureFitWidth(structure);
+    const model = createPipelineStatic(pipelineAsset, team, { width });
+    if (choice.props?.includes('tier_flags')) {
+      const roofBounds = localMeshBounds(model);
+      const buildingRoof = Number.isFinite(roofBounds.max.y) ? roofBounds.max.y : STRUCTURES[structure].labelHeight;
+      const offsetX = Math.min(0.62 * 4.4, width * 0.3);
+      for (const x of [-offsetX, offsetX]) {
+        const flag = createHeraldicBanner(team, 0.9 * 4.4);
+        flag.userData.tierFlag = true;
+        flag.position.set(x, buildingRoof, 0);
+        model.add(flag);
+      }
+    }
+    return model;
+  }
+  return createAssetBuilding(assets, choice.asset, team, 4.4, choice.props);
+}
+
+export function createPipelineGate(
+  assets: RuntimeAssets | undefined,
+  open: boolean,
+  team: number,
+  tower = false,
+): THREE.Group {
+  const fit: PipelineStaticFit = { width: PIPELINE_GATE_FIT_WIDTH, alignLongAxisToX: true };
+  const finish = (root: THREE.Group) => {
+    root.userData.open = open;
+    root.userData.tower = tower;
+    if (tower) {
+      const towerSource = assets?.buildings.building_tower_A;
+      if (towerSource) for (const x of [-8, 8]) {
+        const model = cloneRuntimeModel(towerSource, teamHex(team), 1.15, assets.teamUvRegions.building_tower_A);
+        muteStructureSurfaces(model);
+        model.position.x = x;
+        root.add(model);
+      }
+    }
+    return root;
+  };
+  if (open) {
+    const openAsset = assets?.pipeline?.[PIPELINE_GATE_OPEN_ASSET];
+    if (openAsset) {
+      const model = createPipelineStatic(openAsset, team, fit);
+      for (const child of model.children) child.userData.structureSpan = true;
+      return finish(model);
+    }
+  } else if (assets) {
+    const staged = createPipelineStagedStatic(assets, PIPELINE_GATE_STAGES, team, fit);
+    if (staged) {
+      for (const child of staged.children) child.userData.structureSpan = true;
+      return finish(staged);
+    }
+  }
+  return createAssetGate(assets, open, team, tower);
 }

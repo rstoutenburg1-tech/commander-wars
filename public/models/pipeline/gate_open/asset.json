@@ -1,0 +1,16 @@
+{
+  "entity": "gate_open",
+  "class": "structure",
+  "tier": "medium",
+  "lodFiles": {
+    "lod0": "gate_open_lod0.glb",
+    "lod1": "gate_open_lod1.glb",
+    "lod2": "gate_open_lod2.glb"
+  },
+  "maskFiles": {
+    "lod0": "gate_open_lod0_team_mask.png",
+    "lod1": "gate_open_lod1_team_mask.png",
+    "lod2": "gate_open_lod2_team_mask.png"
+  },
+  "processed_at": "2026-12-13T05:58:07.676Z"
+}

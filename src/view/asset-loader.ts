@@ -28,7 +28,7 @@ export interface PipelineAsset {
   entity: string;
   attackClip?: string;
   lods: [THREE.Group, THREE.Group, THREE.Group];
-  masks: [THREE.Texture, THREE.Texture, THREE.Texture];
+  masks?: [THREE.Texture, THREE.Texture, THREE.Texture];
   animations: THREE.AnimationClip[];
 }
 
@@ -225,7 +225,7 @@ export async function preloadAssets(onProgress?: (progress: RuntimeAssetProgress
           const metadataText = await trackedText(assetPath);
           if (!metadataText) throw new Error(`Pipeline asset "${entity}" has no metadata.`);
           const metadata = JSON.parse(metadataText) as {
-            entity?: string; attackClip?: string;
+            entity?: string; class?: string; attackClip?: string;
             lodFiles?: Partial<Record<'lod0' | 'lod1' | 'lod2', string>>;
             maskFiles?: Partial<Record<'lod0' | 'lod1' | 'lod2', string>>;
           };
@@ -240,21 +240,29 @@ export async function preloadAssets(onProgress?: (progress: RuntimeAssetProgress
             return `${basePath}/${file}`;
           };
           const lodUrls = levels.map(level => fileFor('lodFiles', level));
-          const maskUrls = levels.map(level => fileFor('maskFiles', level));
+          const maskOptional = metadata.class === 'ruin' || metadata.class === 'prop';
+          const hasAllMaskFiles = Boolean(metadata.maskFiles && levels.every(level => metadata.maskFiles?.[level]));
+          const maskUrls = metadata.maskFiles && (!maskOptional || hasAllMaskFiles)
+            ? levels.map(level => fileFor('maskFiles', level))
+            : undefined;
           const gltfs = await Promise.all(lodUrls.map((url, index) => load(loader, url, `${entity}-${levels[index]}`, progressFor(url))));
-          const maskResults = await Promise.allSettled(maskUrls.map(url => textureLoader.loadAsync(`/${url}`, progressFor(url))));
-          const rejectedMask = maskResults.find((result): result is PromiseRejectedResult => result.status === 'rejected');
-          if (rejectedMask) {
-            for (const result of maskResults) if (result.status === 'fulfilled') result.value.dispose();
-            throw rejectedMask.reason;
+          let masks: [THREE.Texture, THREE.Texture, THREE.Texture] | undefined;
+          if (maskUrls) {
+            const maskResults = await Promise.allSettled(maskUrls.map(url => textureLoader.loadAsync(`/${url}`, progressFor(url))));
+            const rejectedMask = maskResults.find((result): result is PromiseRejectedResult => result.status === 'rejected');
+            if (rejectedMask) {
+              for (const result of maskResults) if (result.status === 'fulfilled') result.value.dispose();
+              if (!maskOptional) throw rejectedMask.reason;
+            } else {
+              masks = maskResults.map(result => {
+                const texture = (result as PromiseFulfilledResult<THREE.Texture>).value;
+                texture.flipY = false;
+                texture.colorSpace = THREE.NoColorSpace;
+                texture.needsUpdate = true;
+                return texture;
+              }) as [THREE.Texture, THREE.Texture, THREE.Texture];
+            }
           }
-          const masks = maskResults.map(result => {
-            const texture = (result as PromiseFulfilledResult<THREE.Texture>).value;
-            texture.flipY = false;
-            texture.colorSpace = THREE.NoColorSpace;
-            texture.needsUpdate = true;
-            return texture;
-          }) as [THREE.Texture, THREE.Texture, THREE.Texture];
           return {
             entity,
             attackClip: metadata.attackClip,

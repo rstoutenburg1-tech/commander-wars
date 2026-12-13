@@ -64,3 +64,92 @@ He is weathered and gritty, mud-stained to the knee, with a dented helmet and so
 | Text or logos appear | "Remove all text, letters and logos." |
 
 Save the results to `design/art/concepts/` (for example `concept_battlefield_rts_01.png`), and they can be checked against the bible.
+
+---
+
+# Structure model sheets (D3, Tripo image-to-model)
+
+These feed Tripo image-to-model, so each image shows one isolated object.
+- **Camera:** one three-quarter view from about 30 degrees above, with the whole object in frame.
+- **Background:** plain mid-grey with flat, shadowless light.
+- **Excluded:** ground clutter, people, smoke, fire and text. Fire, smoke and rubble come from the game's own effects, and anything drawn here would become solid geometry.
+
+Run a structure's intact prompt, then "Damaged stage" and "Critical stage" straight after it in the same chat, so the stages match. Generate with `--aspect-ratio 1:1`.
+
+## 5. Keep structure
+
+```
+Generate an image: a single 3D game asset on a plain mid-grey background, flat shadowless studio lighting, three-quarter view from about 30 degrees above, the whole object in frame and centred, nothing else in the image. A late-medieval square stone keep: a heavy square tower of weathered grey ash stone with chamfered corners, four round corner towers slightly taller than the walls with crenellated tops and dark grey slate conical roofs, a timber-framed upper gallery, a heavy timber door with iron bands at the base, narrow arrow slits. A tall sky-blue banner with a bone-white trim band flies from a pole on the roof, and two short sky-blue cloth hangings drape over the wall above the door; these are the only saturated colours. The keep stands on a low square stone plinth that is its own base. Grounded and realistic, stylised-realistic painted materials, no smoke, no fire, no people, no text.
+```
+
+## 6. Gate closed structure
+
+```
+Generate an image: a single 3D game asset on a plain mid-grey background, flat shadowless studio lighting, three-quarter view from about 30 degrees above, the whole object in frame and centred, nothing else in the image. A late-medieval fortified gate: a long straight wall span of weathered grey ash stone, about five times as wide as it is tall, with a crenellated walkway on top, standing between two square stone towers with dark slate pyramid roofs at either end. In the middle of the span is a wide arched gateway closed by heavy timber double doors with iron bands. A sky-blue banner with a bone-white trim band hangs from the centre of the span above the doors; it is the only saturated colour. The whole gate stands on one flat stone footing that is its own base. Grounded and realistic, stylised-realistic painted materials, no smoke, no fire, no people, no text.
+```
+
+## 7. Gate open structure
+
+```
+Generate an image: the same fortified gate as in the first, undamaged gate image of this chat, fully intact with no damage at all, same camera, same materials and proportions, but the timber double doors are gone and the arched gateway is an open, empty passage you can see straight through. Everything else, including the two end towers and the sky-blue banner, is unchanged. Plain mid-grey background, flat shadowless studio lighting, nothing else in the image, no smoke, no fire, no people, no text.
+```
+
+## 8. Barracks structure
+
+```
+Generate an image: a single 3D game asset on a plain mid-grey background, flat shadowless studio lighting, three-quarter view from about 30 degrees above, the whole object in frame and centred, nothing else in the image. A late-medieval barracks: a long, low single-storey hall about three times as long as it is tall, with a weathered grey ash stone lower wall, a timber-framed upper wall with off-white plaster panels, and a steep dark grey slate roof with two stone chimneys. A wide timber door in the long side, with a weapon rack of spears beside it. A sky-blue cloth awning with a bone-white trim band over the door and a small sky-blue pennant on the roof ridge are the only saturated colours. The hall stands on a low flat stone footing that is its own base. Grounded and realistic, stylised-realistic painted materials, no smoke, no fire, no people, no text.
+```
+
+## 9. Workshop structure
+
+```
+Generate an image: a single 3D game asset on a plain mid-grey background, flat shadowless studio lighting, three-quarter view from about 30 degrees above, the whole object in frame and centred, nothing else in the image. A late-medieval siege workshop: a small open-sided timber workshop with a dark slate roof and a grey ash stone back wall, beside it a tall timber crane gantry with a treadwheel, a jib arm and a hanging iron hook, workbenches, stacked planks and barrels. A sky-blue cloth hanging with a bone-white trim band on the gantry is the only saturated colour. Everything stands on one flat packed-earth and stone footing that is its own base. Grounded and realistic, stylised-realistic painted materials, no smoke, no fire, no people, no text.
+```
+
+## 10. Gold mine structure
+
+```
+Generate an image: a single 3D game asset on a plain mid-grey background, flat shadowless studio lighting, three-quarter view from about 30 degrees above, the whole object in frame and centred, nothing else in the image. A late-medieval gold mine: a low outcrop of dark rock with a dark, timber-braced mine mouth in its face, above it a tall timber headframe with a pulley wheel and rope, a small ore cart on short rails leading out of the mouth with a few glints of gold ore in it, and a timber hut roofed with slate beside it. A sky-blue banner with a bone-white trim band on the headframe is the only saturated colour. Everything sits on one flat rocky footing that is its own base. Grounded and realistic, stylised-realistic painted materials, no smoke, no fire, no people, no text.
+```
+
+## 11. Forest camp structure
+
+```
+Generate an image: a single 3D game asset on a plain mid-grey background, flat shadowless studio lighting, three-quarter view from about 30 degrees above, the whole object in frame and centred, nothing else in the image. A late-medieval managed woodland camp: a small grove of five tall dark olive pine and oak trees on one side, neat stacks of cut logs, a chopping block with an axe, a sawhorse, and a small timber lumber shed with a slate roof. A sky-blue banner with a bone-white trim band on a pole by the shed is the only saturated colour. Everything stands on one flat patch of earth that is its own base. Grounded and realistic, stylised-realistic painted materials, muted moss-olive greens, no smoke, no fire, no people, no text.
+```
+
+## 12. Quarry structure
+
+```
+Generate an image: a single 3D game asset on a plain mid-grey background, flat shadowless studio lighting, three-quarter view from about 30 degrees above, the whole object in frame and centred, nothing else in the image. A late-medieval stone quarry: a block of pale grey rock cut into three stepped, square terraces, with cut stone blocks stacked at the bottom, a small timber lifting crane, a timber ramp and a ladder. A sky-blue banner with a bone-white trim band on a pole at the top terrace is the only saturated colour. Everything stands on one flat rocky footing that is its own base. Grounded and realistic, stylised-realistic painted materials, no smoke, no fire, no people, no text.
+```
+
+## 13. Damaged stage
+
+```
+Generate an image: exactly the same structure as in the previous image, same camera, same framing, same background and lighting, same proportions and materials, but now damaged in battle: cracks through the stonework, chipped and missing crenels and roof slates, scorched dark patches around openings, a few loose stones at the base, the banner torn. It is still standing and whole. No smoke, no fire, no people, no text.
+```
+
+## 14. Critical stage
+
+```
+Generate an image: exactly the same structure as in the previous image, same camera, same framing, same background and lighting, now badly wrecked: large breaches through the walls, part of the roof caved in with charred black timbers showing, a tower top broken off, heaps of fallen stone against the base, the banner hanging in shreds. It is still recognisably the same building and still mostly standing. No smoke, no flames, no people, no text.
+```
+
+## 15. Build site scaffolding
+
+```
+Generate an image: a single 3D game asset on a plain mid-grey background, flat shadowless studio lighting, three-quarter view from about 30 degrees above, the whole object in frame and centred, nothing else in the image. A late-medieval construction site: a square of laid foundation stones one course high, a timber scaffolding frame lashed with rope on two sides, survey stakes joined by rope at the corners, a stack of cut stone blocks, planks and a wheelbarrow. A small sky-blue pennant on one stake is the only saturated colour. Everything stands on one flat packed-earth footing that is its own base. Grounded and realistic, stylised-realistic painted materials, no smoke, no fire, no people, no text.
+```
+
+## 16. Ruined domed tower
+
+```
+Generate an image: a single 3D game asset on a plain mid-grey background, flat shadowless studio lighting, three-quarter view from about 30 degrees above, the whole object in frame and centred, nothing else in the image. The ruin of a squat round tower from an older empire: weathered warm sandstone blocks with a band of carved ornament, the top crowned by a weathered green-bronze dome with ribs, part of the dome caved in, one side of the tower broken away to show the interior, moss creeping over the lower stones, half-buried rubble around its base. No banners, no team colours. It stands on its own rubble base. Grounded and realistic, stylised-realistic painted materials, no smoke, no fire, no people, no text.
+```
+
+## 17. Ruined wall segment
+
+```
+Generate an image: a single 3D game asset on a plain mid-grey background, flat shadowless studio lighting, three-quarter view from about 30 degrees above, the whole object in frame and centred, nothing else in the image. A broken segment of an ancient crenellated wall from an older empire: weathered warm sandstone blocks, about three times as long as it is tall, one end collapsed into a heap of fallen blocks, a weathered bronze fitting on the face, moss in the cracks, half-buried in dry earth. No banners, no team colours. It stands on its own rubble base. Grounded and realistic, stylised-realistic painted materials, no smoke, no fire, no people, no text.
+```

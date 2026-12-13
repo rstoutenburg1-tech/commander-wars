@@ -5,8 +5,10 @@ import type { MapDefinition } from '../game/maps';
 import { CartoonArt, PALETTE as C } from './cartoon-art';
 import type { RuntimeAssets } from './asset-loader';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import { createPipelineStatic } from './cartoon-models';
 import { createHeraldicBanner, setHeraldicBannerOwner } from './heraldic-textures';
 import { createDetailTexture, createGroundMaterial, createWaterMaterial, planGroundSplat } from './terrain-ground';
+import { PIPELINE_RUIN_TOWER_ASSET, PIPELINE_RUIN_WALL_ASSET } from './pipeline-assets';
 import { WORLD_PALETTE as W } from './terrain-palette';
 
 const WATER_HORIZON_MARGIN = 260;
@@ -163,7 +165,7 @@ export function createCartoonMap(art: CartoonArt, mapDefinition: MapDefinition, 
     });
   }
   createMerchant(art, decor, merchant);
-  createArena(art, floor, decor, boss);
+  createArena(art, floor, decor, gltfDecor, boss, assets, point => nearLane(point, mapDefinition.cartoon.nearLaneMargin));
   art.bake(floor, { world: true });
   const splatPlan = planGroundSplat(mapDefinition);
   const splatTexture = new THREE.DataTexture(splatPlan.data, splatPlan.resolution, splatPlan.resolution, THREE.RGBAFormat, THREE.UnsignedByteType);
@@ -258,25 +260,69 @@ function createMerchant(art: CartoonArt, root: THREE.Group, merchant: MapDefinit
   art.flag(g, W.neutralSteel, -5.35, 0.2, -3, 4.3);
 }
 
-function createArena(art: CartoonArt, floor: THREE.Group, decor: THREE.Group, boss: MapDefinition['boss']) {
+export interface ArenaRuinWallPlacement { x: number; z: number; angle: number }
+
+export function arenaRuinWallPlacements(
+  boss: MapDefinition['boss'],
+  nearLane: (point: Point) => boolean,
+): ArenaRuinWallPlacement[] {
+  const placements: ArenaRuinWallPlacement[] = [];
+  const radius = boss.radius + 5;
+  for (let index = 0; index < 6; index++) {
+    const angle = Math.PI / 8 + index * (2 * Math.PI / 6);
+    const point = { x: boss.x + Math.sin(angle) * radius, z: boss.z + Math.cos(angle) * radius };
+    if (!nearLane(point)) placements.push({ ...point, angle });
+  }
+  return placements;
+}
+
+function createArena(
+  art: CartoonArt,
+  floor: THREE.Group,
+  decor: THREE.Group,
+  gltfDecor: THREE.Group,
+  boss: MapDefinition['boss'],
+  assets: RuntimeAssets | undefined,
+  nearLane: (point: Point) => boolean,
+) {
   const { x, z, radius } = boss;
   art.shape(floor, art.cylinder, W.ashStone, [x, 0.12, z], [radius, 0.19, radius]);
   art.shape(floor, art.cylinder, W.dryOchre, [x, 0.24, z], [radius - 1.5, 0.09, radius - 1.5]);
   art.shape(floor, art.ring, W.bronze, [x, 0.31, z], [radius * 0.61, radius * 0.61, radius * 0.61], [-Math.PI / 2, 0, 0]);
-  const dome = new THREE.SphereGeometry(1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2);
   for (let i = 0; i < 32; i++) {
     const angle = i / 32 * Math.PI * 2, px = x + Math.sin(angle) * (radius - 0.6), pz = z + Math.cos(angle) * (radius - 0.6);
     art.block(decor, i % 2 ? W.stoneShade : W.ashStone, [px, 0.39, pz], [2.7, 0.52, 1.3], [0, angle, 0]);
   }
-  for (let i = 0; i < 4; i++) {
-    const angle = Math.PI / 4 + i * Math.PI / 2, px = x + Math.sin(angle) * (radius + 1), pz = z + Math.cos(angle) * (radius + 1);
-    art.block(decor, W.stoneShade, [px, 1.05, pz], [1.8, 2.1, 1.8]);
-    art.block(decor, W.dryOchre, [px, 2.24, pz], [2.3, 0.45, 2.3]);
-    art.shape(decor, dome, W.bronze, [px, 2.45, pz], [1.36, 1.18, 1.36]);
-    for (let rib = 0; rib < 4; rib++) {
-      const ribAngle = angle + rib * Math.PI / 2;
-      art.block(decor, W.darkTimber, [px + Math.sin(ribAngle) * 0.74, 2.96, pz + Math.cos(ribAngle) * 0.74], [0.11, 0.98, 0.14], [0, ribAngle, 0]);
+  const ruinTower = assets?.pipeline?.[PIPELINE_RUIN_TOWER_ASSET];
+  if (ruinTower) {
+    for (let i = 0; i < 4; i++) {
+      const angle = Math.PI / 4 + i * Math.PI / 2;
+      const model = createPipelineStatic(ruinTower, -1, { width: 4.5 });
+      model.position.set(x + Math.sin(angle) * (radius + 1), 0, z + Math.cos(angle) * (radius + 1));
+      model.rotation.y = angle + Math.PI;
+      model.userData.pickable = false;
+      gltfDecor.add(model);
     }
+  } else {
+    const dome = new THREE.SphereGeometry(1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2);
+    for (let i = 0; i < 4; i++) {
+      const angle = Math.PI / 4 + i * Math.PI / 2, px = x + Math.sin(angle) * (radius + 1), pz = z + Math.cos(angle) * (radius + 1);
+      art.block(decor, W.stoneShade, [px, 1.05, pz], [1.8, 2.1, 1.8]);
+      art.block(decor, W.dryOchre, [px, 2.24, pz], [2.3, 0.45, 2.3]);
+      art.shape(decor, dome, W.bronze, [px, 2.45, pz], [1.36, 1.18, 1.36]);
+      for (let rib = 0; rib < 4; rib++) {
+        const ribAngle = angle + rib * Math.PI / 2;
+        art.block(decor, W.darkTimber, [px + Math.sin(ribAngle) * 0.74, 2.96, pz + Math.cos(ribAngle) * 0.74], [0.11, 0.98, 0.14], [0, ribAngle, 0]);
+      }
+    }
+  }
+  const ruinWall = assets?.pipeline?.[PIPELINE_RUIN_WALL_ASSET];
+  if (ruinWall) for (const placement of arenaRuinWallPlacements(boss, nearLane)) {
+    const model = createPipelineStatic(ruinWall, -1, { width: 7, alignLongAxisToX: true });
+    model.position.set(placement.x, 0, placement.z);
+    model.rotation.y = placement.angle;
+    model.userData.pickable = false;
+    gltfDecor.add(model);
   }
   for (let i = 0; i < 8; i++) {
     const angle = i / 8 * Math.PI * 2, px = x + Math.sin(angle) * 6.8, pz = z + Math.cos(angle) * 6.8;
