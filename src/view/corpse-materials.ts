@@ -3,6 +3,9 @@ import { OLD_BLOOD } from './remains';
 
 interface CorpseUniforms { amount: { value: number } }
 
+/** Shared by all the LODs, attachments and mount of one fallen unit. */
+export interface CorpseAppearance { darkening: number; opacity: number }
+
 const oldBloodLinear = new THREE.Color(OLD_BLOOD);
 const LUMA = new THREE.Vector3(0.2126, 0.7152, 0.0722);
 const oldBloodLuma = Math.max(1e-4, LUMA.x * oldBloodLinear.r + LUMA.y * oldBloodLinear.g + LUMA.z * oldBloodLinear.b);
@@ -53,14 +56,14 @@ function patch(material: THREE.Material) {
 }
 
 /**
- * Give a dying unit's meshes corpse-only materials. Per-unit materials are patched in
+ * Give a dying unit's unbatched meshes corpse-only materials. Per-unit materials are patched in
  * place; materials shared with living units (team props) are cloned first so the
  * living stay untouched. Returns the materials the corpse now owns.
  */
-export function prepareCorpseMaterials(root: THREE.Object3D): THREE.Material[] {
+export function prepareCorpseMaterials(root: THREE.Object3D, batched?: (mesh: THREE.Mesh) => boolean): THREE.Material[] {
   const owned: THREE.Material[] = [], clones = new Map<THREE.Material, THREE.Material>();
   root.traverse(object => {
-    if (!(object instanceof THREE.Mesh)) return;
+    if (!(object instanceof THREE.Mesh) || batched?.(object)) return;
     const isArray = Array.isArray(object.material);
     const materials = (isArray ? object.material : [object.material]) as THREE.Material[];
     const next = materials.map(material => {

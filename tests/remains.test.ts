@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { bloodSprayCount, corpseCap, corpseDarkeningAmount, corpseOpacity, corpseSinkOffset, corpsesToSinkEarly, CORPSE_SINK_DISTANCE, deathPoolColor, deathPoolScale, deathVariation, deathYaw, FRESH_BLOOD, groundStainCap, lerpYaw, OLD_BLOOD, retiringStainScale, stainToRetire } from '../src/view/remains';
-import { corpseColor, prepareCorpseMaterials, setCorpseDarkening } from '../src/view/corpse-materials';
+import { corpseColor, prepareCorpseMaterials, setCorpseDarkening, setCorpseOpacity } from '../src/view/corpse-materials';
 import { combatVfxCaps } from '../src/view/graphics';
 
 test('hit spray is 3/6/10 droplets by tier, under the §8 blood cap', () => {
@@ -91,4 +91,24 @@ test('corpse materials are private: shared team props are cloned, living materia
   assert.equal(body.material, owned, 'per-unit material is patched in place');
   setCorpseDarkening(materials, 0.4);
   for (const material of materials) assert.equal(material.userData.corpseUniforms.amount.value, 0.4);
+});
+
+test('mixed rigs patch only unbatched meshes, even when they share a material with a proxy', () => {
+  const root = new THREE.Group();
+  const shared = new THREE.MeshStandardMaterial();
+  shared.userData.sharedRuntimeMaterial = true;
+  const proxy = new THREE.Mesh(new THREE.BoxGeometry(), shared);
+  const fallback = new THREE.Mesh(proxy.geometry, shared);
+  root.add(proxy, fallback);
+  const materials = prepareCorpseMaterials(root, mesh => mesh === proxy);
+  assert.deepEqual(materials, [fallback.material]);
+  setCorpseDarkening(materials, corpseDarkeningAmount(4));
+  setCorpseOpacity(materials, corpseOpacity(1.25));
+  assert.equal(fallback.material.userData.corpseUniforms.amount.value, 1);
+  assert.equal(fallback.material.opacity, 0.5);
+  assert.equal(fallback.material.depthWrite, false);
+  assert.equal(proxy.material, shared);
+  assert.equal(shared.userData.corpseUniforms, undefined);
+  assert.equal(shared.transparent, false);
+  assert.equal(shared.opacity, 1);
 });

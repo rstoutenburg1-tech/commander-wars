@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { CORPSE_FRAGMENT, type CorpseAppearance } from './corpse-materials';
 
 export const PROXY_LAYER = 31;
 
@@ -8,6 +9,7 @@ const NOOP_RAYCAST: THREE.Object3D['raycast'] = () => {};
 
 interface RigidBatch {
   kind: 'rigid';
+  model: boolean;
   key: string;
   geometry: THREE.BufferGeometry;
   material: THREE.Material;
@@ -71,7 +73,11 @@ function createBoneTexture(data: Float32Array, boneCount: number, capacity: numb
   return texture;
 }
 
-function createSkinnedGeometryView(source: THREE.BufferGeometry): THREE.BufferGeometry {
+function instanceAttribute(capacity: number, size: number) {
+  return new THREE.InstancedBufferAttribute(new Float32Array(capacity * size), size).setUsage(THREE.DynamicDrawUsage);
+}
+
+function createModelGeometryView(source: THREE.BufferGeometry, capacity: number): THREE.BufferGeometry {
   const view = new THREE.BufferGeometry();
   view.setIndex(source.getIndex());
   for (const [name, attribute] of Object.entries(source.attributes)) {
@@ -84,7 +90,39 @@ function createSkinnedGeometryView(source: THREE.BufferGeometry): THREE.BufferGe
   if (source.boundingSphere) {
     view.boundingSphere = source.boundingSphere.clone();
   }
+  view.setAttribute('proxyCorpse', instanceAttribute(capacity, 2));
+  view.setAttribute('proxyTeamCloth', instanceAttribute(capacity, 3));
   return view;
+}
+
+/** The same post-mask diffuse transform as the unbatched B2 material. */
+function patchModelShader(shader: THREE.WebGLProgramParametersWithUniforms) {
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', `#include <common>
+attribute vec2 proxyCorpse;
+attribute vec3 proxyTeamCloth;
+varying vec2 vProxyCorpse;
+varying vec3 vProxyTeamCloth;`)
+    .replace('#include <begin_vertex>', `#include <begin_vertex>
+vProxyCorpse = proxyCorpse;
+vProxyTeamCloth = proxyTeamCloth;`);
+  shader.fragmentShader = shader.fragmentShader
+    .replace('uniform vec3 uTeamCloth;', `varying vec3 vProxyTeamCloth;
+#define uTeamCloth vProxyTeamCloth`)
+    .replace('#include <common>', '#include <common>\nvarying vec2 vProxyCorpse;')
+    .replace('#include <color_fragment>', `#include <color_fragment>
+float corpseAmount = vProxyCorpse.x;
+if (corpseAmount > 0.0) ${CORPSE_FRAGMENT}
+diffuseColor.a *= vProxyCorpse.y;`);
+}
+
+function modelVariant(source: THREE.MeshStandardMaterial) {
+  const variant = source.clone();
+  variant.onBeforeCompile = source.onBeforeCompile;
+  variant.customProgramCacheKey = source.customProgramCacheKey;
+  variant.userData = { ...source.userData, sharedRuntimeMaterial: true };
+  delete variant.userData.ownedRuntimeMaterial;
+  return variant;
 }
 
 const SKINNED_HEADER_GLSL = `#ifndef USE_SKINNING
@@ -137,9 +175,7 @@ ${SKINNED_TRANSFORM_VERTEX_GLSL}`,
       '#include <common>',
       `#include <common>
 ${SKINNED_HEADER_GLSL}
-attribute vec3 proxyTeamCloth;
 attribute vec3 proxyEmissive;
-varying vec3 vProxyTeamCloth;
 varying vec3 vProxyEmissive;`,
     )
     .replace(
@@ -150,7 +186,6 @@ objectNormal = (proxySkin * vec4(objectNormal, 0.0)).xyz;
 #ifdef USE_TANGENT
 objectTangent = (proxySkin * vec4(objectTangent, 0.0)).xyz;
 #endif
-vProxyTeamCloth = proxyTeamCloth;
 vProxyEmissive = proxyEmissive;`,
     )
     .replace(
@@ -159,13 +194,7 @@ vProxyEmissive = proxyEmissive;`,
 ${SKINNED_TRANSFORM_VERTEX_GLSL}`,
     );
 
-  if (shader.fragmentShader.includes('uniform vec3 uTeamCloth;')) {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      'uniform vec3 uTeamCloth;',
-      `varying vec3 vProxyTeamCloth;
-#define uTeamCloth vProxyTeamCloth`,
-    );
-  }
+  patchModelShader(shader);
   shader.fragmentShader = shader.fragmentShader
     .replace(
       '#include <common>',
@@ -236,6 +265,7 @@ export class ProxyInstancer {
   private readonly installedOnBeforeRender: THREE.Object3D['onBeforeRender'];
   private readonly batches = new Map<string, ProxyBatch>();
   private readonly adopted = new Map<THREE.Mesh, ProxyBatch>();
+  private readonly corpses = new WeakMap<THREE.Mesh, CorpseAppearance>();
   private readonly updatedLods = new Set<THREE.LOD>();
   private readonly staleMeshes: THREE.Mesh[] = [];
   private readonly scratchMatrix = new THREE.Matrix4();
@@ -298,7 +328,12 @@ export class ProxyInstancer {
       return this.adoptSkinned(mesh as THREE.SkinnedMesh);
     }
 
-    const key = `${mesh.geometry.uuid}|${mesh.material.uuid}`;
+    // Pipeline props share one geometry per type/LOD. Their material clones
+    // differ by team uniform only. Keep unrelated materials keyed by identity.
+    const prop = mesh.userData.proxyTeamCloth instanceof THREE.Color;
+    const key = prop
+      ? `prop|${mesh.geometry.uuid}|${mesh.material.customProgramCacheKey()}`
+      : `${mesh.geometry.uuid}|${mesh.material.uuid}`;
     const existingBatch = this.adopted.get(mesh);
     if (existingBatch && existingBatch.key === key) {
       mesh.layers.set(PROXY_LAYER);
@@ -307,21 +342,35 @@ export class ProxyInstancer {
 
     let batch = this.batches.get(key);
     if (!batch) {
-      batch = {
-        kind: 'rigid',
-        key,
-        geometry: mesh.geometry,
-        material: mesh.material,
-        capacity: INITIAL_BATCH_CAPACITY,
-        count: 0,
-        mesh: this.createBatchMesh(mesh.geometry, mesh.material, INITIAL_BATCH_CAPACITY, true),
-      };
+      batch = this.createRigidBatch(key, mesh);
       this.batches.set(key, batch);
     }
 
     mesh.layers.set(PROXY_LAYER);
     this.adopted.set(mesh, batch);
     return true;
+  }
+
+  private createRigidBatch(key: string, first: THREE.Mesh): RigidBatch {
+    const capacity = INITIAL_BATCH_CAPACITY;
+    let geometry = first.geometry;
+    let material = first.material as THREE.Material;
+    const model = first.userData.instanceProxy === true && material instanceof THREE.MeshStandardMaterial;
+    if (model) {
+      geometry = createModelGeometryView(geometry, capacity);
+      const source = material as THREE.MeshStandardMaterial;
+      const variant = modelVariant(source);
+      variant.onBeforeCompile = (shader, renderer) => {
+        source.onBeforeCompile.call(variant, shader, renderer);
+        patchModelShader(shader);
+      };
+      variant.customProgramCacheKey = () => `${source.customProgramCacheKey()}|proxy-rigid-v1`;
+      material = variant;
+    }
+    return {
+      kind: 'rigid', model, key, geometry, material, capacity, count: 0,
+      mesh: this.createBatchMesh(geometry, material, capacity, true),
+    };
   }
 
   private adoptSkinned(mesh: THREE.SkinnedMesh): boolean {
@@ -370,25 +419,18 @@ export class ProxyInstancer {
 
   private createSkinnedBatch(key: string, first: THREE.SkinnedMesh, boneCount: number): SkinnedBatch {
     const capacity = INITIAL_BATCH_CAPACITY;
-    const geometry = createSkinnedGeometryView(first.geometry);
+    const geometry = createModelGeometryView(first.geometry, capacity);
     const boneData = new Float32Array(boneCount * 16 * capacity);
     const boneTexture = createBoneTexture(boneData, boneCount, capacity);
     const boneTextureUniform = { value: boneTexture };
     const bindMatrixUniform = { value: first.bindMatrix.clone() };
 
-    const teamClothAttr = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
-    teamClothAttr.setUsage(THREE.DynamicDrawUsage);
-    const emissiveAttr = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
-    emissiveAttr.setUsage(THREE.DynamicDrawUsage);
-    geometry.setAttribute('proxyTeamCloth', teamClothAttr);
+    const teamClothAttr = geometry.getAttribute('proxyTeamCloth') as THREE.InstancedBufferAttribute;
+    const emissiveAttr = instanceAttribute(capacity, 3);
     geometry.setAttribute('proxyEmissive', emissiveAttr);
 
     const source = first.material as THREE.MeshStandardMaterial;
-    const variant = source.clone();
-    variant.onBeforeCompile = source.onBeforeCompile;
-    variant.customProgramCacheKey = source.customProgramCacheKey;
-    variant.userData = { ...source.userData, sharedRuntimeMaterial: true };
-    delete variant.userData.ownedRuntimeMaterial;
+    const variant = modelVariant(source);
     variant.emissive.setHex(0x000000);
     variant.emissiveIntensity = 1;
 
@@ -427,10 +469,34 @@ export class ProxyInstancer {
     };
   }
 
+  markCorpse(mesh: THREE.Mesh, appearance: CorpseAppearance): boolean {
+    const batch = this.adopted.get(mesh);
+    if (!batch || (batch.kind === 'rigid' && !batch.model)) return false;
+    this.corpses.set(mesh, appearance);
+    return true;
+  }
+
+  /** A cap overflow can fade dozens of bodies together. Only split off the
+   * transparent instances, preserving depth writes on the opaque batch. */
+  private fadeBatch(batch: ProxyBatch, mesh: THREE.Mesh): ProxyBatch {
+    const key = `fade|${batch.key}`;
+    let fade = this.batches.get(key);
+    if (!fade) {
+      fade = batch.kind === 'skinned'
+        ? this.createSkinnedBatch(key, mesh as THREE.SkinnedMesh, batch.boneCount)
+        : this.createRigidBatch(key, mesh);
+      fade.material.transparent = true;
+      fade.material.depthWrite = false;
+      this.batches.set(key, fade);
+    }
+    return fade;
+  }
+
   release(mesh: THREE.Mesh) {
     const batch = this.adopted.get(mesh);
     if (!batch) return;
     this.adopted.delete(mesh);
+    this.corpses.delete(mesh);
     mesh.layers.set(0);
     if (batch.kind === 'skinned') return;
 
@@ -471,7 +537,8 @@ export class ProxyInstancer {
     this.updatedLods.clear();
     this.staleMeshes.length = 0;
 
-    for (const [mesh, batch] of this.adopted) {
+    for (const [mesh, original] of this.adopted) {
+      let batch = original;
       let reachesScene = false;
       for (let node: THREE.Object3D | null = mesh; node; node = node.parent) {
         if (node === this.scene) {
@@ -511,15 +578,24 @@ export class ProxyInstancer {
       }
       if (!visible) continue;
 
+      const corpse = this.corpses.get(mesh);
+      if (corpse && corpse.opacity < 1) batch = this.fadeBatch(batch, mesh);
       const slot = batch.count;
       if (slot >= batch.capacity) {
         this.growBatch(batch);
       }
 
+      if (batch.kind === 'skinned' || batch.model) {
+        batch.geometry.getAttribute('proxyCorpse').setXY(slot, corpse?.darkening ?? 0, corpse?.opacity ?? 1);
+      }
       if (batch.kind === 'rigid') {
         batch.mesh.setMatrixAt(slot, mesh.matrixWorld);
         const proxyColor = mesh.userData.proxyColor;
         batch.mesh.setColorAt(slot, proxyColor instanceof THREE.Color ? proxyColor : WHITE);
+        if (batch.model) {
+          const cloth = mesh.userData.proxyTeamCloth ?? WHITE;
+          batch.geometry.getAttribute('proxyTeamCloth').setXYZ(slot, cloth.r, cloth.g, cloth.b);
+        }
       } else {
         const skinned = mesh as THREE.SkinnedMesh;
         skinned.skeleton.update();
@@ -541,10 +617,13 @@ export class ProxyInstancer {
       batch.mesh.visible = count > 0;
       if (count > 0) {
         batch.mesh.instanceMatrix.needsUpdate = true;
+        if (batch.kind === 'skinned' || batch.model) {
+          batch.geometry.getAttribute('proxyCorpse').needsUpdate = true;
+          batch.geometry.getAttribute('proxyTeamCloth').needsUpdate = true;
+        }
         if (batch.kind === 'rigid') {
           if (batch.mesh.instanceColor) batch.mesh.instanceColor.needsUpdate = true;
         } else {
-          batch.teamClothAttr.needsUpdate = true;
           batch.emissiveAttr.needsUpdate = true;
           batch.boneTexture.needsUpdate = true;
         }
@@ -569,9 +648,9 @@ export class ProxyInstancer {
     for (const batch of this.batches.values()) {
       this.group.remove(batch.mesh);
       batch.mesh.dispose();
+      if (batch.kind === 'skinned' || batch.model) batch.material.dispose();
       if (batch.kind === 'skinned') {
         batch.boneTexture.dispose();
-        batch.material.dispose();
         batch.depthMaterial.dispose();
       }
     }
@@ -617,6 +696,14 @@ export class ProxyInstancer {
     (newMesh.instanceMatrix.array as Float32Array).set(
       (oldMesh.instanceMatrix.array as Float32Array).subarray(0, batch.count * 16),
     );
+    if (batch.kind === 'skinned' || batch.model) {
+      for (const name of ['proxyCorpse', 'proxyTeamCloth']) {
+        const old = batch.geometry.getAttribute(name);
+        const grown = instanceAttribute(newCapacity, old.itemSize);
+        grown.array.set(old.array);
+        batch.geometry.setAttribute(name, grown);
+      }
+    }
     if (batch.kind === 'rigid') {
       if (oldMesh.instanceColor && newMesh.instanceColor) {
         (newMesh.instanceColor.array as Float32Array).set(
@@ -633,19 +720,10 @@ export class ProxyInstancer {
       batch.boneTexture = newBoneTexture;
       batch.boneTextureUniform.value = newBoneTexture;
 
-      const newTeamClothArray = new Float32Array(newCapacity * 3);
-      newTeamClothArray.set((batch.teamClothAttr.array as Float32Array).subarray(0, batch.count * 3));
-      const newTeamClothAttr = new THREE.InstancedBufferAttribute(newTeamClothArray, 3);
-      newTeamClothAttr.setUsage(THREE.DynamicDrawUsage);
-
-      const newEmissiveArray = new Float32Array(newCapacity * 3);
-      newEmissiveArray.set((batch.emissiveAttr.array as Float32Array).subarray(0, batch.count * 3));
-      const newEmissiveAttr = new THREE.InstancedBufferAttribute(newEmissiveArray, 3);
-      newEmissiveAttr.setUsage(THREE.DynamicDrawUsage);
-
-      batch.geometry.setAttribute('proxyTeamCloth', newTeamClothAttr);
+      const newEmissiveAttr = instanceAttribute(newCapacity, 3);
+      newEmissiveAttr.array.set(batch.emissiveAttr.array);
       batch.geometry.setAttribute('proxyEmissive', newEmissiveAttr);
-      batch.teamClothAttr = newTeamClothAttr;
+      batch.teamClothAttr = batch.geometry.getAttribute('proxyTeamCloth') as THREE.InstancedBufferAttribute;
       batch.emissiveAttr = newEmissiveAttr;
 
       const newDepthMaterial = this.createSkinnedDepthMaterial(batch.boneTextureUniform, batch.bindMatrixUniform);

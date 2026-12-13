@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { PipelineBodyLod } from '../src/view/cartoon-models.ts';
 import { pipelineTeamMaskShaderSnippet } from '../src/view/pipeline-assets.ts';
 import { PROXY_LAYER, ProxyInstancer, writeSkinnedInstance } from '../src/view/proxy-instancer.ts';
+import { CORPSE_FRAGMENT, prepareCorpseMaterials } from '../src/view/corpse-materials.ts';
+import { corpseDarkeningAmount, corpseOpacity } from '../src/view/remains.ts';
 
 function makeBoxMesh(
   geometry: THREE.BufferGeometry,
@@ -447,6 +449,100 @@ function compileFakeDepthShader(material: THREE.Material) {
   return shader;
 }
 
+test('rigid props share a batch across teams, keeping mask colour and corpse tint per slot', () => {
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
+  const batches: THREE.InstancedMesh[] = [];
+  const proxies = new ProxyInstancer(scene, { onBatchCreated: mesh => batches.push(mesh) });
+  const geometry = new THREE.BoxGeometry();
+  function prop(geo: THREE.BufferGeometry, team: string) {
+    const material = new THREE.MeshStandardMaterial();
+    material.userData.sharedRuntimeMaterial = true;
+    material.onBeforeCompile = shader => {
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform vec3 uTeamCloth;')
+        .replace('#include <map_fragment>', pipelineTeamMaskShaderSnippet());
+    };
+    const mesh = new THREE.Mesh(geo, material);
+    mesh.userData.instanceProxy = true;
+    mesh.userData.proxyTeamCloth = new THREE.Color(team);
+    scene.add(mesh);
+    proxies.adopt(mesh);
+    return mesh;
+  }
+  const red = prop(geometry, '#ff0000'), blue = prop(geometry, '#0000ff');
+  prop(new THREE.BoxGeometry(), '#ff0000');
+  const source = red.material;
+  const appearance = { darkening: 0.5, opacity: 1 };
+  assert.deepEqual(prepareCorpseMaterials(red, mesh => proxies.markCorpse(mesh, appearance)), []);
+  assert.equal(red.material, source);
+  assert.equal(source.userData.corpseUniforms, undefined);
+  proxies.sync(camera);
+  assert.equal(batches.length, 2);
+  const batch = batches[0];
+  assert.equal(batch.count, 2);
+  assert.equal(geometry.getAttribute('proxyCorpse'), undefined);
+  const cloth = batch.geometry.getAttribute('proxyTeamCloth');
+  assert.deepEqual(Array.from(cloth.array.slice(0, 6)), [1, 0, 0, 0, 0, 1]);
+  const state = batch.geometry.getAttribute('proxyCorpse');
+  assert.deepEqual(Array.from(state.array.slice(0, 4)), [0.5, 1, 0, 1]);
+  const shader = compileFakeShader(batch.material as THREE.Material);
+  assert.match(shader.fragmentShader, /#define uTeamCloth vProxyTeamCloth/);
+  assert.ok(shader.fragmentShader.includes(CORPSE_FRAGMENT));
+  appearance.opacity = 0.25;
+  proxies.sync(camera);
+  assert.equal(batch.count, 1);
+  assert.equal(state.getX(0), 0, 'the living unit takes the vacated slot without its tint');
+  assert.equal(cloth.getZ(0), 1);
+  assert.equal(batches[2].geometry.getAttribute('proxyCorpse').getY(0), 0.25);
+  assert.equal(blue.material.transparent, false);
+  proxies.dispose();
+});
+
+test('skinned corpses stay opaque through the sink, then share one fade batch with current bones', () => {
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
+  const batches: THREE.InstancedMesh[] = [];
+  const proxies = new ProxyInstancer(scene, { onBatchCreated: mesh => batches.push(mesh) });
+  const geo = makeSkinnedGeometry();
+  const rigs = Array.from({ length: 3 }, () => makeSkinnedRig(geo, new THREE.MeshStandardMaterial(), 2, 'body'));
+  for (const rig of rigs) { scene.add(rig.root); proxies.adopt(rig.mesh); }
+  const first = { darkening: corpseDarkeningAmount(4), opacity: corpseOpacity(1) };
+  const second = { darkening: corpseDarkeningAmount(2.5), opacity: 1 };
+  proxies.markCorpse(rigs[0].mesh, first);
+  proxies.markCorpse(rigs[1].mesh, second);
+  scene.updateMatrixWorld(true);
+  proxies.sync(camera);
+  assert.equal(batches.length, 1);
+  const opaque = batches[0];
+  assert.equal(opaque.count, 3);
+  const data = opaque.geometry.getAttribute('proxyCorpse');
+  assert.deepEqual(Array.from(data.array.slice(0, 6)), [1, 1, 0.5, 1, 0, 1]);
+  first.opacity = corpseOpacity(1.25);
+  second.opacity = corpseOpacity(1.125);
+  rigs[0].bones[1].rotation.x = 1.2;
+  scene.updateMatrixWorld(true);
+  proxies.sync(camera);
+  assert.equal(batches.length, 2);
+  const fade = batches[1];
+  assert.equal(opaque.count, 1);
+  assert.equal(data.getX(0), 0);
+  assert.equal((opaque.material as THREE.Material).depthWrite, true);
+  assert.equal(fade.count, 2);
+  const material = fade.material as THREE.Material;
+  assert.equal(material.transparent, true);
+  assert.equal(material.depthWrite, false);
+  assert.deepEqual(Array.from(fade.geometry.getAttribute('proxyCorpse').array.slice(0, 4)), [1, 0.5, 0.5, second.opacity]);
+  const shader = compileFakeShader(material);
+  assert.ok(shader.fragmentShader.includes(CORPSE_FRAGMENT));
+  assert.match(shader.fragmentShader, /diffuseColor.a \*= vProxyCorpse.y/);
+  const bones = shader.uniforms.proxyBoneTexture.value.image.data as Float32Array;
+  assert.deepEqual(bones.slice(0, 32), rigs[0].mesh.skeleton.boneMatrices);
+  scene.remove(rigs[0].root, rigs[1].root);
+  proxies.sync(camera);
+  assert.equal(fade.visible, false);
+  assert.equal(proxies.stats().adopted, 1);
+  proxies.dispose();
+});
+
 test('ProxyInstancer computes a missing skinned bounding sphere on adoption and preserves an existing sphere', () => {
   const scene = new THREE.Scene();
   const instancer = new ProxyInstancer(scene);
@@ -745,6 +841,7 @@ test('ProxyInstancer grows skinned batch capacity past 64 and preserves bone row
     rigs.push(rig);
     scene.add(rig.root);
     instancer.adopt(rig.mesh);
+    instancer.markCorpse(rig.mesh, { darkening: i / 128, opacity: 1 });
   }
 
   scene.updateMatrixWorld(true);
@@ -765,6 +862,7 @@ test('ProxyInstancer grows skinned batch capacity past 64 and preserves bone row
 
   for (let i = 0; i < 70; i++) {
     activeBatch.getMatrixAt(i, matrix);
+    assert.equal(activeBatch.geometry.getAttribute('proxyCorpse').getX(i), i / 128);
     expected.multiplyMatrices(rigs[i].mesh.matrixWorld, rigs[i].mesh.bindMatrixInverse);
     assertMatrixClose(matrix, expected, 1e-6);
     for (let j = 0; j < rowStride; j++) {
