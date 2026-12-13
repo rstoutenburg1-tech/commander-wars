@@ -202,6 +202,13 @@ function createPipelineTroop(
   }
 
   const bodyLod = new PipelineBodyLod(bodyMeshes);
+  for (let index = 0; index < bodyMeshes.length; index++) {
+    const mesh = bodyMeshes[index];
+    mesh.userData.instanceProxy = true;
+    mesh.userData.proxyBatchKey = `${asset.entity}|lod${index}`;
+    mesh.userData.proxyTeamCloth = new THREE.Color(teamClothColor(u.team));
+    mesh.userData.proxyLod = bodyLod;
+  }
   const root = new THREE.Group();
   root.add(bodyLod, ...lodRoots);
   root.scale.setScalar(scale);
@@ -235,15 +242,12 @@ function createPipelineTroop(
         const clone = source.clone(true);
         clone.traverse(object => {
           if (!(object instanceof THREE.Mesh)) return;
+          object.userData.instanceProxy = true;
           const original = object.material as THREE.Material | THREE.Material[];
           const isMaterialArray = Array.isArray(original);
-          const materials = (isMaterialArray ? original : [original]).map(material => {
-            const owned = material.clone();
-            owned.userData.ownedRuntimeMaterial = true;
-            const propMask = prop.masks?.[index];
-            if (owned instanceof THREE.MeshStandardMaterial && propMask) addPipelineTeamMask(owned, propMask, teamColor);
-            return owned;
-          });
+          const materials = (isMaterialArray ? original : [original]).map((material, materialIndex) =>
+            getSharedPipelinePropMaterial(material, prop.entity, index, materialIndex, prop.masks?.[index], teamColor),
+          );
           object.material = (isMaterialArray ? materials : materials[0]) as THREE.Material | THREE.Material[];
         });
         propLod.addLevel(clone, PIPELINE_LOD_DISTANCES[index]);
@@ -275,6 +279,37 @@ function createPipelineTroop(
   }
   return { root, body: new THREE.Group(), head: new THREE.Group(), leftArm: new THREE.Group(), rightArm: new THREE.Group(), legs: [], mixer, actions };
 }
+
+const pipelinePropMaterialCache = new WeakMap<THREE.Material, Map<string, THREE.Material>>();
+
+function getSharedPipelinePropMaterial(
+  source: THREE.Material,
+  propEntity: string,
+  lodIndex: number,
+  materialIndex: number,
+  mask: THREE.Texture | undefined,
+  teamColor: string,
+): THREE.Material {
+  let byKey = pipelinePropMaterialCache.get(source);
+  if (!byKey) {
+    byKey = new Map();
+    pipelinePropMaterialCache.set(source, byKey);
+  }
+  const key = `${propEntity}|${lodIndex}|${materialIndex}|${mask?.uuid ?? 'no-mask'}|${teamColor}`;
+  let cached = byKey.get(key);
+  if (!cached) {
+    cached = source.clone();
+    cached.userData = { ...source.userData, sharedRuntimeMaterial: true };
+    delete cached.userData.ownedRuntimeMaterial;
+    if (cached instanceof THREE.MeshStandardMaterial && mask) addPipelineTeamMask(cached, mask, teamColor);
+    byKey.set(key, cached);
+  }
+  return cached;
+}
+
+const SADDLE_BLANKET_GEOMETRY = new THREE.BoxGeometry(0.75, 0.08, 1.1);
+const SADDLE_BLANKET_MATERIAL = new THREE.MeshStandardMaterial({ color: '#ffffff' });
+SADDLE_BLANKET_MATERIAL.userData.sharedRuntimeMaterial = true;
 
 function addPipelineTeamMask(material: THREE.MeshStandardMaterial, mask: THREE.Texture, teamColor: string) {
   const previousCompile = material.onBeforeCompile;
@@ -308,7 +343,14 @@ export function createCavalry(assets: RuntimeAssets | undefined, u: Unit): UnitR
   const rider = createAssetTroop(assets, u);
   const horse = cloneRuntimeModel(assets.horse, '#ffffff', HORSE_MODEL_SCALE);
   const horseBody = new THREE.Box3();
-  horse.traverse(object => { if (object instanceof THREE.SkinnedMesh) horseBody.union(new THREE.Box3().setFromObject(object)); });
+  horse.traverse(object => {
+    if (!(object instanceof THREE.SkinnedMesh)) return;
+    horseBody.union(new THREE.Box3().setFromObject(object));
+    if (!Array.isArray(object.material) && object.material instanceof THREE.MeshStandardMaterial) {
+      object.userData.instanceProxy = true;
+      object.userData.proxyBatchKey = `horse|${object.name}`;
+    }
+  });
   if (Number.isFinite(horseBody.min.y)) horse.position.y -= horseBody.min.y;
   const back = horse.getObjectByName('Torso3') ?? horse.getObjectByName('Torso2') ?? horse.getObjectByName('Back');
   if (!back) return createFallbackTroop(u);
@@ -317,8 +359,10 @@ export function createCavalry(assets: RuntimeAssets | undefined, u: Unit): UnitR
   const isPipelineRider = rider.root.children.some(child => child instanceof PipelineBodyLod);
   rider.root.position.set(...(isPipelineRider ? PIPELINE_RIDER_OFFSET : KAYKIT_RIDER_OFFSET));
   mount.rotation.set(0, 0, 0);
-  const blanket = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.08, 1.1), new THREE.MeshStandardMaterial({ color: teamHex(u.team) }));
-  blanket.name = 'team_saddle_blanket'; blanket.position.set(0, 0.2, 0); blanket.userData.ownedGeometry = true; (blanket.material as THREE.Material).userData.ownedRuntimeMaterial = true; mount.add(blanket);
+  const blanket = new THREE.Mesh(SADDLE_BLANKET_GEOMETRY, SADDLE_BLANKET_MATERIAL);
+  blanket.name = 'team_saddle_blanket'; blanket.position.set(0, 0.2, 0);
+  blanket.userData.proxyColor = new THREE.Color(teamHex(u.team)); blanket.userData.instanceProxy = true;
+  mount.add(blanket);
   const carrier = new THREE.Group(); carrier.name = 'cavalry_rig'; carrier.add(horse, mount); horse.rotation.y = HORSE_YAW_CORRECTION;
   carrier.updateMatrixWorld(true); syncCavalryMount({ root: carrier, horseBack: back, riderMount: mount }); poseCavalryRider(rider.root); rider.root.updateMatrixWorld(true);
   const mixer = new THREE.AnimationMixer(horse);

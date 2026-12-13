@@ -28,6 +28,7 @@ import { prepareCorpseMaterials, setCorpseDarkening, setCorpseOpacity } from './
 import { CORPSE_SINK_DURATION, CORPSE_SINK_START, corpseCap, corpseDarkeningAmount, corpseOpacity, corpseSinkOffset, corpsesToSinkEarly, DEATH_TURN_DURATION, deathVariation, deathYaw, groundStainCap, lerpYaw } from './remains';
 import { collapseProgress, screenShakeOffset, structureDamageStage, type ScreenShakeEvent } from './structure-damage';
 import { setStructureDamageTint, StructureEffects, type StructureDamageAnchor } from './structure-effects';
+import { PROXY_LAYER, ProxyInstancer } from './proxy-instancer';
 
 interface UnitView {
   root: THREE.Group; model: THREE.Group; pickCandidates: THREE.Mesh[]; ring: THREE.Mesh; bar: THREE.Group; fill: THREE.Mesh; rig?: UnitRig; state: string; kind: string; label?: THREE.Sprite;
@@ -40,7 +41,7 @@ type DrawCallCategoryCounts = Record<DrawCallCategory, number> & { unclassified:
 const TEAM_DISC_CAPACITY = 256;
 interface BattleScarMark { x: number; z: number; radius: number; rotation: number; color: string }
 interface StructureView { root: THREE.Group; model: THREE.Group; pickCandidates: THREE.Mesh[]; ring: THREE.Mesh; level: number; team: number; label: THREE.Sprite }
-interface DeathView { root: THREE.Group; rootY: number; start: number; sinkAt: number; remains: boolean; yawFrom: number; yawTo: number; lastDarkening: number; lastMixerUpdate: number; ring: THREE.Material; fill: THREE.Material; aura: THREE.Material[]; corpseMaterials: THREE.Material[]; mixer?: THREE.AnimationMixer; horseMixer?: THREE.AnimationMixer; toppleBoss: boolean; unitId?: number; structureSite?: number; collapseMode?: 'sink' | 'span-drop'; collapseStart?: number; collapseDuration?: number; collapseHeight?: number; collapseSpanDistance?: number; collapseSpans?: THREE.Object3D[]; collapseComplete?: boolean }
+interface DeathView { root: THREE.Group; rootY: number; start: number; sinkAt: number; remains: boolean; yawFrom: number; yawTo: number; lastDarkening: number; lastMixerUpdate: number; ring: THREE.Material; aura: THREE.Material[]; corpseMaterials: THREE.Material[]; mixer?: THREE.AnimationMixer; horseMixer?: THREE.AnimationMixer; toppleBoss: boolean; unitId?: number; structureSite?: number; collapseMode?: 'sink' | 'span-drop'; collapseStart?: number; collapseDuration?: number; collapseHeight?: number; collapseSpanDistance?: number; collapseSpans?: THREE.Object3D[]; collapseComplete?: boolean }
 /** Unit position and the direction of the blow, away from the attacker. */
 function unitHitDirection(w: World, unit: Unit) {
   let source: Unit | undefined;
@@ -139,6 +140,8 @@ export type Quality = 'low' | 'medium' | 'high';
 export class Battlefield {
   readonly renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   readonly scene = new THREE.Scene();
+  private proxies = new ProxyInstancer(this.scene, { onBatchCreated: mesh => this.trackDrawCalls(mesh, 'units') });
+  private healthBarFillMaterial = new THREE.MeshBasicMaterial({ color: '#ffffff' });
   /** WC3-style view: fixed 55° tilt, no rotation, zoom moves the camera along its view ray. */
   readonly camera = new THREE.PerspectiveCamera(40, 1, 1, 1000);
   static readonly TILT = 55 * Math.PI / 180;
@@ -224,6 +227,8 @@ export class Battlefield {
   private onScroll = () => this.refreshViewport();
 
   constructor(private container: HTMLElement, private assets: RuntimeAssets | undefined, private mapDefinition: MapDefinition) {
+    this.healthBarFillMaterial.userData.sharedRuntimeMaterial = true;
+    this.ray.layers.enable(PROXY_LAYER);
     this.focus.set(this.mapDefinition.territories[0].base.x, 0, this.mapDefinition.territories[0].base.z);
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
     this.renderer.setClearColor('#827466');
@@ -337,6 +342,7 @@ export class Battlefield {
     counts.unclassified += Math.max(0, this.postProcessing.drawCallsByPass.scene - shadow - tracked);
     return counts;
   }
+  get proxyInstances() { return this.proxies.stats(); }
   isInCameraFrustum(point: Point) {
     const shown = 'id' in point && typeof point.id === 'number' ? this.views.get(point.id)?.root.position : undefined;
     const projected = this.projectedUnitPoint.set(shown?.x ?? point.x, 1, shown?.z ?? point.z).project(this.camera);
@@ -367,6 +373,9 @@ export class Battlefield {
     });
     this.scene.traverse(object => {
       if (!(object instanceof THREE.Mesh)) return;
+      for (let ancestor: THREE.Object3D | null = object; ancestor; ancestor = ancestor.parent) {
+        if (ancestor.userData.proxyInstancerGroup === true) return;
+      }
       let parent: THREE.Object3D | null = object;
       while (parent && parent.userData.shadowClass === undefined && parent.userData.shadowGroup === undefined) parent = parent.parent;
       const shadowClass = parent?.userData.shadowClass, shadowGroup = parent?.userData.shadowGroup;
@@ -377,6 +386,8 @@ export class Battlefield {
       object.castShadow = policy.castShadow && skinnedCaster;
       object.receiveShadow = policy.receiveShadow && skinnedCaster;
     });
+    const unitPolicy = shadowPolicyForQuality(quality, 'unit');
+    this.proxies.setSkinnedShadows(unitPolicy.castShadow);
     this.updateShadowCamera();
     this.resize();
   }
@@ -392,6 +403,8 @@ export class Battlefield {
     this.damageNumberLayer.remove();
     this.canvas.remove();
     for (const death of this.deaths) this.disposeDeath(death);
+    this.proxies.dispose();
+    this.healthBarFillMaterial.dispose();
     this.atmosphere.dispose();
     this.postProcessing.dispose();
     this.effectArt.dispose();
@@ -593,7 +606,7 @@ export class Battlefield {
     this.scene.remove(death.root);
     death.mixer?.stopAllAction(); if (death.mixer) death.mixer.uncacheRoot(death.mixer.getRoot());
     death.horseMixer?.stopAllAction(); if (death.horseMixer) death.horseMixer.uncacheRoot(death.horseMixer.getRoot());
-    this.art.disposeObject(death.root); death.ring.dispose(); death.fill.dispose(); death.aura.forEach(material => material.dispose());
+    this.art.disposeObject(death.root); death.ring.dispose(); death.aura.forEach(material => material.dispose());
   }
   private unitState(u: Unit, w: World, gate?: Gate) {
     const definition = unitDefinition(u.kind);
@@ -644,8 +657,8 @@ export class Battlefield {
     const bar = new THREE.Group(); bar.userData.dynamic = true; bar.userData.pickable = false; bar.name = 'health_bar'; bar.position.y = Number.isFinite(modelBounds.max.y) ? modelBounds.max.y + 0.35 : 3;
     const width = modelSpec.healthBarWidth ?? 1.75;
     const back = new THREE.Mesh(this.art.box, this.art.basic('#2d3b42')); back.scale.set(width + 0.13, 0.27, 0.04); bar.add(back);
-    const fill = new THREE.Mesh(this.art.box, new THREE.MeshBasicMaterial({ color: '#9bdc58' }));
-    fill.scale.set(width, 0.17, 0.05); fill.position.z = 0.035; fill.userData.width = width; bar.add(fill); root.add(bar);
+    const fill = new THREE.Mesh(this.art.box, this.healthBarFillMaterial);
+    fill.scale.set(width, 0.17, 0.05); fill.position.z = 0.035; fill.userData.width = width; fill.userData.proxyColor = new THREE.Color('#9bdc58'); bar.add(fill); root.add(bar);
     const label = undefined;
     let aura: THREE.Group | undefined, buffAuras: UnitView['buffAuras'];
     if (definition.flags.hero) {
@@ -661,6 +674,11 @@ export class Battlefield {
       });
     }
     applyHeightHaze(root);
+    this.proxies.adopt(back);
+    this.proxies.adopt(fill);
+    root.traverse(object => {
+      if (object instanceof THREE.Mesh && object.userData.instanceProxy === true) this.proxies.adopt(object);
+    });
     this.scene.add(root); this.trackDrawCalls(root, modelSpec.type === 'character' ? 'units' : 'structures');
     const pickCandidates = collectMeshCandidates(root, []);
     const feedbackMaterials: THREE.MeshStandardMaterial[] = [], seenMaterials = new Set<THREE.MeshStandardMaterial>();
@@ -980,8 +998,9 @@ export class Battlefield {
         blendClip(v.rig.horseActions, v.rig.horseActiveClip, death.horse, animationBlendDuration(animationBlendState(v.rig.horseActiveClip ?? 'Idle'), 'death'), true); v.rig.horseActiveClip = death.horse; v.rig.horseMixer?.update(0);
       } else v.rig?.horseMixer?.stopAllAction();
       v.ring.visible = false; v.bar.visible = false; if (v.aura) v.aura.visible = false;
+      this.proxies.releaseAll(v.root);
       const corpse: DeathView = { root: v.root, rootY: v.root.position.y, start: w.time, sinkAt: w.time + (remains ? CORPSE_SINK_START : 0), remains, yawFrom, yawTo, lastDarkening: -1, lastMixerUpdate: w.time,
-        ring: v.ring.material as THREE.Material, fill: v.fill.material as THREE.Material,
+        ring: v.ring.material as THREE.Material,
         aura: v.buffAuras?.map(a => a.ring.material as THREE.Material) ?? [], corpseMaterials: prepareCorpseMaterials(v.root), mixer: v.rig?.mixer, horseMixer: v.rig?.horseMixer, toppleBoss: death.toppleBoss,
         unitId: id, structureSite: gateSite, collapseMode, collapseStart: collapseMode ? this.presentationSeconds : undefined, collapseDuration, collapseHeight, collapseSpanDistance, collapseSpans };
       const standing = remains ? this.deaths.filter(d => d.remains && d.sinkAt > w.time) : [];
@@ -1042,7 +1061,7 @@ export class Battlefield {
         }
       }
       if (v && v.state !== this.unitState(u, w, gate)) {
-        this.scene.remove(v.root); this.art.disposeObject(v.root); (v.ring.material as THREE.Material).dispose(); (v.fill.material as THREE.Material).dispose(); v.buffAuras?.forEach(a => (a.ring.material as THREE.Material).dispose()); this.views.delete(u.id); v = undefined;
+        this.scene.remove(v.root); this.art.disposeObject(v.root); (v.ring.material as THREE.Material).dispose(); v.buffAuras?.forEach(a => (a.ring.material as THREE.Material).dispose()); this.views.delete(u.id); v = undefined;
       }
       if (!v) { v = this.createUnit(u, w, gate); this.views.set(u.id, v); }
       this.visibilityPoint.set(u.x, 1, u.z);
@@ -1075,7 +1094,7 @@ export class Battlefield {
       v.fill.position.x = -v.fill.userData.width * (1 - ratio) / 2;
       v.bar.updateMatrixWorld(true);
       v.bar.visible = selected.has(u.id) || u.id === cursorTarget || ratio < 0.995 || hasUnitFlag(u.kind, 'hero') || hasUnitFlag(u.kind, 'boss') || hasUnitFlag(u.kind, 'keep');
-      (v.fill.material as THREE.MeshBasicMaterial).color.set(w.time < v.hitUntil ? '#fff5d0' : ratio < 0.25 ? '#f47d5c' : ratio < 0.55 ? '#f7c861' : '#9bdc58');
+      (v.fill.userData.proxyColor as THREE.Color).set(w.time < v.hitUntil ? '#fff5d0' : ratio < 0.25 ? '#f47d5c' : ratio < 0.55 ? '#f7c861' : '#9bdc58');
       v.lastUnit = u; this.animateUnit(v, u, w);
       setOrderTargetFlash(v.root, selected.has(u.id), targetFlashIntensity(this.orderMarkerState, u.id),
         hitFlashIntensity(w.time - v.hitStarted, HIT_FEEDBACK_DURATION), v.feedbackMaterials);

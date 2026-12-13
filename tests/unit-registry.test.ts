@@ -9,6 +9,7 @@ import { stepEconomy } from '../src/game/economy';
 import { createAssetTroop } from '../src/view/cartoon-models';
 import { assetForKind } from '../src/view/graphics';
 import { Battlefield } from '../src/view/cartoon-battlefield';
+import { ProxyInstancer } from '../src/view/proxy-instancer';
 import { HUD } from '../src/ui/bottom-hud';
 
 function renderProductionPanel(world: ReturnType<typeof createWorld>) {
@@ -85,11 +86,14 @@ test('a registered troop can be trained, ordered, fight, render, and appear in u
     const runtimeAssets = { characters: { character_squire: source }, characterTeamMeshes: {}, animations: [] } as never;
     const rig = createAssetTroop(runtimeAssets, trained);
     assert.ok(rig.root instanceof THREE.Group);
+    const scene = new THREE.Scene();
     const battlefield = Object.create(Battlefield.prototype) as unknown as {
       createUnit(unit: typeof trained, world: typeof world): { root: THREE.Group };
     };
     Object.assign(battlefield, {
-      assets: runtimeAssets, quality: 'medium', scene: new THREE.Scene(),
+      assets: runtimeAssets, quality: 'medium', scene,
+      proxies: new ProxyInstancer(scene),
+      healthBarFillMaterial: new THREE.MeshBasicMaterial({ color: '#ffffff' }),
       teamDiscGeometry: new THREE.CircleGeometry(1, 16), teamDiscMaterials: [new THREE.MeshBasicMaterial()],
       ringGeometry: new THREE.RingGeometry(0.85, 1, 32),
       art: { box: new THREE.BoxGeometry(1, 1, 1), basic: () => new THREE.MeshBasicMaterial() },

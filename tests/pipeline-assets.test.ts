@@ -45,7 +45,7 @@ import {
   setPipelineStructureStage,
 } from '../src/view/cartoon-models.ts';
 import { meleeAnimationTiming } from '../src/view/graphics.ts';
-import { NEUTRAL_STEEL, TEAM_HEXES } from '../src/view/team-palette.ts';
+import { NEUTRAL_STEEL, TEAM_HEXES, teamClothColor, teamHex } from '../src/view/team-palette.ts';
 
 test('only configured kinds resolve pipeline assets and missing assets fall back', () => {
   assert.deepEqual(PIPELINE_ASSET_FOR_KIND, {
@@ -314,6 +314,7 @@ test('createAssetTroop attaches prop LODs to sanitized bones with scaled offsets
 
   let propMeshCount = 0;
   let propSkinnedCount = 0;
+  const swordMaterialsByLod: THREE.Material[] = [];
   for (const [index, level] of swordLod.levels.entries()) {
     level.object.traverse(object => {
       if (object instanceof THREE.SkinnedMesh) propSkinnedCount++;
@@ -321,13 +322,33 @@ test('createAssetTroop attaches prop LODs to sanitized bones with scaled offsets
         propMeshCount++;
         const material = object.material as THREE.MeshStandardMaterial;
         assert.notEqual(material, swordSourceMaterials[index]);
-        assert.equal(material.userData.ownedRuntimeMaterial, true);
+        assert.equal(material.userData.sharedRuntimeMaterial, true);
+        assert.notEqual(material.userData.ownedRuntimeMaterial, true);
+        assert.equal(object.userData.instanceProxy, true);
         assert.match(material.customProgramCacheKey(), /pipeline-team-mask-v1/);
+        swordMaterialsByLod[index] = material;
       }
     });
   }
   assert.equal(propMeshCount, 3);
   assert.equal(propSkinnedCount, 0);
+
+  const sameTeamFootman = spawn(world, 0, 'footman', { x: 2, z: 0 });
+  const otherTeamFootman = spawn(world, 1, 'footman', { x: 4, z: 0 });
+  const sameTeamRig = createAssetTroop(assets, sameTeamFootman);
+  const otherTeamRig = createAssetTroop(assets, otherTeamFootman);
+  const sameTeamSwordLod = sameTeamRig.root.getObjectByName('mixamorigRightHand')!.children[0] as THREE.LOD;
+  const otherTeamSwordLod = otherTeamRig.root.getObjectByName('mixamorigRightHand')!.children[0] as THREE.LOD;
+  for (const [index, level] of sameTeamSwordLod.levels.entries()) {
+    level.object.traverse(object => {
+      if (object instanceof THREE.Mesh) assert.equal(object.material, swordMaterialsByLod[index]);
+    });
+  }
+  for (const [index, level] of otherTeamSwordLod.levels.entries()) {
+    level.object.traverse(object => {
+      if (object instanceof THREE.Mesh) assert.notEqual(object.material, swordMaterialsByLod[index]);
+    });
+  }
 
   const bodyLod = rig.root.children.find((child): child is PipelineBodyLod => child instanceof PipelineBodyLod);
   assert.ok(bodyLod);
@@ -345,6 +366,14 @@ test('createAssetTroop attaches prop LODs to sanitized bones with scaled offsets
   });
   assert.equal(skinnedMeshes.length, 3);
   assert.deepEqual(skinnedMeshes.map(mesh => mesh.visible), [false, true, false]);
+  const expectedCloth = new THREE.Color(teamClothColor(footmanUnit.team));
+  for (const [index, mesh] of skinnedMeshes.entries()) {
+    assert.equal(mesh.userData.instanceProxy, true);
+    assert.equal(mesh.userData.proxyBatchKey, `footman|lod${index}`);
+    assert.ok(mesh.userData.proxyTeamCloth instanceof THREE.Color);
+    assert.equal(mesh.userData.proxyTeamCloth.getHexString(), expectedCloth.getHexString());
+    assert.equal(mesh.userData.proxyLod, bodyLod);
+  }
 
   const shieldLod = leftForeArm.children[0] as THREE.LOD;
   for (const propLod of [swordLod, shieldLod]) {
@@ -642,6 +671,23 @@ test('createCavalry uses knight_rider with 2H retiming, aliases 2H_Melee_Attack_
 
   const rig = createCavalry(assets, knight);
   assert.ok(rig.rider);
+  assert.ok(rig.horse);
+  const horseMeshes: THREE.SkinnedMesh[] = [];
+  rig.horse.traverse(object => {
+    if (object instanceof THREE.SkinnedMesh) horseMeshes.push(object);
+  });
+  assert.ok(horseMeshes.length > 0);
+  for (const mesh of horseMeshes) {
+    assert.equal(mesh.userData.instanceProxy, true);
+    assert.equal(mesh.userData.proxyBatchKey, `horse|${mesh.name}`);
+    assert.equal(mesh.userData.proxyTeamCloth, undefined);
+  }
+  const blanket = rig.root.getObjectByName('team_saddle_blanket') as THREE.Mesh | undefined;
+  assert.ok(blanket instanceof THREE.Mesh);
+  assert.equal(blanket.userData.instanceProxy, true);
+  assert.ok(blanket.userData.proxyColor instanceof THREE.Color);
+  assert.equal(blanket.userData.proxyColor.getHexString(), new THREE.Color(teamHex(knight.team)).getHexString());
+  assert.equal((blanket.material as THREE.Material).userData.sharedRuntimeMaterial, true);
   assert.deepEqual(
     [rig.rider.position.x, rig.rider.position.y, rig.rider.position.z],
     [...PIPELINE_RIDER_OFFSET],
