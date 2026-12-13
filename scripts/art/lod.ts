@@ -37,3 +37,8 @@ export function getLodTargets(assetClass: AssetClass, tier: QualityTier): Record
 export function textureSizeBudget(tier: QualityTier): number {
   return tier === 'low' ? 512 : 1024;
 }
+
+export function textureSizeForLod(tier: QualityTier, level: LodLevel): number {
+  const divisor = level === 'lod0' ? 1 : level === 'lod1' ? 2 : 4;
+  return Math.max(128, textureSizeBudget(tier) / divisor);
+}

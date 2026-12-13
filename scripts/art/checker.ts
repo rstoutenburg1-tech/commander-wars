@@ -4,7 +4,7 @@ import { getBounds } from '@gltf-transform/functions';
 import clipData from './data/clips.json' with { type: 'json' };
 import heightBounds from './data/height-bounds.json' with { type: 'json' };
 import skeletonData from './data/skeleton-mixamo.json' with { type: 'json' };
-import { getLodTargets, textureSizeBudget, type AssetClass, type LodLevel, type QualityTier } from './lod.ts';
+import { getLodTargets, textureSizeForLod, type AssetClass, type LodLevel, type QualityTier } from './lod.ts';
 import { nodeFs, type ArtFileSystem } from './spend.ts';
 import { whitePixelCoverage } from './png.ts';
 
@@ -14,7 +14,7 @@ export interface LodFacts {
   hasNormalMap: boolean;
   hasTeamMask: boolean;
   clips: string[];
-  rootTranslationClips: string[];
+  horizontalRootTranslationClips: string[];
   boneNames: string[];
   bounds?: { x: number; y: number; z: number };
   meshCount?: number;
@@ -44,6 +44,8 @@ const REQUIRED_BY_CLASS = clipData.requiredByClass as Record<string, string[]>;
 const OPTIONAL_BY_CLASS = clipData.optionalByClass as Record<string, string[]>;
 const ALLOWED_CLIPS = new Set(clipData.allowedClips);
 const EXPECTED_SKELETON = new Set(skeletonData.bones);
+// Processed characters are normalized to meters; allow at most 1 cm of X/Z error.
+const ROOT_HORIZONTAL_TOLERANCE_METERS = 0.01;
 
 export function checkAssetFacts(facts: AssetFacts): CheckReport {
   const errors: string[] = [];
@@ -70,7 +72,7 @@ export function checkAssetFacts(facts: AssetFacts): CheckReport {
     const lod = facts.lods[level];
     if (!lod) { errors.push(`Missing required ${level.toUpperCase()} model.`); continue; }
     if (lod.triangles > targets[level]) errors.push(`${level.toUpperCase()} triangle count ${lod.triangles} exceeds the ${facts.class}/${facts.tier} budget of ${targets[level]}.`);
-    const textureLimit = textureSizeBudget(facts.tier);
+    const textureLimit = textureSizeForLod(facts.tier, level);
     for (const edge of lod.textureEdges) if (edge > textureLimit) errors.push(`${level.toUpperCase()} texture longest edge ${edge}px exceeds the ${facts.tier} limit of ${textureLimit}px.`);
     if (lod.hasNormalMap && facts.tier !== 'high') errors.push(`${level.toUpperCase()} normal map is not allowed on the ${facts.tier} tier.`);
     if (MASK_CLASSES.has(facts.class) && !lod.hasTeamMask) errors.push(`Team-colour mask is missing from ${facts.class} ${level.toUpperCase()}.`);
@@ -89,7 +91,9 @@ export function checkAssetFacts(facts: AssetFacts): CheckReport {
       else if (!lod.bounds) errors.push(`${facts.class} ${level.toUpperCase()} has no measured bounds for facing validation.`);
     }
     for (const clip of lod.clips) if (!ALLOWED_CLIPS.has(clip)) errors.push(`Unknown clip name "${clip}" in ${level.toUpperCase()}.`);
-    for (const clip of lod.rootTranslationClips) errors.push(`Root translation is present in ${level.toUpperCase()} clip "${clip}"; locomotion must be in place.`);
+    for (const clip of lod.horizontalRootTranslationClips) {
+      errors.push(`Horizontal root/Hips translation in ${level.toUpperCase()} clip "${clip}" exceeds the ${ROOT_HORIZONTAL_TOLERANCE_METERS} m rest-pose or clip-range tolerance; X and Z must stay in place (vertical Y motion is allowed).`);
+    }
     if (facts.class === 'troop') {
       const actual = new Set(lod.boneNames);
       const missing = [...EXPECTED_SKELETON].filter(name => !actual.has(name));
@@ -162,14 +166,38 @@ export async function inspectGlb(bytes: Uint8Array, io: NodeIO, measureBounds = 
     const [x, y, z] = node.getWorldTranslation();
     return [[name, { x, y, z }]];
   }));
-  const roots = new Set(root.listNodes().filter(node => !node.getParentNode()));
-  for (const joint of jointSet) if (!joint.getParentNode() || !jointSet.has(joint.getParentNode()!)) roots.add(joint);
-  const rootTranslationClips: string[] = [];
+  const rootJoints = new Set([...jointSet].filter(joint => {
+    const name = joint.getName() ?? '';
+    return /(?:^|:)hips$/i.test(name) || !joint.getParentNode() || !jointSet.has(joint.getParentNode()!);
+  }));
+  const horizontalRootTranslationClips: string[] = [];
   const clips: string[] = [];
   for (const animation of root.listAnimations()) {
     const name = animation.getName() ?? '<unnamed>';
     clips.push(name);
-    if (animation.listChannels().some(channel => channel.getTargetPath() === 'translation' && roots.has(channel.getTargetNode()!))) rootTranslationClips.push(name);
+    const hasHorizontalRootMotion = animation.listChannels().some(channel => {
+      const target = channel.getTargetNode();
+      const sampler = channel.getSampler();
+      const output = sampler?.getOutput()?.getArray();
+      if (channel.getTargetPath() !== 'translation' || !target || !rootJoints.has(target) || !output) return false;
+      const [restX, , restZ] = target.getTranslation();
+      const parentScale = target.getParentNode()?.getWorldScale() ?? [1, 1, 1];
+      const cubicSpline = sampler?.getInterpolation() === 'CUBICSPLINE';
+      let minX = Number.POSITIVE_INFINITY, maxX = Number.NEGATIVE_INFINITY;
+      let minZ = Number.POSITIVE_INFINITY, maxZ = Number.NEGATIVE_INFINITY;
+      for (let index = 0; index + 2 < output.length; index += 3) {
+        const keyframe = !cubicSpline || Math.floor(index / 3) % 3 === 1;
+        if (!keyframe) continue;
+        minX = Math.min(minX, output[index]); maxX = Math.max(maxX, output[index]);
+        minZ = Math.min(minZ, output[index + 2]); maxZ = Math.max(maxZ, output[index + 2]);
+      }
+      const scaleX = Math.abs(parentScale[0]), scaleZ = Math.abs(parentScale[2]);
+      return (maxX - minX) * scaleX > ROOT_HORIZONTAL_TOLERANCE_METERS
+        || (maxZ - minZ) * scaleZ > ROOT_HORIZONTAL_TOLERANCE_METERS
+        || Math.max(Math.abs(minX - restX), Math.abs(maxX - restX)) * scaleX > ROOT_HORIZONTAL_TOLERANCE_METERS
+        || Math.max(Math.abs(minZ - restZ), Math.abs(maxZ - restZ)) * scaleZ > ROOT_HORIZONTAL_TOLERANCE_METERS;
+    });
+    if (hasHorizontalRootMotion) horizontalRootTranslationClips.push(name);
   }
   const scene = root.getDefaultScene() ?? root.listScenes()[0];
   const worldBounds = measureBounds && scene ? getBounds(scene) : undefined;
@@ -181,7 +209,7 @@ export async function inspectGlb(bytes: Uint8Array, io: NodeIO, measureBounds = 
   return {
     triangles, textureEdges, hasNormalMap,
     hasTeamMask: textureNames.some(name => /team[-_ ]?(?:colour|color)?[-_ ]?mask|team[-_ ]?mask/.test(name)),
-    clips, rootTranslationClips,
+    clips, horizontalRootTranslationClips,
     boneNames: [...jointSet].map(node => node.getName() ?? ''),
     meshCount: meshNodes.length, skinnedMeshCount, boneWorldPositions,
     ...(extents ? { bounds: extents } : {}),

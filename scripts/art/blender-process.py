@@ -93,7 +93,7 @@ def main():
         raise RuntimeError('No base-colour texture was available to bake a team mask.')
 
     os.makedirs(os.path.dirname(output), exist_ok=True)
-    bpy.ops.export_scene.gltf(filepath=output, export_format='GLB', export_image_format='AUTO')
+    bpy.ops.export_scene.gltf(filepath=output, export_format='GLB', export_image_format='JPEG', export_image_quality=85)
 
 
 if __name__ == '__main__':

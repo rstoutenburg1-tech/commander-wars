@@ -7,13 +7,20 @@ import { runImageGeneration } from '../scripts/art/gemini.ts';
 import { appendLedgerRecord, type ArtFileSystem } from '../scripts/art/spend.ts';
 import { splitFourColumnPng, splitTurnaroundSheet, whitePixelCoverage } from '../scripts/art/png.ts';
 import { runTripoModel, runTripoRetargetOnly } from '../scripts/art/tripo.ts';
-import { getLodTargets } from '../scripts/art/lod.ts';
+import { getLodTargets, textureSizeForLod } from '../scripts/art/lod.ts';
 import { checkAssetFacts, checkStagedAsset, inspectGlb, type AssetFacts, type LodFacts } from '../scripts/art/checker.ts';
 import clipData from '../scripts/art/data/clips.json' with { type: 'json' };
 import skeletonData from '../scripts/art/data/skeleton-mixamo.json' with { type: 'json' };
-import { loadSimplifier, processAsset } from '../scripts/art/process.ts';
+import { loadSimplifier, makeTranslationInPlace, mapTripoClipName, processAsset } from '../scripts/art/process.ts';
 import { runArtCommand } from '../scripts/art/cli.ts';
 import { resolvePromptById } from '../scripts/art/prompts.ts';
+
+function assertNumbersClose(actual: number[], expected: number[], tolerance = 1e-6): void {
+  assert.equal(actual.length, expected.length);
+  for (let index = 0; index < expected.length; index++) {
+    assert.ok(Math.abs(actual[index] - expected[index]) <= tolerance, `value ${index}: expected ${expected[index]}, got ${actual[index]}`);
+  }
+}
 
 test('prompt ids resolve named turnaround and concept prompts from the prompt documents', async () => {
   const footman = await resolvePromptById('turnaround-footman');
@@ -51,6 +58,28 @@ test('pipeline data exposes the Mixamo skeleton, clip allowlist, required classe
   for (const assetClass of Object.keys(clipData.requiredByClass) as Array<keyof typeof clipData.requiredByClass>) {
     for (const clip of clipData.requiredByClass[assetClass]) assert.equal(clipData.optionalClips.includes(clip), false, `${assetClass}/${clip} must not make a §10 clip required`);
   }
+});
+
+test('processing maps Tripo animation names to game clips and rejects unknown names', () => {
+  assert.equal(mapTripoClipName('idle'), 'Idle');
+  assert.equal(mapTripoClipName('run'), 'Running_A');
+  assert.equal(mapTripoClipName('slash'), '1H_Melee_Attack_Chop');
+  assert.equal(mapTripoClipName('hurt'), 'Hit_A');
+  assert.equal(mapTripoClipName('fall'), 'Death_A');
+  assert.equal(mapTripoClipName('Idle'), 'Idle');
+  assert.throws(() => mapTripoClipName('mystery'), /unknown.*animation.*name.*mystery/i);
+});
+
+test('in-place translation keeps vertical keyframe motion and fixes horizontal bind-pose coordinates', () => {
+  const result = makeTranslationInPlace(new Float32Array([
+    0.5, 0.4, -0.3,
+    0.5, 0.7, -0.3,
+    0.5, 0.9, -0.3,
+  ]), [0.03, 0.5, -0.02]);
+  assertNumbersClose([...result], [0.03, 0.4, -0.02, 0.03, 0.7, -0.02, 0.03, 0.9, -0.02]);
+
+  const cubic = makeTranslationInPlace(new Float32Array([1, 2, 3, 0.5, 0.6, -0.5, 4, 5, 6]), [0.03, 0.5, -0.02], 'CUBICSPLINE');
+  assertNumbersClose([...cubic], [0, 2, 0, 0.03, 0.6, -0.02, 0, 5, 0]);
 });
 
 test('image generation is a dry run by default and makes no network call', async () => {
@@ -598,6 +627,13 @@ test('LOD targets use the class and tier triangle budgets and reproduce troop re
   assert.deepEqual(getLodTargets('keep', 'medium'), { lod0: 8000, lod1: 3200, lod2: 1050 });
 });
 
+test('texture edge budgets shrink by LOD while respecting the 128px minimum', () => {
+  const levels = ['lod0', 'lod1', 'lod2'] as const;
+  assert.deepEqual(levels.map(level => textureSizeForLod('low', level)), [512, 256, 128]);
+  assert.deepEqual(levels.map(level => textureSizeForLod('medium', level)), [1024, 512, 256]);
+  assert.deepEqual(levels.map(level => textureSizeForLod('high', level)), [1024, 512, 256]);
+});
+
 test('art:process writes all three LODs and delegates texture and mask processing to injected Blender spawn', async () => {
   const document = new Document();
   const buffer = document.createBuffer();
@@ -640,6 +676,7 @@ test('art:process writes all three LODs and delegates texture and mask processin
       blenderCalls.push(args);
       const separator = args.indexOf('--');
       const intermediate = args[separator + 1], output = args[separator + 2], mask = args[separator + 3];
+      assert.equal(args[separator + 4], ['512', '256', '128'][blenderCalls.length - 1]);
       files.data.set(output, files.data.get(intermediate) as Uint8Array);
       files.data.set(mask, Buffer.from('mask-png'));
     },
@@ -699,6 +736,13 @@ test('art:process scales a rigged biped to its game target height and rotates le
   hips.addChild(leftArm); skeleton.addChild(hips);
   const skin = document.createSkin('skin').setSkeleton(skeleton).addJoint(hips).addJoint(leftArm);
   const skinnedMesh = document.createNode('skinned-body').setMesh(mesh).setSkin(skin);
+  const animationTimes = document.createAccessor('animation-times').setType('SCALAR').setArray(new Float32Array([0, 1, 2])).setBuffer(buffer);
+  const runTranslation = document.createAccessor('run-translation').setType('VEC3')
+    .setArray(new Float32Array([0.5, 0.5, -0.3, 0.5, 0.55, -0.3, 0.5, 0.5, -0.3])).setBuffer(buffer);
+  const runAnimation = document.createAnimation('run');
+  const runSampler = document.createAnimationSampler().setInput(animationTimes).setOutput(runTranslation);
+  runAnimation.addSampler(runSampler).addChannel(document.createAnimationChannel()
+    .setSampler(runSampler).setTargetNode(hips).setTargetPath('translation'));
   const scene = document.createScene('scene').addChild(skeleton).addChild(skinnedMesh);
   document.getRoot().setDefaultScene(scene);
   const inputGlb = await new NodeIO().writeBinary(document);
@@ -708,7 +752,12 @@ test('art:process scales a rigged biped to its game target height and rotates le
     cwd: process.cwd(), files,
     spawn: async (_command, args) => {
       const separator = args.indexOf('--');
-      const intermediateFacts = await inspectGlb(files.data.get(args[separator + 1]) as Uint8Array, new NodeIO(), true);
+      const intermediateBytes = files.data.get(args[separator + 1]) as Uint8Array;
+      const intermediateDocument = await new NodeIO().readBinary(Buffer.from(intermediateBytes));
+      assert.deepEqual(intermediateDocument.getRoot().listAnimations().map(animation => animation.getName()), ['Running_A']);
+      const translationValues = intermediateDocument.getRoot().listAnimations()[0].listChannels()[0].getSampler()?.getOutput()?.getArray();
+      assertNumbersClose([...translationValues!], [0, 0.5, 0, 0, 0.55, 0, 0, 0.5, 0]);
+      const intermediateFacts = await inspectGlb(intermediateBytes, new NodeIO(), true);
       assert.ok(intermediateFacts.bounds);
       assert.ok(Math.abs(intermediateFacts.bounds.y - 1) < 0.01, `normalization should follow Blender; intermediate height ${intermediateFacts.bounds.y}`);
       assert.ok(intermediateFacts.bounds.z > intermediateFacts.bounds.x, 'the Tripo input should reach Blender in its original facing');
@@ -719,6 +768,8 @@ test('art:process scales a rigged biped to its game target height and rotates le
   const lod0 = Buffer.from(files.data.get(path.join(result.stagingDir, result.lodFiles.lod0)) as Uint8Array);
   const measured = await inspectGlb(lod0, new NodeIO(), true);
   assert.ok(measured.bounds);
+  assert.deepEqual(measured.clips, ['Running_A']);
+  assert.deepEqual(measured.horizontalRootTranslationClips, []);
   assert.ok(Math.abs(measured.bounds.y - 2.373) < 0.01, `normalized height ${measured.bounds.y}`);
   assert.ok(measured.bounds.x > measured.bounds.z, `expected +X-facing body bounds, got X=${measured.bounds.x}, Z=${measured.bounds.z}`);
 });
@@ -731,9 +782,9 @@ test('meshoptimizer fallback resolves from the installed package store and fails
 
 function validLodFacts(): Record<'lod0' | 'lod1' | 'lod2', LodFacts> {
   return {
-    lod0: { triangles: 1, textureEdges: [256], hasNormalMap: false, hasTeamMask: true, teamMaskCoverage: 0.05, meshCount: 1, skinnedMeshCount: 1, boneWorldPositions: { 'mixamorig:Hips': { x: 0, y: 0.5, z: 0 }, 'mixamorig:LeftArm': { x: 0.2, y: 0.8, z: 0 } }, clips: [...clipData.allowedClips], rootTranslationClips: [], boneNames: [...skeletonData.bones], bounds: { x: 0.7, y: 1.8, z: 0.4 } },
-    lod1: { triangles: 1, textureEdges: [256], hasNormalMap: false, hasTeamMask: true, teamMaskCoverage: 0.05, meshCount: 1, skinnedMeshCount: 1, boneWorldPositions: { 'mixamorig:Hips': { x: 0, y: 0.5, z: 0 }, 'mixamorig:LeftArm': { x: 0.2, y: 0.8, z: 0 } }, clips: [...clipData.allowedClips], rootTranslationClips: [], boneNames: [...skeletonData.bones], bounds: { x: 0.7, y: 1.8, z: 0.4 } },
-    lod2: { triangles: 1, textureEdges: [256], hasNormalMap: false, hasTeamMask: true, teamMaskCoverage: 0.05, meshCount: 1, skinnedMeshCount: 1, boneWorldPositions: { 'mixamorig:Hips': { x: 0, y: 0.5, z: 0 }, 'mixamorig:LeftArm': { x: 0.2, y: 0.8, z: 0 } }, clips: [...clipData.allowedClips], rootTranslationClips: [], boneNames: [...skeletonData.bones], bounds: { x: 0.7, y: 1.8, z: 0.4 } },
+    lod0: { triangles: 1, textureEdges: [256], hasNormalMap: false, hasTeamMask: true, teamMaskCoverage: 0.05, meshCount: 1, skinnedMeshCount: 1, boneWorldPositions: { 'mixamorig:Hips': { x: 0, y: 0.5, z: 0 }, 'mixamorig:LeftArm': { x: 0.2, y: 0.8, z: 0 } }, clips: [...clipData.allowedClips], horizontalRootTranslationClips: [], boneNames: [...skeletonData.bones], bounds: { x: 0.7, y: 1.8, z: 0.4 } },
+    lod1: { triangles: 1, textureEdges: [128], hasNormalMap: false, hasTeamMask: true, teamMaskCoverage: 0.05, meshCount: 1, skinnedMeshCount: 1, boneWorldPositions: { 'mixamorig:Hips': { x: 0, y: 0.5, z: 0 }, 'mixamorig:LeftArm': { x: 0.2, y: 0.8, z: 0 } }, clips: [...clipData.allowedClips], horizontalRootTranslationClips: [], boneNames: [...skeletonData.bones], bounds: { x: 0.7, y: 1.8, z: 0.4 } },
+    lod2: { triangles: 1, textureEdges: [128], hasNormalMap: false, hasTeamMask: true, teamMaskCoverage: 0.05, meshCount: 1, skinnedMeshCount: 1, boneWorldPositions: { 'mixamorig:Hips': { x: 0, y: 0.5, z: 0 }, 'mixamorig:LeftArm': { x: 0.2, y: 0.8, z: 0 } }, clips: [...clipData.allowedClips], horizontalRootTranslationClips: [], boneNames: [...skeletonData.bones], bounds: { x: 0.7, y: 1.8, z: 0.4 } },
   };
 }
 
@@ -744,6 +795,30 @@ function validAssetFacts(overrides: Partial<AssetFacts> = {}): AssetFacts {
     lods: validLodFacts(),
     ...overrides,
   };
+}
+
+async function hipsTranslationGlb(name: string, xValues: number[], yValues: number[]): Promise<Uint8Array> {
+  const document = new Document();
+  const buffer = document.createBuffer();
+  const times = document.createAccessor('times').setType('SCALAR').setArray(new Float32Array([0, 1, 2])).setBuffer(buffer);
+  const translations = new Float32Array(xValues.flatMap((x, index) => [x, yValues[index], -0.02]));
+  const output = document.createAccessor('translations').setType('VEC3').setArray(translations).setBuffer(buffer);
+  const hips = document.createNode('mixamorig:Hips').setTranslation([0.03, 0.5, -0.02]);
+  const armature = document.createNode('Armature').addChild(hips);
+  const skin = document.createSkin('skin').setSkeleton(armature).addJoint(hips);
+  const position = document.createAccessor('position').setType('VEC3').setArray(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0])).setBuffer(buffer);
+  const joints = document.createAccessor('joints').setType('VEC4').setArray(new Uint16Array(12)).setBuffer(buffer);
+  const weights = document.createAccessor('weights').setType('VEC4').setArray(new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0])).setBuffer(buffer);
+  const indices = document.createAccessor('indices').setType('SCALAR').setArray(new Uint16Array([0, 1, 2])).setBuffer(buffer);
+  const primitive = document.createPrimitive().setAttribute('POSITION', position).setAttribute('JOINTS_0', joints).setAttribute('WEIGHTS_0', weights).setIndices(indices);
+  const mesh = document.createMesh('body').addPrimitive(primitive);
+  const skinnedMesh = document.createNode('skinned-body').setMesh(mesh).setSkin(skin);
+  const animation = document.createAnimation(name);
+  const sampler = document.createAnimationSampler().setInput(times).setOutput(output);
+  const channel = document.createAnimationChannel().setSampler(sampler).setTargetNode(hips).setTargetPath('translation');
+  animation.addSampler(sampler).addChannel(channel);
+  document.getRoot().setDefaultScene(document.createScene('scene').addChild(armature).addChild(skinnedMesh));
+  return new NodeIO().writeBinary(document);
 }
 
 test('checker enforces all six class budgets at every tier and for all three LODs', () => {
@@ -770,7 +845,9 @@ test('checker rejects oversized textures and disallowed normal maps by tier', ()
   const lods = validLodFacts();
   lods.lod0.textureEdges = [513];
   assert.match(checkAssetFacts(validAssetFacts({ lods })).errors.join('\n'), /texture.*513.*512/i);
-  lods.lod0.textureEdges = [512]; lods.lod0.hasNormalMap = true;
+  lods.lod0.textureEdges = [512]; lods.lod1.textureEdges = [257];
+  assert.match(checkAssetFacts(validAssetFacts({ lods })).errors.join('\n'), /LOD1.*257.*256/i);
+  lods.lod0.textureEdges = [512]; lods.lod1.textureEdges = [256]; lods.lod0.hasNormalMap = true;
   assert.match(checkAssetFacts(validAssetFacts({ lods })).errors.join('\n'), /normal map.*low/i);
 });
 
@@ -868,9 +945,23 @@ test('CLI routes retarget-only to a dry-run without a paid call by default', asy
   assert.match(output, /Dry run: footman, estimated \$0\.20/);
 });
 
-test('checker rejects root translation and Mixamo skeleton name mismatches', () => {
-  const translated = validLodFacts(); translated.lod0.rootTranslationClips = ['Running_A'];
-  assert.match(checkAssetFacts(validAssetFacts({ lods: translated })).errors.join('\n'), /root translation.*Running_A/i);
+test('checker allows Hips Y bob but rejects horizontal Hips translation', async () => {
+  const io = new NodeIO();
+  const vertical = await inspectGlb(await hipsTranslationGlb('Idle', [0.03, 0.03, 0.03], [0.5, 0.53, 0.49]), io);
+  assert.deepEqual(vertical.horizontalRootTranslationClips, []);
+  const verticalLods = validLodFacts(); verticalLods.lod0.horizontalRootTranslationClips = vertical.horizontalRootTranslationClips;
+  assert.deepEqual(checkAssetFacts(validAssetFacts({ lods: verticalLods })).errors, []);
+
+  const horizontal = await inspectGlb(await hipsTranslationGlb('Running_A', [0.03, 0.08, 0.03], [0.5, 0.5, 0.5]), io);
+  assert.deepEqual(horizontal.horizontalRootTranslationClips, ['Running_A']);
+  const horizontalLods = validLodFacts(); horizontalLods.lod0.horizontalRootTranslationClips = horizontal.horizontalRootTranslationClips;
+  assert.match(checkAssetFacts(validAssetFacts({ lods: horizontalLods })).errors.join('\n'), /horizontal.*translation.*Running_A/i);
+
+  const horizontalRange = await inspectGlb(await hipsTranslationGlb('Running_A', [0.022, 0.038, 0.022], [0.5, 0.5, 0.5]), io);
+  assert.deepEqual(horizontalRange.horizontalRootTranslationClips, ['Running_A'], 'a horizontal range above 0.01 m fails even when each offset from rest is smaller');
+});
+
+test('checker rejects Mixamo skeleton name mismatches', () => {
   const wrongSkeleton = validLodFacts(); wrongSkeleton.lod0.boneNames.pop();
   assert.match(checkAssetFacts(validAssetFacts({ lods: wrongSkeleton })).errors.join('\n'), /skeleton.*mixamo/i);
 });
