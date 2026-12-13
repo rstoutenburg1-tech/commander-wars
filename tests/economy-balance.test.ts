@@ -139,3 +139,13 @@ test('full-health supplied armies and insufficient materials cannot consume supp
   assert.equal(useSupport(w, 0, 'resupply'), false); assert.deepEqual([p.gold, p.wood, p.ore], [1000, 1000, 1000]);
   p.wood = 49; assert.equal(useSupport(w, 0, 'siege'), false); assert.equal(p.gold, 1000);
 });
+
+test('a solo player\'s opening income is unchanged by the real-scale pacing retune (#87): 4 gold a second, 240 a minute', () => {
+  const w = createWorld(); w.aiEnabled = false; w.players[0].production.interval = 1e9;
+  for (let tick = 0; tick < 20 * 60; tick++) step(w, 0.05);
+  const gold = w.players[0].gold;
+  for (let tick = 0; tick < 20 * 60; tick++) step(w, 0.05);
+  assert.ok(Math.abs(w.players[0].gold - gold - 240) < 1, `gained ${w.players[0].gold - gold} gold in a minute`);
+  assert.equal(w.balance.rules.income, 4);
+  assert.equal(w.balance.rules.startingGold, 360);
+});

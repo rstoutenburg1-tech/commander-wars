@@ -73,7 +73,7 @@ test('default material fallback lists match the pre-registry AI lists', () => {
 });
 
 test('attacking bots place ranged regiments behind infantry and cavalry on a flank', () => {
-  const w = createWorld(); developed(w, 3, 2); w.time = 250;
+  const w = createWorld(); developed(w, 3, 2); w.time = 200;
   const hero = w.units.find(u => u.team === 3 && u.kind === 'hero')!;
   Object.assign(hero, { x: 0, z: 112.5 });
   for (let i = 0; i < 8; i++) spawn(w, 3, i < 4 ? 'archer' : 'knight', { x: i, z: 112.5 });
@@ -144,4 +144,16 @@ test('twenty-minute bot economy sustains replacements and advances material prod
     assert.ok(army.length >= w.balance.rules.ai.minAttackArmy && army.length <= w.balance.rules.armyCap);
     assert.ok(new Set(army.map(u => u.kind)).size >= 2);
   }
+});
+
+test('normal bots stage at the rally point after their first attack time, then march on the enemy Keep once the base assault starts (real-scale pacing, #87)', () => {
+  const w = createWorld(), p = developed(w, 3, 2);
+  const normal = w.balance.aiDifficulties.normal, rally = { x: 80, z: 80 };
+  assert.ok(normal.firstAttack < normal.baseAssault && normal.baseAssault <= 240, 'the staging wait is short enough that the longer walk does not stretch the match');
+  for (let i = 0; i < 8; i++) spawn(w, 3, 'footman', { x: i, z: 112.5 });
+  w.time = normal.firstAttack + 10; p.aiTimer = 0; stepAI(w, .05);
+  assert.deepEqual(w.regiments.find(r => r.team === 3 && r.index === 0)!.goal, rally);
+  w.time = normal.baseAssault + 10; p.aiTimer = 0; stepAI(w, .05);
+  assert.notDeepEqual(w.regiments.find(r => r.team === 3 && r.index === 0)!.goal, rally);
+  assert.equal(w.balance.rules.ai.defendRadius, 40);
 });
