@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
-import { PROXY_LAYER, ProxyInstancer } from '../src/view/proxy-instancer.ts';
+import { PipelineBodyLod } from '../src/view/cartoon-models.ts';
+import { pipelineTeamMaskShaderSnippet } from '../src/view/pipeline-assets.ts';
+import { PROXY_LAYER, ProxyInstancer, writeSkinnedInstance } from '../src/view/proxy-instancer.ts';
 
 function makeBoxMesh(
   geometry: THREE.BufferGeometry,
@@ -378,3 +380,413 @@ test('ProxyInstancer chains scene.onBeforeRender and restores it on dispose with
   assert.equal(geometryDisposed, false);
   assert.equal(materialDisposed, false);
 });
+
+function makeSkinnedGeometry(boneCount = 2): THREE.BufferGeometry {
+  const geometry = new THREE.BoxGeometry(1, 2, 1);
+  const count = geometry.getAttribute('position').count;
+  const skinIndices = new Uint16Array(count * 4);
+  const skinWeights = new Float32Array(count * 4);
+  for (let i = 0; i < count; i++) {
+    skinIndices[i * 4] = 0;
+    skinIndices[i * 4 + 1] = boneCount > 1 ? 1 : 0;
+    skinWeights[i * 4] = 0.75;
+    skinWeights[i * 4 + 1] = 0.25;
+  }
+  geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndices, 4));
+  geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWeights, 4));
+  return geometry;
+}
+
+function makeSkinnedRig(
+  geometry: THREE.BufferGeometry,
+  material: THREE.Material,
+  boneCount = 2,
+  batchKey?: string,
+): { root: THREE.Group; mesh: THREE.SkinnedMesh; bones: THREE.Bone[] } {
+  const root = new THREE.Group();
+  const bones: THREE.Bone[] = [];
+  for (let i = 0; i < boneCount; i++) {
+    const bone = new THREE.Bone();
+    bone.name = `bone_${i}`;
+    bone.position.y = i;
+    if (i === 0) root.add(bone);
+    else bones[i - 1].add(bone);
+    bones.push(bone);
+  }
+  const mesh = new THREE.SkinnedMesh(geometry, material);
+  root.add(mesh);
+  root.updateMatrixWorld(true);
+  const skeleton = new THREE.Skeleton(bones);
+  mesh.bind(skeleton, new THREE.Matrix4().makeTranslation(0, 0.5, 0));
+  if (batchKey !== undefined) mesh.userData.proxyBatchKey = batchKey;
+  return { root, mesh, bones };
+}
+
+function compileFakeShader(material: THREE.Material) {
+  const shader = {
+    vertexShader: THREE.ShaderLib.standard.vertexShader,
+    fragmentShader: THREE.ShaderLib.standard.fragmentShader,
+    uniforms: THREE.UniformsUtils.clone(THREE.ShaderLib.standard.uniforms),
+  } as THREE.WebGLProgramParametersWithUniforms;
+  material.onBeforeCompile(shader, {} as THREE.WebGLRenderer);
+  return shader;
+}
+
+test('ProxyInstancer adopts skinned meshes only with proxyBatchKey + skinIndex/skinWeight and batches clones', () => {
+  const scene = new THREE.Scene();
+  const batches: THREE.InstancedMesh[] = [];
+  const instancer = new ProxyInstancer(scene, { onBatchCreated: mesh => batches.push(mesh) });
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 500);
+  camera.position.set(0, 0, 15);
+  camera.updateMatrixWorld(true);
+
+  const sharedGeo = makeSkinnedGeometry(2);
+  const noSkinGeo = new THREE.BoxGeometry(1, 1, 1);
+
+  const missingKey = makeSkinnedRig(sharedGeo, new THREE.MeshStandardMaterial(), 2);
+  assert.equal(instancer.adopt(missingKey.mesh), false);
+  assert.equal(missingKey.mesh.layers.isEnabled(0), true);
+
+  const emptyKey = makeSkinnedRig(sharedGeo, new THREE.MeshStandardMaterial(), 2, '');
+  assert.equal(instancer.adopt(emptyKey.mesh), false);
+
+  const basicMat = makeSkinnedRig(sharedGeo, new THREE.MeshBasicMaterial(), 2, 'footman|lod0');
+  assert.equal(instancer.adopt(basicMat.mesh), false);
+
+  const multiMat = makeSkinnedRig(
+    sharedGeo,
+    [new THREE.MeshStandardMaterial(), new THREE.MeshStandardMaterial()] as unknown as THREE.Material,
+    2,
+    'footman|lod0',
+  );
+  assert.equal(instancer.adopt(multiMat.mesh), false);
+
+  const noSkinAttrs = makeSkinnedRig(noSkinGeo, new THREE.MeshStandardMaterial(), 2, 'footman|lod0');
+  assert.equal(instancer.adopt(noSkinAttrs.mesh), false);
+
+  const morphGeo = makeSkinnedGeometry(2);
+  morphGeo.morphAttributes.position = [morphGeo.getAttribute('position') as THREE.BufferAttribute];
+  const morphRig = makeSkinnedRig(morphGeo, new THREE.MeshStandardMaterial(), 2, 'footman|lod0');
+  assert.equal(instancer.adopt(morphRig.mesh), false);
+
+  const unitA = makeSkinnedRig(sharedGeo, new THREE.MeshStandardMaterial(), 2, 'footman|lod0');
+  const unitB = makeSkinnedRig(sharedGeo, new THREE.MeshStandardMaterial(), 2, 'footman|lod0');
+  unitA.root.position.set(2, 0, 0);
+  unitB.root.position.set(-3, 0, 1);
+  scene.add(unitA.root, unitB.root);
+
+  assert.equal(instancer.adopt(unitA.mesh), true);
+  assert.equal(instancer.adopt(unitB.mesh), true);
+  assert.equal(unitA.mesh.layers.isEnabled(PROXY_LAYER), true);
+  assert.equal(unitA.mesh.layers.isEnabled(0), false);
+  assert.equal(unitB.mesh.layers.isEnabled(PROXY_LAYER), true);
+  assert.equal(unitB.mesh.layers.isEnabled(0), false);
+
+  scene.updateMatrixWorld(true);
+  instancer.sync(camera);
+
+  assert.equal(batches.length, 1);
+  assert.equal(batches[0].count, 2);
+  assert.equal(batches[0].visible, true);
+  assert.equal(batches[0].instanceColor, null);
+  assert.deepEqual(instancer.stats(), { batches: 1, instances: 2, adopted: 2 });
+
+  instancer.dispose();
+});
+
+test('ProxyInstancer writes bone rows, matrixWorld * bindMatrixInverse, proxyTeamCloth, and proxyEmissive', () => {
+  const scene = new THREE.Scene();
+  const batches: THREE.InstancedMesh[] = [];
+  const instancer = new ProxyInstancer(scene, { onBatchCreated: mesh => batches.push(mesh) });
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 500);
+  camera.position.set(0, 0, 15);
+  camera.updateMatrixWorld(true);
+
+  const geo = makeSkinnedGeometry(2);
+  const matA = new THREE.MeshStandardMaterial({ color: '#ffffff' });
+  matA.emissive.set('#3d6b45');
+  matA.emissiveIntensity = 0.22;
+  const matB = new THREE.MeshStandardMaterial({ color: '#ffffff' });
+  matB.emissive.set('#ff8800');
+  matB.emissiveIntensity = 0.5;
+
+  const rigA = makeSkinnedRig(geo, matA, 2, 'footman|lod0');
+  rigA.root.position.set(4, 1, -2);
+  rigA.root.rotation.y = 0.35;
+  rigA.bones[1].rotation.z = 0.4;
+  rigA.mesh.userData.proxyTeamCloth = new THREE.Color('#3FA9F5');
+
+  const rigB = makeSkinnedRig(geo, matB, 2, 'footman|lod0');
+  rigB.root.position.set(-2, 0, 3);
+  rigB.bones[0].position.x = 0.25;
+  rigB.bones[1].rotation.x = -0.6;
+
+  scene.add(rigA.root, rigB.root);
+  instancer.adopt(rigA.mesh);
+  instancer.adopt(rigB.mesh);
+
+  scene.updateMatrixWorld(true);
+  instancer.sync(camera);
+
+  const batch = batches[0];
+  const variant = batch.material as THREE.MeshStandardMaterial;
+  assert.equal(variant.userData.sharedRuntimeMaterial, true);
+  assert.equal(variant.emissive.getHex(), 0x000000);
+  assert.equal(variant.emissiveIntensity, 1);
+
+  const shader = compileFakeShader(variant);
+  const boneTex = shader.uniforms.proxyBoneTexture.value as THREE.DataTexture;
+  assert.ok(boneTex instanceof THREE.DataTexture);
+  assert.equal(boneTex.image.width, 8);
+  assert.equal(boneTex.image.height, 64);
+  const boneData = boneTex.image.data as Float32Array;
+  const rowStride = 2 * 16;
+  for (let i = 0; i < rowStride; i++) {
+    assert.ok(Math.abs(boneData[i] - rigA.mesh.skeleton.boneMatrices[i]) <= 1e-6);
+    assert.ok(Math.abs(boneData[rowStride + i] - rigB.mesh.skeleton.boneMatrices[i]) <= 1e-6);
+  }
+
+  const actualMatrix = new THREE.Matrix4();
+  const expectedA = new THREE.Matrix4().multiplyMatrices(rigA.mesh.matrixWorld, rigA.mesh.bindMatrixInverse);
+  const expectedB = new THREE.Matrix4().multiplyMatrices(rigB.mesh.matrixWorld, rigB.mesh.bindMatrixInverse);
+  batch.getMatrixAt(0, actualMatrix);
+  assertMatrixClose(actualMatrix, expectedA, 1e-6);
+  batch.getMatrixAt(1, actualMatrix);
+  assertMatrixClose(actualMatrix, expectedB, 1e-6);
+
+  const teamClothAttr = batch.geometry.getAttribute('proxyTeamCloth') as THREE.InstancedBufferAttribute;
+  const emissiveAttr = batch.geometry.getAttribute('proxyEmissive') as THREE.InstancedBufferAttribute;
+  const clothA = rigA.mesh.userData.proxyTeamCloth as THREE.Color;
+  assert.ok(Math.abs(teamClothAttr.getX(0) - clothA.r) <= 1e-6);
+  assert.ok(Math.abs(teamClothAttr.getY(0) - clothA.g) <= 1e-6);
+  assert.ok(Math.abs(teamClothAttr.getZ(0) - clothA.b) <= 1e-6);
+  assert.ok(Math.abs(teamClothAttr.getX(1) - 1) <= 1e-6);
+  assert.ok(Math.abs(teamClothAttr.getY(1) - 1) <= 1e-6);
+  assert.ok(Math.abs(teamClothAttr.getZ(1) - 1) <= 1e-6);
+
+  assert.ok(Math.abs(emissiveAttr.getX(0) - matA.emissive.r * matA.emissiveIntensity) <= 1e-6);
+  assert.ok(Math.abs(emissiveAttr.getY(0) - matA.emissive.g * matA.emissiveIntensity) <= 1e-6);
+  assert.ok(Math.abs(emissiveAttr.getZ(0) - matA.emissive.b * matA.emissiveIntensity) <= 1e-6);
+  assert.ok(Math.abs(emissiveAttr.getX(1) - matB.emissive.r * matB.emissiveIntensity) <= 1e-6);
+  assert.ok(Math.abs(emissiveAttr.getY(1) - matB.emissive.g * matB.emissiveIntensity) <= 1e-6);
+  assert.ok(Math.abs(emissiveAttr.getZ(1) - matB.emissive.b * matB.emissiveIntensity) <= 1e-6);
+
+  // Direct pure-helper check without WebGL.
+  const directTarget = {
+    mesh: new THREE.InstancedMesh(geo, matA, 2),
+    boneCount: 2,
+    boneData: new Float32Array(2 * rowStride),
+    teamClothAttr: new THREE.InstancedBufferAttribute(new Float32Array(6), 3),
+    emissiveAttr: new THREE.InstancedBufferAttribute(new Float32Array(6), 3),
+  };
+  writeSkinnedInstance(directTarget, 1, rigA.mesh, new THREE.Matrix4());
+  directTarget.mesh.getMatrixAt(1, actualMatrix);
+  assertMatrixClose(actualMatrix, expectedA, 1e-6);
+  for (let i = 0; i < rowStride; i++) {
+    assert.ok(Math.abs(directTarget.boneData[rowStride + i] - rigA.mesh.skeleton.boneMatrices[i]) <= 1e-6);
+  }
+  assert.ok(Math.abs(directTarget.teamClothAttr.getX(1) - clothA.r) <= 1e-6);
+  assert.ok(Math.abs(directTarget.emissiveAttr.getX(1) - matA.emissive.r * matA.emissiveIntensity) <= 1e-6);
+
+  instancer.dispose();
+});
+
+test('ProxyInstancer updates proxyLod before checking visibility for skinned meshes', () => {
+  const scene = new THREE.Scene();
+  const batches: THREE.InstancedMesh[] = [];
+  const instancer = new ProxyInstancer(scene, { onBatchCreated: mesh => batches.push(mesh) });
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 500);
+
+  const geo0 = makeSkinnedGeometry(2);
+  const geo1 = makeSkinnedGeometry(2);
+  const geo2 = makeSkinnedGeometry(2);
+  const rig0 = makeSkinnedRig(geo0, new THREE.MeshStandardMaterial(), 2, 'footman|lod0');
+  const rig1 = makeSkinnedRig(geo1, new THREE.MeshStandardMaterial(), 2, 'footman|lod1');
+  const rig2 = makeSkinnedRig(geo2, new THREE.MeshStandardMaterial(), 2, 'footman|lod2');
+  const bodyLod = new PipelineBodyLod([rig0.mesh, rig1.mesh, rig2.mesh]);
+  for (const mesh of [rig0.mesh, rig1.mesh, rig2.mesh]) mesh.userData.proxyLod = bodyLod;
+
+  const unitRoot = new THREE.Group();
+  unitRoot.add(bodyLod, rig0.root, rig1.root, rig2.root);
+  scene.add(unitRoot);
+
+  instancer.adopt(rig0.mesh);
+  instancer.adopt(rig1.mesh);
+  instancer.adopt(rig2.mesh);
+
+  camera.position.set(0, 0, 10);
+  camera.updateMatrixWorld(true);
+  scene.updateMatrixWorld(true);
+  instancer.sync(camera);
+
+  const b0 = batches.find(b => b.geometry === geo0)!;
+  const b1 = batches.find(b => b.geometry === geo1)!;
+  const b2 = batches.find(b => b.geometry === geo2)!;
+  assert.equal(b0.count, 1);
+  assert.equal(b1.count, 0);
+  assert.equal(b2.count, 0);
+
+  camera.position.set(0, 0, 80);
+  camera.updateMatrixWorld(true);
+  instancer.sync(camera);
+  assert.equal(b0.count, 0);
+  assert.equal(b1.count, 1);
+  assert.equal(b2.count, 0);
+
+  instancer.dispose();
+});
+
+test('ProxyInstancer toggles skinned instancing via setSkinnedEnabled and releases without mutating material', () => {
+  const scene = new THREE.Scene();
+  const batches: THREE.InstancedMesh[] = [];
+  const instancer = new ProxyInstancer(scene, { onBatchCreated: mesh => batches.push(mesh) });
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 500);
+  camera.position.set(0, 0, 10);
+  camera.updateMatrixWorld(true);
+
+  const geo = makeSkinnedGeometry(2);
+  const ownedMat = new THREE.MeshStandardMaterial({ color: '#ffffff' });
+  const rig = makeSkinnedRig(geo, ownedMat, 2, 'horse|Horse');
+  scene.add(rig.root);
+
+  instancer.adopt(rig.mesh);
+  scene.updateMatrixWorld(true);
+  instancer.sync(camera);
+  assert.equal(rig.mesh.layers.isEnabled(PROXY_LAYER), true);
+  assert.equal(instancer.stats().instances, 1);
+
+  instancer.setSkinnedEnabled(false);
+  assert.equal(rig.mesh.layers.isEnabled(0), true);
+  assert.equal(rig.mesh.layers.isEnabled(PROXY_LAYER), false);
+  instancer.sync(camera);
+  assert.equal(instancer.stats().instances, 0);
+  assert.equal(batches[0].visible, false);
+
+  const lateRig = makeSkinnedRig(geo, new THREE.MeshStandardMaterial(), 2, 'horse|Horse');
+  scene.add(lateRig.root);
+  instancer.adopt(lateRig.mesh);
+  assert.equal(lateRig.mesh.layers.isEnabled(0), true);
+  assert.equal(lateRig.mesh.layers.isEnabled(PROXY_LAYER), false);
+
+  instancer.setSkinnedEnabled(true);
+  assert.equal(rig.mesh.layers.isEnabled(PROXY_LAYER), true);
+  assert.equal(lateRig.mesh.layers.isEnabled(PROXY_LAYER), true);
+  scene.updateMatrixWorld(true);
+  instancer.sync(camera);
+  assert.equal(instancer.stats().instances, 2);
+
+  instancer.release(rig.mesh);
+  assert.equal(rig.mesh.layers.isEnabled(0), true);
+  assert.equal(rig.mesh.layers.isEnabled(PROXY_LAYER), false);
+  assert.equal(rig.mesh.material, ownedMat);
+  instancer.sync(camera);
+  assert.equal(instancer.stats().instances, 1);
+
+  instancer.dispose();
+});
+
+test('ProxyInstancer grows skinned batch capacity past 64 and preserves bone rows', () => {
+  const scene = new THREE.Scene();
+  const created: THREE.InstancedMesh[] = [];
+  const instancer = new ProxyInstancer(scene, { onBatchCreated: mesh => created.push(mesh) });
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 500);
+  camera.position.set(0, 0, 50);
+  camera.updateMatrixWorld(true);
+
+  const geo = makeSkinnedGeometry(2);
+  const rigs: ReturnType<typeof makeSkinnedRig>[] = [];
+  for (let i = 0; i < 70; i++) {
+    const mat = new THREE.MeshStandardMaterial({ color: '#ffffff' });
+    mat.emissive.setRGB(i / 70, 0.1, 0.2);
+    const rig = makeSkinnedRig(geo, mat, 2, 'footman|lod0');
+    rig.root.position.set(i, 0, 0);
+    rig.bones[1].rotation.z = (i + 1) * 0.02;
+    rig.mesh.userData.proxyTeamCloth = new THREE.Color().setRGB(0.2, i / 70, 0.8);
+    rigs.push(rig);
+    scene.add(rig.root);
+    instancer.adopt(rig.mesh);
+  }
+
+  scene.updateMatrixWorld(true);
+  instancer.sync(camera);
+
+  assert.equal(created.length, 2);
+  const activeBatch = created[1];
+  assert.equal(activeBatch.count, 70);
+  assert.equal(activeBatch.visible, true);
+
+  const shader = compileFakeShader(activeBatch.material as THREE.MeshStandardMaterial);
+  const boneTex = shader.uniforms.proxyBoneTexture.value as THREE.DataTexture;
+  assert.equal(boneTex.image.height, 128);
+  const boneData = boneTex.image.data as Float32Array;
+  const rowStride = 2 * 16;
+  const matrix = new THREE.Matrix4();
+  const expected = new THREE.Matrix4();
+
+  for (let i = 0; i < 70; i++) {
+    activeBatch.getMatrixAt(i, matrix);
+    expected.multiplyMatrices(rigs[i].mesh.matrixWorld, rigs[i].mesh.bindMatrixInverse);
+    assertMatrixClose(matrix, expected, 1e-6);
+    for (let j = 0; j < rowStride; j++) {
+      assert.ok(Math.abs(boneData[i * rowStride + j] - rigs[i].mesh.skeleton.boneMatrices[j]) <= 1e-6);
+    }
+  }
+
+  instancer.dispose();
+});
+
+test('ProxyInstancer patches skinned variant shader for team mask and plain materials', () => {
+  const scene = new THREE.Scene();
+  const batches: THREE.InstancedMesh[] = [];
+  const instancer = new ProxyInstancer(scene, { onBatchCreated: mesh => batches.push(mesh) });
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 500);
+  camera.updateMatrixWorld(true);
+
+  const maskedGeo = makeSkinnedGeometry(2);
+  const maskedMat = new THREE.MeshStandardMaterial({ color: '#ffffff' });
+  const maskTex = new THREE.DataTexture(new Uint8Array([255, 0, 0, 255]), 1, 1);
+  maskedMat.onBeforeCompile = shader => {
+    shader.uniforms.uTeamMask = { value: maskTex };
+    shader.uniforms.uTeamCloth = { value: new THREE.Color('#3FA9F5') };
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uTeamMask;\nuniform vec3 uTeamCloth;')
+      .replace('#include <map_fragment>', pipelineTeamMaskShaderSnippet());
+  };
+  maskedMat.customProgramCacheKey = () => 'pipeline-team-mask-v1';
+
+  const maskedRig = makeSkinnedRig(maskedGeo, maskedMat, 2, 'footman|lod0');
+  const plainGeo = makeSkinnedGeometry(2);
+  const plainRig = makeSkinnedRig(plainGeo, new THREE.MeshStandardMaterial({ color: '#ffffff' }), 2, 'horse|Horse');
+  scene.add(maskedRig.root, plainRig.root);
+
+  instancer.adopt(maskedRig.mesh);
+  instancer.adopt(plainRig.mesh);
+  scene.updateMatrixWorld(true);
+  instancer.sync(camera);
+
+  const maskedBatch = batches.find(b => b.geometry === maskedGeo)!;
+  const maskedVariant = maskedBatch.material as THREE.MeshStandardMaterial;
+  assert.match(maskedVariant.customProgramCacheKey(), /pipeline-team-mask-v1\|proxy-skinned-v1/);
+
+  const maskedShader = compileFakeShader(maskedVariant);
+  assert.match(maskedShader.vertexShader, /proxyBone\(/);
+  assert.match(maskedShader.vertexShader, /gl_InstanceID/);
+  assert.match(maskedShader.vertexShader, /transformed = \(proxySkin \* vec4\(transformed, 1\.0\)\)\.xyz;/);
+  assert.match(maskedShader.fragmentShader, /#define uTeamCloth vProxyTeamCloth/);
+  assert.doesNotMatch(maskedShader.fragmentShader, /uniform vec3 uTeamCloth;/);
+  assert.match(maskedShader.fragmentShader, /totalEmissiveRadiance \+= vProxyEmissive;/);
+
+  const plainBatch = batches.find(b => b.geometry === plainGeo)!;
+  const plainVariant = plainBatch.material as THREE.MeshStandardMaterial;
+  assert.match(plainVariant.customProgramCacheKey(), /proxy-skinned-v1/);
+
+  const plainShader = compileFakeShader(plainVariant);
+  assert.match(plainShader.vertexShader, /proxyBone\(/);
+  assert.match(plainShader.vertexShader, /gl_InstanceID/);
+  assert.doesNotMatch(plainShader.fragmentShader, /uTeamCloth/);
+  assert.match(plainShader.fragmentShader, /totalEmissiveRadiance \+= vProxyEmissive;/);
+
+  instancer.dispose();
+  maskTex.dispose();
+});
+

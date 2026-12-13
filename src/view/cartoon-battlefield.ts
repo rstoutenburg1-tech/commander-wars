@@ -27,7 +27,7 @@ import { prepareCorpseMaterials, setCorpseDarkening, setCorpseOpacity } from './
 import { CORPSE_SINK_DURATION, CORPSE_SINK_START, corpseCap, corpseDarkeningAmount, corpseOpacity, corpseSinkOffset, corpsesToSinkEarly, DEATH_TURN_DURATION, deathVariation, deathYaw, groundStainCap, lerpYaw } from './remains';
 import { collapseProgress, screenShakeOffset, structureDamageStage, type ScreenShakeEvent } from './structure-damage';
 import { setStructureDamageTint, StructureEffects, type StructureDamageAnchor } from './structure-effects';
-import { ProxyInstancer } from './proxy-instancer';
+import { PROXY_LAYER, ProxyInstancer } from './proxy-instancer';
 
 interface UnitView {
   root: THREE.Group; model: THREE.Group; pickCandidates: THREE.Mesh[]; ring: THREE.Mesh; bar: THREE.Group; fill: THREE.Mesh; rig?: UnitRig; state: string; kind: string; label?: THREE.Sprite;
@@ -227,6 +227,7 @@ export class Battlefield {
 
   constructor(private container: HTMLElement, private assets: RuntimeAssets | undefined, private mapDefinition: MapDefinition) {
     this.healthBarFillMaterial.userData.sharedRuntimeMaterial = true;
+    this.ray.layers.enable(PROXY_LAYER);
     this.focus.set(this.mapDefinition.territories[0].base.x, 0, this.mapDefinition.territories[0].base.z);
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
     this.renderer.setClearColor('#827466');
@@ -349,6 +350,7 @@ export class Battlefield {
   /** Graphics quality controls resolution, shadows, pooled smoke cards, and post effects. */
   setQuality(quality: Quality) {
     this.quality = quality;
+    this.proxies.setSkinnedEnabled(!shadowPolicyForQuality(quality, 'unit').castShadow);
     const settings = QUALITY[quality];
     this.effectArt.setQuality(quality);
     this.structureEffects.setQuality(quality);

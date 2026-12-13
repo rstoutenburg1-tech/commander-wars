@@ -189,6 +189,13 @@ function createPipelineTroop(
   }
 
   const bodyLod = new PipelineBodyLod(bodyMeshes);
+  for (let index = 0; index < bodyMeshes.length; index++) {
+    const mesh = bodyMeshes[index];
+    mesh.userData.instanceProxy = true;
+    mesh.userData.proxyBatchKey = `${asset.entity}|lod${index}`;
+    mesh.userData.proxyTeamCloth = new THREE.Color(teamClothColor(u.team));
+    mesh.userData.proxyLod = bodyLod;
+  }
   const root = new THREE.Group();
   root.add(bodyLod, ...lodRoots);
   root.scale.setScalar(scale);
@@ -323,7 +330,14 @@ export function createCavalry(assets: RuntimeAssets | undefined, u: Unit): UnitR
   const rider = createAssetTroop(assets, u);
   const horse = cloneRuntimeModel(assets.horse, '#ffffff', HORSE_MODEL_SCALE);
   const horseBody = new THREE.Box3();
-  horse.traverse(object => { if (object instanceof THREE.SkinnedMesh) horseBody.union(new THREE.Box3().setFromObject(object)); });
+  horse.traverse(object => {
+    if (!(object instanceof THREE.SkinnedMesh)) return;
+    horseBody.union(new THREE.Box3().setFromObject(object));
+    if (!Array.isArray(object.material) && object.material instanceof THREE.MeshStandardMaterial) {
+      object.userData.instanceProxy = true;
+      object.userData.proxyBatchKey = `horse|${object.name}`;
+    }
+  });
   if (Number.isFinite(horseBody.min.y)) horse.position.y -= horseBody.min.y;
   const back = horse.getObjectByName('Torso3') ?? horse.getObjectByName('Torso2') ?? horse.getObjectByName('Back');
   if (!back) return createFallbackTroop(u);

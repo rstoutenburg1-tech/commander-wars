@@ -29,7 +29,7 @@ import {
   poseCavalryRider,
 } from '../src/view/cartoon-models.ts';
 import { meleeAnimationTiming } from '../src/view/graphics.ts';
-import { teamHex } from '../src/view/team-palette.ts';
+import { teamClothColor, teamHex } from '../src/view/team-palette.ts';
 
 test('only configured kinds resolve pipeline assets and missing assets fall back', () => {
   assert.deepEqual(PIPELINE_ASSET_FOR_KIND, {
@@ -350,6 +350,14 @@ test('createAssetTroop attaches prop LODs to sanitized bones with scaled offsets
   });
   assert.equal(skinnedMeshes.length, 3);
   assert.deepEqual(skinnedMeshes.map(mesh => mesh.visible), [false, true, false]);
+  const expectedCloth = new THREE.Color(teamClothColor(footmanUnit.team));
+  for (const [index, mesh] of skinnedMeshes.entries()) {
+    assert.equal(mesh.userData.instanceProxy, true);
+    assert.equal(mesh.userData.proxyBatchKey, `footman|lod${index}`);
+    assert.ok(mesh.userData.proxyTeamCloth instanceof THREE.Color);
+    assert.equal(mesh.userData.proxyTeamCloth.getHexString(), expectedCloth.getHexString());
+    assert.equal(mesh.userData.proxyLod, bodyLod);
+  }
 
   const shieldLod = leftForeArm.children[0] as THREE.LOD;
   for (const propLod of [swordLod, shieldLod]) {
@@ -647,6 +655,17 @@ test('createCavalry uses knight_rider with 2H retiming, aliases 2H_Melee_Attack_
 
   const rig = createCavalry(assets, knight);
   assert.ok(rig.rider);
+  assert.ok(rig.horse);
+  const horseMeshes: THREE.SkinnedMesh[] = [];
+  rig.horse.traverse(object => {
+    if (object instanceof THREE.SkinnedMesh) horseMeshes.push(object);
+  });
+  assert.ok(horseMeshes.length > 0);
+  for (const mesh of horseMeshes) {
+    assert.equal(mesh.userData.instanceProxy, true);
+    assert.equal(mesh.userData.proxyBatchKey, `horse|${mesh.name}`);
+    assert.equal(mesh.userData.proxyTeamCloth, undefined);
+  }
   const blanket = rig.root.getObjectByName('team_saddle_blanket') as THREE.Mesh | undefined;
   assert.ok(blanket instanceof THREE.Mesh);
   assert.equal(blanket.userData.instanceProxy, true);
