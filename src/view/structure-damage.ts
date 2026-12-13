@@ -60,7 +60,7 @@ export function collapseProgress(elapsed: number, duration: number): number {
 }
 
 /** Critical smoke rises to ~2× structure height, leans ~25° downwind, widens and fades. */
-export function criticalSmokeCard(phase: number, height: number): CriticalSmokeSample {
+export function criticalSmokeCard(phase: number, height: number, lowQuality = false): CriticalSmokeSample {
   const t = Number.isFinite(phase) ? Math.max(0, Math.min(1, phase)) : 0;
   const safeHeight = Number.isFinite(height) ? Math.max(1, height) : 1;
   const riseStart = safeHeight * 0.62;
@@ -69,7 +69,8 @@ export function criticalSmokeCard(phase: number, height: number): CriticalSmokeS
   const lean = (rise - riseStart) * CRITICAL_SMOKE_LEAN_TAN;
   const width = safeHeight * (0.32 + t * 0.42);
   const cardHeight = width * 1.15;
-  const opacity = 0.66 * Math.pow(1 - t, 1.35);
+  const baseOpacity = 0.34 + 0.64 * Math.pow(1 - t, 1.15);
+  const opacity = lowQuality ? baseOpacity * 0.84 : baseOpacity;
   return { rise, lean, width, cardHeight, opacity };
 }
 
@@ -83,9 +84,10 @@ export function collapseDustOpacity(age: number, duration: number, spanDrop: boo
   if (!Number.isFinite(age) || age < 0 || !Number.isFinite(duration) || duration <= 0) return 0;
   const fadeDuration = collapseDustFadeDuration(spanDrop);
   if (age >= duration + fadeDuration) return 0;
-  const peak = (spanDrop ? 0.48 : 0.61) * (lowQuality ? 0.72 : 1);
-  if (age <= duration) return peak;
-  return peak * Math.max(0, 1 - (age - duration) / fadeDuration);
+  const peak = spanDrop ? (lowQuality ? 0.68 : 0.82) : (lowQuality ? 0.8 : 0.95);
+  const sinkEnd = peak * 0.82;
+  if (age <= duration) return peak - (peak - sinkEnd) * (age / duration);
+  return sinkEnd * Math.max(0, 1 - (age - duration) / fadeDuration);
 }
 
 const KEEP_FLAME_SLOTS: readonly FlameSlotPlacement[] = [
@@ -97,11 +99,11 @@ const KEEP_FLAME_SLOTS: readonly FlameSlotPlacement[] = [
 ];
 
 const GATE_FLAME_SLOTS: readonly FlameSlotPlacement[] = [
-  { zone: 'foundation', along: -0.34, outward: 0.12, heightFrac: 0.18, widthScale: 0.28, heightScale: 0.44 },
-  { zone: 'wall', along: 0.04, outward: 0.12, heightFrac: 0.48, widthScale: 0.26, heightScale: 0.42 },
-  { zone: 'roof', along: 0.35, outward: 0.10, heightFrac: 0.66, widthScale: 0.28, heightScale: 0.45 },
-  { zone: 'wall', along: -0.16, outward: 0.12, heightFrac: 0.38, widthScale: 0.24, heightScale: 0.38 },
-  { zone: 'roof', along: 0.20, outward: 0.10, heightFrac: 0.58, widthScale: 0.26, heightScale: 0.42 },
+  { zone: 'roof', along: -0.28, outward: 0.25, heightFrac: 0.92, widthScale: 0.44, heightScale: 0.64 },
+  { zone: 'wall', along: 0.04, outward: 0.60, heightFrac: 0.46, widthScale: 0.42, heightScale: 0.60 },
+  { zone: 'roof', along: 0.28, outward: 0.25, heightFrac: 0.94, widthScale: 0.46, heightScale: 0.68 },
+  { zone: 'wall', along: -0.16, outward: 0.60, heightFrac: 0.38, widthScale: 0.38, heightScale: 0.54 },
+  { zone: 'wall', along: 0.18, outward: 0.60, heightFrac: 0.56, widthScale: 0.40, heightScale: 0.58 },
 ];
 
 /** Select 3–5 flame anchor spots across foundation, wall breaches and roofline. */
@@ -113,33 +115,33 @@ export function flameSlotPlacements(isGate: boolean, count: number): FlameSlotPl
 const MOUND_BLOCKS: readonly {
   rx: number; rz: number; sx: number; sy: number; sz: number; rot: number; tx: number; tz: number; tone: RubbleTone;
 }[] = [
-  // Big broken masonry blocks forming an uneven low ruin pile (max top ~1.84)
-  { rx: -0.11, rz: 0.06, sx: 0.145, sy: 1.04, sz: 0.12, rot: 0.38, tx: 0.12, tz: -0.08, tone: 'darkStone' },
-  { rx: 0.12, rz: -0.05, sx: 0.13, sy: 1.18, sz: 0.11, rot: 1.15, tx: -0.14, tz: 0.1, tone: 'charred' },
-  { rx: -0.02, rz: -0.13, sx: 0.15, sy: 0.88, sz: 0.1, rot: 2.05, tx: 0.09, tz: 0.14, tone: 'stone' },
-  { rx: 0.04, rz: 0.14, sx: 0.12, sy: 0.96, sz: 0.11, rot: 2.84, tx: -0.1, tz: -0.12, tone: 'darkStone' },
-  // Medium slabs, charred timbers/blocks, and roof-colour shards
-  { rx: -0.24, rz: -0.08, sx: 0.1, sy: 0.62, sz: 0.085, rot: 0.72, tx: 0.22, tz: 0.15, tone: 'darkStone' },
-  { rx: 0.23, rz: 0.1, sx: 0.095, sy: 0.68, sz: 0.08, rot: 1.88, tx: -0.18, tz: 0.2, tone: 'stone' },
-  { rx: -0.15, rz: 0.22, sx: 0.105, sy: 0.44, sz: 0.07, rot: 2.52, tx: 0.28, tz: -0.16, tone: 'roof' },
-  { rx: 0.17, rz: -0.21, sx: 0.09, sy: 0.56, sz: 0.075, rot: 0.44, tx: -0.24, tz: -0.2, tone: 'charred' },
-  { rx: 0.01, rz: 0.01, sx: 0.105, sy: 0.72, sz: 0.09, rot: 1.42, tx: 0.16, tz: 0.22, tone: 'charred' },
-  { rx: -0.25, rz: 0.15, sx: 0.08, sy: 0.48, sz: 0.07, rot: 2.95, tx: -0.15, tz: 0.26, tone: 'stone' },
-  { rx: 0.26, rz: -0.12, sx: 0.085, sy: 0.4, sz: 0.065, rot: 1.04, tx: 0.31, tz: 0.11, tone: 'roof' },
-  { rx: -0.08, rz: -0.26, sx: 0.09, sy: 0.52, sz: 0.075, rot: 2.21, tx: -0.2, tz: -0.14, tone: 'darkStone' },
-  // Many small scattered stones and shards around the perimeter
-  { rx: -0.39, rz: 0.02, sx: 0.048, sy: 0.28, sz: 0.042, rot: 0.52, tx: 0.3, tz: 0.18, tone: 'darkStone' },
-  { rx: 0.39, rz: -0.03, sx: 0.046, sy: 0.26, sz: 0.04, rot: 1.71, tx: -0.28, tz: -0.22, tone: 'stone' },
-  { rx: -0.32, rz: -0.24, sx: 0.044, sy: 0.24, sz: 0.038, rot: 2.34, tx: 0.24, tz: -0.3, tone: 'charred' },
-  { rx: 0.31, rz: 0.23, sx: 0.05, sy: 0.3, sz: 0.044, rot: 0.91, tx: -0.34, tz: 0.12, tone: 'darkStone' },
-  { rx: -0.06, rz: 0.35, sx: 0.042, sy: 0.22, sz: 0.036, rot: 2.75, tx: 0.18, tz: 0.29, tone: 'stone' },
-  { rx: 0.09, rz: -0.36, sx: 0.04, sy: 0.2, sz: 0.035, rot: 1.28, tx: -0.22, tz: 0.25, tone: 'roof' },
-  { rx: -0.29, rz: 0.28, sx: 0.036, sy: 0.19, sz: 0.034, rot: 0.17, tx: 0.36, tz: -0.14, tone: 'charred' },
-  { rx: 0.28, rz: -0.29, sx: 0.038, sy: 0.21, sz: 0.032, rot: 2.08, tx: -0.16, tz: -0.33, tone: 'darkStone' },
-  { rx: -0.18, rz: -0.33, sx: 0.035, sy: 0.18, sz: 0.032, rot: 1.56, tx: 0.27, tz: 0.21, tone: 'stone' },
-  { rx: 0.19, rz: 0.32, sx: 0.036, sy: 0.2, sz: 0.031, rot: 2.63, tx: -0.29, tz: 0.19, tone: 'charred' },
-  { rx: -0.35, rz: -0.12, sx: 0.033, sy: 0.17, sz: 0.03, rot: 0.88, tx: 0.21, tz: -0.26, tone: 'stone' },
-  { rx: 0.34, rz: 0.11, sx: 0.034, sy: 0.18, sz: 0.03, rot: 2.47, tx: -0.25, tz: 0.24, tone: 'darkStone' },
+  // Big broken masonry blocks spread across the main Keep footprint (max top ~1.73)
+  { rx: -0.15, rz: 0.08, sx: 0.145, sy: 1.06, sz: 0.125, rot: 0.38, tx: 0.12, tz: -0.08, tone: 'stone' },
+  { rx: 0.16, rz: -0.07, sx: 0.14, sy: 1.20, sz: 0.12, rot: 1.15, tx: -0.14, tz: 0.1, tone: 'darkStone' },
+  { rx: -0.03, rz: -0.18, sx: 0.15, sy: 0.92, sz: 0.115, rot: 2.05, tx: 0.09, tz: 0.14, tone: 'stone' },
+  { rx: 0.05, rz: 0.19, sx: 0.135, sy: 0.98, sz: 0.115, rot: 2.84, tx: -0.1, tz: -0.12, tone: 'darkStone' },
+  // Medium slabs covering ~0.8× footprint width with mostly stone greys
+  { rx: -0.32, rz: -0.1, sx: 0.105, sy: 0.64, sz: 0.09, rot: 0.72, tx: 0.22, tz: 0.15, tone: 'darkStone' },
+  { rx: 0.31, rz: 0.12, sx: 0.1, sy: 0.7, sz: 0.085, rot: 1.88, tx: -0.18, tz: 0.2, tone: 'stone' },
+  { rx: -0.2, rz: 0.29, sx: 0.105, sy: 0.46, sz: 0.075, rot: 2.52, tx: 0.28, tz: -0.16, tone: 'roof' },
+  { rx: 0.22, rz: -0.27, sx: 0.095, sy: 0.58, sz: 0.08, rot: 0.44, tx: -0.24, tz: -0.2, tone: 'charred' },
+  { rx: 0.01, rz: 0.01, sx: 0.11, sy: 0.76, sz: 0.095, rot: 1.42, tx: 0.16, tz: 0.22, tone: 'charred' },
+  { rx: -0.33, rz: 0.19, sx: 0.085, sy: 0.5, sz: 0.075, rot: 2.95, tx: -0.15, tz: 0.26, tone: 'stone' },
+  { rx: 0.34, rz: -0.15, sx: 0.09, sy: 0.44, sz: 0.07, rot: 1.04, tx: 0.31, tz: 0.11, tone: 'roof' },
+  { rx: -0.11, rz: -0.34, sx: 0.095, sy: 0.54, sz: 0.08, rot: 2.21, tx: -0.2, tz: -0.14, tone: 'darkStone' },
+  // Scattered stones and shards reaching out to the footprint edge
+  { rx: -0.44, rz: 0.03, sx: 0.052, sy: 0.3, sz: 0.045, rot: 0.52, tx: 0.3, tz: 0.18, tone: 'darkStone' },
+  { rx: 0.44, rz: -0.04, sx: 0.05, sy: 0.28, sz: 0.042, rot: 1.71, tx: -0.28, tz: -0.22, tone: 'stone' },
+  { rx: -0.37, rz: -0.28, sx: 0.048, sy: 0.26, sz: 0.042, rot: 2.34, tx: 0.24, tz: -0.3, tone: 'charred' },
+  { rx: 0.36, rz: 0.27, sx: 0.054, sy: 0.32, sz: 0.046, rot: 0.91, tx: -0.34, tz: 0.12, tone: 'stone' },
+  { rx: -0.08, rz: 0.42, sx: 0.046, sy: 0.24, sz: 0.04, rot: 2.75, tx: 0.18, tz: 0.29, tone: 'stone' },
+  { rx: 0.11, rz: -0.43, sx: 0.045, sy: 0.22, sz: 0.038, rot: 1.28, tx: -0.22, tz: 0.25, tone: 'darkStone' },
+  { rx: -0.35, rz: 0.33, sx: 0.042, sy: 0.21, sz: 0.036, rot: 0.17, tx: 0.36, tz: -0.14, tone: 'charred' },
+  { rx: 0.34, rz: -0.34, sx: 0.044, sy: 0.23, sz: 0.036, rot: 2.08, tx: -0.16, tz: -0.33, tone: 'darkStone' },
+  { rx: -0.22, rz: -0.39, sx: 0.04, sy: 0.2, sz: 0.035, rot: 1.56, tx: 0.27, tz: 0.21, tone: 'stone' },
+  { rx: 0.23, rz: 0.38, sx: 0.042, sy: 0.22, sz: 0.035, rot: 2.63, tx: -0.29, tz: 0.19, tone: 'darkStone' },
+  { rx: -0.41, rz: -0.15, sx: 0.038, sy: 0.19, sz: 0.034, rot: 0.88, tx: 0.21, tz: -0.26, tone: 'stone' },
+  { rx: 0.4, rz: 0.14, sx: 0.04, sy: 0.2, sz: 0.034, rot: 2.47, tx: -0.25, tz: 0.24, tone: 'darkStone' },
 ];
 
 /** Deterministic local rubble layout, shared by rendering and its footprint/height checks. */
@@ -147,7 +149,11 @@ export function structureRubbleLayout(footprintWidth: number, shape: 'mound' | '
   const width = Number.isFinite(footprintWidth) ? Math.max(1, footprintWidth) : 1;
   if (shape === 'span') {
     const count = 18, spacing = width / (count - 1);
-    const tones: readonly RubbleTone[] = ['darkStone', 'stone', 'charred', 'darkStone', 'roof', 'stone', 'charred', 'darkStone', 'stone'];
+    const tones: readonly RubbleTone[] = [
+      'darkStone', 'stone', 'charred', 'darkStone', 'stone', 'stone',
+      'darkStone', 'stone', 'roof', 'darkStone', 'charred', 'stone',
+      'darkStone', 'stone', 'stone', 'charred', 'darkStone', 'stone',
+    ];
     return Array.from({ length: count }, (_, index) => {
       const large = index % 3 === 0 || index === count - 1;
       const scaleY = large ? 0.14 + (index % 2) * 0.025 : 0.085 + (index % 3) * 0.015;

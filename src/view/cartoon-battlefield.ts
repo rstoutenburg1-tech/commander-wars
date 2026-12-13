@@ -29,7 +29,7 @@ import { setStructureDamageTint, StructureEffects, type StructureDamageAnchor } 
 
 interface UnitView {
   root: THREE.Group; model: THREE.Group; pickCandidates: THREE.Mesh[]; ring: THREE.Mesh; bar: THREE.Group; fill: THREE.Mesh; rig?: UnitRig; state: string; kind: string; label?: THREE.Sprite;
-  structureHeight?: number; structureFootprintWidth?: number; structureSite?: number;
+  structureHeight?: number; structureFootprintWidth?: number; structureWallHeight?: number; structureWallThickness?: number; structureSite?: number;
   lastX: number; lastZ: number; lastTimer: number; lastHp: number; lastAnimTime: number; walkPhase: number; lastBossFootfall: number; movingUntil: number; attackStarted: number; attackUntil: number; hitUntil: number; hitStarted: number; knockbackX: number; knockbackZ: number; feedbackMaterials: THREE.MeshStandardMaterial[]; smoothedSpeed: number; gait: LocomotionGait; attackKind?: string;
   lastUnit?: Unit; aura?: THREE.Group; buffAuras?: { id: string; ring: THREE.Mesh; emblem: THREE.Group }[];
 }
@@ -627,6 +627,9 @@ export class Battlefield {
     const ring = this.selectionRing(w.balance.stats[definition.statsKey].radius * (modelSpec.ringScale ?? 1.55)); root.add(ring);
     const modelBounds = new THREE.Box3().setFromObject(model);
     const modelSize = modelBounds.getSize(new THREE.Vector3());
+    const wallBounds = new THREE.Box3();
+    model.traverse(object => { if (object.userData.structureSpan === true) wallBounds.expandByObject(object); });
+    const wallSize = wallBounds.isEmpty() ? undefined : wallBounds.getSize(new THREE.Vector3());
     const bar = new THREE.Group(); bar.userData.dynamic = true; bar.userData.pickable = false; bar.name = 'health_bar'; bar.position.y = Number.isFinite(modelBounds.max.y) ? modelBounds.max.y + 0.35 : 3;
     const width = modelSpec.healthBarWidth ?? 1.75;
     const back = new THREE.Mesh(this.art.box, this.art.basic('#2d3b42')); back.scale.set(width + 0.13, 0.27, 0.04); bar.add(back);
@@ -657,7 +660,7 @@ export class Battlefield {
         seenMaterials.add(material); feedbackMaterials.push(material);
       }
     });
-    return { root, model, pickCandidates, ring, bar, fill, rig, state: this.unitState(u, w, gate), kind: u.kind, structureHeight: Math.max(1, modelSize.y), structureFootprintWidth: Math.max(1, modelSize.x, modelSize.z), structureSite: gate?.site, lastX: u.x, lastZ: u.z, lastTimer: u.attackTimer, lastHp: u.hp,
+    return { root, model, pickCandidates, ring, bar, fill, rig, state: this.unitState(u, w, gate), kind: u.kind, structureHeight: Math.max(1, modelSize.y), structureFootprintWidth: Math.max(1, modelSize.x, modelSize.z), structureWallHeight: wallSize ? Math.max(1, wallSize.y) : undefined, structureWallThickness: wallSize ? Math.max(1, wallSize.z) : undefined, structureSite: gate?.site, lastX: u.x, lastZ: u.z, lastTimer: u.attackTimer, lastHp: u.hp,
       lastAnimTime: w.time, walkPhase: u.id * 1.6, lastBossFootfall: Math.floor(u.id * 1.6 / Math.PI), movingUntil: 0, attackStarted: Number.NEGATIVE_INFINITY, attackUntil: 0, hitUntil: 0, hitStarted: Number.NEGATIVE_INFINITY, knockbackX: 0, knockbackZ: 0,
       feedbackMaterials, smoothedSpeed: 0, gait: 'walk', aura, buffAuras, label };
   }
@@ -1048,7 +1051,7 @@ export class Battlefield {
         setStructureDamageTint(v.model, stage);
         structureDamage.push({ id: u.id, x: u.x, z: u.z, height: v.structureHeight ?? 4.5,
           footprintWidth: v.structureFootprintWidth ?? 1, baseY: v.root.position.y, hpFraction: ratio,
-          ...(flags.gate ? { spanAxisX: Math.cos(v.root.rotation.y), spanAxisZ: -Math.sin(v.root.rotation.y) } : {}) });
+          ...(flags.gate ? { spanAxisX: Math.cos(v.root.rotation.y), spanAxisZ: -Math.sin(v.root.rotation.y), wallHeight: v.structureWallHeight, wallThickness: v.structureWallThickness } : {}) });
       }
       v.fill.scale.x = v.fill.userData.width * ratio;
       v.fill.position.x = -v.fill.userData.width * (1 - ratio) / 2;

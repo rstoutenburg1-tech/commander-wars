@@ -38,13 +38,20 @@ if (!puppeteerPath || !chromePath) {
       const baseline = { x: view.camera.position.x, y: view.camera.position.y, z: view.camera.position.z };
       const originalRender = view.renderer.render;
       let observedMagnitude = 0;
+      let sceneFrames = 0;
       view.renderer.render = function (scene, camera) {
-        const magnitude = Math.hypot(camera.position.x - baseline.x, camera.position.z - baseline.z);
-        observedMagnitude = Math.max(observedMagnitude, magnitude);
+        // Only the scene pass uses the view camera; post-processing passes use their own fullscreen camera.
+        if (camera === view.camera) {
+          sceneFrames++;
+          const magnitude = Math.hypot(camera.position.x - baseline.x, camera.position.z - baseline.z);
+          observedMagnitude = Math.max(observedMagnitude, magnitude);
+        }
         return originalRender.call(this, scene, camera);
       };
       world.effects.push({ ...point, radius: 3, life: 0.65, duration: 0.65, color: '#ffe083', kind: 'boss-smash' });
-      await new Promise(resolve => setTimeout(resolve, 140));
+      // Wait for rendered frames rather than wall time: a loaded headless GPU can miss a fixed window.
+      const deadline = performance.now() + 3000;
+      while (sceneFrames < 4 && performance.now() < deadline) await new Promise(resolve => requestAnimationFrame(resolve));
       view.renderer.render = originalRender;
       const restoredMagnitude = Math.hypot(view.camera.position.x - baseline.x, view.camera.position.z - baseline.z);
       return { observedMagnitude, restoredMagnitude };

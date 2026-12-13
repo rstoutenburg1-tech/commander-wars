@@ -23,6 +23,8 @@ export interface StructureDamageAnchor {
   hpFraction: number;
   spanAxisX?: number;
   spanAxisZ?: number;
+  wallHeight?: number;
+  wallThickness?: number;
 }
 
 export interface StructureCollapseEvent {
@@ -252,9 +254,9 @@ export class StructureEffects {
   private readonly flameTint = new THREE.Color('#ffffff');
   private readonly emberColor = new THREE.Color('#E0702A');
   private readonly hotEmberColor = new THREE.Color('#FFD166');
-  private readonly stoneColor = new THREE.Color('#78736A');
-  private readonly darkStoneColor = new THREE.Color('#58544C');
-  private readonly charredStoneColor = new THREE.Color('#282421');
+  private readonly stoneColor = new THREE.Color('#A29D93');
+  private readonly darkStoneColor = new THREE.Color('#7A766E');
+  private readonly charredStoneColor = new THREE.Color('#3B3733');
   private readonly scratchColor = new THREE.Color();
   private readonly projected = new THREE.Vector3();
   private readonly collapseEvents: StructureCollapseEvent[] = [];
@@ -341,39 +343,49 @@ export class StructureEffects {
       this.projected.set(target.x, target.baseY + target.height * 0.8, target.z).project(camera);
       if (!cameraPointInFrustum(this.projected.x, this.projected.y, this.projected.z)) continue;
       const isGate = target.spanAxisX !== undefined || target.spanAxisZ !== undefined;
+      const axisLength = Math.hypot(target.spanAxisX ?? 1, target.spanAxisZ ?? 0) || 1;
+      const axisX = (target.spanAxisX ?? 1) / axisLength;
+      const axisZ = (target.spanAxisZ ?? 0) / axisLength;
+      const smokeHeight = isGate ? (target.wallHeight ?? target.height) : target.height;
       const low = this.quality === 'low';
       if (stage === 'damaged') {
         const wantedCards = isGate ? (low ? 4 : 8) : (low ? 2 : 5);
         const cards = Math.min(wantedCards, this.smokeLimit - smokeCount);
-        const axisX = target.spanAxisX ?? 1, axisZ = target.spanAxisZ ?? 0;
         for (let card = 0; card < cards; card++) {
           const phase = (now * 0.12 + target.id * 0.071 + card / wantedCards) % 1;
-          const riseStart = target.height * 0.78;
-          const rise = riseStart + phase * (target.height * 1.6 - riseStart);
-          const lean = phase * target.height * 0.12;
-          const cluster = isGate ? (card < Math.ceil(wantedCards / 2) ? -0.29 : 0.29) * target.footprintWidth : 0;
-          const along = isGate ? (phase - 0.5) * target.footprintWidth * 0.16 : (phase - 0.5) * target.footprintWidth * 0.13;
+          const riseStart = smokeHeight * 0.78;
+          const rise = riseStart + phase * (smokeHeight * 1.6 - riseStart);
+          const lean = phase * smokeHeight * 0.12;
+          const cluster = isGate ? (card < Math.ceil(wantedCards / 2) ? -0.26 : 0.26) * target.footprintWidth : 0;
+          const along = isGate ? (phase - 0.5) * target.footprintWidth * 0.12 : (phase - 0.5) * target.footprintWidth * 0.13;
           const x = target.x + axisX * (cluster + along) + lean;
           const z = target.z + axisZ * (cluster + along);
-          const width = target.height * (low ? 0.12 : 0.16);
-          const opacity = (low ? 0.28 : 0.4) * (1 - phase * 0.65);
+          const width = smokeHeight * (low ? 0.14 : 0.18);
+          const opacity = (low ? 0.34 : 0.46) * (1 - phase * 0.65);
           this.writeSmoke(smokeCount++, x, target.baseY + rise, z, width, width * 1.75, opacity, this.smokeColor, 0);
         }
       } else {
-        const wantedCards = isGate ? (low ? 6 : 10) : (low ? 5 : 9);
+        const wantedCards = isGate ? (low ? 6 : 12) : (low ? 5 : 9);
         const cards = Math.min(wantedCards, this.smokeLimit - smokeCount);
-        const axisX = target.spanAxisX ?? 1, axisZ = target.spanAxisZ ?? 0;
+        const clusterCount = isGate ? (low ? 2 : 3) : 1;
+        const perCluster = Math.max(1, Math.ceil(wantedCards / clusterCount));
         for (let card = 0; card < cards; card++) {
-          const phase = (now * 0.21 + target.id * 0.071 + card / wantedCards) % 1;
-          const sample = criticalSmokeCard(phase, target.height);
-          const cluster = isGate ? ((card % 3) - 1) * 0.3 * target.footprintWidth : 0;
-          const along = (Math.sin(card * 2.3 + phase * 4) * 0.06) * target.footprintWidth;
-          const x = target.x + axisX * (cluster + along) + sample.lean * 0.92;
-          const z = target.z + axisZ * (cluster + along) + sample.lean * 0.39;
-          const scale = low ? 0.72 : 1;
-          const width = (isGate ? Math.max(sample.width, target.height * 0.36) : sample.width) * scale;
-          const cardHeight = sample.cardHeight * scale;
-          const opacity = sample.opacity * scale * (0.9 + 0.1 * Math.sin(now * 2.1 + card));
+          const clusterIndex = card % clusterCount;
+          const slotInCluster = Math.floor(card / clusterCount);
+          const phase = isGate
+            ? (now * 0.21 + target.id * 0.071 + clusterIndex * 0.17 + slotInCluster / perCluster) % 1
+            : (now * 0.21 + target.id * 0.071 + card / wantedCards) % 1;
+          const sample = criticalSmokeCard(phase, smokeHeight, low);
+          const clusterOffset = isGate
+            ? (clusterCount === 2 ? (clusterIndex === 0 ? -0.24 : 0.24) : (clusterIndex - 1) * 0.28) * target.footprintWidth
+            : 0;
+          const along = (Math.sin(card * 2.3 + phase * 4) * (isGate ? 0.03 : 0.06)) * target.footprintWidth;
+          const x = target.x + axisX * (clusterOffset + along) + sample.lean * 0.92;
+          const z = target.z + axisZ * (clusterOffset + along) + sample.lean * 0.39;
+          const sizeScale = low ? 0.78 : 1;
+          const width = (isGate ? Math.max(sample.width, smokeHeight * (0.48 + phase * 0.42)) : sample.width) * sizeScale;
+          const cardHeight = (isGate ? width * 1.15 : sample.cardHeight) * sizeScale;
+          const opacity = sample.opacity * (0.94 + 0.06 * Math.sin(now * 2.1 + card));
           const spin = (card % 2 ? 1 : -1) * (0.18 + phase * 0.35);
           this.writeSmoke(smokeCount++, x, target.baseY + sample.rise, z, width, cardHeight, opacity, this.darkSmokeColor, spin);
         }
@@ -452,12 +464,19 @@ export class StructureEffects {
     const flames = Math.min(limit, this.fireLimit - count);
     if (flames <= 0) return count;
     const slots = flameSlotPlacements(isGate, flames);
-    const axisX = target.spanAxisX ?? 1, axisZ = target.spanAxisZ ?? 0;
+    const axisLength = Math.hypot(target.spanAxisX ?? 1, target.spanAxisZ ?? 0) || 1;
+    const axisX = (target.spanAxisX ?? 1) / axisLength;
+    const axisZ = (target.spanAxisZ ?? 0) / axisLength;
     const rawCamX = camera.position.x - target.x, rawCamZ = camera.position.z - target.z;
     const camLen = Math.hypot(rawCamX, rawCamZ);
     const camDirX = camLen > 1e-4 ? rawCamX / camLen : 0;
     const camDirZ = camLen > 1e-4 ? rawCamZ / camLen : 1;
     const perpX = camDirZ, perpZ = -camDirX;
+    const wallNormalDot = -axisZ * camDirX + axisX * camDirZ;
+    const wallNormalX = wallNormalDot >= 0 ? -axisZ : axisZ;
+    const wallNormalZ = wallNormalDot >= 0 ? axisX : -axisX;
+    const wallHeight = target.wallHeight ?? target.height;
+    const wallThickness = target.wallThickness ?? Math.max(1.2, wallHeight * 0.35);
     const opacityAttr = this.fire.mesh.geometry.getAttribute('instanceOpacity') as THREE.InstancedBufferAttribute;
 
     for (let index = 0; index < slots.length; index++) {
@@ -465,15 +484,16 @@ export class StructureEffects {
       const flickerA = 0.5 + 0.5 * Math.sin(now * 11.3 + index * 2.17 + target.id * 0.73);
       const flickerB = 0.5 + 0.5 * Math.cos(now * 15.7 + index * 1.61 + target.id * 0.41);
       const sway = 0.14 * Math.sin(now * 6.8 + index * 1.93 + target.id * 0.53);
-      const width = target.height * slot.widthScale * (low ? 0.78 : 1) * (0.82 + 0.34 * flickerA);
-      const height = target.height * slot.heightScale * (low ? 0.8 : 1) * (0.78 + 0.44 * flickerB);
+      const flameRefHeight = isGate ? wallHeight : target.height;
+      const width = flameRefHeight * slot.widthScale * (low ? 0.78 : 1) * (0.82 + 0.34 * flickerA);
+      const height = flameRefHeight * slot.heightScale * (low ? 0.8 : 1) * (0.78 + 0.44 * flickerB);
       const posX = isGate
-        ? target.x + axisX * (slot.along * target.footprintWidth) + camDirX * (slot.outward * target.height)
+        ? target.x + axisX * (slot.along * target.footprintWidth) + wallNormalX * (slot.outward * wallThickness)
         : target.x + perpX * (slot.along * target.footprintWidth) + camDirX * (slot.outward * target.footprintWidth);
       const posZ = isGate
-        ? target.z + axisZ * (slot.along * target.footprintWidth) + camDirZ * (slot.outward * target.height)
+        ? target.z + axisZ * (slot.along * target.footprintWidth) + wallNormalZ * (slot.outward * wallThickness)
         : target.z + perpZ * (slot.along * target.footprintWidth) + camDirZ * (slot.outward * target.footprintWidth);
-      this.cameraFacing.position.set(posX, target.baseY + target.height * slot.heightFrac, posZ);
+      this.cameraFacing.position.set(posX, target.baseY + flameRefHeight * slot.heightFrac, posZ);
       this.cameraFacing.quaternion.copy(camera.quaternion);
       this.cameraFacing.rotateZ(sway);
       this.cameraFacing.scale.set(width, height, 1);
@@ -491,13 +511,16 @@ export class StructureEffects {
     const wanted = low ? 5 : this.quality === 'medium' ? 10 : 16;
     const available = Math.min(wanted, this.emberLimit - count);
     if (available <= 0) return count;
-    const axisX = target.spanAxisX ?? 1, axisZ = target.spanAxisZ ?? 0;
+    const axisLength = Math.hypot(target.spanAxisX ?? 1, target.spanAxisZ ?? 0) || 1;
+    const axisX = (target.spanAxisX ?? 1) / axisLength;
+    const axisZ = (target.spanAxisZ ?? 0) / axisLength;
+    const refHeight = isGate ? (target.wallHeight ?? target.height) : target.height;
     for (let index = 0; index < available; index++) {
       const phase = (now * 0.68 + target.id * 0.037 + index / available) % 1;
       const along = isGate ? ((index % 5) - 2) * 0.14 * target.footprintWidth : ((index % 5) - 2) * target.footprintWidth * 0.08;
       const side = ((index % 4) - 1.5) * (isGate ? 0.25 : target.footprintWidth * 0.09);
-      const y = target.baseY + target.height * (0.18 + phase * 1.25);
-      const drift = phase * target.height * 0.28;
+      const y = target.baseY + refHeight * (0.18 + phase * 1.25);
+      const drift = phase * refHeight * 0.28;
       const size = (0.14 + (index % 4) * 0.045) * (1 - phase * 0.45);
       const color = index % 3 === 0 ? this.hotEmberColor : this.emberColor;
       this.writeSolid(
@@ -532,7 +555,7 @@ export class StructureEffects {
   }
 
   private rubbleColorForPiece(tone: RubbleTone, teamColor: string | undefined, index: number): THREE.Color {
-    const shade = 0.88 + (index % 4) * 0.06;
+    const shade = 0.92 + (index % 4) * 0.05;
     if (tone === 'charred') return this.scratchColor.copy(this.charredStoneColor).multiplyScalar(shade);
     if (tone === 'darkStone') return this.scratchColor.copy(this.darkStoneColor).multiplyScalar(shade);
     if (tone === 'roof' && teamColor) {
