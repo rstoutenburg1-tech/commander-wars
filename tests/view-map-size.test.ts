@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import * as THREE from 'three';
 import { createWorld, defaultSettings, type Point, type World } from '../src/game/core';
 import { cloneMap, MAPS, registerMap, type MapDefinition } from '../src/game/maps';
+import { STRUCTURES } from '../src/game/structures';
+import { hasUnitFlag, unitDefinitionWithFlag } from '../src/game/units';
 import { Minimap } from '../src/ui/minimap';
 import { viewDimensions } from '../src/view/camera-orbit';
 import { CartoonArt } from '../src/view/cartoon-art';
@@ -11,6 +13,39 @@ import { createCartoonMap } from '../src/view/cartoon-map';
 import { QUALITY } from '../src/view/graphics';
 import { GroundDecals } from '../src/view/ground-decals';
 import { gateFitWidth } from '../src/view/pipeline-assets';
+
+// Move each base and its contents together so Structure clearances and troop spacing stay in metres.
+function smallMap() {
+  const map = cloneMap({ ...MAPS.default, terrain: undefined });
+  map.size.half = 125;
+  map.arena.half = 18;
+  map.boss.radius = 6;
+  map.merchant = { x: -12, z: 0, radius: 4 };
+  map.labels.boss = { x: 0, z: 9 };
+  map.labels.merchant = { x: -12, z: 4 };
+  map.dressing = [];
+  map.minimap.arena = { x: -18, z: -18, width: 18, height: 18 };
+  for (const t of map.territories) {
+    const sx = Math.sign(t.base.x), sz = Math.sign(t.base.z);
+    const dx = sx * 72 - t.base.x, dz = sz * 72 - t.base.z;
+    for (const p of [t.base, t.regimentAnchor, t.heroSpawn, t.troopSpawn, t.rally, t.retreat,
+      ...t.startingTroops, ...t.productionSpawns, ...t.debugSpawns, ...t.flagPositions,
+      ...t.structures, ...t.structures.flatMap(s => s.barracksSpawns ?? []), map.labels.villages[t.site]]) {
+      p.x += dx; p.z += dz;
+    }
+    t.base.half = 53;
+    Object.assign(map.minimap.territoryRects[t.site], { xOffset: -53, zOffset: -53, width: 53, height: 53 });
+    map.lanes[t.site].from = { x: t.base.x, z: t.base.z };
+    map.lanes[t.site].width = 24;
+    Object.assign(map.gates[t.site], { x: sx * 23, z: sz * 23 });
+  }
+  return map;
+}
+
+function registeredWorld(t: TestContext, name: string, map: MapDefinition) {
+  t.after(registerMap(name, map));
+  return createWorld({ ...defaultSettings(), map: name });
+}
 
 // Exercise the actual pan, zoom and ray methods without creating a WebGL renderer.
 function cameraView(map: MapDefinition): Battlefield {
@@ -25,14 +60,14 @@ function cameraView(map: MapDefinition): Battlefield {
 }
 
 test('close framing stays fixed and visibility follows the maximum zoom', () => {
-  assert.deepEqual(viewDimensions(MAPS.default), {
+  assert.deepEqual(viewDimensions(smallMap()), {
     span: 250, minZoom: 25, initialZoom: 60, maxZoom: 110, maxZoomScale: 1, labelZoom: 100,
     near: 1, far: 1000, minShadowHalf: 45, distantAnimation: 150,
   });
-  const map = cloneMap(MAPS.default);
-  for (const scale of [0.75, 1, 2]) {
-    map.size.half = MAPS.default.size.half * scale;
-    const d = viewDimensions(map), zoomScale = Math.max(1, scale);
+  const map = smallMap();
+  for (const [half, zoomScale] of [[100, 1], [125, 1], [312.5, 2.5], [625, 5]]) {
+    map.size.half = half;
+    const d = viewDimensions(map);
     assert.equal(d.maxZoom, 110 * zoomScale);
     assert.equal(d.minShadowHalf, 45);
     assert.equal(d.labelZoom, 100);
@@ -47,10 +82,44 @@ function groundVisuals(world: World) {
   const scene = new THREE.Scene();
   Object.assign(view, {
     scene, art: new CartoonArt(), ringGeometry: new THREE.RingGeometry(0.85, 1, 32),
-    quality: 'medium', orderMarkerMeshes: new Map(), makeLabel: () => new THREE.Sprite(),
+    quality: 'medium', orderMarkerMeshes: new Map(), proxies: { adopt() {} },
+    healthBarFillMaterial: new THREE.MeshBasicMaterial(),
+    makeLabel(_text: string, width: number) {
+      const label = new THREE.Sprite();
+      label.scale.set(width, width * 72 / 512, 1);
+      return label;
+    },
   });
-  const site = view['createStructure'](world.structures[0], 1);
-  const claimed = view['createClaimedKeep'](0, 0);
+  const shadow = (root: THREE.Group) => root.getObjectByName('shadow_disc')!.scale.toArray();
+  const checkLabel = ({ model, label }: { model: THREE.Group; label: THREE.Sprite }, width: number) => {
+    assert.equal(label.scale.x, width);
+    const roof = new THREE.Box3().setFromObject(model).max.y;
+    assert.ok(label.getWorldPosition(new THREE.Vector3()).y - label.scale.y / 2 >= roof - 1e-6);
+  };
+  const sites = world.structures.filter(s => s.site === 0).map(s => {
+    const site = view['createStructure'](s, 1);
+    const { halfWidth, halfDepth } = STRUCTURES[s.structure].footprint;
+    assert.deepEqual(shadow(site.root), [halfWidth, halfDepth, 1]);
+    checkLabel(site, 2 * halfWidth);
+    assert.equal(site.ring.scale.x, Math.hypot(halfWidth, halfDepth));
+    return site.ring.scale.x;
+  });
+  assert.ok(sites.length > 0);
+  const claimed = view['createClaimedKeep'](world, 0, 0);
+  const keep = view['createUnit'](world.units.find(u => hasUnitFlag(u.kind, 'keep'))!, world);
+  const keepDefinition = unitDefinitionWithFlag('keep');
+  const radius = world.balance.stats[keepDefinition.statsKey].radius;
+  checkLabel(claimed, 2 * radius);
+  assert.deepEqual(shadow(claimed.root), [radius, radius, 1]);
+  assert.deepEqual(shadow(keep.root), shadow(claimed.root));
+  assert.equal(keep.ring.scale.x, radius * (keepDefinition.model.ringScale ?? 1.55));
+  assert.equal(keep.ring.scale.x, claimed.ring.scale.x);
+  const gate = world.gates[0];
+  const wall = view['createUnit'](world.units.find(u => u.id === gate.id)!, world, gate);
+  const gateDefinition = unitDefinitionWithFlag('gate');
+  const gateRadius = world.balance.stats[gateDefinition.statsKey].radius;
+  assert.equal(wall.ring.scale.x, gateRadius * (gateDefinition.model.ringScale ?? 1.55));
+  assert.deepEqual(shadow(wall.root), [gateFitWidth(world.map.lanes[gate.site]) / 2, gateRadius, 1]);
   const marker = { id: 1, order: 'move' as const, age: 0, point: { x: 0, z: 0 } };
   view.setOrderMarkerState({ nextId: 2, markers: [marker], targetFlashes: [] });
   const markerRadii = [0, 0.3, 0.6].map(age => {
@@ -64,8 +133,7 @@ function groundVisuals(world: World) {
     const size = decals.mesh.geometry.boundingBox!.getSize(new THREE.Vector3());
     return {
       markerRadii,
-      rings: [site.ring.scale.x, claimed.ring.scale.x],
-      shadows: [site, claimed].map(v => v.root.getObjectByName('shadow_disc')!.scale.toArray()),
+      rings: [...sites, claimed.ring.scale.x, wall.ring.scale.x],
       bloodPlane: [size.x, size.y],
     };
   } finally {
@@ -74,9 +142,8 @@ function groundVisuals(world: World) {
 }
 
 test('water covers the same relative horizon and both terrain materials use the selected Map', () => {
-  for (const [half, extent] of [[125, 385], [250, 770]]) {
-    const map = cloneMap(MAPS.default);
-    map.size.half = half;
+  for (const map of [smallMap(), MAPS.default]) {
+    const half = map.size.half, extent = 385 * (half / 125);
     const art = new CartoonArt(), scene = createCartoonMap(art, map);
     try {
       const water = scene.getObjectByName('terrain-water-sheen') as THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
@@ -91,29 +158,7 @@ test('water covers the same relative horizon and both terrain materials use the 
   }
 });
 
-test('a double-width Map supports corner pans, picking and minimap round trips', t => {
-  const map = cloneMap(MAPS.default);
-  map.size.half *= 2;
-  map.lanes[0].width *= 2;
-  t.after(registerMap('double-width', map));
-  const world = createWorld({ ...defaultSettings(), map: 'double-width' });
-  const view = cameraView(world.map);
-  const defaultWorld = createWorld(), defaultView = cameraView(defaultWorld.map);
-  assert.equal(gateFitWidth(world.map.lanes[0]), 50);
-  const visuals = groundVisuals(defaultWorld);
-  assert.equal(visuals.markerRadii[0], 2.4);
-  assert.deepEqual(visuals.rings, [5.3, 5.3]);
-  assert.deepEqual(visuals.shadows, [[5.3, 4.5, 1], [5.3, 4.5, 1]]);
-  assert.deepEqual(visuals.bloodPlane, [1, 1]);
-  assert.deepEqual(groundVisuals(world), visuals);
-  assert.equal(view.zoom, defaultView.zoom);
-  assert.equal(view.camera.near, defaultView.camera.near);
-  assert.equal(view.camera.far, 2 * defaultView.camera.far);
-  view.setZoom(0); defaultView.setZoom(0);
-  assert.equal(view.zoom, defaultView.zoom);
-  view.setZoom(Infinity); defaultView.setZoom(Infinity);
-  assert.equal(view.zoom, 2 * defaultView.zoom);
-
+function checkPanAndMinimap(t: TestContext, world: World, view: Battlefield) {
   const half = world.map.size.half;
   const corners = [{ x: -half, z: -half }, { x: half, z: -half }, { x: half, z: half }, { x: -half, z: half }];
   for (const { x, z } of corners) {
@@ -159,5 +204,27 @@ test('a double-width Map supports corner pans, picking and minimap round trips',
     assert.deepEqual(view.focus.toArray(), [corners[i].x, 0, corners[i].z]);
   }
   pointerDown({ button: 2, clientX: 30 + 280, clientY: 45 + 80 });
-  assert.deepEqual(orders, [{ x: 187.5, z: -125 }]);
+  assert.deepEqual(orders, [{ x: 0.75 * half, z: -0.5 * half }]);
+}
+
+test('Map coverage scales while troops, sites and decals retain their world sizes', async t => {
+  const small = registeredWorld(t, 'view-small', smallMap());
+  const wide = cloneMap({ ...MAPS.default, terrain: undefined });
+  wide.size.half *= 2;
+  const worlds = [small, createWorld(), registeredWorld(t, 'view-double', wide)];
+  const visuals = groundVisuals(small);
+  assert.equal(visuals.markerRadii[0], 2.4);
+  assert.deepEqual(visuals.bloodPlane, [1, 1]);
+  for (const world of worlds) await t.test(`${2 * world.map.size.half} m across`, sub => {
+    const view = cameraView(world.map), scale = world.map.size.half / 125;
+    assert.deepEqual(groundVisuals(world), visuals);
+    assert.equal(view.zoom, 60);
+    assert.equal(view.camera.near, 1);
+    assert.equal(view.camera.far, 1000 * scale);
+    view.setZoom(0);
+    assert.equal(view.zoom, 25);
+    view.setZoom(Infinity);
+    assert.equal(view.zoom, 110 * scale);
+    checkPanAndMinimap(sub, world, view);
+  });
 });

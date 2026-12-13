@@ -802,7 +802,8 @@ test('structure asset mapping and fit widths match registry footprints and Keep 
     quarry: 'quarry',
   });
   assert.equal(PIPELINE_SCAFFOLDING_ASSET, 'scaffolding');
-  assert.equal(gateFitWidth(createWorld().map.lanes[0]), 26);
+  const lane = createWorld().map.lanes[0];
+  assert.equal(gateFitWidth(lane), lane.width + 2);
 
   for (const id of Object.keys(STRUCTURES) as StructureId[]) {
     const { halfWidth, halfDepth } = STRUCTURES[id].footprint;

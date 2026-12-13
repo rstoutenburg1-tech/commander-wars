@@ -39,8 +39,8 @@ interface UnitView {
 type DrawCallCategory = 'world' | 'terrain' | 'decor' | 'units' | 'structures' | 'effects' | 'other';
 type DrawCallCategoryCounts = Record<DrawCallCategory, number> & { unclassified: number };
 const TEAM_DISC_CAPACITY = 256;
-// Authored world-space radii shared by Structure Sites and the claimed Keep tower.
-const SITE_RADIUS = 5.3, SITE_SHADOW_DEPTH = 4.5;
+const DEFAULT_UNIT_RING_SCALE = 1.55;
+const IMPACT_SCAR_RADIUS = 1.15;
 interface BattleScarMark { x: number; z: number; radius: number; rotation: number; color: string }
 interface StructureView { root: THREE.Group; model: THREE.Group; pickCandidates: THREE.Mesh[]; ring: THREE.Mesh; level: number; team: number; label: THREE.Sprite }
 interface DeathView { root: THREE.Group; rootY: number; start: number; sinkAt: number; remains: boolean; yawFrom: number; yawTo: number; appearance: CorpseAppearance; lastMixerUpdate: number; ring: THREE.Material; aura: THREE.Material[]; corpseMaterials: THREE.Material[]; mixer?: THREE.AnimationMixer; horseMixer?: THREE.AnimationMixer; toppleBoss: boolean; unitId?: number; structureSite?: number; collapseMode?: 'sink' | 'span-drop'; collapseStart?: number; collapseDuration?: number; collapseHeight?: number; collapseSpanDistance?: number; collapseSpans?: THREE.Object3D[]; collapseComplete?: boolean }
@@ -652,15 +652,16 @@ export class Battlefield {
       object.receiveShadow = policy.receiveShadow && skinnedCaster;
     });
     root.traverse(object => { if (object instanceof THREE.Mesh) object.frustumCulled = true; });
+    const radius = w.balance.stats[definition.statsKey].radius;
     const shadowBuilders: Record<UnitModelType, () => void> = {
       character: () => {
         if (modelSpec.shadowRadius !== undefined) this.art.shadow(root, modelSpec.shadowRadius);
       },
-      keep: () => this.art.shadow(root, modelSpec.shadowRadius!),
-      gate: () => this.art.shadow(root, gateWidth! / 2, modelSpec.shadowHeight!),
+      keep: () => this.art.shadow(root, radius),
+      gate: () => this.art.shadow(root, gateWidth! / 2, radius),
     };
     shadowBuilders[modelSpec.type]();
-    const ring = this.selectionRing(w.balance.stats[definition.statsKey].radius * (modelSpec.ringScale ?? 1.55)); root.add(ring);
+    const ring = this.selectionRing(radius * (modelSpec.ringScale ?? DEFAULT_UNIT_RING_SCALE)); root.add(ring);
     const modelBounds = new THREE.Box3().setFromObject(model);
     const modelSize = modelBounds.getSize(new THREE.Vector3());
     const wallBounds = new THREE.Box3();
@@ -733,12 +734,18 @@ export class Battlefield {
     this.teamDiscPool.instanceMatrix.needsUpdate = true;
     if (this.teamDiscPool.instanceColor) this.teamDiscPool.instanceColor.needsUpdate = true;
   }
+  private structureLabel(model: THREE.Group, text: string, width: number, minHeight: number) {
+    const label = this.makeLabel(text, width);
+    // Measure the fitted model before attaching it to the site, so the height is local to the site.
+    const top = new THREE.Box3().setFromObject(model).max.y;
+    label.position.y = Math.max(minHeight, top + label.scale.y / 2);
+    return label;
+  }
   private createStructure(s: Structure, level: number): StructureView {
     const root = new THREE.Group(); root.userData.id = s.id; root.position.set(s.x, 0.24, s.z);
     const definition = STRUCTURES[s.structure];
     const { halfWidth, halfDepth } = definition.footprint;
-    const radius = Math.max(SITE_RADIUS, halfWidth, halfDepth);
-    this.art.shadow(root, radius, SITE_SHADOW_DEPTH * (radius / SITE_RADIUS));
+    this.art.shadow(root, halfWidth, halfDepth);
     const pipelineAsset = this.assets ? pipelineAssetForStructure(s.structure, level, this.assets) : undefined;
     let model: THREE.Group;
     if (pipelineAsset) model = createPipelineStructure(this.assets, s.structure, level, s.team);
@@ -746,6 +753,7 @@ export class Battlefield {
       const choice = assetForStructure(s.structure, level);
       model = createAssetBuilding(this.assets!, choice.asset, s.team, 4.4, choice.props);
     }
+    const label = this.structureLabel(model, `${definition.label}${level ? ` ${'I'.repeat(level)}` : ' · BUILD'}`, 2 * halfWidth, definition.labelHeight);
     model.userData.shadowClass = 'building'; root.add(model);
     model.traverse(object => {
       if (!(object instanceof THREE.Mesh)) return;
@@ -753,19 +761,21 @@ export class Battlefield {
       object.castShadow = policy.castShadow; object.receiveShadow = policy.receiveShadow;
     });
     root.traverse(object => { if (object instanceof THREE.Mesh) object.frustumCulled = true; });
-    const ring = this.selectionRing(radius); root.add(ring);
-    const label = this.makeLabel(`${definition.label}${level ? ` ${'I'.repeat(level)}` : ' · BUILD'}`, 7.5);
-    label.position.set(0, definition.labelHeight, 0); root.add(label);
+    const ring = this.selectionRing(Math.hypot(halfWidth, halfDepth));
+    root.add(ring, label);
     applyHeightHaze(root);
     this.scene.add(root); this.trackDrawCalls(root, 'structures'); this.freezeStatic(root);
     const pickCandidates = collectMeshCandidates(model, []);
     return { root, model, pickCandidates, ring, level, team: s.team, label };
   }
-  private createClaimedKeep(site: number, team: number): StructureView {
+  private createClaimedKeep(w: World, site: number, team: number): StructureView {
     const root = new THREE.Group(), position = this.mapDefinition.territories[site].base;
     root.position.set(position.x, 0.24, position.z);
-    this.art.shadow(root, SITE_RADIUS, SITE_SHADOW_DEPTH);
+    const definition = unitDefinitionWithFlag('keep'), hud = definition.hud;
+    const radius = w.balance.stats[definition.statsKey].radius;
+    this.art.shadow(root, radius);
     const choice = assetForKeep(0, true), model = createAssetBuilding(this.assets!, choice.asset, team, 4.4, choice.props);
+    const label = this.structureLabel(model, hud.claimedTerritoryLabel ?? 'CLAIMED OUTPOST', 2 * radius, hud.claimedTerritoryLabelHeight ?? 0);
     model.userData.shadowClass = 'building'; root.add(model);
     model.traverse(object => {
       if (!(object instanceof THREE.Mesh)) return;
@@ -773,10 +783,8 @@ export class Battlefield {
       object.castShadow = policy.castShadow; object.receiveShadow = policy.receiveShadow;
     });
     root.traverse(object => { if (object instanceof THREE.Mesh) object.frustumCulled = true; });
-    const ring = this.selectionRing(SITE_RADIUS); root.add(ring);
-    const hud = unitDefinitionWithFlag('keep').hud;
-    const label = this.makeLabel(hud.claimedTerritoryLabel ?? 'CLAIMED OUTPOST', 7.5);
-    label.position.set(0, hud.claimedTerritoryLabelHeight ?? 5.85, 0); root.add(label);
+    const ring = this.selectionRing(radius * (definition.model.ringScale ?? DEFAULT_UNIT_RING_SCALE));
+    root.add(ring, label);
     applyHeightHaze(root);
     this.scene.add(root); this.trackDrawCalls(root, 'structures'); this.freezeStatic(root);
     return { root, model, pickCandidates: collectMeshCandidates(model, []), ring, level: 0, team, label };
@@ -885,7 +893,7 @@ export class Battlefield {
     if (effect.kind !== 'impact' && effect.kind !== 'melee' && effect.kind !== 'charge' && effect.kind !== 'boss-smash') return;
     if (!walkableOnMap({ x: effect.x, z: effect.z }, this.mapDefinition)) return;
     const serial = this.scarSerial++;
-    const radius = effect.kind === 'boss-smash' ? effect.radius * 0.34 : effect.kind === 'charge' ? effect.radius * 0.6 : 1.15;
+    const radius = effect.kind === 'boss-smash' ? effect.radius * 0.34 : effect.kind === 'charge' ? effect.radius * 0.6 : IMPACT_SCAR_RADIUS;
     this.battleScars = capBattleScars([...this.battleScars, {
       x: effect.x, z: effect.z, radius, rotation: serial * 1.73,
       color: effect.kind === 'boss-smash' ? W.wetLoam : W.roadRut,
@@ -963,7 +971,7 @@ export class Battlefield {
     }
     for (const [site, team] of claimed) {
       let view = this.claimedKeeps.get(site);
-      if (!view) { view = this.createClaimedKeep(site, team); this.claimedKeeps.set(site, view); }
+      if (!view) { view = this.createClaimedKeep(w, site, team); this.claimedKeeps.set(site, view); }
       view.ring.visible = selectedTerritorySite === site;
       this.setSelectionLift(view.root, selectedTerritorySite === site);
       view.label.visible = this.zoom < this.dimensions.labelZoom || view.ring.visible;

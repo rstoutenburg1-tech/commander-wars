@@ -31,6 +31,8 @@ export const ORDER_MARKER_DURATION = 0.6;
 export const ORDER_MARKER_LIFT = 0.32;
 export const ORDER_TARGET_FLASH_DURATION = 0.42; // --dur-long: 420ms.
 const ORDER_MARKER_EASE_OUT_POWER = 5;
+const ORDER_MARKER_START_RADIUS = 2.4;
+const ORDER_MARKER_END_RADIUS = 0.9;
 const ORDER_MARKER_FADE_START = 0.45;
 
 /** Phase 10 owns the final palette; keeping it here keeps marker colors easy to change. */
@@ -88,7 +90,7 @@ export function orderMarkerVisual(marker: OrderMarker) {
   const fadeProgress = Math.max(0, (progress - ORDER_MARKER_FADE_START) / (1 - ORDER_MARKER_FADE_START));
   return {
     progress,
-    scale: 2.4 - easedProgress * 1.5,
+    scale: ORDER_MARKER_START_RADIUS - easedProgress * (ORDER_MARKER_START_RADIUS - ORDER_MARKER_END_RADIUS),
     opacity: 1 - fadeProgress,
     color: orderMarkerColor(marker.order)!,
     shape: orderMarkerShape(marker.order)!,
