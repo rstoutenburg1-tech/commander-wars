@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import type { MapDefinition } from '../game/maps';
+import { slopeMatrix, surfaceHeight } from './terrain-relief';
 import type { Effect, Unit, World } from '../game/core';
 import { abilityDefinition, hasAbilityDefinition } from '../game/abilities';
 import { unitDefinition } from '../game/units';
@@ -86,7 +88,7 @@ export class CartoonEffects {
   private spentBolts: SpentBolt[] = [];
   private projectileInfo = new Map<number, ProjectileInfo>();
 
-  constructor(scene: THREE.Scene) {
+  constructor(scene: THREE.Scene, private readonly map?: MapDefinition) {
     this.rings = createBatch(scene, 'rings', new THREE.RingGeometry(0.84, 1, 28), Math.round(MAX_RING_INSTANCES * 1.5));
     this.slashes = createBatch(scene, 'slashes', new THREE.TorusGeometry(1, 0.045, 5, 20, Math.PI * 1.18), Math.round(MAX_SLASH_INSTANCES * 1.5));
     this.sparks = createBatch(scene, 'sparks', new THREE.OctahedronGeometry(0.22, 0), 300);
@@ -140,8 +142,10 @@ export class CartoonEffects {
     return { kind, style, duration: e.duration ?? e.life };
   }
 
+  private ground(x: number, z: number) { return this.map ? surfaceHeight(this.map, x, z) : 0; }
+
   emitShieldSparks(x: number, z: number, facing: number, time: number) {
-    this.shieldBursts.push({ x, z, y: 0.98, facing, bornAt: time });
+    this.shieldBursts.push({ x, z, y: this.ground(x, z) + 0.98, facing, bornAt: time });
     if (this.shieldBursts.length > this.caps.sparks) this.shieldBursts.splice(0, this.shieldBursts.length - this.caps.sparks);
   }
 
@@ -167,16 +171,17 @@ export class CartoonEffects {
       const t = clamp01(1 - e.life / Math.max(view.duration, 0.001));
       const fade = Math.min(1, t * 8, (1 - t) * 4);
       const x = e.to?.x ?? e.x, z = e.to?.z ?? e.z;
-      const y = (e.toHeight ?? e.height ?? 0) + (e.to ? 0.95 : 0.14);
+      const fromHeight = this.ground(e.x, e.z) + (e.height ?? 0);
+      const y = this.ground(x, z) + (e.toHeight ?? e.height ?? 0) + (e.to ? 0.95 : 0.14);
       if (view.kind === 'arrow' || view.kind === 'shot') {
         if (projectileCount < this.projectileLimit && e.to) {
           const flightTime = Math.max(0.001, e.flightTime ?? view.duration);
           const flight = Math.min(1, Math.max(0, (view.duration - e.life) / flightTime));
           const target = e.target === undefined ? undefined : w.units.find(unit => unit.id === e.target && unit.hp > 0);
           const toX = target?.x ?? e.to.x, toZ = target?.z ?? e.to.z;
-          const toHeight = target ? target.garrison !== undefined ? 6.5 : 0 : e.toHeight ?? 0;
-          this.position.set(e.x, (e.height ?? 0) + 1.75, e.z);
-          this.direction.set(toX - e.x, toHeight - (e.height ?? 0), toZ - e.z);
+          const toHeight = this.ground(toX, toZ) + (target ? target.garrison !== undefined ? 6.5 : 0 : e.toHeight ?? 0);
+          this.position.set(e.x, fromHeight + 1.75, e.z);
+          this.direction.set(toX - e.x, toHeight - fromHeight, toZ - e.z);
           const length = this.direction.length();
           if (length > 0.001) {
             this.direction.normalize();
@@ -196,7 +201,7 @@ export class CartoonEffects {
               if (this.add(this.trails, this.destination, this.scale, this.quaternion, '#E8E2D4', fade * 0.72)) trailCount++;
             }
             if (view.kind === 'shot' && view.duration - e.life < 0.08 && sparkCount < this.caps.sparks) {
-              this.position.set(e.x, (e.height ?? 0) + 1.75, e.z);
+              this.position.set(e.x, fromHeight + 1.75, e.z);
               this.scale.set(0.24, 0.42, 0.24);
               if (this.add(this.sparks, this.position, this.scale, this.identity(), '#FF7A1F', fade)) sparkCount++;
             }
@@ -206,13 +211,13 @@ export class CartoonEffects {
       }
 
       if (view.kind === 'boss-warning') {
-        this.addRing(e.x, (e.height ?? 0) + 0.1, e.z, e.radius, '#FF7A1F', 0.92, 0);
-        this.addRing(e.x, (e.height ?? 0) + 0.115, e.z, e.radius * (0.38 + t * 0.58), '#E8E2D4', 0.88, 0);
+        this.addRing(e.x, fromHeight + 0.1, e.z, e.radius, '#FF7A1F', 0.92, 0);
+        this.addRing(e.x, fromHeight + 0.115, e.z, e.radius * (0.38 + t * 0.58), '#E8E2D4', 0.88, 0);
         continue;
       }
 
       if (e.to && view.kind === 'melee') {
-        this.position.set((e.x + e.to.x) * 0.5, ((e.height ?? 0) + (e.toHeight ?? 0)) * 0.5 + 1.45, (e.z + e.to.z) * 0.5);
+        this.position.set((e.x + e.to.x) * 0.5, (fromHeight + this.ground(e.to.x, e.to.z) + (e.toHeight ?? 0)) * 0.5 + 1.45, (e.z + e.to.z) * 0.5);
         const dx = e.to.x - e.x, dz = e.to.z - e.z, length = Math.max(0.8, Math.hypot(dx, dz) * 0.55);
         this.euler.set(Math.PI / 2 - 0.25, 0, -Math.atan2(dx, dz) - 1.4 + t * 3.3);
         this.quaternion.setFromEuler(this.euler);
@@ -221,11 +226,11 @@ export class CartoonEffects {
       } else if (hasAbilityDefinition(view.kind)) {
         const tint = e.color || '#8E3FD9';
         const radius = Math.max(0.2, e.radius * (1 - Math.pow(1 - t, 3)));
-        this.addRing(e.x, (e.height ?? 0) + 0.09, e.z, radius, tint, fade * 0.72, t * 0.6);
-        this.addRing(e.x, (e.height ?? 0) + 0.105, e.z, radius * 0.78, '#E8E2D4', fade * 0.9, -t * 0.35);
+        this.addRing(e.x, fromHeight + 0.09, e.z, radius, tint, fade * 0.72, t * 0.6);
+        this.addRing(e.x, fromHeight + 0.105, e.z, radius * 0.78, '#E8E2D4', fade * 0.9, -t * 0.35);
       } else if (view.kind === 'impact' || view.kind === 'charge' || view.kind === 'boss-smash') {
         const base = view.kind === 'boss-smash' ? e.radius : Math.max(0.5, e.radius);
-        this.addRing(e.x, (e.height ?? 0) + 0.08, e.z, base * (0.25 + t * 0.9), '#E8E2D4', fade * 0.75, 0);
+        this.addRing(e.x, fromHeight + 0.08, e.z, base * (0.25 + t * 0.9), '#E8E2D4', fade * 0.75, 0);
       }
 
       if (hasAbilityDefinition(view.kind)) {
@@ -241,7 +246,7 @@ export class CartoonEffects {
     for (const card of mergedSmoke) {
       if (smokeCount >= this.caps.smokeCards) break;
       const age = clamp01((now - card.bornAt) / 2), size = musketSmokeGrowthScale(now - card.bornAt);
-      this.position.set(card.x, 1.55 + age * 0.55, card.z);
+      this.position.set(card.x, this.ground(card.x, card.z) + 1.55 + age * 0.55, card.z);
       this.scale.set(size, size * 1.4, 1);
       this.add(this.smoke, this.position, this.scale, this.cameraQuaternion, '#5A6068', (1 - age) * 0.62);
       smokeCount++;
@@ -249,7 +254,7 @@ export class CartoonEffects {
     for (let index = this.dustPuffs.length - 1; index >= 0 && smokeCount < this.caps.smokeCards; index--) {
       const puff = this.dustPuffs[index];
       const age = clamp01((now - puff.bornAt) / DUST_LIFETIME), size = 0.25 + age * 0.65;
-      this.position.set(puff.x, 0.28 + age * 0.22, puff.z);
+      this.position.set(puff.x, this.ground(puff.x, puff.z) + 0.28 + age * 0.22, puff.z);
       this.scale.set(size, size * 0.7, 1);
       this.add(this.smoke, this.position, this.scale, this.cameraQuaternion, '#5A6068', (1 - age) * 0.5);
       smokeCount++;
@@ -259,7 +264,7 @@ export class CartoonEffects {
     const liveBolts = this.spentBolts.slice(-limit);
     for (const bolt of liveBolts) {
       if (boltCount >= limit) break;
-      this.position.set(bolt.x, 0.055, bolt.z);
+      this.position.set(bolt.x, this.ground(bolt.x, bolt.z) + 0.055, bolt.z);
       this.euler.set(Math.PI / 2, 0, -bolt.facing);
       this.quaternion.setFromEuler(this.euler);
       this.scale.set(0.7, 0.72, 0.7);
@@ -325,6 +330,7 @@ export class CartoonEffects {
     const index = batch.mesh.count;
     if (index >= batch.capacity || opacity <= 0) return false;
     this.transform.compose(position, quaternion, scale);
+    if (batch === this.rings) slopeMatrix(this.map, this.transform);
     batch.mesh.setMatrixAt(index, this.transform);
     this.colour.set(color);
     batch.mesh.setColorAt(index, this.colour);

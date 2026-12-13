@@ -1,4 +1,5 @@
 import { type Point, type World } from '../game/core';
+import { drawMinimapTerrain } from '../view/terrain-minimap';
 import type { Battlefield } from '../view/cartoon-battlefield';
 import { BONE_TRIM, NEUTRAL_STEEL, teamBeast, teamHex } from '../view/team-palette';
 import { hasUnitFlag } from '../game/units';
@@ -80,6 +81,7 @@ export class Minimap {
     };
     for (const ravine of definition.ravines) polygon(ravine, MINIMAP_PALETTE.smoke);
     for (const obstacle of definition.obstacles) polygon(obstacle, MINIMAP_PALETTE.stone);
+    drawMinimapTerrain(c, definition, MINIMAP_SIZE);
     const crest = (team: number, x: number, y: number, radius: number) => {
       // Pull the crest inward along its bearing so it stays readable at the circular frame edge.
       const center = insideMinimapDisc(x, y, radius);

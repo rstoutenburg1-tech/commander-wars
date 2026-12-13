@@ -1,3 +1,5 @@
+import type { MapDefinition } from '../game/maps';
+import { terrainRelief } from './terrain-relief';
 import type { Order, Point } from '../game/core';
 
 export interface OrderMarkerCommand {
@@ -45,9 +47,8 @@ export const ORDER_MARKER_COLORS = {
   targetFlash: '#ffe38d',
 } as const;
 
-/** Map terrain is flat today; keep all ground-height sampling behind this seam. */
-export function sampleGroundHeight(_point: Point): number {
-  return 0;
+export function sampleGroundHeight(point: Point, map?: MapDefinition): number {
+  return map ? terrainRelief(map)?.visibleHeight(point.x, point.z) ?? 0 : 0;
 }
 
 export function orderMarkerColor(order: Order): string | undefined {
