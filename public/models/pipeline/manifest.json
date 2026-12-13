@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "assets": {
+    "footman": "models/pipeline/footman/asset.json"
+  }
+}

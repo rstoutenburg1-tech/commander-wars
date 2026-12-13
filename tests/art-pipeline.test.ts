@@ -13,6 +13,7 @@ import clipData from '../scripts/art/data/clips.json' with { type: 'json' };
 import skeletonData from '../scripts/art/data/skeleton-mixamo.json' with { type: 'json' };
 import { loadSimplifier, makeTranslationInPlace, mapTripoClipName, processAsset } from '../scripts/art/process.ts';
 import { runArtCommand } from '../scripts/art/cli.ts';
+import { type StageDependencies } from '../scripts/art/stage.ts';
 import { resolvePromptById } from '../scripts/art/prompts.ts';
 
 function assertNumbersClose(actual: number[], expected: number[], tolerance = 1e-6): void {
@@ -136,6 +137,57 @@ function memoryFiles(): ArtFileSystem & { data: Map<string, Uint8Array | string>
     rm: async file => { data.delete(file); },
   };
 }
+
+test('stage command checks the staged asset, copies its runtime files and updates the pipeline manifest', async () => {
+  const files = memoryFiles();
+  const cwd = path.resolve('virtual-stage');
+  const entityDir = path.join(cwd, 'art-src', 'staging', 'footman');
+  const metadata = {
+    entity: 'footman', class: 'troop', tier: 'medium', attackClip: '1H_Melee_Attack_Chop',
+    lodFiles: { lod0: 'footman_lod0.glb', lod1: 'footman_lod1.glb', lod2: 'footman_lod2.glb' },
+    maskFiles: { lod0: 'footman_lod0_team_mask.png', lod1: 'footman_lod1_team_mask.png', lod2: 'footman_lod2_team_mask.png' },
+  };
+  files.data.set(path.join(entityDir, 'asset.json'), JSON.stringify(metadata));
+  for (const [index, file] of [...Object.values(metadata.lodFiles), ...Object.values(metadata.maskFiles)].entries()) {
+    files.data.set(path.join(entityDir, file), Buffer.from(`runtime-${index}`));
+  }
+  const manifestPath = path.join(cwd, 'public', 'models', 'pipeline', 'manifest.json');
+  files.data.set(manifestPath, JSON.stringify({ version: 1, assets: { archer: 'models/pipeline/archer/asset.json' } }));
+  const checks: string[] = [];
+  const dependencies: StageDependencies = {
+    cwd, files,
+    check: async directory => { checks.push(directory); return { ok: true, errors: [], warnings: [] }; },
+  };
+
+  await runArtCommand('stage', ['footman'], dependencies);
+
+  assert.deepEqual(checks, [entityDir]);
+  const outputDir = path.join(cwd, 'public', 'models', 'pipeline', 'footman');
+  assert.equal(String(files.data.get(path.join(outputDir, 'asset.json'))), JSON.stringify(metadata));
+  const copiedFiles = [...Object.values(metadata.lodFiles), ...Object.values(metadata.maskFiles)];
+  for (let index = 0; index < copiedFiles.length; index++) {
+    const copied = files.data.get(path.join(outputDir, copiedFiles[index]));
+    assert.ok(copied);
+    assert.equal(Buffer.from(copied).toString(), `runtime-${index}`);
+  }
+  assert.deepEqual(JSON.parse(String(files.data.get(manifestPath))), {
+    version: 1,
+    assets: { archer: 'models/pipeline/archer/asset.json', footman: 'models/pipeline/footman/asset.json' },
+  });
+});
+
+test('stage command refuses an asset rejected by the checker before writing runtime files', async () => {
+  const files = memoryFiles();
+  const cwd = path.resolve('virtual-rejected-stage');
+  const manifestPath = path.join(cwd, 'public', 'models', 'pipeline', 'manifest.json');
+  const dependencies: StageDependencies = {
+    cwd, files,
+    check: async () => ({ ok: false, errors: ['missing LOD2'], warnings: [] }),
+  };
+  await assert.rejects(runArtCommand('stage', ['footman'], dependencies), /missing LOD2/);
+  assert.equal(files.data.has(manifestPath), false);
+  assert.equal([...files.data.keys()].some(file => file.includes(`${path.sep}public${path.sep}models${path.sep}pipeline${path.sep}footman${path.sep}`)), false);
+});
 
 test('missing Gemini key fails with a clear message that does not disclose key text', async () => {
   const hiddenValue = 'must-never-appear-in-errors';
