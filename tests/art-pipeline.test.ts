@@ -858,10 +858,9 @@ test('art:process scales a rigged biped to its game target height and rotates le
   assert.ok(measured.bounds.x > measured.bounds.z, `expected +X-facing body bounds, got X=${measured.bounds.x}, Z=${measured.bounds.z}`);
 });
 
-test('meshoptimizer fallback resolves from the installed package store and fails clearly when absent', async () => {
+test('loadSimplifier resolves the declared meshoptimizer package', async () => {
   const simplifier = await loadSimplifier(process.cwd()) as { ready?: Promise<unknown> };
   assert.ok(simplifier);
-  await assert.rejects(loadSimplifier(path.join(process.cwd(), 'missing-dependencies')), /meshoptimizer.*devDependency/i);
 });
 
 function validLodFacts(): Record<'lod0' | 'lod1' | 'lod2', LodFacts> {

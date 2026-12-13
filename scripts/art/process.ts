@@ -1,6 +1,5 @@
 import { spawn as nodeSpawn } from 'node:child_process';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { NodeIO } from '@gltf-transform/core';
 import { compactPrimitive, dedup, getBounds, prune, resample, simplify, weld } from '@gltf-transform/functions';
 import clipData from './data/clips.json' with { type: 'json' };
@@ -89,30 +88,15 @@ function runProcess(command: string, args: string[]): Promise<void> {
   });
 }
 
-export async function loadSimplifier(cwd: string): Promise<unknown> {
-  let resolutionError: unknown;
+export async function loadSimplifier(_cwd: string): Promise<unknown> {
   try {
     const resolved = import.meta.resolve('meshoptimizer');
     const module = await import(resolved) as { MeshoptSimplifier?: { ready?: Promise<unknown> } };
     if (!module.MeshoptSimplifier) throw new Error('MeshoptSimplifier export is missing.');
     await module.MeshoptSimplifier.ready;
     return module.MeshoptSimplifier;
-  } catch (error) { resolutionError = error; }
-
-  try {
-    const packageStore = path.join(cwd, 'node_modules', '.pnpm');
-    const entries = await nodeFs.readdir!(packageStore, { withFileTypes: true });
-    const matches = entries.filter(entry => entry.isDirectory() && /^meshoptimizer@\d/.test(entry.name));
-    matches.sort((left, right) => right.name.localeCompare(left.name, undefined, { numeric: true }));
-    const newest = matches[0];
-    if (!newest) throw new Error('No meshoptimizer package directory was found.');
-    const entry = path.join(packageStore, newest.name, 'node_modules', 'meshoptimizer', 'index.module.js');
-    const module = await import(pathToFileURL(entry).href) as { MeshoptSimplifier?: { ready?: Promise<unknown> } };
-    if (!module.MeshoptSimplifier) throw new Error('MeshoptSimplifier export is missing.');
-    await module.MeshoptSimplifier.ready;
-    return module.MeshoptSimplifier;
-  } catch {
-    throw new Error(`LOD simplification requires meshoptimizer. Normal module resolution failed (${resolutionError instanceof Error ? resolutionError.message : 'unavailable'}) and no usable package was found under node_modules/.pnpm/. Declare meshoptimizer as a devDependency.`);
+  } catch (error) {
+    throw new Error(`LOD simplification requires meshoptimizer, which is a declared devDependency. Run pnpm install. (${error instanceof Error ? error.message : 'unavailable'})`);
   }
 }
 
