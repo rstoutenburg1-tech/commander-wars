@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Static export of src/view/heraldry.ts -->
+  <path fill="#E8E2D4" stroke="#16181B" stroke-width="2" stroke-linejoin="round" d="M17 82 L18 47 27 54 29 22 45 39 58 30 68 35 77 43 96 49 84 55 92 62 81 66 86 71 75 68 72 77 65 72 61 80 53 75 52 82 43 92 34 80 Z"/>
+  <path fill="#16181B" d="M69 47 C72 43 77 44 78 48 C77 51 72 51 69 49 Z M75 59 L94 61 82 66 72 64 Z M29 41 L39 49 33 52 Z"/>
+</svg>
