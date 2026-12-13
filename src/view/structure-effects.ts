@@ -4,6 +4,7 @@ import {
   collapseDustFadeDuration,
   collapseDustOpacity,
   criticalSmokeCard,
+  DENSE_SMOKE_WISPS,
   flameSlotPlacements,
   structureDamageStage,
   structureRubbleLayout,
@@ -85,6 +86,28 @@ function createSmokeCardTexture(): THREE.Texture {
     gradient.addColorStop(0, `rgba(255,255,255,${alpha * 0.78})`);
     gradient.addColorStop(0.4, `rgba(255,255,255,${alpha * 0.52})`);
     gradient.addColorStop(0.75, `rgba(255,255,255,${alpha * 0.18})`);
+    gradient.addColorStop(1, 'rgba(255,255,255,0)');
+    context.fillStyle = gradient;
+    context.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+/** Dense multi-wisp smoke card texture used only for critical-stage leaning smoke. */
+function createDenseSmokeCardTexture(): THREE.Texture {
+  if (typeof document === 'undefined') return fallbackPixelTexture();
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 128;
+  const context = canvas.getContext('2d');
+  if (!context) return fallbackPixelTexture();
+  for (const [x, y, radius, alpha] of DENSE_SMOKE_WISPS) {
+    const gradient = context.createRadialGradient(x, y, 0, x, y, radius);
+    gradient.addColorStop(0, `rgba(255,255,255,${alpha})`);
+    gradient.addColorStop(0.5, `rgba(255,255,255,${alpha * 0.75})`);
+    gradient.addColorStop(0.8, `rgba(255,255,255,${alpha * 0.3})`);
     gradient.addColorStop(1, 'rgba(255,255,255,0)');
     context.fillStyle = gradient;
     context.fillRect(x - radius, y - radius, radius * 2, radius * 2);
@@ -242,15 +265,17 @@ function createRubbleBatch(scene: THREE.Scene, capacity: number): Batch {
 /** Structure VFX use bounded instanced pools sized from each model's measured bounds. */
 export class StructureEffects {
   private readonly smokeTexture: THREE.Texture;
+  private readonly thickSmokeTexture: THREE.Texture;
   private readonly flameTexture: THREE.Texture;
   private readonly smoke: Batch;
+  private readonly thickSmoke: Batch;
   private readonly fire: Batch;
   private readonly embers: Batch;
   private readonly rubble: Batch;
   private readonly cameraFacing = new THREE.Object3D();
   private readonly solidDummy = new THREE.Object3D();
   private readonly smokeColor = new THREE.Color(W.smoke);
-  private readonly darkSmokeColor = new THREE.Color('#4a4540');
+  private readonly darkSmokeColor = new THREE.Color('#5c5650');
   private readonly flameTint = new THREE.Color('#ffffff');
   private readonly emberColor = new THREE.Color('#E0702A');
   private readonly hotEmberColor = new THREE.Color('#FFD166');
@@ -269,24 +294,29 @@ export class StructureEffects {
 
   constructor(scene: THREE.Scene) {
     this.smokeTexture = createSmokeCardTexture();
+    this.thickSmokeTexture = createDenseSmokeCardTexture();
     this.flameTexture = createFlameCardTexture();
     const flameGeometry = new THREE.PlaneGeometry(1, 1);
     flameGeometry.translate(0, 0.36, 0);
     this.smoke = createVfxBatch(scene, 'smoke', new THREE.PlaneGeometry(1, 1), MAX_SMOKE_CARDS, { map: this.smokeTexture });
+    this.thickSmoke = createVfxBatch(scene, 'thick_smoke', new THREE.PlaneGeometry(1, 1), MAX_SMOKE_CARDS, { map: this.thickSmokeTexture });
     this.fire = createVfxBatch(scene, 'fire', flameGeometry, MAX_FIRE_CARDS, { map: this.flameTexture, additive: true });
     this.embers = createVfxBatch(scene, 'embers', new THREE.OctahedronGeometry(0.5, 0), MAX_EMBERS);
     this.rubble = createRubbleBatch(scene, MAX_RUBBLE_SITES * MAX_RUBBLE_PIECES);
     this.smoke.mesh.renderOrder = 1;
+    this.thickSmoke.mesh.renderOrder = 1;
     this.fire.mesh.renderOrder = 2;
     this.embers.mesh.renderOrder = 3;
     this.rubble.mesh.renderOrder = 0;
   }
 
   get drawCallCount() {
-    return Number(this.smoke.mesh.count > 0) + Number(this.fire.mesh.count > 0)
-      + Number(this.embers.mesh.count > 0) + Number(this.rubble.mesh.count > 0);
+    return Number(this.smoke.mesh.count > 0) + Number(this.thickSmoke.mesh.count > 0)
+      + Number(this.fire.mesh.count > 0) + Number(this.embers.mesh.count > 0) + Number(this.rubble.mesh.count > 0);
   }
-  get batchMeshes(): THREE.InstancedMesh[] { return [this.smoke.mesh, this.fire.mesh, this.embers.mesh, this.rubble.mesh]; }
+  get batchMeshes(): THREE.InstancedMesh[] {
+    return [this.smoke.mesh, this.fire.mesh, this.embers.mesh, this.rubble.mesh, this.thickSmoke.mesh];
+  }
   get rubbleSiteCount() { return this.rubbleSites.length; }
 
   setQuality(quality: GraphicsQuality) {
@@ -312,7 +342,7 @@ export class StructureEffects {
 
   update(targets: readonly StructureDamageAnchor[], now: number, camera: THREE.Camera) {
     this.currentCamera = camera;
-    let smokeCount = 0, fireCount = 0, emberCount = 0;
+    let smokeCount = 0, thickSmokeCount = 0, fireCount = 0, emberCount = 0;
     const activeCollapses: StructureCollapseEvent[] = [];
     for (const event of this.collapseEvents) {
       const age = now - event.startedAt;
@@ -348,9 +378,10 @@ export class StructureEffects {
       const axisZ = (target.spanAxisZ ?? 0) / axisLength;
       const smokeHeight = isGate ? (target.wallHeight ?? target.height) : target.height;
       const low = this.quality === 'low';
+      const remainingSmoke = Math.max(0, this.smokeLimit - smokeCount - thickSmokeCount);
       if (stage === 'damaged') {
         const wantedCards = isGate ? (low ? 4 : 8) : (low ? 2 : 5);
-        const cards = Math.min(wantedCards, this.smokeLimit - smokeCount);
+        const cards = Math.min(wantedCards, remainingSmoke);
         for (let card = 0; card < cards; card++) {
           const phase = (now * 0.12 + target.id * 0.071 + card / wantedCards) % 1;
           const riseStart = smokeHeight * 0.78;
@@ -362,11 +393,11 @@ export class StructureEffects {
           const z = target.z + axisZ * (cluster + along);
           const width = smokeHeight * (low ? 0.14 : 0.18);
           const opacity = (low ? 0.34 : 0.46) * (1 - phase * 0.65);
-          this.writeSmoke(smokeCount++, x, target.baseY + rise, z, width, width * 1.75, opacity, this.smokeColor, 0);
+          this.writeSmoke(this.smoke, smokeCount++, x, target.baseY + rise, z, width, width * 1.75, opacity, this.smokeColor, 0);
         }
       } else {
         const wantedCards = isGate ? (low ? 6 : 12) : (low ? 5 : 9);
-        const cards = Math.min(wantedCards, this.smokeLimit - smokeCount);
+        const cards = Math.min(wantedCards, remainingSmoke);
         const clusterCount = isGate ? (low ? 2 : 3) : 1;
         const perCluster = Math.max(1, Math.ceil(wantedCards / clusterCount));
         for (let card = 0; card < cards; card++) {
@@ -387,7 +418,7 @@ export class StructureEffects {
           const cardHeight = (isGate ? width * 1.15 : sample.cardHeight) * sizeScale;
           const opacity = sample.opacity * (0.94 + 0.06 * Math.sin(now * 2.1 + card));
           const spin = (card % 2 ? 1 : -1) * (0.18 + phase * 0.35);
-          this.writeSmoke(smokeCount++, x, target.baseY + sample.rise, z, width, cardHeight, opacity, this.darkSmokeColor, spin);
+          this.writeSmoke(this.thickSmoke, thickSmokeCount++, x, target.baseY + sample.rise, z, width, cardHeight, opacity, this.darkSmokeColor, spin);
         }
         fireCount = this.writeFlames(target, now, fireCount, camera);
         emberCount = this.writeEmbers(target, now, emberCount);
@@ -395,9 +426,11 @@ export class StructureEffects {
     }
 
     this.smoke.mesh.count = smokeCount;
+    this.thickSmoke.mesh.count = thickSmokeCount;
     this.fire.mesh.count = fireCount;
     this.embers.mesh.count = emberCount;
     this.markBatchUpdated(this.smoke, true);
+    this.markBatchUpdated(this.thickSmoke, true);
     this.markBatchUpdated(this.fire, true);
     this.markBatchUpdated(this.embers, true);
     this.writeRubble();
@@ -406,7 +439,7 @@ export class StructureEffects {
   private writeDustColumn(event: StructureCollapseEvent, age: number, count: number) {
     const low = this.quality === 'low';
     const desiredLayers = event.spanDrop ? (low ? 6 : 10) : (low ? 7 : 12);
-    const layers = Math.min(desiredLayers, this.smokeLimit - count);
+    const layers = Math.min(desiredLayers, Math.max(0, this.smokeLimit - count));
     if (layers <= 0) return count;
     const progress = Math.max(0, Math.min(1, age / event.duration));
     const baseOpacity = collapseDustOpacity(age, event.duration, event.spanDrop, low);
@@ -431,12 +464,13 @@ export class StructureEffects {
       const cardHeight = event.spanDrop ? 0.85 : Math.max(2.4, event.height * 0.46);
       const opacity = baseOpacity * (0.8 + 0.2 * (1 - fraction));
       const spin = (index % 2 ? 0.25 : -0.25) + Math.sin(age + index) * 0.15;
-      this.writeSmoke(count++, x, event.baseY + Math.max(0.06, rise), z, width, cardHeight, opacity, this.smokeColor, spin);
+      this.writeSmoke(this.smoke, count++, x, event.baseY + Math.max(0.06, rise), z, width, cardHeight, opacity, this.smokeColor, spin);
     }
     return count;
   }
 
   private writeSmoke(
+    batch: Batch,
     index: number,
     x: number,
     y: number,
@@ -452,9 +486,9 @@ export class StructureEffects {
     if (spin !== 0) this.cameraFacing.rotateZ(spin);
     this.cameraFacing.scale.set(width, height, 1);
     this.cameraFacing.updateMatrix();
-    this.smoke.mesh.setMatrixAt(index, this.cameraFacing.matrix);
-    this.smoke.mesh.setColorAt(index, color);
-    (this.smoke.mesh.geometry.getAttribute('instanceOpacity') as THREE.InstancedBufferAttribute).array[index] = opacity;
+    batch.mesh.setMatrixAt(index, this.cameraFacing.matrix);
+    batch.mesh.setColorAt(index, color);
+    (batch.mesh.geometry.getAttribute('instanceOpacity') as THREE.InstancedBufferAttribute).array[index] = opacity;
   }
 
   private writeFlames(target: StructureDamageAnchor, now: number, count: number, camera: THREE.Camera) {
@@ -595,12 +629,13 @@ export class StructureEffects {
   }
 
   dispose() {
-    for (const batch of [this.smoke, this.fire, this.embers, this.rubble]) {
+    for (const batch of [this.smoke, this.thickSmoke, this.fire, this.embers, this.rubble]) {
       batch.mesh.removeFromParent();
       batch.mesh.geometry.dispose();
       (batch.mesh.material as THREE.Material).dispose();
     }
     this.smokeTexture.dispose();
+    this.thickSmokeTexture.dispose();
     this.flameTexture.dispose();
     this.collapseEvents.length = 0;
     this.rubbleSites.length = 0;

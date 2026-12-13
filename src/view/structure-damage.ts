@@ -43,6 +43,40 @@ export interface FlameSlotPlacement {
 
 const CRITICAL_SMOKE_LEAN_TAN = Math.tan(25 * Math.PI / 180);
 
+export const DENSE_SMOKE_WISPS: readonly [number, number, number, number][] = [
+  [64, 64, 58, 1],
+  [48, 56, 40, 1],
+  [80, 54, 38, 1],
+  [60, 82, 36, 1],
+  [86, 80, 30, 0.9],
+  [40, 80, 30, 0.9],
+];
+
+/** Compute the 128×128 composite mean alpha of the critical smoke wisp stack. */
+export function denseSmokeMeanAlpha(wisps: readonly [number, number, number, number][] = DENSE_SMOKE_WISPS): number {
+  const size = 128;
+  let total = 0;
+  for (let py = 0; py < size; py++) {
+    for (let px = 0; px < size; px++) {
+      let alpha = 0;
+      for (const [wx, wy, radius, peak] of wisps) {
+        const dist = Math.hypot(px + 0.5 - wx, py + 0.5 - wy);
+        if (dist >= radius) continue;
+        const t = dist / radius;
+        const stop = t <= 0.5
+          ? 1 - 0.25 * (t / 0.5)
+          : t <= 0.8
+            ? 0.75 - 0.45 * ((t - 0.5) / 0.3)
+            : 0.3 * (1 - (t - 0.8) / 0.2);
+        const wispAlpha = peak * stop;
+        alpha = alpha + wispAlpha * (1 - alpha);
+      }
+      total += alpha;
+    }
+  }
+  return total / (size * size);
+}
+
 /** HP bands use the inclusive integer boundaries from art bible §10. */
 export function structureDamageStage(hpFraction: number): StructureDamageStage {
   const fraction = Number.isFinite(hpFraction) ? Math.max(0, Math.min(1, hpFraction)) : 1;

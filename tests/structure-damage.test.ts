@@ -5,6 +5,8 @@ import {
   collapseDustFadeDuration,
   collapseDustOpacity,
   criticalSmokeCard,
+  DENSE_SMOKE_WISPS,
+  denseSmokeMeanAlpha,
   flameSlotPlacements,
   screenShakeOffset,
   structureDamageStage,
@@ -165,9 +167,18 @@ test('critical flame slots cover foundation, wall and roof zones', () => {
 test('StructureEffects uses additive flames, lit rubble and §8 particle caps', () => {
   const effects = new StructureEffects(new THREE.Scene());
   try {
-    const [, fireMesh, , rubbleMesh] = effects.batchMeshes;
+    const [smokeMesh, fireMesh, emberMesh, rubbleMesh, thickSmokeMesh] = effects.batchMeshes;
+    assert.ok(thickSmokeMesh, 'StructureEffects exposes a dedicated thickSmoke batch');
+    assert.equal(thickSmokeMesh.name, 'pooled_structure_thick_smoke');
+    const smokeMaterial = smokeMesh.material as THREE.MeshBasicMaterial;
+    const thickSmokeMaterial = thickSmokeMesh.material as THREE.MeshBasicMaterial;
     const fireMaterial = fireMesh.material as THREE.MeshBasicMaterial;
     const rubbleMaterial = rubbleMesh.material as THREE.MeshStandardMaterial;
+    assert.equal(thickSmokeMaterial.blending, smokeMaterial.blending);
+    assert.equal(thickSmokeMaterial.depthWrite, smokeMaterial.depthWrite);
+    assert.equal(thickSmokeMaterial.toneMapped, smokeMaterial.toneMapped);
+    assert.equal(thickSmokeMesh.renderOrder, smokeMesh.renderOrder);
+    assert.notEqual(thickSmokeMaterial.map, smokeMaterial.map);
     assert.equal(fireMaterial.blending, THREE.AdditiveBlending);
     assert.equal(fireMaterial.depthWrite, false);
     assert.equal(fireMaterial.toneMapped, false);
@@ -183,14 +194,18 @@ test('StructureEffects uses additive flames, lit rubble and §8 particle caps', 
     const criticalKeep = { id: 1, x: 0, z: 0, height: 9, footprintWidth: 10, baseY: 0.24, hpFraction: 0.2 };
     effects.setQuality('medium');
     effects.update([criticalKeep], 1.2, camera);
-    const [smokeMesh, , emberMesh] = effects.batchMeshes;
-    assert.ok(smokeMesh.count >= 8 && smokeMesh.count <= 10, `critical Keep uses ${smokeMesh.count} smoke cards`);
+    assert.equal(smokeMesh.count, 0, 'critical Keep smoke uses the thickSmoke batch, not the soft smoke batch');
+    assert.ok(thickSmokeMesh.count >= 8 && thickSmokeMesh.count <= 10, `critical Keep uses ${thickSmokeMesh.count} thick smoke cards`);
     assert.ok(fireMesh.count >= 3 && fireMesh.count <= 5, `critical Keep uses ${fireMesh.count} flames`);
     assert.ok(emberMesh.count > 0 && emberMesh.count <= combatVfxCaps('medium').embers);
+    const smokeTint = new THREE.Color();
+    thickSmokeMesh.getColorAt(0, smokeTint);
+    assert.equal(smokeTint.getHexString(), new THREE.Color('#5c5650').getHexString());
 
     effects.setQuality('low');
     effects.update([criticalKeep], 1.2, camera);
-    assert.ok(smokeMesh.count < 8 && smokeMesh.count <= combatVfxCaps('low').smokeCards);
+    assert.equal(smokeMesh.count, 0);
+    assert.ok(thickSmokeMesh.count < 8 && thickSmokeMesh.count <= combatVfxCaps('low').smokeCards);
     assert.ok(emberMesh.count <= combatVfxCaps('low').embers);
 
     const criticalGate = {
@@ -199,7 +214,8 @@ test('StructureEffects uses additive flames, lit rubble and §8 particle caps', 
     };
     effects.setQuality('medium');
     effects.update([criticalGate], 1.2, camera);
-    assert.ok(smokeMesh.count >= 9 && smokeMesh.count <= combatVfxCaps('medium').smokeCards, `critical Gate smoke ${smokeMesh.count}`);
+    assert.equal(smokeMesh.count, 0);
+    assert.ok(thickSmokeMesh.count >= 9 && thickSmokeMesh.count <= combatVfxCaps('medium').smokeCards, `critical Gate smoke ${thickSmokeMesh.count}`);
     assert.ok(fireMesh.count >= 4 && fireMesh.count <= 5, `critical Gate flames ${fireMesh.count}`);
     const dummyMatrix = new THREE.Matrix4();
     const flamePos = new THREE.Vector3();
@@ -216,6 +232,74 @@ test('StructureEffects uses additive flames, lit rubble and §8 particle caps', 
     effects.update([], 5.1, camera);
     assert.equal(effects.rubbleSiteCount, 1);
     assert.ok(rubbleMesh.count >= 18);
+  } finally {
+    effects.dispose();
+  }
+});
+
+test('dense critical smoke texture wisps yield ~0.42 mean alpha', () => {
+  assert.deepEqual(DENSE_SMOKE_WISPS, [
+    [64, 64, 58, 1],
+    [48, 56, 40, 1],
+    [80, 54, 38, 1],
+    [60, 82, 36, 1],
+    [86, 80, 30, 0.9],
+    [40, 80, 30, 0.9],
+  ]);
+  const meanAlpha = denseSmokeMeanAlpha();
+  assert.ok(meanAlpha >= 0.39 && meanAlpha <= 0.45, `dense smoke mean alpha ${meanAlpha}`);
+});
+
+test('thin, thick and collapse dust smoke share the §8 smoke-card cap', () => {
+  const effects = new StructureEffects(new THREE.Scene());
+  try {
+    const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 200);
+    camera.position.set(0, 35, 40);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld();
+    camera.updateProjectionMatrix();
+
+    const [smokeMesh, , , , thickSmokeMesh] = effects.batchMeshes;
+
+    // Damaged structure draws from the soft smoke batch, leaving thickSmoke empty.
+    const damagedKeep = { id: 10, x: -4, z: 0, height: 9, footprintWidth: 10, baseY: 0.24, hpFraction: 0.5 };
+    effects.setQuality('high');
+    effects.update([damagedKeep], 1.0, camera);
+    assert.ok(smokeMesh.count > 0, 'damaged Keep uses soft smoke batch');
+    assert.equal(thickSmokeMesh.count, 0, 'damaged Keep does not emit thick smoke');
+
+    // High quality with two critical Keeps plus an active Keep collapse shares the 64-card cap.
+    const criticalKeepA = { id: 11, x: -6, z: 0, height: 9, footprintWidth: 10, baseY: 0.24, hpFraction: 0.2 };
+    const criticalKeepB = { id: 12, x: 6, z: 0, height: 9, footprintWidth: 10, baseY: 0.24, hpFraction: 0.25 };
+    effects.startCollapse({
+      id: 13, x: 0, z: 0, height: 9, footprintWidth: 10, baseY: 0.24,
+      startedAt: 1.0, duration: 3.0, spanDrop: false, spanAxisX: 1, spanAxisZ: 0,
+    });
+    effects.update([criticalKeepA, criticalKeepB, damagedKeep], 2.0, camera);
+    const highCap = combatVfxCaps('high').smokeCards;
+    assert.ok(smokeMesh.count > 0, 'collapse dust and damaged smoke use soft batch');
+    assert.ok(thickSmokeMesh.count > 0, 'critical Keeps use thick batch');
+    assert.ok(smokeMesh.count + thickSmokeMesh.count <= highCap, `combined ${smokeMesh.count + thickSmokeMesh.count} <= ${highCap}`);
+
+    // Saturating High quality with many critical structures still respects the combined cap.
+    const manyTargets = [
+      damagedKeep,
+      criticalKeepA,
+      criticalKeepB,
+      ...Array.from({ length: 5 }, (_, index) => ({
+        id: 20 + index, x: (index - 2) * 4, z: 2, height: 8.5, wallHeight: 4.4, wallThickness: 1.8,
+        footprintWidth: 26, baseY: 0.24, hpFraction: 0.15, spanAxisX: 1, spanAxisZ: 0,
+      })),
+    ];
+    effects.update(manyTargets, 2.1, camera);
+    assert.equal(smokeMesh.count + thickSmokeMesh.count, highCap, 'combined smoke cards clamp cleanly at High cap');
+
+    // Low quality shares the 16-card cap across collapse dust + critical + damaged smoke.
+    effects.setQuality('low');
+    effects.update([criticalKeepA, criticalKeepB, damagedKeep], 2.2, camera);
+    const lowCap = combatVfxCaps('low').smokeCards;
+    assert.ok(smokeMesh.count > 0 && thickSmokeMesh.count > 0);
+    assert.equal(smokeMesh.count + thickSmokeMesh.count, lowCap, 'combined smoke cards clamp cleanly at Low cap');
   } finally {
     effects.dispose();
   }
