@@ -35,8 +35,10 @@ type DrawCallCategoryCounts = Record<DrawCallCategory, number> & { unclassified:
 const TEAM_DISC_CAPACITY = 256;
 interface BattleScarMark { x: number; z: number; radius: number; rotation: number; color: string }
 interface StructureView { root: THREE.Group; model: THREE.Group; pickCandidates: THREE.Mesh[]; ring: THREE.Mesh; level: number; team: number; label: THREE.Sprite }
-interface DeathView { root: THREE.Group; rootY: number; start: number; sinkAt: number; yawFrom: number; yawTo: number; lastDarkening: number; lastMixerUpdate: number; ring: THREE.Material; fill: THREE.Material; aura: THREE.Material[]; corpseMaterials: THREE.Material[]; mixer?: THREE.AnimationMixer; horseMixer?: THREE.AnimationMixer; toppleBoss: boolean }
+interface DeathView { root: THREE.Group; rootY: number; start: number; sinkAt: number; remains: boolean; yawFrom: number; yawTo: number; lastDarkening: number; lastMixerUpdate: number; ring: THREE.Material; fill: THREE.Material; aura: THREE.Material[]; corpseMaterials: THREE.Material[]; mixer?: THREE.AnimationMixer; horseMixer?: THREE.AnimationMixer; toppleBoss: boolean }
 /** Unit position and the direction of the blow, away from the attacker. */
+/** Seconds a destroyed Keep or Gate stands before it sinks away (until B4 adds collapses). */
+const STRUCTURE_SETTLE_DELAY = 0.6;
 function unitHitDirection(w: World, unit: Unit) {
   let source: Unit | undefined;
   for (let i = w.effects.length - 1; i >= 0 && !source; i--) {
@@ -291,7 +293,7 @@ export class Battlefield {
   private refreshViewport() { const rect = this.canvas.getBoundingClientRect(); this.viewport = { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, width: rect.width || 1, height: rect.height || 1 }; }
   getViewportRect() { return this.viewport; }
   /** Live remains counts for the bench readout and browser checks. */
-  get remainsCounts() { return { corpses: this.deaths.length, stains: this.groundDecals.active, sprays: this.bloodSpray.live }; }
+  get remainsCounts() { return { corpses: this.deaths.filter(death => death.remains).length, stains: this.groundDecals.active, sprays: this.bloodSpray.live }; }
   private freezeStatic(root: THREE.Object3D) {
     freezeStaticObject(root);
   }
@@ -889,15 +891,18 @@ export class Battlefield {
     const ids = new Set(living.map(u => u.id));
     for (const [id, v] of this.views) if (!ids.has(id)) {
       const deadUnit = w.units.find(unit => unit.id === id) ?? v.lastUnit;
-      const yawFrom = v.root.rotation.y;
+      // Only characters leave bodies and blood; structure units (Keep, Gate) just settle away.
+      const remains = v.rig !== undefined, yawFrom = v.root.rotation.y;
       let yawTo = yawFrom;
-      if (deadUnit) {
+      if (deadUnit && remains) {
         v.root.position.x = deadUnit.x; v.root.position.z = deadUnit.z;
         v.root.position.y = deadUnit.garrison !== undefined ? 6.76 : 0.24;
         const hit = unitHitDirection(w, deadUnit);
         yawTo = hit.source ? deathYaw(hit.x, hit.z, deadUnit.facing, deathVariation(deadUnit.id)) : deadUnit.facing;
         if (deadUnit.garrison === undefined) this.groundDecals.add(deadUnit.x, deadUnit.z, w.time, deadUnit.id);
         this.bloodSpray.spawn(deadUnit.x, deadUnit.z, w.time, hit.x, hit.z, v.root.position.y + (unitDefinition(v.kind).flags.boss ? 2.2 : 0.9));
+      } else if (deadUnit) {
+        v.root.position.x = deadUnit.x; v.root.position.z = deadUnit.z;
       }
       const death = deathPresentation(v.kind, !!v.rig?.actions?.has('Death_A'), !!v.rig?.horseActions?.has('Death'));
       if (death.character && v.rig?.actions) {
@@ -907,10 +912,10 @@ export class Battlefield {
         blendClip(v.rig.horseActions, v.rig.horseActiveClip, death.horse, animationBlendDuration(animationBlendState(v.rig.horseActiveClip ?? 'Idle'), 'death'), true); v.rig.horseActiveClip = death.horse; v.rig.horseMixer?.update(0);
       } else v.rig?.horseMixer?.stopAllAction();
       v.ring.visible = false; v.bar.visible = false; if (v.aura) v.aura.visible = false;
-      const corpse: DeathView = { root: v.root, rootY: v.root.position.y, start: w.time, sinkAt: w.time + CORPSE_SINK_START, yawFrom, yawTo, lastDarkening: -1, lastMixerUpdate: w.time,
+      const corpse: DeathView = { root: v.root, rootY: v.root.position.y, start: w.time, sinkAt: w.time + (remains ? CORPSE_SINK_START : STRUCTURE_SETTLE_DELAY), remains, yawFrom, yawTo, lastDarkening: -1, lastMixerUpdate: w.time,
         ring: v.ring.material as THREE.Material, fill: v.fill.material as THREE.Material,
         aura: v.buffAuras?.map(a => a.ring.material as THREE.Material) ?? [], corpseMaterials: prepareCorpseMaterials(v.root), mixer: v.rig?.mixer, horseMixer: v.rig?.horseMixer, toppleBoss: death.toppleBoss };
-      const standing = this.deaths.filter(d => d.sinkAt > w.time);
+      const standing = remains ? this.deaths.filter(d => d.remains && d.sinkAt > w.time) : [];
       for (let count = corpsesToSinkEarly(standing.length + 1, corpseCap(this.quality)), index = 0; count > 0 && index < standing.length; count--, index++) standing[index].sinkAt = w.time;
       this.deaths.push(corpse); this.views.delete(id);
     }
@@ -922,7 +927,7 @@ export class Battlefield {
       const mixerDelta = clamp(w.time - d.lastMixerUpdate, 0, 0.1);
       if (mixerDelta >= interval) { d.mixer?.update(mixerDelta); d.horseMixer?.update(mixerDelta); d.lastMixerUpdate = w.time; }
       const darkening = corpseDarkeningAmount(elapsed);
-      if (darkening !== d.lastDarkening) { setCorpseDarkening(d.corpseMaterials, darkening); d.lastDarkening = darkening; }
+      if (d.remains && darkening !== d.lastDarkening) { setCorpseDarkening(d.corpseMaterials, darkening); d.lastDarkening = darkening; }
       const sinkElapsed = w.time - d.sinkAt;
       if (sinkElapsed > 0) {
         d.root.position.y = d.rootY - corpseSinkOffset(sinkElapsed);
