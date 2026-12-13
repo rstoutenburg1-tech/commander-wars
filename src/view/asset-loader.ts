@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { parsePipelineAttachments, type PipelineAttachment } from './pipeline-assets';
 
 export interface RuntimeAssets {
   characters: Record<string, THREE.Group>;
@@ -14,6 +15,7 @@ export interface RuntimeAssets {
   horse: THREE.Group;
   horseAnimations: THREE.AnimationClip[];
   pipeline?: Record<string, PipelineAsset>;
+  pipelineAttachments?: Record<string, PipelineAttachment[]>;
 }
 
 export interface PipelineAsset {
@@ -155,6 +157,7 @@ export async function preloadAssets(onProgress?: (progress: RuntimeAssetProgress
       return model ? [[key, model]] : [];
     }));
     const pipeline: Record<string, PipelineAsset> = {};
+    const pipelineAttachments: Record<string, PipelineAttachment[]> = {};
     const assets: RuntimeAssets = {
       characters: cloneRecord(Object.keys(manifest.characters).filter(k => k !== 'animations'), true),
       buildings: cloneRecord(Object.keys(manifest.buildings)),
@@ -166,10 +169,21 @@ export async function preloadAssets(onProgress?: (progress: RuntimeAssetProgress
       horse: clone('horse', true) ?? new THREE.Group(),
       horseAnimations: loaded.get('horse')?.animations ?? [],
       pipeline,
+      pipelineAttachments,
     };
 
     try {
-      const pipelineManifestText = await trackedText('models/pipeline/manifest.json', true);
+      const [pipelineManifestText, attachmentsText] = await Promise.all([
+        trackedText('models/pipeline/manifest.json', true),
+        trackedText('models/pipeline/attachments.json', true).catch(() => undefined),
+      ]);
+      if (attachmentsText) {
+        try {
+          Object.assign(pipelineAttachments, parsePipelineAttachments(JSON.parse(attachmentsText)));
+        } catch {
+          // Malformed attachments JSON leaves pipelineAttachments empty without breaking pipeline assets.
+        }
+      }
       if (pipelineManifestText) {
         const pipelineManifest = JSON.parse(pipelineManifestText) as { assets?: Record<string, string> };
         const entries = Object.entries(pipelineManifest.assets ?? {});
@@ -182,6 +196,11 @@ export async function preloadAssets(onProgress?: (progress: RuntimeAssetProgress
             total: Math.max(previous?.total ?? 0, total),
           });
           report();
+        };
+        const hasSkinnedMesh = (scene: THREE.Object3D): boolean => {
+          let found = false;
+          scene.traverse(object => { if (object instanceof THREE.SkinnedMesh) found = true; });
+          return found;
         };
         const loadPipelineAsset = async ([entity, assetPath]: [string, string]): Promise<PipelineAsset> => {
           if (!/^[a-z0-9][a-z0-9_-]*$/i.test(entity) || !assetPath || assetPath.startsWith('/') || assetPath.includes('\\') || assetPath.split('/').includes('..')) {
@@ -225,7 +244,7 @@ export async function preloadAssets(onProgress?: (progress: RuntimeAssetProgress
             attackClip: metadata.attackClip,
             lods: gltfs.map(gltf => gltf.scene) as [THREE.Group, THREE.Group, THREE.Group],
             masks,
-            animations: gltfs[0].animations,
+            animations: hasSkinnedMesh(gltfs[0].scene) ? gltfs[0].animations : [],
           };
         };
         const pipelineOutcomes = await Promise.allSettled(entries.map(loadPipelineAsset));

@@ -7,7 +7,7 @@ import { runImageGeneration } from '../scripts/art/gemini.ts';
 import { appendLedgerRecord, type ArtFileSystem } from '../scripts/art/spend.ts';
 import { splitFourColumnPng, splitTurnaroundSheet, whitePixelCoverage } from '../scripts/art/png.ts';
 import { runTripoModel, runTripoRetargetOnly } from '../scripts/art/tripo.ts';
-import { getLodTargets, textureSizeForLod } from '../scripts/art/lod.ts';
+import { getLodTargets, textureSizeForClassLod, textureSizeForLod } from '../scripts/art/lod.ts';
 import { checkAssetFacts, checkStagedAsset, inspectGlb, type AssetFacts, type LodFacts } from '../scripts/art/checker.ts';
 import clipData from '../scripts/art/data/clips.json' with { type: 'json' };
 import skeletonData from '../scripts/art/data/skeleton-mixamo.json' with { type: 'json' };
@@ -1040,5 +1040,228 @@ test('checker requires a team mask and rejects a staged total above 30 MB', () =
   const missingMask = validLodFacts(); missingMask.lod1.hasTeamMask = false;
   assert.match(checkAssetFacts(validAssetFacts({ lods: missingMask })).errors.join('\n'), /team.colou?r mask.*lod1/i);
   assert.match(checkAssetFacts(validAssetFacts({ totalBytes: 30_000_001 })).errors.join('\n'), /30 ?MB/i);
+});
+
+test('prop LOD triangle budgets and half-edge texture budgets enforce prop limits', () => {
+  assert.deepEqual(getLodTargets('prop', 'low'), { lod0: 500, lod1: 250, lod2: 100 });
+  assert.deepEqual(getLodTargets('prop', 'medium'), { lod0: 1000, lod1: 400, lod2: 100 });
+  assert.deepEqual(getLodTargets('prop', 'high'), { lod0: 1500, lod1: 600, lod2: 150 });
+
+  const levels = ['lod0', 'lod1', 'lod2'] as const;
+  assert.deepEqual(levels.map(level => textureSizeForClassLod('prop', 'low', level)), [256, 128, 128]);
+  assert.deepEqual(levels.map(level => textureSizeForClassLod('prop', 'medium', level)), [512, 256, 128]);
+  assert.deepEqual(levels.map(level => textureSizeForClassLod('prop', 'high', level)), [512, 256, 128]);
+  assert.deepEqual(levels.map(level => textureSizeForClassLod('troop', 'medium', level)), [1024, 512, 256]);
+});
+
+function propLodFacts(overrides: Partial<LodFacts> = {}): LodFacts {
+  return {
+    triangles: 400,
+    textureEdges: [256],
+    hasNormalMap: false,
+    hasTeamMask: false,
+    clips: [],
+    horizontalRootTranslationClips: [],
+    boneNames: [],
+    bounds: { x: 0.327, y: 0.998, z: 1.0 },
+    meshCount: 1,
+    skinnedMeshCount: 0,
+    skinCount: 0,
+    ...overrides,
+  };
+}
+
+function validPropFacts(overrides: Partial<AssetFacts> = {}): AssetFacts {
+  return {
+    entity: 'shield_round',
+    class: 'prop',
+    tier: 'medium',
+    totalBytes: 1024,
+    lods: {
+      lod0: propLodFacts({ textureEdges: [512] }),
+      lod1: propLodFacts({ triangles: 300, textureEdges: [256] }),
+      lod2: propLodFacts({ triangles: 100, textureEdges: [128] }),
+    },
+    ...overrides,
+  };
+}
+
+test('checker validates prop mesh, skin, animation, height bounds, texture edge, and allows missing team mask', () => {
+  assert.deepEqual(checkAssetFacts(validPropFacts()).errors, []);
+
+  const twoMeshes = validPropFacts();
+  twoMeshes.lods.lod0 = propLodFacts({ meshCount: 2 });
+  assert.match(checkAssetFacts(twoMeshes).errors.join('\n'), /exactly one.*mesh/i);
+
+  const skinned = validPropFacts();
+  skinned.lods.lod1 = propLodFacts({ skinnedMeshCount: 1, skinCount: 1 });
+  assert.match(checkAssetFacts(skinned).errors.join('\n'), /zero skins|static mesh/i);
+
+  const animated = validPropFacts();
+  animated.lods.lod2 = propLodFacts({ clips: ['Idle'] });
+  assert.match(checkAssetFacts(animated).errors.join('\n'), /zero animations/i);
+
+  const tooShort = validPropFacts();
+  tooShort.lods.lod0 = propLodFacts({ bounds: { x: 0.2, y: 0.04, z: 0.2 } });
+  assert.match(checkAssetFacts(tooShort).errors.join('\n'), /0\.05.*3/);
+
+  const tooTall = validPropFacts();
+  tooTall.lods.lod0 = propLodFacts({ bounds: { x: 0.2, y: 3.1, z: 0.2 } });
+  assert.match(checkAssetFacts(tooTall).errors.join('\n'), /0\.05.*3/);
+
+  const oversizedTexture = validPropFacts();
+  oversizedTexture.lods.lod0 = propLodFacts({ textureEdges: [513] });
+  assert.match(checkAssetFacts(oversizedTexture).errors.join('\n'), /513.*512/);
+});
+
+test('inspectGlb records skinCount and checker rejects a GLB prop carrying an unused skin', async () => {
+  const document = new Document();
+  const buffer = document.createBuffer();
+  const positions = document.createAccessor('pos').setType('VEC3').setArray(new Float32Array([0, 0, 0, 0.3, 0, 0, 0, 1, 0])).setBuffer(buffer);
+  const indices = document.createAccessor('idx').setType('SCALAR').setArray(new Uint16Array([0, 1, 2])).setBuffer(buffer);
+  const mesh = document.createMesh('prop').addPrimitive(document.createPrimitive().setAttribute('POSITION', positions).setIndices(indices));
+  const joint = document.createNode('joint');
+  const skin = document.createSkin('unused-skin').addJoint(joint);
+  document.getRoot().setDefaultScene(document.createScene('scene').addChild(document.createNode('prop').setMesh(mesh)).addChild(joint));
+  void skin;
+  const glb = await new NodeIO().writeBinary(document);
+  const facts = await inspectGlb(glb, new NodeIO(), true);
+  assert.equal(facts.skinCount, 1);
+  const withSkin = validPropFacts();
+  withSkin.lods.lod0 = facts;
+  assert.match(checkAssetFacts(withSkin).errors.join('\n'), /zero skins|static mesh/i);
+});
+
+test('art:process processes a static prop without rescaling, rotating, or requiring Hips/animations and uses half-size textures', async () => {
+  const document = new Document();
+  const buffer = document.createBuffer();
+  const vertices = new Float32Array([
+    -0.165, 0, -0.138, 0.165, 0, -0.138, 0.165, 0, 0.138, -0.165, 0, 0.138,
+    -0.165, 1.0, -0.138, 0.165, 1.0, -0.138, 0.165, 1.0, 0.138, -0.165, 1.0, 0.138,
+  ]);
+  const faces = new Uint16Array([0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]);
+  const positions = document.createAccessor('pos').setType('VEC3').setArray(vertices).setBuffer(buffer);
+  const indices = document.createAccessor('idx').setType('SCALAR').setArray(faces).setBuffer(buffer);
+  const mesh = document.createMesh('sword').addPrimitive(document.createPrimitive().setAttribute('POSITION', positions).setIndices(indices));
+  document.getRoot().setDefaultScene(document.createScene('scene').addChild(document.createNode('arming_sword').setMesh(mesh)));
+  const inputGlb = await new NodeIO().writeBinary(document);
+
+  const files = memoryFiles();
+  files.data.set(path.resolve('arming_sword.glb'), inputGlb);
+  const textureEdgesPassed: string[] = [];
+  const result = await processAsset({ entity: 'arming_sword', class: 'prop', tier: 'medium', inputPath: 'arming_sword.glb' }, {
+    cwd: process.cwd(),
+    files,
+    now: () => new Date('2026-12-13T00:00:00.000Z'),
+    spawn: async (_command, args) => {
+      const separator = args.indexOf('--');
+      textureEdgesPassed.push(args[separator + 4]);
+      files.data.set(args[separator + 2], files.data.get(args[separator + 1]) as Uint8Array);
+      files.data.set(args[separator + 3], Buffer.from('black-mask-png'));
+    },
+  });
+
+  assert.deepEqual(textureEdgesPassed, ['512', '256', '128']);
+  const metadata = JSON.parse(String(files.data.get(path.join(result.stagingDir, 'asset.json'))));
+  assert.equal(metadata.class, 'prop');
+  assert.equal('attackClip' in metadata, false);
+  const lod0 = Buffer.from(files.data.get(path.join(result.stagingDir, result.lodFiles.lod0)) as Uint8Array);
+  const measured = await inspectGlb(lod0, new NodeIO(), true);
+  assert.ok(measured.bounds);
+  assertNumbersClose([measured.bounds.x, measured.bounds.y, measured.bounds.z], [0.33, 1.0, 0.276], 1e-4);
+  assert.equal(measured.skinnedMeshCount, 0);
+  assert.deepEqual(measured.clips, []);
+});
+
+function solidPng(width: number, height: number, r: number, g: number, b: number): Buffer {
+  const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  const crcTable = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+    crcTable[i] = c >>> 0;
+  }
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
+    let crc = 0xffffffff;
+    for (const byte of body) crc = crcTable[(crc ^ byte) & 0xff] ^ (crc >>> 8);
+    const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
+    const sum = Buffer.alloc(4); sum.writeUInt32BE((crc ^ 0xffffffff) >>> 0);
+    return Buffer.concat([len, body, sum]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0); ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8; ihdr[9] = 6;
+  const raw = Buffer.alloc((width * 4 + 1) * height);
+  for (let y = 0; y < height; y++) {
+    const row = y * (width * 4 + 1);
+    for (let x = 0; x < width; x++) {
+      const p = row + 1 + x * 4;
+      raw[p] = r; raw[p + 1] = g; raw[p + 2] = b; raw[p + 3] = 255;
+    }
+  }
+  return Buffer.concat([signature, chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+}
+
+test('stage command checks and stages a prop asset.json including an all-black team mask', async () => {
+  const document = new Document();
+  const buffer = document.createBuffer();
+  const positions = document.createAccessor('pos').setType('VEC3').setArray(new Float32Array([0, 0, 0, 0.3, 0, 0, 0, 1.0, 0])).setBuffer(buffer);
+  const indices = document.createAccessor('idx').setType('SCALAR').setArray(new Uint16Array([0, 1, 2])).setBuffer(buffer);
+  const mesh = document.createMesh('sword').addPrimitive(document.createPrimitive().setAttribute('POSITION', positions).setIndices(indices));
+  document.getRoot().setDefaultScene(document.createScene('scene').addChild(document.createNode('arming_sword').setMesh(mesh)));
+  const propGlb = await new NodeIO().writeBinary(document);
+  const blackMask = solidPng(4, 4, 0, 0, 0);
+
+  const files = memoryFiles();
+  const cwd = path.resolve('virtual-prop-stage');
+  const stagingDir = path.join(cwd, 'art-src', 'staging', 'arming_sword');
+  const metadata = {
+    entity: 'arming_sword',
+    class: 'prop',
+    tier: 'medium',
+    lodFiles: { lod0: 'arming_sword_lod0.glb', lod1: 'arming_sword_lod1.glb', lod2: 'arming_sword_lod2.glb' },
+    maskFiles: { lod0: 'arming_sword_lod0_team_mask.png', lod1: 'arming_sword_lod1_team_mask.png', lod2: 'arming_sword_lod2_team_mask.png' },
+  };
+  files.data.set(path.join(stagingDir, 'asset.json'), JSON.stringify(metadata));
+  for (const file of Object.values(metadata.lodFiles)) files.data.set(path.join(stagingDir, file), propGlb);
+  for (const file of Object.values(metadata.maskFiles)) files.data.set(path.join(stagingDir, file), blackMask);
+
+  const checkerFiles = Object.assign(files, {
+    readdir: async (directory: string, _options: { withFileTypes: true }) => {
+      const prefix = `${directory}${path.sep}`;
+      const entries = new Map<string, boolean>();
+      for (const file of files.data.keys()) {
+        if (!file.startsWith(prefix)) continue;
+        const [name, ...rest] = file.slice(prefix.length).split(path.sep);
+        entries.set(name, rest.length > 0);
+      }
+      return [...entries].map(([name, isDir]) => ({ name, isDirectory: () => isDir, isFile: () => !isDir }));
+    },
+    stat: async (file: string) => {
+      const exact = files.data.get(file);
+      const isDir = [...files.data.keys()].some(existing => existing.startsWith(`${file}${path.sep}`));
+      return { isDirectory: () => isDir, size: exact === undefined ? 0 : typeof exact === 'string' ? Buffer.byteLength(exact) : exact.byteLength };
+    },
+  });
+
+  const manifestPath = path.join(cwd, 'public', 'models', 'pipeline', 'manifest.json');
+  files.data.set(manifestPath, JSON.stringify({ version: 1, assets: { footman: 'models/pipeline/footman/asset.json' } }));
+
+  await runArtCommand('stage', ['arming_sword'], {
+    cwd,
+    files,
+    check: directory => checkStagedAsset(directory, { files: checkerFiles }),
+  });
+
+  const outputDir = path.join(cwd, 'public', 'models', 'pipeline', 'arming_sword');
+  assert.equal(String(files.data.get(path.join(outputDir, 'asset.json'))), JSON.stringify(metadata));
+  assert.deepEqual(JSON.parse(String(files.data.get(manifestPath))), {
+    version: 1,
+    assets: {
+      footman: 'models/pipeline/footman/asset.json',
+      arming_sword: 'models/pipeline/arming_sword/asset.json',
+    },
+  });
 });
 

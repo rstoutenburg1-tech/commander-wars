@@ -4,7 +4,7 @@ import { getBounds } from '@gltf-transform/functions';
 import clipData from './data/clips.json' with { type: 'json' };
 import heightBounds from './data/height-bounds.json' with { type: 'json' };
 import skeletonData from './data/skeleton-mixamo.json' with { type: 'json' };
-import { getLodTargets, textureSizeForLod, type AssetClass, type LodLevel, type QualityTier } from './lod.ts';
+import { getLodTargets, textureSizeForClassLod, type AssetClass, type LodLevel, type QualityTier } from './lod.ts';
 import { nodeFs, type ArtFileSystem } from './spend.ts';
 import { whitePixelCoverage } from './png.ts';
 
@@ -19,6 +19,7 @@ export interface LodFacts {
   bounds?: { x: number; y: number; z: number };
   meshCount?: number;
   skinnedMeshCount?: number;
+  skinCount?: number;
   boneWorldPositions?: Record<string, { x: number; y: number; z: number }>;
   teamMaskCoverage?: number;
 }
@@ -72,7 +73,7 @@ export function checkAssetFacts(facts: AssetFacts): CheckReport {
     const lod = facts.lods[level];
     if (!lod) { errors.push(`Missing required ${level.toUpperCase()} model.`); continue; }
     if (lod.triangles > targets[level]) errors.push(`${level.toUpperCase()} triangle count ${lod.triangles} exceeds the ${facts.class}/${facts.tier} budget of ${targets[level]}.`);
-    const textureLimit = textureSizeForLod(facts.tier, level);
+    const textureLimit = textureSizeForClassLod(facts.class, facts.tier, level);
     for (const edge of lod.textureEdges) if (edge > textureLimit) errors.push(`${level.toUpperCase()} texture longest edge ${edge}px exceeds the ${facts.tier} limit of ${textureLimit}px.`);
     if (lod.hasNormalMap && facts.tier !== 'high') errors.push(`${level.toUpperCase()} normal map is not allowed on the ${facts.tier} tier.`);
     if (MASK_CLASSES.has(facts.class) && !lod.hasTeamMask) errors.push(`Team-colour mask is missing from ${facts.class} ${level.toUpperCase()}.`);
@@ -81,6 +82,14 @@ export function checkAssetFacts(facts: AssetFacts): CheckReport {
     }
     if (CHARACTER_CLASSES.has(facts.class) && (lod.meshCount !== 1 || lod.skinnedMeshCount !== 1)) {
       errors.push(`${facts.class} ${level.toUpperCase()} must contain exactly one skinned mesh and no extra meshes (found ${lod.skinnedMeshCount ?? 0} skinned of ${lod.meshCount ?? 0} total).`);
+    }
+    if (facts.class === 'prop') {
+      if (lod.meshCount !== 1 || lod.skinnedMeshCount !== 0 || (lod.skinCount ?? 0) !== 0) {
+        errors.push(`prop ${level.toUpperCase()} must contain exactly one static mesh and zero skins (found ${lod.meshCount ?? 0} meshes, ${lod.skinnedMeshCount ?? 0} skinned, ${lod.skinCount ?? 0} skins).`);
+      }
+      if (lod.clips.length > 0) {
+        errors.push(`prop ${level.toUpperCase()} must have zero animations (found ${lod.clips.length}: ${lod.clips.join(', ')}).`);
+      }
     }
     if (BIPED_CLASSES.has(facts.class)) {
       const hips = lod.boneWorldPositions?.['mixamorig:Hips'];
@@ -211,7 +220,7 @@ export async function inspectGlb(bytes: Uint8Array, io: NodeIO, measureBounds = 
     hasTeamMask: textureNames.some(name => /team[-_ ]?(?:colour|color)?[-_ ]?mask|team[-_ ]?mask/.test(name)),
     clips, horizontalRootTranslationClips,
     boneNames: [...jointSet].map(node => node.getName() ?? ''),
-    meshCount: meshNodes.length, skinnedMeshCount, boneWorldPositions,
+    meshCount: meshNodes.length, skinnedMeshCount, skinCount: root.listSkins().length, boneWorldPositions,
     ...(extents ? { bounds: extents } : {}),
   };
 }

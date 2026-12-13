@@ -6,7 +6,7 @@ import { compactPrimitive, getBounds, prune, simplify, weld } from '@gltf-transf
 import clipData from './data/clips.json' with { type: 'json' };
 import targetHeights from './data/target-heights.json' with { type: 'json' };
 import { nodeFs, type ArtFileSystem } from './spend.ts';
-import { getLodTargets, textureSizeForLod, type AssetClass, type LodLevel, type QualityTier } from './lod.ts';
+import { getLodTargets, textureSizeForClassLod, type AssetClass, type LodLevel, type QualityTier } from './lod.ts';
 
 export interface ProcessOptions {
   entity: string;
@@ -232,6 +232,7 @@ async function simplifyWithPositionWeld(
 }
 
 function normalizeModel(document: Awaited<ReturnType<NodeIO['read']>>, assetClass: AssetClass): void {
+  if (assetClass === 'prop') return;
   const root = document.getRoot();
   const scene = root.getDefaultScene() ?? root.listScenes()[0];
   if (!scene) throw new Error('The Tripo GLB has no scene to normalize.');
@@ -278,7 +279,7 @@ export async function processAsset(options: ProcessOptions, dependencies: Proces
   const lodFiles = {} as Record<LodLevel, string>;
   const inputBytes = await files.readFile(inputPath);
   const sourceDocument = await io.readBinary(Buffer.from(inputBytes));
-  prepareAnimations(sourceDocument);
+  if (options.class !== 'prop') prepareAnimations(sourceDocument);
   const preparedInputBytes = await io.writeBinary(sourceDocument);
   await files.mkdir(tempDir, { recursive: true });
   await files.mkdir(stagingDir, { recursive: true });
@@ -295,10 +296,10 @@ export async function processAsset(options: ProcessOptions, dependencies: Proces
       const maskOutput = path.join(stagingDir, `${options.entity}_${level}_team_mask.png`);
       await (dependencies.spawn ?? runProcess)(blender, [
         '--background', '--python', path.join(cwd, 'scripts', 'art', 'blender-process.py'), '--',
-        intermediate, output, maskOutput, String(textureSizeForLod(options.tier, level)), options.tier,
+        intermediate, output, maskOutput, String(textureSizeForClassLod(options.class, options.tier, level)), options.tier,
       ]);
       const processed = await io.readBinary(Buffer.from(await files.readFile(output)));
-      prepareAnimations(processed);
+      if (options.class !== 'prop') prepareAnimations(processed);
       normalizeModel(processed, options.class);
       await files.writeFile(output, await io.writeBinary(processed));
       lodFiles[level] = outputName;

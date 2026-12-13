@@ -1,4 +1,4 @@
-export const ASSET_CLASSES = ['troop', 'hero', 'knight', 'golem', 'structure', 'keep'] as const;
+export const ASSET_CLASSES = ['troop', 'hero', 'knight', 'golem', 'structure', 'keep', 'prop'] as const;
 export type AssetClass = typeof ASSET_CLASSES[number];
 export type QualityTier = 'low' | 'medium' | 'high';
 export type LodLevel = 'lod0' | 'lod1' | 'lod2';
@@ -10,6 +10,7 @@ const LOD0_BUDGETS: Record<AssetClass, Record<QualityTier, number>> = {
   golem: { low: 5000, medium: 8000, high: 12000 },
   structure: { low: 2000, medium: 4000, high: 8000 },
   keep: { low: 4000, medium: 8000, high: 15000 },
+  prop: { low: 500, medium: 1000, high: 1500 },
 };
 
 const TIER_RATIOS: Record<QualityTier, [number, number]> = {
@@ -41,4 +42,9 @@ export function textureSizeBudget(tier: QualityTier): number {
 export function textureSizeForLod(tier: QualityTier, level: LodLevel): number {
   const divisor = level === 'lod0' ? 1 : level === 'lod1' ? 2 : 4;
   return Math.max(128, textureSizeBudget(tier) / divisor);
+}
+
+export function textureSizeForClassLod(assetClass: AssetClass, tier: QualityTier, level: LodLevel): number {
+  const characterEdge = textureSizeForLod(tier, level);
+  return assetClass === 'prop' ? Math.max(128, characterEdge / 2) : characterEdge;
 }

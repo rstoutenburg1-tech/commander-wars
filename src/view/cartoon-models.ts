@@ -7,7 +7,14 @@ import { unitDefinition, unitDefinitionWithFlag } from '../game/units';
 import { addKeepHeraldicBanner, addShieldEmblem, createHeraldicBanner } from './heraldic-textures';
 import { teamClothColor, teamHex } from './team-palette';
 import { WORLD_PALETTE as W } from './terrain-palette';
-import { pipelineAssetForKind, pipelineClipAliases, PIPELINE_LOD_DISTANCES, pipelineTeamMaskShaderSnippet } from './pipeline-assets';
+import {
+  pipelineAssetForKind,
+  pipelineAttachmentTransform,
+  pipelineClipAliases,
+  PIPELINE_LOD_DISTANCES,
+  pipelineTeamMaskShaderSnippet,
+  resolvePipelineAttachments,
+} from './pipeline-assets';
 
 export interface UnitRig {
   root: THREE.Group; body: THREE.Group; head: THREE.Group; leftArm: THREE.Group; rightArm: THREE.Group;
@@ -80,7 +87,7 @@ export function createAssetTroop(assets: RuntimeAssets | undefined, u: Unit): Un
   if (definition.model.type !== 'character') throw new Error(`Unit kind "${u.kind}" does not use a character model`);
   const pipelineAsset = assets && pipelineAssetForKind(u.kind, assets);
   if (pipelineAsset) {
-    const pipelineRig = createPipelineTroop(pipelineAsset, u, definition.model.scale ?? 1);
+    const pipelineRig = createPipelineTroop(pipelineAsset, u, definition.model.scale ?? 1, assets);
     if (pipelineRig) return pipelineRig;
   }
   const key = definition.model.asset;
@@ -116,7 +123,37 @@ export function createAssetTroop(assets: RuntimeAssets | undefined, u: Unit): Un
   return { root, body, head: new THREE.Group(), leftArm: new THREE.Group(), rightArm: new THREE.Group(), legs: [], mixer, actions };
 }
 
-function createPipelineTroop(asset: NonNullable<ReturnType<typeof pipelineAssetForKind>>, u: Unit, scale: number): UnitRig | undefined {
+export class PipelineBodyLod extends THREE.LOD {
+  private readonly proxies: THREE.Object3D[];
+  private readonly meshes: THREE.SkinnedMesh[];
+
+  constructor(meshes: readonly THREE.SkinnedMesh[]) {
+    super();
+    this.autoUpdate = true;
+    this.meshes = [...meshes];
+    this.proxies = meshes.map((mesh, index) => {
+      const proxy = new THREE.Object3D();
+      proxy.visible = index === 0;
+      mesh.visible = index === 0;
+      this.addLevel(proxy, PIPELINE_LOD_DISTANCES[index] ?? 0);
+      return proxy;
+    });
+  }
+
+  override update(camera: THREE.Camera): void {
+    super.update(camera);
+    for (let index = 0; index < this.meshes.length; index++) {
+      this.meshes[index].visible = this.proxies[index].visible;
+    }
+  }
+}
+
+function createPipelineTroop(
+  asset: NonNullable<ReturnType<typeof pipelineAssetForKind>>,
+  u: Unit,
+  scale: number,
+  assets?: Pick<RuntimeAssets, 'pipeline' | 'pipelineAttachments'>,
+): UnitRig | undefined {
   const lodRoots = asset.lods.map(source => cloneSkinned(source) as THREE.Group) as [THREE.Group, THREE.Group, THREE.Group];
   const meshes = lodRoots.map(root => {
     let found: THREE.SkinnedMesh | undefined;
@@ -124,12 +161,12 @@ function createPipelineTroop(asset: NonNullable<ReturnType<typeof pipelineAssetF
     return found;
   }) as [THREE.SkinnedMesh | undefined, THREE.SkinnedMesh | undefined, THREE.SkinnedMesh | undefined];
   if (meshes.some(mesh => !mesh)) return undefined;
-  const lod0Mesh = meshes[0]!;
+  const bodyMeshes = meshes as [THREE.SkinnedMesh, THREE.SkinnedMesh, THREE.SkinnedMesh];
   const bonesByName = new Map<string, THREE.Bone>();
   lodRoots[0].traverse(object => { if ((object as THREE.Bone).isBone) bonesByName.set(object.name, object as THREE.Bone); });
 
-  for (let index = 0; index < meshes.length; index++) {
-    const mesh = meshes[index]!;
+  for (let index = 0; index < bodyMeshes.length; index++) {
+    const mesh = bodyMeshes[index];
     if (index > 0) {
       const sharedBones = mesh.skeleton.bones.map(bone => bonesByName.get(bone.name));
       if (sharedBones.some(bone => !bone)) return undefined;
@@ -147,16 +184,58 @@ function createPipelineTroop(asset: NonNullable<ReturnType<typeof pipelineAssetF
     mesh.material = (isMaterialArray ? materials : materials[0]) as THREE.Material | THREE.Material[];
   }
 
-  const lod = new THREE.LOD();
-  lod.autoUpdate = true;
-  lodRoots.forEach((root, index) => lod.addLevel(root, PIPELINE_LOD_DISTANCES[index]));
+  const bodyLod = new PipelineBodyLod(bodyMeshes);
   const root = new THREE.Group();
-  root.add(lod);
+  root.add(bodyLod, ...lodRoots);
   root.scale.setScalar(scale);
   root.updateMatrixWorld(true);
   const bodyBounds = new THREE.Box3();
-  lod.traverse(object => { if (object instanceof THREE.SkinnedMesh) bodyBounds.union(new THREE.Box3().setFromObject(object)); });
+  for (const mesh of bodyMeshes) bodyBounds.union(new THREE.Box3().setFromObject(mesh));
   if (Number.isFinite(bodyBounds.min.y)) root.position.y -= bodyBounds.min.y;
+  root.updateMatrixWorld(true);
+
+  if (assets) {
+    const boneScale = new THREE.Vector3();
+    const rawSize = new THREE.Vector3();
+    const teamColor = teamClothColor(u.team);
+    for (const { attachment, prop } of resolvePipelineAttachments(asset.entity, assets)) {
+      const hasSkinnedProp = prop.lods.some(lodRoot => {
+        let found = false;
+        lodRoot.traverse(object => { if (object instanceof THREE.SkinnedMesh) found = true; });
+        return found;
+      });
+      if (hasSkinnedProp) continue;
+      const bone = bonesByName.get(THREE.PropertyBinding.sanitizeNodeName(attachment.bone)) ?? bonesByName.get(attachment.bone);
+      if (!bone) continue;
+      new THREE.Box3().setFromObject(prop.lods[0]).getSize(rawSize);
+      bone.getWorldScale(boneScale);
+      const boneWorldScale = (Math.abs(boneScale.x) + Math.abs(boneScale.y) + Math.abs(boneScale.z)) / 3;
+      const transform = pipelineAttachmentTransform(attachment, [rawSize.x, rawSize.y, rawSize.z], boneWorldScale);
+      if (!transform) continue;
+      const propLod = new THREE.LOD();
+      propLod.autoUpdate = true;
+      prop.lods.forEach((source, index) => {
+        const clone = source.clone(true);
+        clone.traverse(object => {
+          if (!(object instanceof THREE.Mesh)) return;
+          const original = object.material as THREE.Material | THREE.Material[];
+          const isMaterialArray = Array.isArray(original);
+          const materials = (isMaterialArray ? original : [original]).map(material => {
+            const owned = material.clone();
+            owned.userData.ownedRuntimeMaterial = true;
+            if (owned instanceof THREE.MeshStandardMaterial) addPipelineTeamMask(owned, prop.masks[index], teamColor);
+            return owned;
+          });
+          object.material = (isMaterialArray ? materials : materials[0]) as THREE.Material | THREE.Material[];
+        });
+        propLod.addLevel(clone, PIPELINE_LOD_DISTANCES[index]);
+      });
+      propLod.position.set(...transform.position);
+      propLod.rotation.set(...transform.rotationRad);
+      propLod.scale.setScalar(transform.scale);
+      bone.add(propLod);
+    }
+  }
 
   const mixer = new THREE.AnimationMixer(root);
   const actions = new Map(asset.animations.map(clip => [clip.name, mixer.clipAction(clip)]));
