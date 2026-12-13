@@ -71,6 +71,22 @@ function createBoneTexture(data: Float32Array, boneCount: number, capacity: numb
   return texture;
 }
 
+function createSkinnedGeometryView(source: THREE.BufferGeometry): THREE.BufferGeometry {
+  const view = new THREE.BufferGeometry();
+  view.setIndex(source.getIndex());
+  for (const [name, attribute] of Object.entries(source.attributes)) {
+    view.setAttribute(name, attribute);
+  }
+  for (const group of source.groups) {
+    view.addGroup(group.start, group.count, group.materialIndex);
+  }
+  view.setDrawRange(source.drawRange.start, source.drawRange.count);
+  if (source.boundingSphere) {
+    view.boundingSphere = source.boundingSphere.clone();
+  }
+  return view;
+}
+
 const SKINNED_HEADER_GLSL = `#ifndef USE_SKINNING
 attribute vec4 skinIndex;
 attribute vec4 skinWeight;
@@ -353,7 +369,7 @@ export class ProxyInstancer {
 
   private createSkinnedBatch(key: string, first: THREE.SkinnedMesh, boneCount: number): SkinnedBatch {
     const capacity = INITIAL_BATCH_CAPACITY;
-    const geometry = first.geometry;
+    const geometry = createSkinnedGeometryView(first.geometry);
     const boneData = new Float32Array(boneCount * 16 * capacity);
     const boneTexture = createBoneTexture(boneData, boneCount, capacity);
     const boneTextureUniform = { value: boneTexture };
@@ -556,12 +572,6 @@ export class ProxyInstancer {
         batch.boneTexture.dispose();
         batch.material.dispose();
         batch.depthMaterial.dispose();
-        if (batch.geometry.getAttribute('proxyTeamCloth') === batch.teamClothAttr) {
-          batch.geometry.deleteAttribute('proxyTeamCloth');
-        }
-        if (batch.geometry.getAttribute('proxyEmissive') === batch.emissiveAttr) {
-          batch.geometry.deleteAttribute('proxyEmissive');
-        }
       }
     }
     this.batches.clear();

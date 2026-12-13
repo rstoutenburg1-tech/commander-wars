@@ -647,7 +647,7 @@ export class Battlefield {
     const bar = new THREE.Group(); bar.userData.dynamic = true; bar.userData.pickable = false; bar.name = 'health_bar'; bar.position.y = Number.isFinite(modelBounds.max.y) ? modelBounds.max.y + 0.35 : 3;
     const width = modelSpec.healthBarWidth ?? 1.75;
     const back = new THREE.Mesh(this.art.box, this.art.basic('#2d3b42')); back.scale.set(width + 0.13, 0.27, 0.04); bar.add(back);
-    const fill = new THREE.Mesh(this.art.box, this.healthBarFillMaterial ?? this.art.basic('#ffffff'));
+    const fill = new THREE.Mesh(this.art.box, this.healthBarFillMaterial);
     fill.scale.set(width, 0.17, 0.05); fill.position.z = 0.035; fill.userData.width = width; fill.userData.proxyColor = new THREE.Color('#9bdc58'); bar.add(fill); root.add(bar);
     const label = undefined;
     let aura: THREE.Group | undefined, buffAuras: UnitView['buffAuras'];
@@ -664,10 +664,10 @@ export class Battlefield {
       });
     }
     applyHeightHaze(root);
-    this.proxies?.adopt(back);
-    this.proxies?.adopt(fill);
+    this.proxies.adopt(back);
+    this.proxies.adopt(fill);
     root.traverse(object => {
-      if (object instanceof THREE.Mesh && object.userData.instanceProxy === true) this.proxies?.adopt(object);
+      if (object instanceof THREE.Mesh && object.userData.instanceProxy === true) this.proxies.adopt(object);
     });
     this.scene.add(root); this.trackDrawCalls(root, modelSpec.type === 'character' ? 'units' : 'structures');
     const pickCandidates = collectMeshCandidates(root, []);

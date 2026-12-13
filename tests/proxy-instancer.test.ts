@@ -24,6 +24,11 @@ function assertMatrixClose(actual: THREE.Matrix4, expected: THREE.Matrix4, epsil
   }
 }
 
+function findSkinnedBatch(batches: THREE.InstancedMesh[], sourceGeometry: THREE.BufferGeometry): THREE.InstancedMesh | undefined {
+  const position = sourceGeometry.getAttribute('position');
+  return batches.find(b => b.geometry !== sourceGeometry && b.geometry.getAttribute('position') === position);
+}
+
 test('ProxyInstancer batches shared geometry+material, sets PROXY_LAYER, and copies world matrices', () => {
   const scene = new THREE.Scene();
   const createdBatches: THREE.InstancedMesh[] = [];
@@ -629,9 +634,9 @@ test('ProxyInstancer updates proxyLod before checking visibility for skinned mes
   scene.updateMatrixWorld(true);
   instancer.sync(camera);
 
-  const b0 = batches.find(b => b.geometry === geo0)!;
-  const b1 = batches.find(b => b.geometry === geo1)!;
-  const b2 = batches.find(b => b.geometry === geo2)!;
+  const b0 = findSkinnedBatch(batches, geo0)!;
+  const b1 = findSkinnedBatch(batches, geo1)!;
+  const b2 = findSkinnedBatch(batches, geo2)!;
   assert.equal(b0.count, 1);
   assert.equal(b1.count, 0);
   assert.equal(b2.count, 0);
@@ -774,7 +779,7 @@ test('ProxyInstancer patches skinned variant shader for team mask and plain mate
   scene.updateMatrixWorld(true);
   instancer.sync(camera);
 
-  const maskedBatch = batches.find(b => b.geometry === maskedGeo)!;
+  const maskedBatch = findSkinnedBatch(batches, maskedGeo)!;
   const maskedVariant = maskedBatch.material as THREE.MeshStandardMaterial;
   assert.match(maskedVariant.customProgramCacheKey(), /pipeline-team-mask-v1\|proxy-skinned-v1/);
 
@@ -786,7 +791,7 @@ test('ProxyInstancer patches skinned variant shader for team mask and plain mate
   assert.doesNotMatch(maskedShader.fragmentShader, /uniform vec3 uTeamCloth;/);
   assert.match(maskedShader.fragmentShader, /totalEmissiveRadiance \+= vProxyEmissive;/);
 
-  const plainBatch = batches.find(b => b.geometry === plainGeo)!;
+  const plainBatch = findSkinnedBatch(batches, plainGeo)!;
   const plainVariant = plainBatch.material as THREE.MeshStandardMaterial;
   assert.match(plainVariant.customProgramCacheKey(), /proxy-skinned-v1/);
 
@@ -861,7 +866,7 @@ test('ProxyInstancer setSkinnedShadows toggles existing, future, and grown skinn
   instancer.sync(camera);
 
   const rigidBatch = created.find(b => b.geometry === rigidMesh.geometry)!;
-  const skinnedBatchA = created.find(b => b.geometry === skinnedGeoA)!;
+  const skinnedBatchA = findSkinnedBatch(created, skinnedGeoA)!;
   assert.equal(rigidBatch.castShadow, false);
   assert.equal(rigidBatch.receiveShadow, false);
   assert.equal(skinnedBatchA.castShadow, false);
@@ -877,7 +882,7 @@ test('ProxyInstancer setSkinnedShadows toggles existing, future, and grown skinn
   const rigB = makeSkinnedRig(skinnedGeoB, new THREE.MeshStandardMaterial(), 2, 'horse|Horse');
   scene.add(rigB.root);
   instancer.adopt(rigB.mesh);
-  const skinnedBatchB = created.find(b => b.geometry === skinnedGeoB)!;
+  const skinnedBatchB = findSkinnedBatch(created, skinnedGeoB)!;
   assert.equal(skinnedBatchB.castShadow, true);
   assert.equal(skinnedBatchB.receiveShadow, true);
 
@@ -894,7 +899,9 @@ test('ProxyInstancer setSkinnedShadows toggles existing, future, and grown skinn
   instancer.sync(camera);
 
   assert.equal(oldDepthDisposed, true);
-  const grownSkinnedBatchA = created.filter(b => b.geometry === skinnedGeoA).at(-1)!;
+  const grownSkinnedBatchA = created.filter(
+    b => b.geometry !== skinnedGeoA && b.geometry.getAttribute('position') === skinnedGeoA.getAttribute('position'),
+  ).at(-1)!;
   assert.notEqual(grownSkinnedBatchA, skinnedBatchA);
   assert.equal(grownSkinnedBatchA.castShadow, true);
   assert.equal(grownSkinnedBatchA.receiveShadow, true);
@@ -916,6 +923,65 @@ test('ProxyInstancer setSkinnedShadows toggles existing, future, and grown skinn
   assert.equal(rigidBatch.receiveShadow, false);
 
   instancer.dispose();
+});
+
+test('ProxyInstancer skinned batches use an isolated BufferGeometry view and never mutate or dispose source geometry', () => {
+  const scene = new THREE.Scene();
+  const created: THREE.InstancedMesh[] = [];
+  const instancer = new ProxyInstancer(scene, { onBatchCreated: mesh => created.push(mesh) });
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 500);
+  camera.position.set(0, 0, 50);
+  camera.updateMatrixWorld(true);
+
+  const sourceGeo = makeSkinnedGeometry(2);
+  sourceGeo.addGroup(0, 6, 0);
+  sourceGeo.setDrawRange(0, 12);
+  sourceGeo.computeBoundingSphere();
+  let sourceDisposed = false;
+  sourceGeo.addEventListener('dispose', () => { sourceDisposed = true; });
+
+  for (let i = 0; i < 70; i++) {
+    const rig = makeSkinnedRig(sourceGeo, new THREE.MeshStandardMaterial(), 2, 'footman|lod0');
+    scene.add(rig.root);
+    instancer.adopt(rig.mesh);
+  }
+
+  assert.equal(sourceGeo.getAttribute('proxyTeamCloth'), undefined);
+  assert.equal(sourceGeo.getAttribute('proxyEmissive'), undefined);
+
+  const initialBatch = created[0];
+  const viewGeo = initialBatch.geometry;
+  assert.notEqual(viewGeo, sourceGeo);
+  assert.equal(viewGeo.getIndex(), sourceGeo.getIndex());
+  assert.equal(viewGeo.getAttribute('position'), sourceGeo.getAttribute('position'));
+  assert.equal(viewGeo.getAttribute('normal'), sourceGeo.getAttribute('normal'));
+  assert.equal(viewGeo.getAttribute('skinIndex'), sourceGeo.getAttribute('skinIndex'));
+  assert.equal(viewGeo.getAttribute('skinWeight'), sourceGeo.getAttribute('skinWeight'));
+  assert.deepEqual(viewGeo.groups, sourceGeo.groups);
+  assert.deepEqual(viewGeo.drawRange, sourceGeo.drawRange);
+  assert.ok(viewGeo.boundingSphere && sourceGeo.boundingSphere);
+  assert.equal(viewGeo.boundingSphere.radius, sourceGeo.boundingSphere.radius);
+  assert.ok(viewGeo.getAttribute('proxyTeamCloth'));
+  assert.ok(viewGeo.getAttribute('proxyEmissive'));
+
+  let viewDisposed = false;
+  viewGeo.addEventListener('dispose', () => { viewDisposed = true; });
+
+  scene.updateMatrixWorld(true);
+  instancer.sync(camera);
+
+  assert.equal(created.length, 2);
+  const grownBatch = created[1];
+  assert.notEqual(grownBatch.geometry, sourceGeo);
+  assert.equal(grownBatch.geometry.getAttribute('position'), sourceGeo.getAttribute('position'));
+  assert.equal(sourceGeo.getAttribute('proxyTeamCloth'), undefined);
+  assert.equal(sourceGeo.getAttribute('proxyEmissive'), undefined);
+
+  instancer.dispose();
+  assert.equal(sourceDisposed, false);
+  assert.equal(viewDisposed, false);
+  assert.equal(sourceGeo.getAttribute('proxyTeamCloth'), undefined);
+  assert.equal(sourceGeo.getAttribute('proxyEmissive'), undefined);
 });
 
 
