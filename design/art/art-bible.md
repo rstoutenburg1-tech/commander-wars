@@ -33,6 +33,7 @@ holding its placeholder is incomplete; a later run fills only those.
   - `blueprint_footman_sheet.jpg` (the footman)
 
   Builds are judged against them. They are direction only and never shipped as game assets (§9).
+- **Desktop presets (2026-12-13):** no Lumen on Medium or Low for now, far troops vertex-animated on Low and Medium, bloom on every preset (Section 8).
 
 ## 1. Visual Identity Statement
 
@@ -470,18 +471,18 @@ This section is written for the installed Unreal Engine 5 client (ADR 0003). It 
 
 ### Trade-offs (2026-12-11 decisions restated for desktop, 2026-12-13)
 
-Rows marked *Proposed* are new or changed because the browser limit behind the old decision is gone. They wait for the user's approval.
+Rows marked *Proposed* are new or changed because the browser limit behind the old decision is gone, and they wait for the user's approval. Rows marked *Approved 2026-12-13* were approved by the owner on that date.
 
 | Conflict | Ideal | Constrained | Decision |
 |---|---|---|---|
-| Several hundred animated characters vs 60 fps | Full blended animation for all | Instanced or vertex-animated crowds | **Full blended animation as widely as the budget allows** (every unit on Epic), with a reduced update rate at distance, as decided on 2026-12-11. *Proposed:* far troops are vertex-animated on Low and Medium. #107 chooses the final technique (spec #80). |
+| Several hundred animated characters vs 60 fps | Full blended animation for all | Instanced or vertex-animated crowds | **Full blended animation as widely as the budget allows** (every unit on Epic), with a reduced update rate at distance, as decided on 2026-12-11. *Approved 2026-12-13:* far troops are vertex-animated on Low and Medium. #107 chooses the final technique (spec #80). |
 | Bodies on the field vs memory and frame time | Persistent bodies | Static pose or decal | **The body fades into a ground decal** (Section 10 has the timing). Caps as in the effects table, oldest removed first. |
-| Ember and magic glow | HDR bloom on every preset | Painted emissive glow | *Proposed:* **bloom on every preset**, at low quality on Low. It was High only in the browser. |
+| Ember and magic glow | HDR bloom on every preset | Painted emissive glow | *Approved 2026-12-13:* **bloom on every preset**, at low quality on Low. It was High only in the browser. |
 | Scanned and painted detail vs VRAM and installed size | 4096 textures everywhere | The 6 GB card | The per-asset sizes and memory table above. |
 | Realistic proportions vs triangle budget | Full detail at every distance | The budgets above | LOD0 is for the zoom-in camera; default zoom draws LOD2. Section 5 already puts detail in textures. |
 | Smoke and height fog vs overdraw | Stacked soft cards, volumetric fog | Few large cards plus height fog | Particle and layer caps above; smoke is thinner on Low, and volumetric fog is High and Epic only. |
 | Unit shadows | All units cast shadows | Blob discs on Low | Shadow casters as in the table above. |
-| Lumen vs 60 fps on the minimum spec | Lumen on every preset | Sky light and ambient occlusion | *Proposed:* **no Lumen on Medium or Low.** *Risk:* Medium looks flatter in shade than High. #107 shows whether Lumen can move down. |
+| Lumen vs 60 fps on the minimum spec | Lumen on every preset | Sky light and ambient occlusion | *Approved 2026-12-13:* **no Lumen on Medium or Low.** *Risk:* Medium looks flatter in shade than High. #107 shows whether Lumen can move down. |
 | Dense forest vs frame time | Nanite foliage on every preset | LOD meshes and impostors | *Proposed:* as in the shadows table; #107 decides Medium. |
 
 ## 9. Reference Direction
