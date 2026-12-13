@@ -11,6 +11,8 @@ The existing runtime models and textures are from KayKit by Kay Lousberg and are
 
 The musket, selection indicators, UI labels, terrain floor, combat effects, and the A2 height haze and pooled smoke-card texture remain project-authored.
 
+- Project-authored blood and remains (B2): canvas-drawn blood stain texture, instanced pool/stain quads and spray droplets, and the corpse darkening shader (`src/view/ground-decals.ts`, `blood-spray.ts`, `corpse-materials.ts`).
+
 - A4 team palette and heraldry: original vector paths for the hawk, wolf, rampant lion, and stag, plus procedural canvas banner and shield textures.
 
 - Project-authored title dusk scene: procedural Three.js ridge, canvas-drawn banner and smoke textures, shader ember field, and `public/title/dusk-fallback.svg`.
@@ -20,6 +22,8 @@ The musket, selection indicators, UI labels, terrain floor, combat effects, and 
 - Quaternius LowPoly Animals by Quaternius — CC0 1.0, Horse.gltf, downloaded by hand on 2026-12-09 (quaternius.com).
 
 - Combat VFX instance geometry (rings, faceted sparks, bolt streaks, spent bolts, and smoke cards) is procedural Three.js geometry authored for this project; no external asset or licence applies.
+
+- Project-authored structure damage and collapse art (procedural ember/fire and dust instances, smoke cards, and persistent instanced rubble) is implemented in `src/view/structure-effects.ts`; no external asset or licence applies.
 
 Phase 4B presents the Iron Golem with the KayKit Knight runtime model; no external golem model is used.
 

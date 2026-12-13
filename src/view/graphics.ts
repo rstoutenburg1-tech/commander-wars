@@ -123,7 +123,6 @@ export function meleeAnimationTimeAt(elapsed: number, timing: MeleeAnimationTimi
 export const HIT_FEEDBACK_DURATION = 0.18;
 export const KNOCKBACK_DURATION = 0.2;
 export const KNOCKBACK_DISTANCE = 0.28;
-export const MAX_CORPSES = 24;
 export type Quality = 'low' | 'medium' | 'high';
 
 /** A caller-supplied session quality takes precedence over the saved HUD preference. */
@@ -157,11 +156,6 @@ export function deathPresentation(kind: string, hasCharacterDeath: boolean, hasH
   };
 }
 
-export function corpseOverflowCount(current: number, limit = MAX_CORPSES): number {
-  const count = Number.isFinite(current) ? Math.max(0, Math.floor(current)) : 0;
-  const cap = Number.isFinite(limit) ? Math.max(0, Math.floor(limit)) : 0;
-  return Math.max(0, count - cap);
-}
 
 export function animationClip(state: AnimationInput): string {
   if (state.dead) return 'Death_A';

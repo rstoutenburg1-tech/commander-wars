@@ -51,6 +51,7 @@ declare global {
       unitsOnScreenAverage: number; unitsOnScreenMaximum: number; unitsOnScreenAtEnd: number;
       drawCallsByPass: { scene: number; shadow: number; grade: number; bloomExtract: number; bloomBlurHorizontal: number; bloomBlurVertical: number; composite: number };
       drawCallsByCategory: { world: number; terrain: number; decor: number; units: number; structures: number; effects: number; other: number; unclassified: number; atmosphere: number };
+      remains: { corpses: number; stains: number; sprays: number };
     };
     __titleBackdropTest?: TitleBackdrop;
     __cw?: {
@@ -102,18 +103,24 @@ function fillBenchArmies(w: World) {
   }
 }
 
-function keepBenchArmiesInArena(w: World, actors: readonly { unit: Unit; spawn: Point }[]) {
+function keepBenchArmiesInArena(w: World, actors: { unit: Unit; spawn: Point }[]) {
   const liveIds = new Set(w.units.map(unit => unit.id));
-  for (const { unit, spawn: origin } of actors) {
+  for (const actor of actors) {
+    let unit = actor.unit;
+    const origin = actor.spawn;
     const outOfArena = Math.hypot(unit.x - w.map.boss.x, unit.z - w.map.boss.z) > 18;
     if (unit.hp > 0 && liveIds.has(unit.id) && !outOfArena) continue;
-    if (liveIds.has(unit.id)) w.units.splice(w.units.findIndex(candidate => candidate.id === unit.id), 1);
+    if (unit.hp <= 0 && isTroopDefinition(unit.kind)) {
+      // A fallen troop stays dead so the view shows its body; a fresh recruit replaces it.
+      unit = actor.unit = spawn(w, unit.team, unit.kind, { ...origin }, unit.regiment);
+      liveIds.add(unit.id);
+    } else if (liveIds.has(unit.id)) { w.units.splice(w.units.findIndex(candidate => candidate.id === unit.id), 1); liveIds.delete(unit.id); }
     unit.x = origin.x; unit.z = origin.z; unit.hp = unit.maxHp;
     unit.order = 'advance'; unit.goal = { x: w.map.boss.x, z: w.map.boss.z }; unit.tactical = true;
     unit.target = undefined; unit.autoTarget = undefined; unit.autoTargetAnchor = undefined; unit.reacquireAfter = undefined;
     unit.navigationStuck = undefined; unit.navigationRoute = undefined; unit.marchProgress = undefined; unit.movementGroup = undefined;
     unit.attackTimer = 0; unit.travel = 0;
-    w.units.push(unit); liveIds.add(unit.id);
+    if (!liveIds.has(unit.id)) { w.units.push(unit); liveIds.add(unit.id); }
   }
 }
 
@@ -253,6 +260,7 @@ async function startGame(w: World, client?: NetworkClient) {
           unitsOnScreenAverage: benchUnitsOnScreenSamples ? benchUnitsOnScreenTotal / benchUnitsOnScreenSamples : 0,
           unitsOnScreenMaximum: benchUnitsOnScreenMaximum, unitsOnScreenAtEnd: visibleCount,
           drawCallsByPass: view.drawCallsByPass, drawCallsByCategory: view.drawCallsByCategory,
+          remains: view.remainsCounts,
         };
         if (benchReadout) benchReadout.dataset.quality = benchQuality;
         if (benchReadout) benchReadout.textContent = `${benchQuality} · ${benchReadout.textContent}`;
