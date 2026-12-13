@@ -4,7 +4,7 @@ import type { MapDefinition } from '../game/maps';
 import { CartoonArt } from './cartoon-art';
 import { createAssetBuilding, createAssetGate, createAssetTroop, createBoss, createCavalry, poseCavalryRider, syncCavalryMount, type UnitRig } from './cartoon-models';
 import { type RuntimeAssets } from './asset-loader';
-import { advanceLargeBattleGrade, animationBlendDuration, type AnimationBlendState, animationClip, assetForKeep, assetForKind, assetForStructure, cameraPointInFrustum, corpseOverflowCount, deathPresentation, gradeState, HIT_FEEDBACK_DURATION, hitFlashIntensity, hitIsInsideFront90, HORSE_GAIT_HYSTERESIS, HORSE_GAIT_THRESHOLD, HORSE_MODEL_SCALE, horseAnimationClip, KNOCKBACK_DISTANCE, KNOCKBACK_DURATION, knockbackOffset, lateAfternoonKeyPosition, locomotionClipDuration, locomotionCyclePhaseRate, type LocomotionGait, locomotionReferenceSpeed, locomotionTimeScale, matchStartExposure, MAX_CORPSES, meleeAnimationTimeAt, meleeAnimationTiming, type MeleeAnimationTiming, meleeAttackTimeAt, QUALITY, selectLocomotionGait, shadowPolicyForQuality, type ShadowRole, smoothObservedSpeed } from './graphics';
+import { advanceLargeBattleGrade, animationBlendDuration, type AnimationBlendState, animationClip, assetForKeep, assetForKind, assetForStructure, cameraPointInFrustum, corpseOverflowCount, deathPresentation, gradeState, HIT_FEEDBACK_DURATION, hitFlashIntensity, hitIsInsideFront90, HORSE_GAIT_HYSTERESIS, HORSE_GAIT_THRESHOLD, HORSE_MODEL_SCALE, horseAnimationClip, KNOCKBACK_DISTANCE, KNOCKBACK_DURATION, knockbackOffset, lateAfternoonKeyPosition, locomotionClipDuration, locomotionCyclePhaseRate, type LocomotionGait, locomotionReferenceSpeed, locomotionTimeScale, matchStartExposure, MAX_CORPSES, meleeAnimationTimeAt, meleeAnimationTiming, type MeleeAnimationTiming, meleeAttackTimeAt, mixerStep, QUALITY, selectLocomotionGait, shadowPolicyForQuality, type ShadowRole, smoothObservedSpeed } from './graphics';
 import { BattleAtmosphere } from './battle-atmosphere';
 import { applyHeightHaze } from './height-haze';
 import { BattlefieldPostProcessing } from './post-processing';
@@ -710,9 +710,9 @@ export class Battlefield {
       }
       if (selectedClip === 'Running_A') rig.actions.get(selectedClip)?.setEffectiveTimeScale(locomotionTimeScale(v.smoothedSpeed, runReferenceSpeed));
       const interval = distance > 150 ? (1 / 60) / QUALITY[this.quality].distantAnimationRate : 1 / 60;
-      const lastMixer = v.root.userData.lastMixerUpdate ?? w.time;
-      const mixerDelta = clamp(w.time - lastMixer, 0, 0.1);
-      if (mixerDelta >= interval) { rig.mixer.update(mixerDelta); if (rig.rider) poseCavalryRider(rig.rider); v.root.userData.lastMixerUpdate = w.time; }
+      const step = mixerStep(v.root.userData.lastMixerUpdate, w.time, interval);
+      if (step.update) { rig.mixer.update(step.delta); if (rig.rider) poseCavalryRider(rig.rider); }
+      v.root.userData.lastMixerUpdate = step.stamp;
     }
     if (rig.horseMixer && rig.horseActions) {
       let horseAdvanced = false;
@@ -721,10 +721,10 @@ export class Battlefield {
         if (blendClip(rig.horseActions, rig.horseActiveClip, horseClip, animationBlendDuration(animationBlendState(rig.horseActiveClip ?? 'Idle'), animationBlendState(horseClip)), showcaseDead)) rig.horseActiveClip = horseClip;
       }
       if (horseClip === 'Walk' || horseClip === 'Gallop') rig.horseActions.get(horseClip)?.setEffectiveTimeScale(locomotionTimeScale(v.smoothedSpeed, locomotionReferenceSpeed('horse', horseClip, HORSE_MODEL_SCALE)));
-      const lastHorse = v.root.userData.lastHorseMixerUpdate ?? w.time;
-      const horseDelta = clamp(w.time - lastHorse, 0, 0.1);
       const horseInterval = distance > 150 ? (1 / 60) / QUALITY[this.quality].distantAnimationRate : 1 / 60;
-      if (horseDelta >= horseInterval) { rig.horseMixer.update(horseDelta); v.root.userData.lastHorseMixerUpdate = w.time; horseAdvanced = true; }
+      const horseStep = mixerStep(v.root.userData.lastHorseMixerUpdate, w.time, horseInterval);
+      if (horseStep.update) { rig.horseMixer.update(horseStep.delta); horseAdvanced = true; }
+      v.root.userData.lastHorseMixerUpdate = horseStep.stamp;
       if (horseAdvanced) syncCavalryMount(rig);
     }
     const strike = meleeTiming
