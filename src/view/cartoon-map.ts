@@ -1,10 +1,14 @@
 import * as THREE from 'three';
-import { TEAMS, projectSegment, walkableOnMap, distance, type Point } from '../game/core';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { TEAMS, projectSegment, walkableOnMap, distance, type Point, type Territory } from '../game/core';
 import type { MapDefinition } from '../game/maps';
 import { CartoonArt, PALETTE as C } from './cartoon-art';
 import type { RuntimeAssets } from './asset-loader';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import { createDetailTexture, createGroundMaterial, createWaterMaterial, planGroundSplat } from './terrain-ground';
+import { WORLD_GRADE_BALANCE, WORLD_PALETTE as W } from './terrain-palette';
 
+const WATER_HORIZON_MARGIN = 260;
 const noise = (i: number) => { const a = Math.sin(i * 127.1 + 311.7) * 43758.5453; return a - Math.floor(a); };
 
 function polygonGeometry(polygon: Point[]) {
@@ -14,8 +18,48 @@ function polygonGeometry(polygon: Point[]) {
   return new THREE.ShapeGeometry(shape);
 }
 
+interface GroundTopPlane { x: number; z: number; width: number; depth: number; y: number; rotation: number }
+
+function groundTopGeometry(planes: readonly GroundTopPlane[]) {
+  const parts = planes.map(({ x, z, width, depth, y, rotation }) => {
+    const geometry = new THREE.PlaneGeometry(width, depth, Math.max(1, Math.ceil(width / 8)), Math.max(1, Math.ceil(depth / 8)));
+    geometry.rotateX(-Math.PI / 2);
+    geometry.rotateY(rotation);
+    geometry.translate(x, y, z);
+    return geometry;
+  });
+  const merged = mergeGeometries(parts, false);
+  for (const part of parts) part.dispose();
+  if (!merged) throw new Error('Could not merge the Map ground tops');
+  merged.computeBoundingSphere();
+  return merged;
+}
+
+function waterSurfaceGeometry(half: number, ravines: readonly Point[][]) {
+  // Keep the existing half + 18 shader transition near the islands; the flat sea carries it into the haze.
+  const extent = half + WATER_HORIZON_MARGIN;
+  const parts: THREE.BufferGeometry[] = [new THREE.PlaneGeometry(extent * 2, extent * 2, 1, 1)];
+  parts[0].rotateX(-Math.PI / 2);
+  parts[0].translate(0, -2.235, 0);
+  for (const polygon of ravines) {
+    const geometry = polygonGeometry(polygon);
+    geometry.rotateX(-Math.PI / 2);
+    geometry.translate(0, 0.131, 0);
+    parts.push(geometry);
+  }
+  const merged = mergeGeometries(parts, false);
+  for (const part of parts) part.dispose();
+  if (!merged) throw new Error('Could not merge the Map water surface');
+  merged.computeBoundingSphere();
+  return merged;
+}
+
+export interface CartoonMapScene extends THREE.Group {
+  syncTerritoryBanners(territories: readonly Territory[]): void;
+}
+
 export function createCartoonMap(art: CartoonArt, mapDefinition: MapDefinition, assets?: RuntimeAssets) {
-  const root = new THREE.Group(), floor = art.group(root), decor = art.group(root), gltfDecor = new THREE.Group();
+  const root = new THREE.Group() as CartoonMapScene, floor = art.group(root), decor = art.group(root), gltfDecor = new THREE.Group();
   floor.userData.shadowGroup = 'ground';
   decor.userData.shadowGroup = 'environment';
   floor.userData.drawCallCategory = 'terrain';
@@ -23,27 +67,43 @@ export function createCartoonMap(art: CartoonArt, mapDefinition: MapDefinition, 
   decor.userData.decor = true;
   gltfDecor.userData.decor = true; gltfDecor.userData.shadowGroup = 'environment'; gltfDecor.userData.drawCallCategory = 'decor'; root.userData.gltfDecor = gltfDecor; root.add(gltfDecor);
   const { size, arena, lanes, merchant, boss } = mapDefinition;
-  art.shape(floor, art.box, '#418f96', [0, -2.75, 0], [size.half * 2 + 10, 1, size.half * 2 + 10]);
-  art.shape(floor, art.box, '#74bfc1', [0, -2.16, 0], [size.half * 2 + 10, 0.13, size.half * 2 + 10]);
-  const island = (x: number, z: number, sx: number, sz: number, color: string, rotation = 0, height = 0) => {
-    art.shape(floor, art.box, '#8b744f', [x, -1.3, z], [sx, 2.5, sz], [0, rotation, 0]);
-    art.shape(floor, art.box, '#bdd181', [x, -0.17, z], [sx, 0.45, sz], [0, rotation, 0]);
-    art.shape(floor, art.box, color, [x, height, z], [sx - 0.4, 0.2, sz - 0.4], [0, rotation, 0]);
+  // The water plane is added after the static terrain batch is baked.
+  art.shape(floor, art.box, W.water, [0, -2.75, 0], [size.half * 2 + WATER_HORIZON_MARGIN * 2, 1, size.half * 2 + WATER_HORIZON_MARGIN * 2]);
+  // A low silt shelf marks the square map edge against the darker water.
+  const edge = size.half + 1;
+  art.shape(floor, art.box, W.siltBank, [0, -2.1, -edge], [size.half * 2 + 4, 0.18, 1.8]);
+  art.shape(floor, art.box, W.siltBank, [0, -2.1, edge], [size.half * 2 + 4, 0.18, 1.8]);
+  art.shape(floor, art.box, W.siltBank, [-edge, -2.1, 0], [1.8, 0.18, size.half * 2 + 4]);
+  art.shape(floor, art.box, W.siltBank, [edge, -2.1, 0], [1.8, 0.18, size.half * 2 + 4]);
+  const groundTops: GroundTopPlane[] = [];
+  const island = (x: number, z: number, sx: number, sz: number, rotation = 0) => {
+    art.shape(floor, art.box, W.siltBank, [x, -2.1, z], [sx + 1.6, 0.18, sz + 1.6], [0, rotation, 0]);
+    art.shape(floor, art.box, W.darkOlive, [x, -1.3, z], [sx, 2.5, sz], [0, rotation, 0]);
+    art.shape(floor, art.box, W.mossOlive, [x, -0.17, z], [sx - 0.12, 0.45, sz - 0.12], [0, rotation, 0]);
   };
   for (const lane of lanes) {
     const x = (lane.from.x + lane.to.x) / 2, z = (lane.from.z + lane.to.z) / 2;
-    const length = Math.hypot(lane.from.x - lane.to.x, lane.from.z - lane.to.z), angle = Math.atan2(lane.from.x - lane.to.x, lane.from.z - lane.to.z);
-    island(x, z, lane.width, length + 3, '#91bf5c', angle);
-    art.shape(floor, art.box, '#cfbb86', [x, 0.14, z], [lane.width - 7, 0.08, length], [0, angle, 0]);
+    const length = Math.hypot(lane.from.x - lane.to.x, lane.from.z - lane.to.z), angle = Math.atan2(lane.to.x - lane.from.x, lane.to.z - lane.from.z);
+    island(x, z, lane.width, length + 3, angle);
+    // Stop the four raised lane tops before their shared arena junction; the lower arena top fills it.
+    const trim = Math.min(lane.width * 0.8, length * 0.2), topLength = length + 2.6 - trim;
+    const centerOffset = (trim + 1.3) / 2;
+    const directionX = (lane.to.x - lane.from.x) / length, directionZ = (lane.to.z - lane.from.z) / length;
+    groundTops.push({
+      x: x - directionX * centerOffset, z: z - directionZ * centerOffset,
+      width: lane.width - 0.4, depth: topLength, y: 0.101, rotation: angle,
+    });
   }
-  island(arena.x, arena.z, arena.half * 2, arena.half * 2, '#93bf60', 0, 0.02);
+  island(arena.x, arena.z, arena.half * 2, arena.half * 2);
+  groundTops.push({ x: arena.x, z: arena.z, width: arena.half * 2 - 0.4, depth: arena.half * 2 - 0.4, y: 0.121, rotation: 0 });
+  const territoryBannerTags: { site: number; tag: string }[] = [];
   mapDefinition.territories.forEach(({ base: b, site, wallSides, flagPositions }) => {
-    island(b.x, b.z, b.half * 2, b.half * 2, '#83b957', 0, 0.04);
-    art.shape(floor, art.box, '#a3c972', [b.x, 0.15, b.z], [b.half * 2 - 10, 0.1, b.half * 2 - 10]);
+    island(b.x, b.z, b.half * 2, b.half * 2);
+    groundTops.push({ x: b.x, z: b.z, width: b.half * 2 - 0.4, depth: b.half * 2 - 0.4, y: 0.141, rotation: 0 });
     // Interlocking pavers connect the production buildings without hiding the grass.
     for (let p = -b.half + 9; p <= b.half - 9; p += 3) {
-      art.block(floor, p % 2 ? '#d7c18b' : '#c6b07a', [b.x + p, 0.19, b.z], [2.7, 0.17, 3.5]);
-      art.block(floor, p % 2 ? '#d7c18b' : '#c6b07a', [b.x, 0.18, b.z + p], [3.5, 0.17, 2.7]);
+      art.block(floor, p % 2 ? W.ashStone : W.dryOchre, [b.x + p, 0.19, b.z], [2.7, 0.17, 3.5]);
+      art.block(floor, p % 2 ? W.ashStone : W.dryOchre, [b.x, 0.18, b.z + p], [3.5, 0.17, 2.7]);
     }
     const { x: dx, z: dz } = wallSides;
     for (let p = -b.half + 4; p <= b.half - 4; p += 5.5) {
@@ -57,18 +117,24 @@ export function createCartoonMap(art: CartoonArt, mapDefinition: MapDefinition, 
       if (Math.sign(x) === -dx && Math.sign(z) === -dz) continue;
       art.tree(decor, b.x + x, b.z + z, 0.64, site);
     }
-    for (const flag of flagPositions) art.flag(decor, TEAMS[site].color, flag.x, 0.2, flag.z, 3.8);
+    for (const [index, flag] of flagPositions.entries()) {
+      const tag = `territory-banner-${site}-${index}`;
+      territoryBannerTags.push({ site, tag });
+      art.block(decor, C.stoneShade, [flag.x, 0.57, flag.z], [1.9, 1.15, 1.9]);
+      art.shape(decor, art.cylinder, C.woodDark, [flag.x, 2.0, flag.z], [0.07, 2.65, 0.07]);
+      const banner = art.block(decor, W.neutralSteel, [flag.x + 0.46, 2.83, flag.z], [0.9, 0.58, 0.08]);
+      banner.userData.bakedColorTag = tag;
+    }
   });
-  for (const ravine of mapDefinition.ravines) art.shape(floor, polygonGeometry(ravine), '#408fb0', [0, 0.12, 0], [1, 1, 1], [-Math.PI / 2, 0, 0]);
-  for (const obstacle of mapDefinition.obstacles) art.shape(decor, polygonGeometry(obstacle), '#778274', [0, 0.22, 0], [1, 1, 1], [-Math.PI / 2, 0, 0]);
+  // Ravine polygons join the shared animated water geometry after the bake.
+  for (const obstacle of mapDefinition.obstacles) art.shape(decor, polygonGeometry(obstacle), W.darkOlive, [0, 0.22, 0], [1, 1, 1], [-Math.PI / 2, 0, 0]);
   const nearLane = (point: Point, margin: number) => lanes.some(lane => distance(point, projectSegment(point, lane.from, lane.to)) < margin);
   // Shallow cliff strata reveal why the four approaches are separated.
   for (let i = 0; i < 180; i++) {
     const x = -size.half + 3 + noise(i * 3) * (size.half * 2 - 6), z = -size.half + 3 + noise(i * 3 + 1) * (size.half * 2 - 6);
     if (walkableOnMap({ x, z }, mapDefinition)) continue;
     const nearLand = walkableOnMap({ x: x + 3, z }, mapDefinition) || walkableOnMap({ x: x - 3, z }, mapDefinition) || walkableOnMap({ x, z: z + 3 }, mapDefinition) || walkableOnMap({ x, z: z - 3 }, mapDefinition);
-    if (nearLand) art.shape(decor, art.rock, i % 3 ? '#8e9c8b' : '#b6b3a0', [x, -1.42, z], [1.4 + noise(i) * 1.2, 1.7, 1.5], [0, i, 0]);
-    else if (i % 8 === 0) art.shape(decor, art.disc, '#94cdcb', [x, -2.06, z], [1.9, 1.9, 1.9], [-Math.PI / 2, 0, 0]);
+    if (nearLand) art.shape(decor, art.rock, i % 3 ? W.stoneShade : W.darkOlive, [x, -1.42, z], [1.4 + noise(i) * 1.2, 1.7, 1.5], [0, i, 0]);
   }
   for (let i = 0; i < 56; i++) {
     const side = i % 4, a = arena.x - arena.half + 5 + noise(i * 5) * (arena.half * 2 - 10), az = arena.z - arena.half + 5 + noise(i * 5) * (arena.half * 2 - 10), b = arena.half - 4.5 + noise(i * 5 + 1) * 2.8;
@@ -76,43 +142,110 @@ export function createCartoonMap(art: CartoonArt, mapDefinition: MapDefinition, 
     // Keep entrances, the boss arena and the merchant completely legible.
     if (nearLane({ x, z }, mapDefinition.cartoon.nearLaneMargin) || Math.hypot(x - merchant.x, z - merchant.z) < merchant.radius + 4) continue;
     if (i % 3) art.tree(decor, x, z, 0.55 + noise(i + 3) * 0.3, i);
-    else art.rockAt(decor, x, z, 1.1 + noise(i + 3), '#a3ac95', i);
+    else art.rockAt(decor, x, z, 1.1 + noise(i + 3), W.ashStone, i);
   }
-  // Small tufts, flower patches and stones replace the old engineering grid.
+  // Low scrub and fieldstone keep wild ground textured without bright flowers.
   for (let i = 0; i < 125; i++) {
     const x = arena.x - arena.half + 3 + noise(i * 7) * (arena.half * 2 - 6), z = arena.z - arena.half + 3 + noise(i * 7 + 1) * (arena.half * 2 - 6);
     if (Math.hypot(x - boss.x, z - boss.z) < boss.radius + 2 || Math.hypot(x - merchant.x, z - merchant.z) < merchant.radius + 2 || nearLane({ x, z }, mapDefinition.cartoon.tuftLaneMargin)) continue;
-    if (i % 5 === 0) art.rockAt(decor, x, z, 0.4, '#c0bf9b', i);
+    if (i % 5 === 0) art.rockAt(decor, x, z, 0.4, W.stoneShade, i);
     else {
-      art.shape(decor, art.cone, i % 2 ? '#70a747' : '#add36e', [x, 0.34, z], [0.18, 0.63, 0.2], [0, i, 0.12]);
-      if (i % 3 === 0) art.shape(decor, art.ball, i % 2 ? '#ffd981' : '#e9a8b8', [x, 0.5, z], [0.13, 0.13, 0.13]);
+      art.shape(decor, art.cone, i % 2 ? W.scrubOlive : W.darkOlive, [x, 0.23, z], [0.18, 0.34, 0.2], [0, i, 0.12]);
+      if (i % 3 === 0) art.shape(decor, art.ball, W.wetLoam, [x, 0.35, z], [0.13, 0.09, 0.13]);
     }
   }
   if (assets?.nature.length) {
     mapDefinition.dressing.filter(({ x, z }) => !walkableOnMap({ x, z }, mapDefinition)).forEach(({ x, z }, i) => {
       const model = cloneSkinned(assets.nature[i % assets.nature.length]);
+      muteNature(model);
       model.position.set(x, -0.18, z); model.scale.setScalar(i % 3 === 0 ? 2.2 : 1.35); gltfDecor.add(model);
     });
   }
   createMerchant(art, decor, merchant);
   createArena(art, floor, decor, boss);
-  art.bake(floor); art.bake(decor); return root;
+  art.bake(floor, { world: true });
+  const splatPlan = planGroundSplat(mapDefinition);
+  const splatTexture = new THREE.DataTexture(splatPlan.data, splatPlan.resolution, splatPlan.resolution, THREE.RGBAFormat, THREE.UnsignedByteType);
+  splatTexture.magFilter = THREE.LinearFilter;
+  splatTexture.minFilter = THREE.LinearMipmapLinearFilter;
+  splatTexture.generateMipmaps = true;
+  splatTexture.colorSpace = THREE.NoColorSpace;
+  splatTexture.needsUpdate = true;
+  const detailTexture = createDetailTexture();
+  const groundMaterial = createGroundMaterial(splatTexture, detailTexture, size.half);
+  const groundMesh = new THREE.Mesh(groundTopGeometry(groundTops), groundMaterial);
+  groundMesh.name = 'terrain-ground-splat';
+  groundMesh.receiveShadow = true;
+  groundMesh.castShadow = false;
+  groundMesh.userData.ownedGeometry = true;
+  groundMesh.userData.drawCallCategory = 'terrain';
+  floor.add(groundMesh);
+
+  const waterMaterial = createWaterMaterial(detailTexture, size.half);
+  const waterMesh = new THREE.Mesh(waterSurfaceGeometry(size.half, mapDefinition.ravines), waterMaterial);
+  waterMesh.name = 'terrain-water-sheen';
+  waterMesh.castShadow = false;
+  waterMesh.userData.ownedGeometry = true;
+  waterMesh.userData.drawCallCategory = 'terrain';
+  waterMesh.onBeforeRender = () => {
+    (waterMaterial.userData.uTime as THREE.IUniform<number>).value = performance.now() * 0.001;
+  };
+  floor.add(waterMesh);
+
+  const bannerRanges = art.bake(decor, { world: true });
+  let ownershipSignature = '';
+  root.syncTerritoryBanners = (territories: readonly Territory[]) => {
+    const owners = new Map(territories.map(territory => [territory.site, territory.owner]));
+    const signature = territoryBannerTags.map(({ site }) => `${site}:${owners.get(site) ?? 'neutral'}`).join('|');
+    if (signature === ownershipSignature) return;
+    ownershipSignature = signature;
+    for (const { site, tag } of territoryBannerTags) {
+      const owner = owners.get(site);
+      const color = new THREE.Color(owner === null || owner === undefined ? W.neutralSteel : TEAMS[owner]?.color ?? W.neutralSteel);
+      color.r /= WORLD_GRADE_BALANCE[0];
+      color.g /= WORLD_GRADE_BALANCE[1];
+      color.b /= WORLD_GRADE_BALANCE[2];
+      for (const range of bannerRanges.get(tag) ?? []) {
+        const colors = range.mesh.geometry.getAttribute('color') as THREE.BufferAttribute;
+        for (let vertex = range.start; vertex < range.start + range.count; vertex++) colors.setXYZ(vertex, color.r, color.g, color.b);
+        colors.needsUpdate = true;
+      }
+    }
+  };
+  return root;
+}
+
+function muteNature(model: THREE.Object3D) {
+  model.traverse(object => {
+    if (!(object instanceof THREE.Mesh)) return;
+    const materials = Array.isArray(object.material) ? object.material : [object.material];
+    const muted = materials.map(material => {
+      const clone = material.clone();
+      // Tint the atlas without crushing its texture values into dark brown.
+      if ('color' in clone) (clone as THREE.MeshStandardMaterial).color.multiply(new THREE.Color('#BFC9AE'));
+      if ('roughness' in clone) (clone as THREE.MeshStandardMaterial).roughness = 0.95;
+      if ('metalness' in clone) (clone as THREE.MeshStandardMaterial).metalness = 0;
+      clone.userData.ownedRuntimeMaterial = true;
+      return clone;
+    });
+    object.material = Array.isArray(object.material) ? muted : muted[0];
+  });
 }
 
 function createMerchant(art: CartoonArt, root: THREE.Group, merchant: MapDefinition['merchant']) {
   const { x, z, radius } = merchant, g = art.group(root, x, 0, z);
-  art.shape(g, art.cylinder, '#d6bc86', [0, 0.15, 0], [radius, 0.22, radius]);
-  art.shape(g, art.ring, '#8bb77c', [0, 0.3, 0], [radius - 0.4, radius - 0.4, radius - 0.4], [-Math.PI / 2, 0, 0]);
+  art.shape(g, art.cylinder, W.fieldLoam, [0, 0.15, 0], [radius, 0.22, radius]);
+  art.shape(g, art.ring, W.mossOlive, [0, 0.3, 0], [radius - 0.4, radius - 0.4, radius - 0.4], [-Math.PI / 2, 0, 0]);
   art.block(g, C.woodDark, [0, 0.72, -1.5], [5.8, 1.1, 3.9]);
   for (const x of [-2.55, 2.55]) for (const z of [-3, 1.1]) art.shape(g, art.cylinder, C.wood, [x, 2.15, z], [0.17, 4.2, 0.17]);
   for (let i = 0; i < 7; i++) {
-    art.shape(g, art.roof, i % 2 ? '#f5d7a0' : '#b46bba', [i * 0.91 - 2.73, 4.5, -0.9], [0.94, 2.0, 4.85]);
-    art.block(g, i % 2 ? '#f5d7a0' : '#b46bba', [i * 0.91 - 2.73, 3.43, 1.55], [0.91, 0.49, 0.18]);
+    art.shape(g, art.roof, i % 2 ? W.dryOchre : W.bronze, [i * 0.91 - 2.73, 4.5, -0.9], [0.94, 2.0, 4.85]);
+    art.block(g, i % 2 ? W.dryOchre : W.bronze, [i * 0.91 - 2.73, 3.43, 1.55], [0.91, 0.49, 0.18]);
   }
-  art.block(g, '#d8944e', [0, 1.15, 1.85], [5.8, 0.72, 1.5]);
-  art.block(g, '#f0c477', [0, 1.55, 1.85], [6.15, 0.16, 1.75]);
+  art.block(g, W.wetLoam, [0, 1.15, 1.85], [5.8, 0.72, 1.5]);
+  art.block(g, W.ashStone, [0, 1.55, 1.85], [6.15, 0.16, 1.75]);
   for (const i of [-1, 0, 1]) {
-    art.shape(g, art.ball, ['#df76d6', '#8de1e8', '#a0e478'][i + 1], [i * 0.77 - 0.8, 1.93, 1.65], [0.24, 0.33, 0.24]);
+    art.shape(g, art.ball, [W.stoneShade, W.bronze, W.shallowWater][i + 1], [i * 0.77 - 0.8, 1.93, 1.65], [0.24, 0.33, 0.24]);
     art.shape(g, art.cylinder, C.gold, [i * 0.77 - 0.8, 2.21, 1.65], [0.1, 0.15, 0.1]);
   }
   art.block(g, C.woodDark, [1.72, 1.87, 1.8], [1.42, 0.66, 0.83]);
@@ -120,37 +253,41 @@ function createMerchant(art: CartoonArt, root: THREE.Group, merchant: MapDefinit
   art.block(g, C.gold, [1.72, 1.92, 2.29], [0.27, 0.3, 0.14]);
   for (const x of [-4.1, 4.2]) {
     art.block(g, C.wood, [x, 0.68, -0.2], [1.62, 1.35, 1.49]);
-    for (const sign of [-1, 1]) art.block(g, '#d59d61', [x, 0.68, 0.62], [1.52, 0.13, 0.1], [0, 0, sign * 0.62]);
+    for (const sign of [-1, 1]) art.block(g, W.dryOchre, [x, 0.68, 0.62], [1.52, 0.13, 0.1], [0, 0, sign * 0.62]);
     art.shape(g, art.cylinder, C.woodDark, [x, 0.79, 2.3], [0.7, 1.5, 0.7]);
     for (const y of [0.3, 1.2]) art.shape(g, art.ring, C.iron, [x, y, 2.3], [0.71, 0.71, 0.71], [-Math.PI / 2, 0, 0]);
   }
   // The shopkeeper is deliberately a friendly, easily recognized miniature.
-  art.block(g, '#73478c', [0, 2.0, -0.1], [0.82, 1, 0.7]);
+  art.block(g, W.darkOlive, [0, 2.0, -0.1], [0.82, 1, 0.7]);
   art.shape(g, art.ball, C.skin, [0, 2.88, -0.1], [0.46, 0.48, 0.4]);
-  art.shape(g, art.cone, '#8259a4', [0, 3.5, -0.1], [0.65, 0.83, 0.58]);
-  art.block(g, '#fff0d1', [0, 2.59, 0.22], [0.39, 0.48, 0.12]);
+  art.shape(g, art.cone, W.stoneShade, [0, 3.5, -0.1], [0.65, 0.83, 0.58]);
+  art.block(g, W.bone, [0, 2.59, 0.22], [0.39, 0.48, 0.12]);
   for (const x of [-0.18, 0.18]) art.block(g, C.ink, [x, 2.96, 0.26], [0.06, 0.08, 0.04]);
-  art.flag(g, '#b46bba', -5.35, 0.2, -3, 4.3);
+  art.flag(g, W.neutralSteel, -5.35, 0.2, -3, 4.3);
 }
 
 function createArena(art: CartoonArt, floor: THREE.Group, decor: THREE.Group, boss: MapDefinition['boss']) {
   const { x, z, radius } = boss;
-  art.shape(floor, art.cylinder, '#bfae88', [x, 0.12, z], [radius, 0.19, radius]);
-  art.shape(floor, art.cylinder, '#d8c493', [x, 0.24, z], [radius - 1.5, 0.09, radius - 1.5]);
-  const rune = art.shape(floor, art.ring, '#e7cf91', [x, 0.31, z], [radius * 0.61, radius * 0.61, radius * 0.61], [-Math.PI / 2, 0, 0]);
-  rune.material = art.basic('#ba9869');
+  art.shape(floor, art.cylinder, W.ashStone, [x, 0.12, z], [radius, 0.19, radius]);
+  art.shape(floor, art.cylinder, W.dryOchre, [x, 0.24, z], [radius - 1.5, 0.09, radius - 1.5]);
+  art.shape(floor, art.ring, W.bronze, [x, 0.31, z], [radius * 0.61, radius * 0.61, radius * 0.61], [-Math.PI / 2, 0, 0]);
+  const dome = new THREE.SphereGeometry(1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2);
   for (let i = 0; i < 32; i++) {
     const angle = i / 32 * Math.PI * 2, px = x + Math.sin(angle) * (radius - 0.6), pz = z + Math.cos(angle) * (radius - 0.6);
-    art.block(decor, i % 2 ? '#96a3a1' : '#b4bcad', [px, 0.39, pz], [2.7, 0.52, 1.3], [0, angle, 0]);
+    art.block(decor, i % 2 ? W.stoneShade : W.ashStone, [px, 0.39, pz], [2.7, 0.52, 1.3], [0, angle, 0]);
   }
   for (let i = 0; i < 4; i++) {
     const angle = Math.PI / 4 + i * Math.PI / 2, px = x + Math.sin(angle) * (radius + 1), pz = z + Math.cos(angle) * (radius + 1);
-    art.block(decor, '#778c93', [px, 1.05, pz], [1.8, 2.1, 1.8]);
-    art.block(decor, '#b9c5b3', [px, 2.24, pz], [2.3, 0.45, 2.3]);
-    art.shape(decor, art.rock, '#ffa35b', [px, 2.97, pz], [0.67, 0.88, 0.67], [0, angle, 0]);
+    art.block(decor, W.stoneShade, [px, 1.05, pz], [1.8, 2.1, 1.8]);
+    art.block(decor, W.dryOchre, [px, 2.24, pz], [2.3, 0.45, 2.3]);
+    art.shape(decor, dome, W.bronze, [px, 2.45, pz], [1.36, 1.18, 1.36]);
+    for (let rib = 0; rib < 4; rib++) {
+      const ribAngle = angle + rib * Math.PI / 2;
+      art.block(decor, W.darkTimber, [px + Math.sin(ribAngle) * 0.74, 2.96, pz + Math.cos(ribAngle) * 0.74], [0.11, 0.98, 0.14], [0, ribAngle, 0]);
+    }
   }
   for (let i = 0; i < 8; i++) {
     const angle = i / 8 * Math.PI * 2, px = x + Math.sin(angle) * 6.8, pz = z + Math.cos(angle) * 6.8;
-    art.block(floor, '#baa375', [px, 0.3, pz], [1.25, 0.035, 2.3], [0, angle, 0]);
+    art.block(floor, W.roadEdge, [px, 0.3, pz], [1.25, 0.035, 2.3], [0, angle, 0]);
   }
 }

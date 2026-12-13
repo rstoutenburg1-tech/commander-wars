@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { TEAMS, clamp, type Effect, type Point, type Unit, type World, type Structure, type Gate } from '../game/core';
+import { TEAMS, clamp, walkableOnMap, type Effect, type Point, type Unit, type World, type Structure, type Gate } from '../game/core';
 import type { MapDefinition } from '../game/maps';
 import { CartoonArt } from './cartoon-art';
 import { createAssetBuilding, createAssetGate, createAssetTroop, createBoss, createCavalry, poseCavalryRider, syncCavalryMount, type UnitRig } from './cartoon-models';
@@ -8,7 +8,8 @@ import { advanceLargeBattleGrade, animationBlendDuration, type AnimationBlendSta
 import { BattleAtmosphere } from './battle-atmosphere';
 import { applyHeightHaze } from './height-haze';
 import { BattlefieldPostProcessing } from './post-processing';
-import { createCartoonMap } from './cartoon-map';
+import { createCartoonMap, type CartoonMapScene } from './cartoon-map';
+import { battleScarCap, capBattleScars, WORLD_PALETTE as W, type ScarQuality } from './terrain-palette';
 import { CartoonEffects, type EffectView } from './cartoon-effects';
 import { freezeStaticObject } from './static-scene';
 import { setOrderTargetFlash, setSelectionLift } from './selection-material';
@@ -28,6 +29,7 @@ interface UnitView {
 type DrawCallCategory = 'world' | 'terrain' | 'decor' | 'units' | 'structures' | 'effects' | 'other';
 type DrawCallCategoryCounts = Record<DrawCallCategory, number> & { unclassified: number };
 const TEAM_DISC_CAPACITY = 256;
+interface BattleScarMark { x: number; z: number; radius: number; rotation: number; color: string }
 interface StructureView { root: THREE.Group; model: THREE.Group; pickCandidates: THREE.Mesh[]; ring: THREE.Mesh; level: number; team: number; label: THREE.Sprite }
 interface DeathView { root: THREE.Group; rootY: number; until: number; fadeStart: number; start: number; lastMixerUpdate: number; ring: THREE.Material; fill: THREE.Material; aura: THREE.Material[]; fadeMaterials: THREE.Material[]; mixer?: THREE.AnimationMixer; horseMixer?: THREE.AnimationMixer; toppleBoss: boolean }
 type AuraEmblemStyle = AuraRingData['emblem']['style'];
@@ -165,9 +167,19 @@ export class Battlefield {
   private teamDiscDummy = new THREE.Object3D();
   private teamDiscColor = new THREE.Color();
   private inverseRotation = new THREE.Quaternion();
+  private battleScars: BattleScarMark[] = [];
+  private scarSerial = 0;
+  private battleScarsDirty = false;
+  private scarDummy = new THREE.Object3D();
+  private scarPool = new THREE.InstancedMesh(
+    new THREE.CircleGeometry(1, 12),
+    new THREE.MeshBasicMaterial({ color: '#ffffff', vertexColors: true, transparent: true, opacity: 0.58, depthWrite: false, side: THREE.DoubleSide }),
+    battleScarCap('high'),
+  );
   private quality: Quality = 'medium';
   private decorFrame = 0;
   private gltfDecor?: THREE.Group;
+  private mapVisual?: CartoonMapScene;
   private showcase = false;
   private viewport = { left: 0, top: 0, right: 0, bottom: 0, width: 1, height: 1 };
   private frustum = new THREE.Frustum();
@@ -200,6 +212,11 @@ export class Battlefield {
     this.teamDiscPool.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.scene.add(this.teamDiscPool);
     this.trackDrawCalls(this.teamDiscPool, 'units');
+    this.scarPool.name = 'pooled_battle_scars'; this.scarPool.count = 0; this.scarPool.frustumCulled = false;
+    this.scarPool.castShadow = false; this.scarPool.receiveShadow = false;
+    this.scarPool.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.scarPool.userData.drawCallCategory = 'terrain';
+    this.scene.add(this.scarPool); this.trackDrawCalls(this.scarPool, 'terrain');
     this.postProcessing = new BattlefieldPostProcessing(this.renderer, this.scene, this.camera);
     this.atmosphere = new BattleAtmosphere(this.scene, this.mapDefinition);
     for (const mesh of this.effectArt.batchMeshes) this.trackDrawCalls(mesh, 'effects');
@@ -214,7 +231,7 @@ export class Battlefield {
       this.damageNumberElements.push(element); this.damageNumberLayer.append(element);
     }
     container.append(this.damageNumberLayer);
-    const map = createCartoonMap(this.art, this.mapDefinition, this.assets); this.gltfDecor = map.userData.gltfDecor; this.scene.add(map); this.trackDrawCalls(map, 'world'); applyHeightHaze(map); this.freezeStatic(map);
+    const map = createCartoonMap(this.art, this.mapDefinition, this.assets); this.mapVisual = map; this.gltfDecor = map.userData.gltfDecor; this.scene.add(map); this.trackDrawCalls(map, 'world'); applyHeightHaze(map); this.freezeStatic(map);
     this.label('TRADER’S HAVEN', this.mapDefinition.labels.merchant.x, this.mapDefinition.labels.merchant.z, 1, 12);
     this.label('IRON GOLEM ARENA', this.mapDefinition.labels.boss.x, this.mapDefinition.labels.boss.z, 0.8, 14);
     this.mapDefinition.labels.villages.forEach((position, i) => this.label(`${TEAMS[i].name.toUpperCase()} VILLAGE`, position.x, position.z, 0.7, 12, TEAMS[i].color));
@@ -296,6 +313,7 @@ export class Battlefield {
     this.quality = quality;
     const settings = QUALITY[quality];
     this.effectArt.setQuality(quality);
+    this.trimBattleScars(quality);
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, settings.pixelRatio));
     this.postProcessing.setQuality(quality);
     this.atmosphere.setQuality(quality);
@@ -764,12 +782,42 @@ export class Battlefield {
       v.root.position.z = u.z + v.knockbackZ * displacement;
     }
   }
+  private addBattleScar(effect: Effect) {
+    if (effect.kind !== 'impact' && effect.kind !== 'melee' && effect.kind !== 'charge' && effect.kind !== 'boss-smash') return;
+    if (!walkableOnMap({ x: effect.x, z: effect.z }, this.mapDefinition)) return;
+    const serial = this.scarSerial++;
+    const radius = effect.kind === 'boss-smash' ? 3.4 : effect.kind === 'charge' ? 1.8 : 1.15;
+    this.battleScars = capBattleScars([...this.battleScars, {
+      x: effect.x, z: effect.z, radius, rotation: serial * 1.73,
+      color: effect.kind === 'boss-smash' ? W.wetLoam : W.roadRut,
+    }], this.quality);
+    this.battleScarsDirty = true;
+  }
+  private trimBattleScars(quality: ScarQuality) {
+    this.battleScars = capBattleScars(this.battleScars, quality);
+    this.syncBattleScarInstances();
+  }
+  private syncBattleScarInstances() {
+    this.scarPool.count = this.battleScars.length;
+    this.battleScars.forEach((scar, index) => {
+      this.scarDummy.position.set(scar.x, 0.29, scar.z);
+      this.scarDummy.rotation.set(-Math.PI / 2, 0, scar.rotation);
+      this.scarDummy.scale.set(scar.radius, scar.radius * 0.68, 1);
+      this.scarDummy.updateMatrix();
+      this.scarPool.setMatrixAt(index, this.scarDummy.matrix);
+      this.scarPool.setColorAt(index, new THREE.Color(scar.color));
+    });
+    this.scarPool.instanceMatrix.needsUpdate = true;
+    if (this.scarPool.instanceColor) this.scarPool.instanceColor.needsUpdate = true;
+    this.battleScarsDirty = false;
+  }
   render(w: World, selected: ReadonlySet<number>, cursorTarget?: number, selectedTerritorySite?: number | null) {
     if (this.disposed) return;
     const presentationNow = performance.now() / 1000;
     const presentationDelta = clamp(presentationNow - this.lastPresentationTime, 0, 0.1);
     this.lastPresentationTime = presentationNow;
     this.presentationSeconds += presentationDelta;
+    this.mapVisual?.syncTerritoryBanners(w.territories);
     this.camera.updateMatrixWorld();
     this.frustumMatrix.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse); this.frustum.setFromProjectionMatrix(this.frustumMatrix);
     const damageNow = performance.now() / 1000;
@@ -906,6 +954,7 @@ export class Battlefield {
     for (const e of w.effects) {
       let v = this.effects.get(e);
       if (!v) {
+        this.addBattleScar(e);
         v = this.effectArt.create(e, w); this.effects.set(e, v);
         if (e.source !== undefined && e.kind !== 'impact') {
           const source = this.views.get(e.source);
@@ -923,6 +972,7 @@ export class Battlefield {
       }
     }
     this.effectArt.update(this.effects, w, this.camera);
+    if (this.battleScarsDirty) this.syncBattleScarInstances();
     this.syncOrderMarkers();
     this.renderDamageNumbers();
     for (const category of Object.keys(this.sceneDrawCallCounts) as DrawCallCategory[]) {
