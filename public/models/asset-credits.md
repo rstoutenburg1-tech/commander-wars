@@ -24,3 +24,4 @@ The musket, selection indicators, UI labels, terrain floor, combat effects, and 
 Phase 4B presents the Iron Golem with the KayKit Knight runtime model; no external golem model is used.
 
 - Footman arming sword and round shield: generated for this project from a Google Gemini armoury sheet with Tripo AI image-to-model, then processed with glTF-Transform and Blender; project-owned output.
+- Crossbowman, musketeer, warlord hero and knight rider, with their crossbow, musket, great axe and greatsword: generated for this project from Google Gemini turnaround and armoury sheets with Tripo AI (multiview or image-to-model, auto-rig, animation presets), then processed with glTF-Transform and Blender; project-owned output.

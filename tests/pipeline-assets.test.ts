@@ -8,23 +8,59 @@ import {
   PIPELINE_ASSET_FOR_KIND,
   PIPELINE_LOD_DISTANCES,
   parsePipelineAttachments,
+  parsePipelineClipTimings,
   pipelineAssetForKind,
   pipelineAttachmentTransform,
   pipelineClipAliases,
   pipelineLodIndex,
   pipelineTeamMaskShaderSnippet,
   resolvePipelineAttachments,
+  retimePipelineClip,
+  trimAnimationClip,
+  warpAnimationClip,
 } from '../src/view/pipeline-assets.ts';
 import type { PipelineAsset, RuntimeAssets } from '../src/view/asset-loader.ts';
-import { PipelineBodyLod, createAssetTroop } from '../src/view/cartoon-models.ts';
+import {
+  PIPELINE_RIDER_OFFSET,
+  PIPELINE_RIDER_POSE,
+  PipelineBodyLod,
+  createAssetTroop,
+  createCavalry,
+  poseCavalryRider,
+} from '../src/view/cartoon-models.ts';
+import { meleeAnimationTiming } from '../src/view/graphics.ts';
 
 test('only configured kinds resolve pipeline assets and missing assets fall back', () => {
-  assert.deepEqual(PIPELINE_ASSET_FOR_KIND, { footman: 'footman' });
-  const asset = { entity: 'footman' } as PipelineAsset;
-  const assets = { pipeline: { footman: asset } } as Pick<RuntimeAssets, 'pipeline'>;
-  assert.equal(pipelineAssetForKind('footman', assets), asset);
-  assert.equal(pipelineAssetForKind('archer', assets), undefined);
+  assert.deepEqual(PIPELINE_ASSET_FOR_KIND, {
+    footman: 'footman',
+    archer: 'crossbowman',
+    musketeer: 'musketeer',
+    hero: 'warlord',
+    knight: 'knight_rider',
+  });
+  const footmanAsset = { entity: 'footman' } as PipelineAsset;
+  const crossbowmanAsset = { entity: 'crossbowman' } as PipelineAsset;
+  const musketeerAsset = { entity: 'musketeer' } as PipelineAsset;
+  const warlordAsset = { entity: 'warlord' } as PipelineAsset;
+  const knightRiderAsset = { entity: 'knight_rider' } as PipelineAsset;
+  const assets = {
+    pipeline: {
+      footman: footmanAsset,
+      crossbowman: crossbowmanAsset,
+      musketeer: musketeerAsset,
+      warlord: warlordAsset,
+      knight_rider: knightRiderAsset,
+    },
+  } as Pick<RuntimeAssets, 'pipeline'>;
+  assert.equal(pipelineAssetForKind('footman', assets), footmanAsset);
+  assert.equal(pipelineAssetForKind('archer', assets), crossbowmanAsset);
+  assert.equal(pipelineAssetForKind('musketeer', assets), musketeerAsset);
+  assert.equal(pipelineAssetForKind('hero', assets), warlordAsset);
+  assert.equal(pipelineAssetForKind('knight', assets), knightRiderAsset);
+  assert.equal(pipelineAssetForKind('boss', assets), undefined);
   assert.equal(pipelineAssetForKind('footman', { pipeline: {} }), undefined);
+  assert.equal(pipelineAssetForKind('archer', { pipeline: {} }), undefined);
+  assert.equal(pipelineAssetForKind('knight', { pipeline: {} }), undefined);
 });
 
 test('runtime assets without a pipeline field resolve to undefined', () => {
@@ -302,3 +338,321 @@ test('createAssetTroop attaches prop LODs to sanitized bones with scaled offsets
     }
   }
 });
+
+test('parsePipelineClipTimings validates schema and rejects malformed entries without throwing', () => {
+  assert.deepEqual(parsePipelineClipTimings(null), {});
+  assert.deepEqual(parsePipelineClipTimings('bad'), {});
+  assert.deepEqual(parsePipelineClipTimings({ version: 2, clips: {} }), {});
+  assert.deepEqual(parsePipelineClipTimings({ version: 1, clips: [] }), {});
+
+  const parsed = parsePipelineClipTimings({
+    version: 1,
+    clips: {
+      footman: {
+        '1H_Melee_Attack_Chop': { start: 0.75, contact: 2.125, end: 3.5 },
+        bad_negative_start: { start: -0.1, end: 1.0 },
+        bad_end_le_start: { start: 1.5, end: 1.5 },
+        bad_end_lt_start: { start: 2.0, end: 1.0 },
+        bad_nan: { start: 0, end: NaN },
+        bad_contact_at_start: { start: 0.5, contact: 0.5, end: 2.0 },
+        bad_contact_at_end: { start: 0.5, contact: 2.0, end: 2.0 },
+        bad_contact_outside: { start: 0.5, contact: 2.5, end: 2.0 },
+        bad_contact_type: { start: 0.5, contact: null, end: 2.0 },
+        '   ': { start: 0, end: 1 },
+        not_an_object: 'nope',
+      },
+      crossbowman: {
+        '1H_Ranged_Shoot': { start: 0, end: 1.6 },
+      },
+      '../bad': {
+        Idle: { start: 0, end: 1 },
+      },
+      empty_entity: [],
+    },
+  });
+
+  assert.deepEqual(parsed, {
+    footman: {
+      '1H_Melee_Attack_Chop': { start: 0.75, contact: 2.125, end: 3.5 },
+    },
+    crossbowman: {
+      '1H_Ranged_Shoot': { start: 0, end: 1.6 },
+    },
+  });
+});
+
+test('committed public/models/pipeline/clip-timing.json parses cleanly', () => {
+  const raw = JSON.parse(readFileSync(path.resolve('public', 'models', 'pipeline', 'clip-timing.json'), 'utf8'));
+  const parsed = parsePipelineClipTimings(raw);
+  assert.deepEqual(parsed.footman?.['1H_Melee_Attack_Chop'], { start: 0.75, contact: 2.125, end: 3.5 });
+  assert.deepEqual(parsed.warlord?.['1H_Melee_Attack_Chop'], { start: 0.75, contact: 2.125, end: 3.5 });
+  assert.deepEqual(parsed.knight_rider?.['1H_Melee_Attack_Chop'], { start: 0.75, contact: 2.125, end: 3.5 });
+  assert.deepEqual(parsed.crossbowman?.['1H_Ranged_Shoot'], { start: 0, end: 1.6 });
+  assert.deepEqual(parsed.musketeer?.['1H_Ranged_Shoot'], { start: 0, end: 1.6 });
+});
+
+test('trimAnimationClip drops outside keys, interpolates boundary poses, and shifts start to 0', () => {
+  const q0 = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0);
+  const q1 = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
+  const q2 = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
+  const posTrack = new THREE.VectorKeyframeTrack(
+    'bone.position',
+    [0, 1, 2, 3],
+    [0, 0, 0, 10, 0, 0, 20, 0, 0, 30, 0, 0],
+  );
+  const rotTrack = new THREE.QuaternionKeyframeTrack(
+    'bone.quaternion',
+    [0, 1, 2],
+    [q0.x, q0.y, q0.z, q0.w, q1.x, q1.y, q1.z, q1.w, q2.x, q2.y, q2.z, q2.w],
+  );
+  const clip = new THREE.AnimationClip('TestAttack', 3, [posTrack, rotTrack]);
+
+  const trimmed = trimAnimationClip(clip, 0.5, 2.5);
+  assert.equal(trimmed.name, 'TestAttack');
+  assert.ok(Math.abs(trimmed.duration - 2.0) < 1e-6);
+
+  const trimmedPos = trimmed.tracks[0];
+  assert.deepEqual(Array.from(trimmedPos.times), [0, 0.5, 1.5, 2.0]);
+  assert.deepEqual(Array.from(trimmedPos.values), [
+    5, 0, 0,
+    10, 0, 0,
+    20, 0, 0,
+    25, 0, 0,
+  ]);
+
+  const trimmedRot = trimmed.tracks[1];
+  assert.deepEqual(Array.from(trimmedRot.times), [0, 0.5, 1.5, 2.0]);
+  const expectedStartQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 4);
+  const actualStartQ = new THREE.Quaternion(
+    trimmedRot.values[0],
+    trimmedRot.values[1],
+    trimmedRot.values[2],
+    trimmedRot.values[3],
+  );
+  assert.ok(Math.abs(actualStartQ.dot(expectedStartQ)) > 0.99999);
+  const actualEndQ = new THREE.Quaternion(
+    trimmedRot.values[12],
+    trimmedRot.values[13],
+    trimmedRot.values[14],
+    trimmedRot.values[15],
+  );
+  assert.ok(Math.abs(actualEndQ.dot(q2)) > 0.99999);
+
+  // Source clip remains unmutated.
+  assert.deepEqual(Array.from(posTrack.times), [0, 1, 2, 3]);
+  assert.equal(clip.duration, 3);
+});
+
+test('warpAnimationClip applies a piecewise-linear time map around contact', () => {
+  // Keys straddle sourceContact (1.5): evaluate at targetContact must still equal source pose at 1.5.
+  const posTrack = new THREE.VectorKeyframeTrack(
+    'bone.position',
+    [0, 1, 2, 3],
+    [0, 0, 0, 10, 0, 0, 20, 0, 0, 30, 0, 0],
+  );
+  const clip = new THREE.AnimationClip('1H_Melee_Attack_Chop', 3, [posTrack]);
+  const warped = warpAnimationClip(clip, 1.5, 0.6, 1.8);
+
+  assert.ok(Math.abs(warped.duration - 1.8) < 1e-6);
+  const warpedPos = warped.tracks[0];
+  const expectedTimes = [0, 0.4, 0.6, 1.0, 1.8];
+  assert.equal(warpedPos.times.length, expectedTimes.length);
+  for (let i = 0; i < expectedTimes.length; i++) {
+    assert.ok(Math.abs(warpedPos.times[i] - expectedTimes[i]) < 1e-6, `time[${i}]=${warpedPos.times[i]}`);
+  }
+  const interpolant = warpedPos.createInterpolant();
+  const poseAtContact = interpolant.evaluate(0.6);
+  assert.ok(Math.abs(poseAtContact[0] - 15) < 1e-5);
+  const poseAtEnd = interpolant.evaluate(1.8);
+  assert.ok(Math.abs(poseAtEnd[0] - 30) < 1e-5);
+});
+
+test('retimePipelineClip trims, optionally warps, and caches shared clips per (entity, clip, target timing)', () => {
+  const sourceClip = new THREE.AnimationClip('1H_Melee_Attack_Chop', 3.5, [
+    new THREE.VectorKeyframeTrack('bone.position', [0, 0.75, 2.125, 3.5], [0, 0, 0, 1, 0, 0, 2, 0, 0, 3, 0, 0]),
+  ]);
+  const timing = { start: 0.75, contact: 2.125, end: 3.5 };
+  const target1H = { contactTime: 20 / 30, duration: 32 / 30 };
+  const target2H = { contactTime: 12 / 30, duration: 33 / 30 };
+
+  assert.equal(retimePipelineClip('footman', sourceClip, undefined, target1H), sourceClip);
+
+  const trimmedOnly = retimePipelineClip('footman', sourceClip, { start: 0.75, end: 3.5 }, target1H);
+  assert.ok(Math.abs(trimmedOnly.duration - 2.75) < 1e-6);
+
+  const warped1 = retimePipelineClip('footman', sourceClip, timing, target1H);
+  const warped2 = retimePipelineClip('footman', sourceClip, timing, target1H);
+  const warpedKnight = retimePipelineClip('knight_rider', sourceClip, timing, target2H);
+  assert.equal(warped1, warped2);
+  assert.notEqual(warped1, warpedKnight);
+  assert.ok(Math.abs(warped1.duration - target1H.duration) < 1e-6);
+  assert.ok(Math.abs(warpedKnight.duration - target2H.duration) < 1e-6);
+  const contactSample = warpedKnight.tracks[0].createInterpolant().evaluate(target2H.contactTime);
+  assert.ok(Math.abs(contactSample[0] - 2) < 1e-5);
+});
+
+function syntheticCharacterWithClip(entity: string, attackClipName: string, clipDuration = 3.5): PipelineAsset {
+  const base = syntheticCharacterPipelineAsset(entity, 0.02);
+  const hips = base.lods[0].getObjectByName('mixamorigHips') as THREE.Bone;
+  const leftUpLeg = new THREE.Bone();
+  leftUpLeg.name = 'mixamorigLeftUpLeg';
+  const leftLeg = new THREE.Bone();
+  leftLeg.name = 'mixamorigLeftLeg';
+  const rightUpLeg = new THREE.Bone();
+  rightUpLeg.name = 'mixamorigRightUpLeg';
+  const rightLeg = new THREE.Bone();
+  rightLeg.name = 'mixamorigRightLeg';
+  leftUpLeg.add(leftLeg);
+  rightUpLeg.add(rightLeg);
+  hips.add(leftUpLeg, rightUpLeg);
+
+  const makeClip = (name: string, duration: number) => new THREE.AnimationClip(name, duration, [
+    new THREE.VectorKeyframeTrack('mixamorigHips.position', [0, duration / 2, duration], [0, 0, 0, 0, 1, 0, 0, 0, 0]),
+  ]);
+
+  return {
+    ...base,
+    attackClip: attackClipName,
+    animations: [
+      makeClip('Idle', 1.0),
+      makeClip('Running_A', 0.8),
+      makeClip('Hit_A', 0.5),
+      makeClip('Death_A', 1.0),
+      makeClip(attackClipName, clipDuration),
+    ],
+  };
+}
+
+function syntheticHorseAsset(): THREE.Group {
+  const horse = new THREE.Group();
+  const back = new THREE.Bone();
+  back.name = 'Torso3';
+  back.position.y = 1.3;
+  horse.add(back);
+  const geometry = new THREE.BoxGeometry(1.8, 1.4, 4.8);
+  geometry.translate(0, 0.7, 0);
+  const count = geometry.getAttribute('position').count;
+  geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(new Uint16Array(count * 4), 4));
+  const weights = new Float32Array(count * 4);
+  for (let i = 0; i < count; i++) weights[i * 4] = 1;
+  geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weights, 4));
+  const mesh = new THREE.SkinnedMesh(geometry, new THREE.MeshStandardMaterial());
+  mesh.bind(new THREE.Skeleton([back]));
+  horse.add(mesh);
+  return horse;
+}
+
+test('createAssetTroop applies clip retiming per kind, shares cached clips, and preserves hero ranged aliases', () => {
+  const world = createWorld();
+  const footman1 = spawn(world, 0, 'footman', { x: 0, z: 0 });
+  const footman2 = spawn(world, 0, 'footman', { x: 2, z: 0 });
+  const archer = spawn(world, 0, 'archer', { x: 4, z: 0 });
+  const musketeer = spawn(world, 0, 'musketeer', { x: 6, z: 0 });
+  const hero = spawn(world, 0, 'hero', { x: 8, z: 0 });
+
+  const assets: RuntimeAssets = {
+    characters: {},
+    buildings: {},
+    gates: {},
+    nature: [],
+    animations: [],
+    teamUvRegions: {},
+    characterTeamMeshes: {},
+    horse: syntheticHorseAsset(),
+    horseAnimations: [],
+    pipeline: {
+      footman: syntheticCharacterWithClip('footman', '1H_Melee_Attack_Chop', 3.5),
+      crossbowman: syntheticCharacterWithClip('crossbowman', '1H_Ranged_Shoot', 2.4),
+      musketeer: syntheticCharacterWithClip('musketeer', '1H_Ranged_Shoot', 2.4),
+      warlord: syntheticCharacterWithClip('warlord', '1H_Melee_Attack_Chop', 3.5),
+    },
+    pipelineClipTimings: {
+      footman: { '1H_Melee_Attack_Chop': { start: 0.75, contact: 2.125, end: 3.5 } },
+      warlord: { '1H_Melee_Attack_Chop': { start: 0.75, contact: 2.125, end: 3.5 } },
+      crossbowman: { '1H_Ranged_Shoot': { start: 0, end: 1.6 } },
+      musketeer: { '1H_Ranged_Shoot': { start: 0, end: 1.6 } },
+    },
+  };
+
+  const footmanRig1 = createAssetTroop(assets, footman1);
+  const footmanRig2 = createAssetTroop(assets, footman2);
+  const footmanTiming = meleeAnimationTiming('footman');
+  const footmanClip1 = footmanRig1.actions?.get('1H_Melee_Attack_Chop')?.getClip();
+  const footmanClip2 = footmanRig2.actions?.get('1H_Melee_Attack_Chop')?.getClip();
+  assert.ok(footmanClip1);
+  assert.equal(footmanClip1, footmanClip2);
+  assert.ok(Math.abs(footmanClip1.duration - footmanTiming.clipDuration) < 1e-6);
+
+  const archerRig = createAssetTroop(assets, archer);
+  const musketeerRig = createAssetTroop(assets, musketeer);
+  assert.ok(Math.abs(archerRig.actions!.get('1H_Ranged_Shoot')!.getClip().duration - 1.6) < 1e-6);
+  assert.ok(Math.abs(musketeerRig.actions!.get('1H_Ranged_Shoot')!.getClip().duration - 1.6) < 1e-6);
+
+  const heroRig = createAssetTroop(assets, hero);
+  const heroTiming = meleeAnimationTiming('hero');
+  const heroMeleeAction = heroRig.actions?.get('1H_Melee_Attack_Chop');
+  assert.ok(heroMeleeAction);
+  assert.ok(Math.abs(heroMeleeAction.getClip().duration - heroTiming.clipDuration) < 1e-6);
+  assert.equal(heroRig.actions?.get('1H_Ranged_Shoot'), heroMeleeAction);
+  assert.equal(heroRig.actions?.get('Spellcast_Shoot'), heroMeleeAction);
+
+  // Missing clip timings leave clips unretimed without breaking troop creation.
+  const unretimedAssets: RuntimeAssets = { ...assets, pipelineClipTimings: undefined };
+  const unretimedFootman = createAssetTroop(unretimedAssets, footman1);
+  assert.ok(Math.abs(unretimedFootman.actions!.get('1H_Melee_Attack_Chop')!.getClip().duration - 3.5) < 1e-6);
+});
+
+test('createCavalry uses knight_rider with 2H retiming, aliases 2H_Melee_Attack_Slice, and seats Mixamo legs', () => {
+  const world = createWorld();
+  const knight = spawn(world, 0, 'knight', { x: 0, z: 0 });
+  const assets: RuntimeAssets = {
+    characters: {},
+    buildings: {},
+    gates: {},
+    nature: [],
+    animations: [],
+    teamUvRegions: {},
+    characterTeamMeshes: {},
+    horse: syntheticHorseAsset(),
+    horseAnimations: [],
+    pipeline: {
+      knight_rider: syntheticCharacterWithClip('knight_rider', '1H_Melee_Attack_Chop', 3.5),
+    },
+    pipelineClipTimings: {
+      knight_rider: { '1H_Melee_Attack_Chop': { start: 0.75, contact: 2.125, end: 3.5 } },
+    },
+  };
+
+  const rig = createCavalry(assets, knight);
+  assert.ok(rig.rider);
+  assert.deepEqual(
+    [rig.rider.position.x, rig.rider.position.y, rig.rider.position.z],
+    [...PIPELINE_RIDER_OFFSET],
+  );
+  const twoHandedTiming = meleeAnimationTiming('knight');
+  const sliceAction = rig.actions?.get('2H_Melee_Attack_Slice');
+  assert.ok(sliceAction);
+  assert.equal(sliceAction, rig.actions?.get('1H_Melee_Attack_Chop'));
+  assert.ok(Math.abs(sliceAction.getClip().duration - twoHandedTiming.clipDuration) < 1e-6);
+
+  const leftUp = rig.rider.getObjectByName('mixamorigLeftUpLeg')!;
+  const rightUp = rig.rider.getObjectByName('mixamorigRightUpLeg')!;
+  const leftLow = rig.rider.getObjectByName('mixamorigLeftLeg')!;
+  const rightLow = rig.rider.getObjectByName('mixamorigRightLeg')!;
+  assert.deepEqual([leftUp.rotation.x, leftUp.rotation.y, leftUp.rotation.z], [...PIPELINE_RIDER_POSE.upperLeg]);
+  assert.deepEqual([rightUp.rotation.x, rightUp.rotation.y, rightUp.rotation.z], [...PIPELINE_RIDER_POSE.upperLeg]);
+  assert.deepEqual([leftLow.rotation.x, leftLow.rotation.y, leftLow.rotation.z], [...PIPELINE_RIDER_POSE.lowerLeg]);
+  assert.deepEqual([rightLow.rotation.x, rightLow.rotation.y, rightLow.rotation.z], [...PIPELINE_RIDER_POSE.lowerLeg]);
+
+  // Verify poseCavalryRider works on both KayKit and Mixamo rigs.
+  const kaykitRig = new THREE.Group();
+  for (const name of ['upperlegl', 'upperlegr', 'lowerlegl', 'lowerlegr']) {
+    const bone = new THREE.Bone();
+    bone.name = name;
+    kaykitRig.add(bone);
+  }
+  poseCavalryRider(kaykitRig);
+  assert.equal(kaykitRig.getObjectByName('upperlegl')!.rotation.x, -1.15);
+  assert.equal(kaykitRig.getObjectByName('lowerlegr')!.rotation.x, 1.55);
+});
+

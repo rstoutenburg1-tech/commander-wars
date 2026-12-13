@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { type Unit } from '../game/core';
 import { cloneRuntimeModel, mergeSkinnedMeshes, type RuntimeAssets } from './asset-loader';
-import { assetForKind, characterPropNodes, GATE_ASSETS, HORSE_MODEL_SCALE, HORSE_YAW_CORRECTION } from './graphics';
+import { assetForKind, characterPropNodes, GATE_ASSETS, HORSE_MODEL_SCALE, HORSE_YAW_CORRECTION, meleeAnimationTiming } from './graphics';
 import { unitDefinition, unitDefinitionWithFlag } from '../game/units';
 import { addKeepHeraldicBanner, addShieldEmblem, createHeraldicBanner } from './heraldic-textures';
 import { teamClothColor, teamHex } from './team-palette';
@@ -14,6 +14,7 @@ import {
   PIPELINE_LOD_DISTANCES,
   pipelineTeamMaskShaderSnippet,
   resolvePipelineAttachments,
+  retimePipelineClip,
 } from './pipeline-assets';
 
 export interface UnitRig {
@@ -152,7 +153,7 @@ function createPipelineTroop(
   asset: NonNullable<ReturnType<typeof pipelineAssetForKind>>,
   u: Unit,
   scale: number,
-  assets?: Pick<RuntimeAssets, 'pipeline' | 'pipelineAttachments'>,
+  assets?: Pick<RuntimeAssets, 'pipeline' | 'pipelineAttachments' | 'pipelineClipTimings'>,
 ): UnitRig | undefined {
   const lodRoots = asset.lods.map(source => cloneSkinned(source) as THREE.Group) as [THREE.Group, THREE.Group, THREE.Group];
   const meshes = lodRoots.map(root => {
@@ -237,9 +238,21 @@ function createPipelineTroop(
     }
   }
 
+  const definition = unitDefinition(u.kind);
+  const canMelee = definition.attack.style === 'melee' || definition.attack.style === 'variable';
+  const meleeTiming = canMelee ? meleeAnimationTiming(u.kind) : undefined;
+  const entityTimings = assets?.pipelineClipTimings?.[asset.entity];
   const mixer = new THREE.AnimationMixer(root);
-  const actions = new Map(asset.animations.map(clip => [clip.name, mixer.clipAction(clip)]));
-  for (const [alias, target] of Object.entries(pipelineClipAliases(asset.animations.map(clip => clip.name), asset.attackClip))) {
+  const clips = asset.animations.map(clip => {
+    const timing = entityTimings?.[clip.name];
+    const isMeleeClip = canMelee && (clip.name === '1H_Melee_Attack_Chop' || clip.name === '2H_Melee_Attack_Slice' || clip.name === asset.attackClip);
+    const target = isMeleeClip && meleeTiming
+      ? { contactTime: meleeTiming.clipContactTime, duration: meleeTiming.clipDuration }
+      : undefined;
+    return retimePipelineClip(asset.entity, clip, timing, target);
+  });
+  const actions = new Map(clips.map(clip => [clip.name, mixer.clipAction(clip)]));
+  for (const [alias, target] of Object.entries(pipelineClipAliases(clips.map(clip => clip.name), asset.attackClip))) {
     const action = target ? actions.get(target) : undefined;
     if (action) actions.set(alias, action);
   }
@@ -261,6 +274,17 @@ function addPipelineTeamMask(material: THREE.MeshStandardMaterial, mask: THREE.T
   material.needsUpdate = true;
 }
 
+export const PIPELINE_RIDER_POSE: {
+  upperLeg: readonly [number, number, number];
+  lowerLeg: readonly [number, number, number];
+} = {
+  upperLeg: [-1.4, 0, 0],
+  lowerLeg: [1.6, 0, 0],
+};
+
+export const PIPELINE_RIDER_OFFSET: readonly [number, number, number] = [0, -0.1, 0.05];
+const KAYKIT_RIDER_OFFSET: readonly [number, number, number] = [0, -0.1, 0.05];
+
 /** Cavalry seam: Phase 4B seats this rig on the Quaternius horse. */
 export function createCavalry(assets: RuntimeAssets | undefined, u: Unit): UnitRig {
   if (!assets?.horse) return createFallbackTroop(u);
@@ -273,7 +297,9 @@ export function createCavalry(assets: RuntimeAssets | undefined, u: Unit): UnitR
   if (!back) return createFallbackTroop(u);
   const mount = new THREE.Group(); mount.name = 'rider_mount'; mount.add(rider.root);
   rider.root.visible = true; rider.root.matrixAutoUpdate = true; rider.root.matrixWorldAutoUpdate = true;
-  rider.root.position.set(0, -0.1, 0.05); mount.rotation.set(0, 0, 0);
+  const isPipelineRider = rider.root.children.some(child => child instanceof PipelineBodyLod);
+  rider.root.position.set(...(isPipelineRider ? PIPELINE_RIDER_OFFSET : KAYKIT_RIDER_OFFSET));
+  mount.rotation.set(0, 0, 0);
   const blanket = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.08, 1.1), new THREE.MeshStandardMaterial({ color: teamHex(u.team) }));
   blanket.name = 'team_saddle_blanket'; blanket.position.set(0, 0.2, 0); blanket.userData.ownedGeometry = true; (blanket.material as THREE.Material).userData.ownedRuntimeMaterial = true; mount.add(blanket);
   const carrier = new THREE.Group(); carrier.name = 'cavalry_rig'; carrier.add(horse, mount); horse.rotation.y = HORSE_YAW_CORRECTION;
@@ -288,6 +314,8 @@ export function poseCavalryRider(root: THREE.Group) {
   // Apply after every mixer update because the locomotion clips key these bones.
   for (const name of ['upperlegl', 'upperlegr']) root.getObjectByName(name)?.rotation.set(-1.15, 0, 0);
   for (const name of ['lowerlegl', 'lowerlegr']) root.getObjectByName(name)?.rotation.set(1.55, 0, 0);
+  for (const name of ['mixamorigLeftUpLeg', 'mixamorigRightUpLeg']) root.getObjectByName(name)?.rotation.set(...PIPELINE_RIDER_POSE.upperLeg);
+  for (const name of ['mixamorigLeftLeg', 'mixamorigRightLeg']) root.getObjectByName(name)?.rotation.set(...PIPELINE_RIDER_POSE.lowerLeg);
 }
 
 const cavalryPoint = new THREE.Vector3();

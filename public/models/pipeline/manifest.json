@@ -3,6 +3,14 @@
   "assets": {
     "footman": "models/pipeline/footman/asset.json",
     "shield_round": "models/pipeline/shield_round/asset.json",
-    "arming_sword": "models/pipeline/arming_sword/asset.json"
+    "arming_sword": "models/pipeline/arming_sword/asset.json",
+    "crossbowman": "models/pipeline/crossbowman/asset.json",
+    "musketeer": "models/pipeline/musketeer/asset.json",
+    "warlord": "models/pipeline/warlord/asset.json",
+    "knight_rider": "models/pipeline/knight_rider/asset.json",
+    "crossbow": "models/pipeline/crossbow/asset.json",
+    "musket": "models/pipeline/musket/asset.json",
+    "great_axe": "models/pipeline/great_axe/asset.json",
+    "greatsword": "models/pipeline/greatsword/asset.json"
   }
 }
