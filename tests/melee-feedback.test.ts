@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, spawn } from '../src/game/core';
 import { meleeHitDelay, stepCombat } from '../src/game/combat';
-import { corpseOverflowCount, deathPresentation, hitFlashIntensity, knockbackOffset, MAX_CORPSES } from '../src/view/graphics';
+import { deathPresentation, hitFlashIntensity, knockbackOffset } from '../src/view/graphics';
 
 function isolatedWorld() {
   const world = createWorld();
@@ -78,11 +78,9 @@ test('hit flash and visual knockback decay smoothly to zero', () => {
   assert.equal(knockbackOffset(0.2, 0.2, 0.3), 0);
 });
 
-test('death clips follow definition flags and the corpse list has a fixed cap', () => {
+test('death clips follow definition flags', () => {
   assert.deepEqual(deathPresentation('footman', true, true), { character: 'Death_A', horse: undefined, toppleBoss: false });
   assert.deepEqual(deathPresentation('hero', true, true), { character: 'Death_A', horse: undefined, toppleBoss: false });
   assert.deepEqual(deathPresentation('knight', true, true), { character: 'Death_A', horse: 'Death', toppleBoss: false });
   assert.deepEqual(deathPresentation('boss', false, false), { character: undefined, horse: undefined, toppleBoss: true });
-  assert.equal(corpseOverflowCount(MAX_CORPSES + 3, MAX_CORPSES), 3);
-  assert.equal(corpseOverflowCount(MAX_CORPSES, MAX_CORPSES), 0);
 });
