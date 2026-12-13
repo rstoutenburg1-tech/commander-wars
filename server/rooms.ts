@@ -8,7 +8,10 @@ import { SnapshotEncoder, worldSnapshot } from '../src/network/delta';
 interface Member extends LobbyMember { token: string; socket?: WebSocket; lastSequence: number; disconnectedAt?: number; baseSeq?: number }
 export interface Room { code: string; hostId: string; phase: LobbyState['phase']; settings: MatchSettings; members: Member[]; revision: number; world?: World; offlineSince?: number; encoder?: SnapshotEncoder; tickTimer?: ReturnType<typeof setInterval> }
 interface Connection { room?: Room; member?: Member; rateStart: number; rateCount: number }
-export interface RoomOptions { reconnectGraceMs?: number; roomIdleMs?: number }
+/** Replaceable sources of randomness (lobby codes, member ids, reconnect tokens). Production uses node:crypto; the protocol transcript generator injects fixed sequences. */
+export interface RoomRandom { int(max: number): number; uuid(): string; token(): string }
+export interface RoomOptions { reconnectGraceMs?: number; roomIdleMs?: number; random?: RoomRandom }
+const CRYPTO_RANDOM: RoomRandom = { int: max => randomInt(max), uuid: () => randomUUID(), token: () => randomBytes(32).toString('hex') };
 
 export function sanitizeName(value: unknown, fallback = 'Commander') {
   if (typeof value !== 'string') return fallback;
@@ -23,7 +26,9 @@ export class RoomManager {
   private reconnectGraceMs: number;
   private roomIdleMs: number;
   private urgentSnapshots = new Set<Room>();
+  private random: RoomRandom;
   constructor(options: RoomOptions = {}) {
+    this.random = options.random ?? CRYPTO_RANDOM;
     this.reconnectGraceMs = options.reconnectGraceMs ?? 60_000;
     this.roomIdleMs = options.roomIdleMs ?? 300_000;
     this.maintenanceTimer = setInterval(() => this.expireRooms(), 1000);
@@ -75,7 +80,7 @@ export class RoomManager {
   private code() {
     const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     let value: string;
-    do { value = Array.from({ length: 6 }, () => alphabet[randomInt(alphabet.length)]).join(''); } while (this.rooms.has(value));
+    do { value = Array.from({ length: 6 }, () => alphabet[this.random.int(alphabet.length)]).join(''); } while (this.rooms.has(value));
     return value;
   }
   private settings(value: unknown) {
@@ -84,7 +89,7 @@ export class RoomManager {
     return settings;
   }
   private member(room: Room, socket: WebSocket, seat: number, name: unknown) {
-    const member: Member = { id: randomUUID(), token: randomBytes(32).toString('hex'), seat, name: sanitizeName(name), ready: !room.members.length, connected: true, socket, lastSequence: 0 };
+    const member: Member = { id: this.random.uuid(), token: this.random.token(), seat, name: sanitizeName(name), ready: !room.members.length, connected: true, socket, lastSequence: 0 };
     room.settings.slots[seat].name = member.name; room.members.push(member); room.offlineSince = undefined;
     const connection = this.connections.get(socket)!; connection.room = room; connection.member = member;
     if (!room.hostId) room.hostId = member.id;
