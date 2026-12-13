@@ -29,6 +29,7 @@ interface SkinnedBatch extends SkinnedBatchTarget {
   key: string;
   geometry: THREE.BufferGeometry;
   material: THREE.MeshStandardMaterial;
+  depthMaterial: THREE.MeshDepthMaterial;
   capacity: number;
   count: number;
   boneTexture: THREE.DataTexture;
@@ -70,21 +71,12 @@ function createBoneTexture(data: Float32Array, boneCount: number, capacity: numb
   return texture;
 }
 
-function patchSkinnedBatchShader(shader: THREE.WebGLProgramParametersWithUniforms) {
-  shader.vertexShader = shader.vertexShader
-    .replace(
-      '#include <common>',
-      `#include <common>
-#ifndef USE_SKINNING
+const SKINNED_HEADER_GLSL = `#ifndef USE_SKINNING
 attribute vec4 skinIndex;
 attribute vec4 skinWeight;
 #endif
 uniform highp sampler2D proxyBoneTexture;
 uniform mat4 proxyBindMatrix;
-attribute vec3 proxyTeamCloth;
-attribute vec3 proxyEmissive;
-varying vec3 vProxyTeamCloth;
-varying vec3 vProxyEmissive;
 mat4 proxyBone(float i) {
   int x = int(i) * 4;
   int y = gl_InstanceID;
@@ -94,16 +86,50 @@ mat4 proxyBone(float i) {
     texelFetch(proxyBoneTexture, ivec2(x + 2, y), 0),
     texelFetch(proxyBoneTexture, ivec2(x + 3, y), 0)
   );
-}`,
+}`;
+
+const SKINNED_COMPUTE_PROXY_SKIN_GLSL = `mat4 bX = proxyBone(skinIndex.x);
+mat4 bY = proxyBone(skinIndex.y);
+mat4 bZ = proxyBone(skinIndex.z);
+mat4 bW = proxyBone(skinIndex.w);
+mat4 proxySkin = (skinWeight.x * bX + skinWeight.y * bY + skinWeight.z * bZ + skinWeight.w * bW) * proxyBindMatrix;`;
+
+const SKINNED_TRANSFORM_VERTEX_GLSL = `transformed = (proxySkin * vec4(transformed, 1.0)).xyz;`;
+
+function patchSkinnedBatchShader(
+  shader: THREE.WebGLProgramParametersWithUniforms,
+  mode: 'color' | 'depth' = 'color',
+) {
+  if (mode === 'depth') {
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+${SKINNED_HEADER_GLSL}`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+${SKINNED_COMPUTE_PROXY_SKIN_GLSL}
+${SKINNED_TRANSFORM_VERTEX_GLSL}`,
+      );
+    return;
+  }
+
+  shader.vertexShader = shader.vertexShader
+    .replace(
+      '#include <common>',
+      `#include <common>
+${SKINNED_HEADER_GLSL}
+attribute vec3 proxyTeamCloth;
+attribute vec3 proxyEmissive;
+varying vec3 vProxyTeamCloth;
+varying vec3 vProxyEmissive;`,
     )
     .replace(
       '#include <beginnormal_vertex>',
       `#include <beginnormal_vertex>
-mat4 bX = proxyBone(skinIndex.x);
-mat4 bY = proxyBone(skinIndex.y);
-mat4 bZ = proxyBone(skinIndex.z);
-mat4 bW = proxyBone(skinIndex.w);
-mat4 proxySkin = (skinWeight.x * bX + skinWeight.y * bY + skinWeight.z * bZ + skinWeight.w * bW) * proxyBindMatrix;
+${SKINNED_COMPUTE_PROXY_SKIN_GLSL}
 objectNormal = (proxySkin * vec4(objectNormal, 0.0)).xyz;
 #ifdef USE_TANGENT
 objectTangent = (proxySkin * vec4(objectTangent, 0.0)).xyz;
@@ -114,7 +140,7 @@ vProxyEmissive = proxyEmissive;`,
     .replace(
       '#include <begin_vertex>',
       `#include <begin_vertex>
-transformed = (proxySkin * vec4(transformed, 1.0)).xyz;`,
+${SKINNED_TRANSFORM_VERTEX_GLSL}`,
     );
 
   if (shader.fragmentShader.includes('uniform vec3 uTeamCloth;')) {
@@ -125,8 +151,11 @@ transformed = (proxySkin * vec4(transformed, 1.0)).xyz;`,
     );
   }
   shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', `#include <common>
-varying vec3 vProxyEmissive;`)
+    .replace(
+      '#include <common>',
+      `#include <common>
+varying vec3 vProxyEmissive;`,
+    )
     .replace(
       '#include <emissivemap_fragment>',
       `#include <emissivemap_fragment>
@@ -195,12 +224,14 @@ export class ProxyInstancer {
   private readonly staleMeshes: THREE.Mesh[] = [];
   private readonly scratchMatrix = new THREE.Matrix4();
   private skinnedEnabled = true;
+  private skinnedShadows = false;
   private totalInstances = 0;
 
   constructor(scene: THREE.Scene, options?: ProxyInstancerOptions) {
     this.scene = scene;
     this.onBatchCreated = options?.onBatchCreated;
     this.group.name = 'instanced_unit_proxies';
+    this.group.userData.proxyInstancerGroup = true;
     this.group.matrixAutoUpdate = false;
     this.scene.add(this.group);
 
@@ -210,6 +241,16 @@ export class ProxyInstancer {
       if (camera) this.sync(camera);
     };
     scene.onBeforeRender = this.installedOnBeforeRender;
+  }
+
+  setSkinnedShadows(cast: boolean) {
+    this.skinnedShadows = cast;
+    for (const batch of this.batches.values()) {
+      if (batch.kind === 'skinned') {
+        batch.mesh.castShadow = cast;
+        batch.mesh.receiveShadow = cast;
+      }
+    }
   }
 
   setSkinnedEnabled(enabled: boolean) {
@@ -293,6 +334,23 @@ export class ProxyInstancer {
     return true;
   }
 
+  private createSkinnedDepthMaterial(
+    boneTextureUniform: { value: THREE.DataTexture },
+    bindMatrixUniform: { value: THREE.Matrix4 },
+  ): THREE.MeshDepthMaterial {
+    const depthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+    depthMaterial.userData.sharedRuntimeMaterial = true;
+    const previousCacheKey = depthMaterial.customProgramCacheKey.bind(depthMaterial);
+    depthMaterial.onBeforeCompile = shader => {
+      shader.uniforms.proxyBoneTexture = boneTextureUniform;
+      shader.uniforms.proxyBindMatrix = bindMatrixUniform;
+      patchSkinnedBatchShader(shader, 'depth');
+    };
+    depthMaterial.customProgramCacheKey = () => `${previousCacheKey()}|proxy-skinned-depth-v1`;
+    depthMaterial.needsUpdate = true;
+    return depthMaterial;
+  }
+
   private createSkinnedBatch(key: string, first: THREE.SkinnedMesh, boneCount: number): SkinnedBatch {
     const capacity = INITIAL_BATCH_CAPACITY;
     const geometry = first.geometry;
@@ -323,17 +381,22 @@ export class ProxyInstancer {
       previousCompile.call(variant, shader, renderer);
       shader.uniforms.proxyBoneTexture = boneTextureUniform;
       shader.uniforms.proxyBindMatrix = bindMatrixUniform;
-      patchSkinnedBatchShader(shader);
+      patchSkinnedBatchShader(shader, 'color');
     };
     variant.customProgramCacheKey = () => `${previousCacheKey()}|proxy-skinned-v1`;
     variant.needsUpdate = true;
 
+    const depthMaterial = this.createSkinnedDepthMaterial(boneTextureUniform, bindMatrixUniform);
     const mesh = this.createBatchMesh(geometry, variant, capacity, false);
+    mesh.customDepthMaterial = depthMaterial;
+    mesh.castShadow = this.skinnedShadows;
+    mesh.receiveShadow = this.skinnedShadows;
     return {
       kind: 'skinned',
       key,
       geometry,
       material: variant,
+      depthMaterial,
       capacity,
       count: 0,
       mesh,
@@ -492,6 +555,7 @@ export class ProxyInstancer {
       if (batch.kind === 'skinned') {
         batch.boneTexture.dispose();
         batch.material.dispose();
+        batch.depthMaterial.dispose();
         if (batch.geometry.getAttribute('proxyTeamCloth') === batch.teamClothAttr) {
           batch.geometry.deleteAttribute('proxyTeamCloth');
         }
@@ -572,6 +636,13 @@ export class ProxyInstancer {
       batch.geometry.setAttribute('proxyEmissive', newEmissiveAttr);
       batch.teamClothAttr = newTeamClothAttr;
       batch.emissiveAttr = newEmissiveAttr;
+
+      const newDepthMaterial = this.createSkinnedDepthMaterial(batch.boneTextureUniform, batch.bindMatrixUniform);
+      newMesh.customDepthMaterial = newDepthMaterial;
+      newMesh.castShadow = this.skinnedShadows;
+      newMesh.receiveShadow = this.skinnedShadows;
+      batch.depthMaterial.dispose();
+      batch.depthMaterial = newDepthMaterial;
     }
 
     this.group.remove(oldMesh);

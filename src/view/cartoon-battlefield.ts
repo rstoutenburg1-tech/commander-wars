@@ -350,7 +350,6 @@ export class Battlefield {
   /** Graphics quality controls resolution, shadows, pooled smoke cards, and post effects. */
   setQuality(quality: Quality) {
     this.quality = quality;
-    this.proxies.setSkinnedEnabled(!shadowPolicyForQuality(quality, 'unit').castShadow);
     const settings = QUALITY[quality];
     this.effectArt.setQuality(quality);
     this.structureEffects.setQuality(quality);
@@ -373,6 +372,9 @@ export class Battlefield {
     });
     this.scene.traverse(object => {
       if (!(object instanceof THREE.Mesh)) return;
+      for (let ancestor: THREE.Object3D | null = object; ancestor; ancestor = ancestor.parent) {
+        if (ancestor.userData.proxyInstancerGroup === true) return;
+      }
       let parent: THREE.Object3D | null = object;
       while (parent && parent.userData.shadowClass === undefined && parent.userData.shadowGroup === undefined) parent = parent.parent;
       const shadowClass = parent?.userData.shadowClass, shadowGroup = parent?.userData.shadowGroup;
@@ -383,6 +385,8 @@ export class Battlefield {
       object.castShadow = policy.castShadow && skinnedCaster;
       object.receiveShadow = policy.receiveShadow && skinnedCaster;
     });
+    const unitPolicy = shadowPolicyForQuality(quality, 'unit');
+    this.proxies.setSkinnedShadows(unitPolicy.castShadow);
     this.updateShadowCamera();
     this.resize();
   }

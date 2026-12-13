@@ -432,6 +432,16 @@ function compileFakeShader(material: THREE.Material) {
   return shader;
 }
 
+function compileFakeDepthShader(material: THREE.Material) {
+  const shader = {
+    vertexShader: THREE.ShaderLib.depth.vertexShader,
+    fragmentShader: THREE.ShaderLib.depth.fragmentShader,
+    uniforms: THREE.UniformsUtils.clone(THREE.ShaderLib.depth.uniforms),
+  } as THREE.WebGLProgramParametersWithUniforms;
+  material.onBeforeCompile(shader, {} as THREE.WebGLRenderer);
+  return shader;
+}
+
 test('ProxyInstancer adopts skinned meshes only with proxyBatchKey + skinIndex/skinWeight and batches clones', () => {
   const scene = new THREE.Scene();
   const batches: THREE.InstancedMesh[] = [];
@@ -789,4 +799,123 @@ test('ProxyInstancer patches skinned variant shader for team mask and plain mate
   instancer.dispose();
   maskTex.dispose();
 });
+
+test('ProxyInstancer skinned batches provide a customDepthMaterial sharing bone/bind uniforms', () => {
+  const scene = new THREE.Scene();
+  const batches: THREE.InstancedMesh[] = [];
+  const instancer = new ProxyInstancer(scene, { onBatchCreated: mesh => batches.push(mesh) });
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 500);
+  camera.updateMatrixWorld(true);
+
+  const proxyGroup = scene.getObjectByName('instanced_unit_proxies') as THREE.Group;
+  assert.equal(proxyGroup.userData.proxyInstancerGroup, true);
+
+  const geo = makeSkinnedGeometry(2);
+  const rig = makeSkinnedRig(geo, new THREE.MeshStandardMaterial({ color: '#ffffff' }), 2, 'footman|lod0');
+  scene.add(rig.root);
+  instancer.adopt(rig.mesh);
+  scene.updateMatrixWorld(true);
+  instancer.sync(camera);
+
+  assert.equal(batches.length, 1);
+  const batch = batches[0];
+  const depthMaterial = batch.customDepthMaterial as THREE.MeshDepthMaterial;
+  assert.ok(depthMaterial instanceof THREE.MeshDepthMaterial);
+  assert.equal(depthMaterial.depthPacking, THREE.RGBADepthPacking);
+  assert.match(depthMaterial.customProgramCacheKey(), /proxy-skinned-depth-v1/);
+
+  const depthShader = compileFakeDepthShader(depthMaterial);
+  assert.match(depthShader.vertexShader, /proxyBone\(/);
+  assert.match(depthShader.vertexShader, /transformed = \(proxySkin/);
+  assert.equal(depthShader.vertexShader.match(/\bmat4 proxySkin\b/g)?.length ?? 0, 1);
+  assert.equal(depthShader.fragmentShader, THREE.ShaderLib.depth.fragmentShader);
+
+  const colorShader = compileFakeShader(batch.material as THREE.MeshStandardMaterial);
+  assert.equal(depthShader.uniforms.proxyBoneTexture, colorShader.uniforms.proxyBoneTexture);
+  assert.equal(depthShader.uniforms.proxyBindMatrix, colorShader.uniforms.proxyBindMatrix);
+
+  let depthDisposed = false;
+  depthMaterial.addEventListener('dispose', () => { depthDisposed = true; });
+  instancer.dispose();
+  assert.equal(depthDisposed, true);
+});
+
+test('ProxyInstancer setSkinnedShadows toggles existing, future, and grown skinned batches while keeping rigid false', () => {
+  const scene = new THREE.Scene();
+  const created: THREE.InstancedMesh[] = [];
+  const instancer = new ProxyInstancer(scene, { onBatchCreated: mesh => created.push(mesh) });
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 500);
+  camera.position.set(0, 0, 50);
+  camera.updateMatrixWorld(true);
+
+  const rigidMesh = makeBoxMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial());
+  scene.add(rigidMesh);
+  instancer.adopt(rigidMesh);
+
+  const skinnedGeoA = makeSkinnedGeometry(2);
+  const rigA = makeSkinnedRig(skinnedGeoA, new THREE.MeshStandardMaterial(), 2, 'footman|lod0');
+  scene.add(rigA.root);
+  instancer.adopt(rigA.mesh);
+
+  scene.updateMatrixWorld(true);
+  instancer.sync(camera);
+
+  const rigidBatch = created.find(b => b.geometry === rigidMesh.geometry)!;
+  const skinnedBatchA = created.find(b => b.geometry === skinnedGeoA)!;
+  assert.equal(rigidBatch.castShadow, false);
+  assert.equal(rigidBatch.receiveShadow, false);
+  assert.equal(skinnedBatchA.castShadow, false);
+  assert.equal(skinnedBatchA.receiveShadow, false);
+
+  instancer.setSkinnedShadows(true);
+  assert.equal(skinnedBatchA.castShadow, true);
+  assert.equal(skinnedBatchA.receiveShadow, true);
+  assert.equal(rigidBatch.castShadow, false);
+  assert.equal(rigidBatch.receiveShadow, false);
+
+  const skinnedGeoB = makeSkinnedGeometry(2);
+  const rigB = makeSkinnedRig(skinnedGeoB, new THREE.MeshStandardMaterial(), 2, 'horse|Horse');
+  scene.add(rigB.root);
+  instancer.adopt(rigB.mesh);
+  const skinnedBatchB = created.find(b => b.geometry === skinnedGeoB)!;
+  assert.equal(skinnedBatchB.castShadow, true);
+  assert.equal(skinnedBatchB.receiveShadow, true);
+
+  const oldDepthMaterial = skinnedBatchA.customDepthMaterial as THREE.Material;
+  let oldDepthDisposed = false;
+  oldDepthMaterial.addEventListener('dispose', () => { oldDepthDisposed = true; });
+
+  for (let i = 0; i < 65; i++) {
+    const extraRig = makeSkinnedRig(skinnedGeoA, new THREE.MeshStandardMaterial(), 2, 'footman|lod0');
+    scene.add(extraRig.root);
+    instancer.adopt(extraRig.mesh);
+  }
+  scene.updateMatrixWorld(true);
+  instancer.sync(camera);
+
+  assert.equal(oldDepthDisposed, true);
+  const grownSkinnedBatchA = created.filter(b => b.geometry === skinnedGeoA).at(-1)!;
+  assert.notEqual(grownSkinnedBatchA, skinnedBatchA);
+  assert.equal(grownSkinnedBatchA.castShadow, true);
+  assert.equal(grownSkinnedBatchA.receiveShadow, true);
+  assert.ok(grownSkinnedBatchA.customDepthMaterial instanceof THREE.MeshDepthMaterial);
+  assert.notEqual(grownSkinnedBatchA.customDepthMaterial, oldDepthMaterial);
+  assert.match(grownSkinnedBatchA.customDepthMaterial.customProgramCacheKey(), /proxy-skinned-depth-v1/);
+
+  const grownDepthShader = compileFakeDepthShader(grownSkinnedBatchA.customDepthMaterial);
+  const grownColorShader = compileFakeShader(grownSkinnedBatchA.material as THREE.MeshStandardMaterial);
+  assert.equal(grownDepthShader.uniforms.proxyBoneTexture, grownColorShader.uniforms.proxyBoneTexture);
+  assert.equal((grownDepthShader.uniforms.proxyBoneTexture.value as THREE.DataTexture).image.height, 128);
+
+  instancer.setSkinnedShadows(false);
+  assert.equal(grownSkinnedBatchA.castShadow, false);
+  assert.equal(grownSkinnedBatchA.receiveShadow, false);
+  assert.equal(skinnedBatchB.castShadow, false);
+  assert.equal(skinnedBatchB.receiveShadow, false);
+  assert.equal(rigidBatch.castShadow, false);
+  assert.equal(rigidBatch.receiveShadow, false);
+
+  instancer.dispose();
+});
+
 
