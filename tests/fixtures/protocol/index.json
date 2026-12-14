@@ -5,7 +5,7 @@
     "name": "default",
     "exportFile": "default.map.json",
     "exportCommand": "pnpm map:export default",
-    "exportSha256": "97277b36f8b550813012e2b236dffbf611fb7b765f677b1b20dda3db67731e43"
+    "exportSha256": "7d9cc08ceeeb6ffc373a2b057edb6fbe5f917db2ef0ff405e6f4d02914f39811"
   },
   "scenarios": [
     {
@@ -22,7 +22,7 @@
       "name": "match",
       "transcript": "match.json",
       "expected": "match.expected.json",
-      "messages": 113,
+      "messages": 114,
       "checkpoints": 15
     }
   ]
