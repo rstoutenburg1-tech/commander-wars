@@ -35,6 +35,52 @@ test('relief reuses the rules raster and matches bilinear heights, including edg
   geometry.dispose();
 });
 
+/** Worst gap between the true height and the Low index range, over the given sample vertices. */
+function lowRangeError(geometry: THREE.BufferGeometry, columns: number, include: (i: number, j: number) => boolean) {
+  const position = geometry.getAttribute('position'), index = geometry.index!.array, full = 250 * 250 * 6;
+  const stride = columns + 1;
+  let worst = 0, seen = 0;
+  for (let n = full; n < index.length; n += 3) {
+    const [a, b, c] = [index[n], index[n + 1], index[n + 2]];
+    const ax = position.getX(a), az = position.getZ(a), bx = position.getX(b), bz = position.getZ(b), cx = position.getX(c), cz = position.getZ(c);
+    const det = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+    const ia = [a % stride, Math.floor(a / stride)], ib = [b % stride, Math.floor(b / stride)], ic = [c % stride, Math.floor(c / stride)];
+    for (let j = Math.min(ia[1], ib[1], ic[1]); j <= Math.max(ia[1], ib[1], ic[1]); j++) {
+      for (let i = Math.min(ia[0], ib[0], ic[0]); i <= Math.max(ia[0], ib[0], ic[0]); i++) {
+        const v = j * stride + i, x = position.getX(v), z = position.getZ(v);
+        const wa = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / det, wb = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / det, wc = 1 - wa - wb;
+        if (wa < -1e-6 || wb < -1e-6 || wc < -1e-6 || !include(i, j)) continue;
+        worst = Math.max(worst, Math.abs(wa * position.getY(a) + wb * position.getY(b) + wc * position.getY(c) - position.getY(v)));
+        seen++;
+      }
+    }
+  }
+  return { worst, seen };
+}
+
+test('the Low ground mesh is built on the default Map and stays within 10 cm on walkable ground', () => {
+  const field = terrainRelief(map)!, geometry = reliefGeometry(field), { columns } = field.grid;
+  assert.ok(geometry.index!.count > 250 * 250 * 6, 'a Low index range exists');
+  assert.ok(geometry.index!.count - 250 * 250 * 6 < 250 * 250 * 6 / 2, 'and it is mostly coarse');
+  const walkableAround = (i: number, j: number) => [[i - 1, j - 1], [i, j - 1], [i - 1, j], [i, j]]
+    .some(([u, v]) => !['cliff', 'deepWater'].includes(field.kindAt(u, v)));
+  const { worst, seen } = lowRangeError(geometry, columns, walkableAround);
+  assert.ok(seen > 10000);
+  assert.ok(worst <= 0.10001, `Low mesh deviates by ${worst} m on walkable ground`);
+  geometry.dispose();
+});
+
+test('a step on walkable ground keeps full resolution in the Low range instead of a coarse error', () => {
+  const grid = { columns: 250, rows: 250, min: -125, cell: 1, kinds: new Uint8Array(250 * 250) };
+  const make = (height: (x: number, z: number) => number) =>
+    reliefGeometry({ grid, height } as unknown as Parameters<typeof reliefGeometry>[0]);
+  const flat = make(() => 0), stepped = make((x, z) => x > 0.5 && x < 1.5 && z < 40 ? 3 : 0);
+  assert.equal(flat.index!.count, 250 * 250 * 6 + 125 * 125 * 6, 'flat ground is all coarse');
+  assert.ok(stepped.index!.count > flat.index!.count, 'the step blocks keep their full cells');
+  assert.equal(lowRangeError(stepped, 250, () => true).worst <= 0.10001, true);
+  flat.dispose(); stepped.dispose();
+});
+
 test('water triangles cover exactly the wet cells, with separate shallow and deep masks', () => {
   const field = terrainRelief(map)!, river = riverGeometry(field)!;
   const positions = river.getAttribute('position'), uv = river.getAttribute('uv');
@@ -110,7 +156,8 @@ test('a bridge carries the visible deck, troop, blood, and picking at the same h
   try {
     const ground = (scene.getObjectByName('terrain-ground-splat') as THREE.Mesh).geometry;
     scene.setLowDetail(true);
-    assert.equal(ground.drawRange.count, 125 * 125 * 6);
+    // Steep blocks keep their full cells inside the Low range, so it holds more than the all-coarse count.
+    assert.ok(ground.drawRange.start > 0 && ground.drawRange.count >= 125 * 125 * 6 && ground.drawRange.count < 250 * 250 * 6);
     scene.setLowDetail(false);
     assert.deepEqual(ground.drawRange, { start: 0, count: 250 * 250 * 6 });
     const ray = new THREE.Raycaster(), matrix = new THREE.Matrix4();

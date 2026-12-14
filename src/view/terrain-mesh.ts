@@ -20,20 +20,23 @@ export function reliefGeometry(relief: TerrainRelief) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   const fullCount = indices.length;
-  // A second index range uses every other corner on Low. Reject it for small or
-  // sharply changing fields: no skipped sample may deviate by more than 10 cm.
+  // A second index range uses every other corner on Low. A 2 x 2 cell block may use two coarse
+  // triangles only if no skipped sample deviates by more than 10 cm, and so does every block edge
+  // (a crack against a neighbour is at most 10 cm). A block that fails, such as steep rock or a
+  // bluff, keeps its four full-resolution cells inside the coarse range: error stays within
+  // tolerance everywhere, and steep ground nobody walks on cannot disable the coarse mesh.
   const stride = columns + 1;
   const error = (a: number, b: number) => Math.abs(positions[3 * ((a + b) / 2) + 1]
     - (positions[3 * a + 1] + positions[3 * b + 1]) / 2);
   if (columns >= 128 && columns % 2 === 0) {
-    coarse: for (let j = 0; j < rows; j += 2) for (let i = 0; i < columns; i += 2) {
+    for (let j = 0; j < rows; j += 2) for (let i = 0; i < columns; i += 2) {
       const a = j * stride + i, b = a + 2 * stride, c = a + 2, d = b + 2;
       const ad = error(a, d), bc = error(b, c);
       if (Math.max(error(a, b), error(a, c), error(c, d), error(b, d), Math.min(ad, bc)) > 0.10001) {
-        indices.length = fullCount;
-        break coarse;
-      }
-      if (ad < bc) indices.push(a, b, d, a, d, c);
+        for (const cell of [a, a + 1, a + stride, a + stride + 1]) {
+          indices.push(cell, cell + stride, cell + 1, cell + stride, cell + stride + 1, cell + 1);
+        }
+      } else if (ad < bc) indices.push(a, b, d, a, d, c);
       else indices.push(a, b, c, b, d, c);
     }
   }
