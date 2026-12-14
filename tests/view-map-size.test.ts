@@ -16,7 +16,7 @@ import { gateFitWidth } from '../src/view/pipeline-assets';
 
 // Move each base and its contents together so Structure clearances and troop spacing stay in metres.
 function smallMap() {
-  const map = cloneMap({ ...MAPS.default, terrain: undefined });
+  const map = cloneMap({ ...MAPS.default, terrain: undefined, fortifications: undefined });
   map.size.half = 125;
   map.arena.half = 18;
   map.boss.radius = 6;
@@ -209,7 +209,7 @@ function checkPanAndMinimap(t: TestContext, world: World, view: Battlefield) {
 
 test('Map coverage scales while troops, sites and decals retain their world sizes', async t => {
   const small = registeredWorld(t, 'view-small', smallMap());
-  const wide = cloneMap({ ...MAPS.default, terrain: undefined });
+  const wide = cloneMap({ ...MAPS.default, terrain: undefined, fortifications: undefined });
   wide.size.half *= 2;
   const worlds = [small, createWorld(), registeredWorld(t, 'view-double', wide)];
   const visuals = groundVisuals(small);

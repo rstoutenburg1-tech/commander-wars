@@ -14,6 +14,7 @@ const side = (p: { x: number; z: number }) => p.z - p.x - 300;
 function riverMap(terrain: Partial<MapTerrain>) {
   const map = cloneMap(MAPS.default);
   map.terrain = { cell: 2, deepWater: [RIVER], ...terrain };
+  map.fortifications = undefined;
   return map;
 }
 // Registered Maps are validated (#84): the river must not sit on the Gate, and a river without a ford

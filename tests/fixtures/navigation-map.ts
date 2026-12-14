@@ -4,6 +4,7 @@ import { cloneMap, MAPS } from '../../src/game/maps';
 export function navigationFixtureMap() {
   const fixture = cloneMap(MAPS.default);
   fixture.terrain = undefined;
+  fixture.fortifications = undefined;
   fixture.size.half = 550;
   fixture.arena = { x: 180, z: -42.5, half: 45 };
   const shifts = new Map([[0, { x: -160, z: 160 }], [1, { x: 50, z: -40 }], [2, { x: 50, z: -40 }], [3, { x: 50, z: -40 }]]);
@@ -25,9 +26,11 @@ export function navigationFixtureMap() {
       barracks: { x: -sx * 27.5, z: sz * 5 }, crafting: { x: sx * 10, z: -sz * 25 },
       goldmine: { x: sx * 25, z: sz * 22.5 }, forest: { x: sx * 40, z: -sz * 12.5 }, quarry: { x: -sx * 35, z: sz * 32.5 },
     } as const;
+    // The default Map's gold mine, forest and quarry stand outside the base; the fixture keeps them inside it, where they were.
+    const insideBase = { goldmine: { x: sx * 272.5, z: sz * 270 }, forest: { x: sx * 275, z: sz * 207.5 }, quarry: { x: sx * 207.5, z: sz * 275 } } as Record<string, { x: number; z: number }>;
     territory.structures = territory.structures.map(site => {
       const offset = relativeOffsets[site.structure];
-      const shifted = move(site);
+      const shifted = move(insideBase[site.structure] ?? site);
       const dx = offset.x, dz = offset.z;
       return { ...site, x: shifted.x + dx, z: shifted.z + dz, barracksSpawns: site.barracksSpawns?.map(point => ({ ...move(point), x: point.x + shift.x + dx, z: point.z + shift.z + dz })) };
     });

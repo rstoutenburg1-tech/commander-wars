@@ -7,6 +7,12 @@ import { STRUCTURES } from '../src/game/structures';
 import { unitDefinition } from '../src/game/units';
 import { navigationFixtureMap } from './fixtures/navigation-map';
 
+/** A work Structure inside the base: the Quarry on fixture Maps; on the default Map the Quarry stands outside the base wall, so the Workshop stands in. */
+function innerWorkSite(world: ReturnType<typeof createWorld>, site: number) {
+  const base = world.map.territories[site].base;
+  const inside = (s: { x: number; z: number }) => Math.abs(s.x - base.x) <= base.half && Math.abs(s.z - base.z) <= base.half;
+  return world.structures.find(s => s.site === site && s.structure === 'quarry' && inside(s)) ?? world.structures.find(s => s.site === site && s.structure === 'crafting')!;
+}
 function insideStructureFootprint(point: { x: number; z: number }, structures: ReturnType<typeof createWorld>['structures']) {
   return structures.some(structure => {
     const footprint = STRUCTURES[structure.structure].footprint;
@@ -239,20 +245,23 @@ test('all adjacent Structure gaps wider than three units and barracks rally rout
       const territory = world.map.territories[0];
       const barracks = sites.find(site => site.site === territory.site && site.structure === 'barracks')!;
       const quarry = sites.find(site => site.site === territory.site && site.structure === 'quarry')!;
-      const barracksFootprint = STRUCTURES[barracks.structure].footprint, quarryFootprint = STRUCTURES[quarry.structure].footprint;
-      const x = (Math.max(barracks.x - barracksFootprint.halfWidth, quarry.x - quarryFootprint.halfWidth) + Math.min(barracks.x + barracksFootprint.halfWidth, quarry.x + quarryFootprint.halfWidth)) / 2;
-      const lower = barracks.z < quarry.z ? [barracks, barracksFootprint, quarry, quarryFootprint] as const : [quarry, quarryFootprint, barracks, barracksFootprint] as const;
-      const gapStart = { x, z: lower[0].z + lower[1].halfDepth + 0.1 };
-      const gapEnd = { x, z: lower[2].z - lower[3].halfDepth - 0.1 };
-      assert.ok(Math.hypot(gapEnd.x - gapStart.x, gapEnd.z - gapStart.z) >= 3, 'the Barracks to Quarry opening is at least three units wide');
-      assert.equal(walkable(gapStart, world.map, world.structures, world.units), true, 'the Barracks to Quarry gap starts on walkable ground');
-      assert.equal(walkable(gapEnd, world.map, world.structures, world.units), true, 'the Barracks to Quarry gap ends on walkable ground');
-      for (let sample = 0; sample <= 20; sample++) {
-        const t = sample / 20, point = { x: gapStart.x + (gapEnd.x - gapStart.x) * t, z: gapStart.z + (gapEnd.z - gapStart.z) * t };
-        assert.equal(walkable(point, world.map, world.structures, world.units), true, 'the full Barracks to Quarry gap is walkable');
+      // The default Map's Quarry stands outside the base wall, so there is no Barracks to Quarry gap to open there.
+      if (Math.abs(quarry.x - territory.base.x) <= territory.base.half && Math.abs(quarry.z - territory.base.z) <= territory.base.half) {
+        const barracksFootprint = STRUCTURES[barracks.structure].footprint, quarryFootprint = STRUCTURES[quarry.structure].footprint;
+        const x = (Math.max(barracks.x - barracksFootprint.halfWidth, quarry.x - quarryFootprint.halfWidth) + Math.min(barracks.x + barracksFootprint.halfWidth, quarry.x + quarryFootprint.halfWidth)) / 2;
+        const lower = barracks.z < quarry.z ? [barracks, barracksFootprint, quarry, quarryFootprint] as const : [quarry, quarryFootprint, barracks, barracksFootprint] as const;
+        const gapStart = { x, z: lower[0].z + lower[1].halfDepth + 0.1 };
+        const gapEnd = { x, z: lower[2].z - lower[3].halfDepth - 0.1 };
+        assert.ok(Math.hypot(gapEnd.x - gapStart.x, gapEnd.z - gapStart.z) >= 3, 'the Barracks to Quarry opening is at least three units wide');
+        assert.equal(walkable(gapStart, world.map, world.structures, world.units), true, 'the Barracks to Quarry gap starts on walkable ground');
+        assert.equal(walkable(gapEnd, world.map, world.structures, world.units), true, 'the Barracks to Quarry gap ends on walkable ground');
+        for (let sample = 0; sample <= 20; sample++) {
+          const t = sample / 20, point = { x: gapStart.x + (gapEnd.x - gapStart.x) * t, z: gapStart.z + (gapEnd.z - gapStart.z) * t };
+          assert.equal(walkable(point, world.map, world.structures, world.units), true, 'the full Barracks to Quarry gap is walkable');
+        }
+        const gapPath = route(gapStart, gapEnd, world.map, world.structures, world.units);
+        assert.ok(Math.hypot(gapPath.at(-1)!.x - gapEnd.x, gapPath.at(-1)!.z - gapEnd.z) < 0.75, `the Barracks to Quarry gap is not routable: ${JSON.stringify(gapPath)}`);
       }
-      const gapPath = route(gapStart, gapEnd, world.map, world.structures, world.units);
-      assert.ok(Math.hypot(gapPath.at(-1)!.x - gapEnd.x, gapPath.at(-1)!.z - gapEnd.z) < 0.75, `the Barracks to Quarry gap is not routable: ${JSON.stringify(gapPath)}`);
       const rally = territory.rally;
       for (const spawn of barracks.barracksSpawns ?? []) {
         const path = route(spawn, rally, world.map, world.structures, world.units);
@@ -547,7 +556,7 @@ test('troops from every spawn point route toward Structures and Keeps without en
           assert.equal(walkable(unit, world.map, world.structures, world.units), true, `spawn is not walkable at ${unit.x}, ${unit.z}`);
           const destinationSite = (territory.site + 2) % world.map.territories.length;
           const enemyBarracks = world.structures.find(structure => structure.site === destinationSite && structure.structure === 'barracks')!;
-          const enemyQuarry = world.structures.find(structure => structure.site === destinationSite && structure.structure === 'quarry')!;
+          const enemyQuarry = innerWorkSite(world, destinationSite);
           const base = world.map.territories[destinationSite].base;
           const keep = world.units.find(candidate => candidate.kind === 'base' && candidate.team === destinationSite)!;
           const destinationsForTeam = [
@@ -587,7 +596,7 @@ test('troops arrive behind Structures and the Keep at normal dt on both Maps', (
       unit.maxHp = unit.hp = 1_000_000;
       unit.damage = unit.meleeDamage = 0;
       const barracks = world.structures.find(site => site.site === 0 && site.structure === 'barracks')!;
-      const quarry = world.structures.find(site => site.site === 0 && site.structure === 'quarry')!;
+      const quarry = innerWorkSite(world, 0);
       const keep = world.units.find(candidate => candidate.kind === 'base' && candidate.team === 0)!;
       const targets = [
         { x: barracks.x + Math.sign(base.x - barracks.x) * 20, z: barracks.z },

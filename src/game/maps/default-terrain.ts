@@ -13,6 +13,14 @@ import type { MapTerrain, TerrainShape } from './terrain';
  * - Each lane crosses the river by a 30 m central ford and two 8 m bridges 23 m to either side.
  * - Cliff outcrops flank each lane just before its crossing and narrow the road from 60 m to 40 m.
  * - Four standing stones (cliff) sit on the arena axes, outside the merchant's safe zone.
+ * - Each lane's Gate stands just past the river's far bank. A cliff bluff rises on each side of the
+ *   lane there, just outside its edges, so a wall across the lane at the Gate ends in rock on both
+ *   sides without narrowing the road (see default-fortifications.ts).
+ * - Only the Keep, Barracks and Workshop stand inside a base's wall. The gold mine, quarry and lumber
+ *   camp stand outside it, set into the country: a rock hillside (cliff with real height) behind each
+ *   gold mine and a cliff face behind each quarry, on ground that is not walkable anyway. The full
+ *   symmetry gives each rock a mirror image across the lane (beside the lumber camp, for the quarry's
+ *   face): plain scenery.
  * - Hills: a low mound under the arena, a hill on each flank of every lane, a hill on each axis
  *   between the bases and a gentle rise behind every base. They peak at about 14 m. The river bed
  *   is carved 2 m deep. Lanes, the arena and the bases stay gentle enough to read as walkable.
@@ -21,8 +29,8 @@ export const DEFAULT_TERRAIN_CELL = 2.5;
 const HALF = 312.5;
 const RIVER_RADIUS = 196, RIVER_WIDTH = 22;
 const round2 = (value: number) => Math.round(value * 100) / 100;
-const rotate = (p: Point): Point => ({ x: -p.z, z: p.x });
-const swap = (p: Point): Point => ({ x: p.z, z: p.x });
+export const rotate = (p: Point): Point => ({ x: -p.z, z: p.x });
+export const swap = (p: Point): Point => ({ x: p.z, z: p.x });
 /** The four rotations of a point list about the Map centre; turning by 90 degrees is exact (negate and swap). */
 function turns(points: Point[]): Point[][] {
   const out: Point[][] = [points];
@@ -30,7 +38,7 @@ function turns(points: Point[]): Point[][] {
   return out;
 }
 /** A point on the lane through the (+,+) corner: u along it from the centre, v across it. Its mirror (-v) is the exact x/z swap. */
-const lanePoint = (u: number, v: number): Point => ({ x: round2((u + v) / Math.SQRT2), z: round2((u - v) / Math.SQRT2) });
+export const lanePoint = (u: number, v: number): Point => ({ x: round2((u + v) / Math.SQRT2), z: round2((u - v) / Math.SQRT2) });
 
 function riverSegments(): TerrainShape[] {
   const octant: Point[] = [];
@@ -61,7 +69,17 @@ function cliffShapes(): TerrainShape[] {
   // Flank outcrops: u runs along the lane, v across it.
   const flank = ([[145, 24], [153, 20], [168, 20], [172, 26], [172, 36], [145, 36]] as [number, number][]).map(([u, v]) => lanePoint(u, v));
   const stone: Point[] = [{ x: 101, z: -9 }, { x: 109, z: -6 }, { x: 110, z: 0 }, { x: 109, z: 6 }, { x: 101, z: 9 }, { x: 99, z: 0 }];
-  return [...turns(flank), ...turns(flank.map(swap).reverse()), ...turns(stone)].map(polygon => ({ polygon }));
+  // Gate bluffs: rock just outside each lane edge (v = 30) at the Gate (u = 217.2), 20 m along the lane.
+  const bluff = ([[210, 31], [224, 31], [229, 38], [227, 46], [216, 48], [209, 43]] as [number, number][]).map(([u, v]) => lanePoint(u, v));
+  return [...turns(flank), ...turns(flank.map(swap).reverse()), ...turns(stone), ...turns(bluff), ...turns(bluff.map(swap).reverse()), ...siteRocks()].map(polygon => ({ polygon }));
+}
+
+/** Rock behind the gold mine (a hillside) and the quarry (a cliff face) of Territory 0, with every symmetric image. */
+function siteRocks(): Point[][] {
+  const hillside: Point[] = [{ x: -131, z: 214 }, { x: -124, z: 210 }, { x: -114, z: 216 }, { x: -111, z: 230 }, { x: -117, z: 244 }, { x: -128, z: 246 }, { x: -132, z: 232 }];
+  const face: Point[] = [{ x: -148, z: 282 }, { x: -136, z: 280 }, { x: -122, z: 283 }, { x: -118.5, z: 292 }, { x: -128.5, z: 298 }, { x: -146, z: 296 }];
+  const images = (polygon: Point[]) => turns(polygon).flatMap(rotated => [rotated, rotated.map(swap).reverse()]);
+  return [...images(hillside), ...images(face)];
 }
 
 interface Bump { x: number; z: number; height: number; spread: number }
@@ -87,6 +105,11 @@ const BUMPS: Bump[] = ([
   { x: 265, z: 0, height: 13, spread: 50 },
   // A rise behind each base.
   { x: 292, z: 292, height: 8, spread: 42 },
+  // Rock of the gate bluffs, either side of every lane at its Gate: three narrow peaks 10 m outside the lane edge, so the road stays gentle.
+  ...[212, 218, 224].map(u => ({ ...lanePoint(u, 40), height: 8.5, spread: 3.2 })),
+  // Rock behind each gold mine (a hillside) and each quarry (a cliff face).
+  { x: 120, z: 229, height: 11, spread: 6.5 },
+  { x: 134, z: 292, height: 11, spread: 6.5 },
 ] as Bump[]).flatMap(bump => orbit(bump).map(({ x, z }) => ({ ...bump, x, z })));
 
 function heightAt(x: number, z: number): number {

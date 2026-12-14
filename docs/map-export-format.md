@@ -15,9 +15,20 @@
 |---|---|
 | `formatVersion` | `1`. Bumped on any breaking change. |
 | `name` | Map registry name. |
-| `map` | The whole Map definition as registered (`MapDefinition`): `size`, `arena`, `lanes`, `gates`, `territories` (with `base`, Structure Sites in `structures`, spawns), `merchant`, `boss`, `labels`, `dressing`, `ravines`, `obstacles`, `minimap`, `cartoon`, and the raw `terrain` shape lists/heights if the Map has Terrain. Points are `{x, z}`. |
+| `map` | The whole Map definition as registered (`MapDefinition`): `size`, `arena`, `lanes`, `gates`, `territories` (with `base`, Structure Sites in `structures`, spawns), `merchant`, `boss`, `labels`, `dressing`, `ravines`, `obstacles`, `minimap`, `cartoon`, the optional `fortifications` (below), and the raw `terrain` shape lists/heights if the Map has Terrain. Points are `{x, z}`. |
 | `atmosphere` | `{biome, timeOfDay, weather}` resolved with defaults filled in (`map.atmosphere` may be absent). |
 | `terrain` | Derived grids, below. |
+
+## Fortifications
+
+`map.fortifications` (optional, additive: `formatVersion` stays 1) is presentation-only, like `atmosphere`: the simulation never reads it. One entry per Territory, `{territory, baseWall, baseTowers, gateWall}`, all points `{x, z}` on the ground in metres.
+
+- `baseWall`: an open polyline along the base square's edge. It leaves the lane's mouth open: the straight gap between its first and last point is the lane's full width where the lane crosses the square's edge (it cuts the base's inner corner).
+- `baseTowers`: the wall's corner points and the two ends of the gap.
+- `gateWall`: two polylines, one each side of the Gate, each from an end of the Gate's 10 m body across the lane to the foot of its bluff. The last point lies at least 2 m inside a `cliff` shape (the gate bluffs, rock rising at least 6 m above the lane), so the wall ends in rock.
+- The four Territories are exact 90 degree turns of one another. `validateMap` rejects a line that cuts walkable ground other than at the Gate, and a gate wall end that is not on a cliff.
+
+Structure Sites of the gold mine, quarry and lumber camp stand outside the base square, on ground that is not in `walkableGround`. The Keep, Barracks and Workshop stand inside it. The gold mine has rock (cliff with real height) behind it and the quarry a cliff face.
 
 ## `terrain`
 

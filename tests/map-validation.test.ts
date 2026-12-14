@@ -5,6 +5,7 @@ import { cloneMap, MAPS, registerMap, validateMap, type MapDefinition, type MapT
 const withTerrain = (terrain: MapTerrain, edit?: (map: MapDefinition) => void) => {
   const map = cloneMap(MAPS.default);
   map.terrain = terrain;
+  map.fortifications = undefined;
   edit?.(map);
   return map;
 };
@@ -36,7 +37,7 @@ test('a base cut off by a cliff is rejected', () => {
 
 test('Structure Sites, gates and spawns on blocked Terrain are rejected by name and place', () => {
   const lake = (x: number, z: number) => ({ polygon: [{ x: x - 2, z: z - 2 }, { x: x + 2, z: z - 2 }, { x: x + 2, z: z + 2 }, { x: x - 2, z: z + 2 }] });
-  rejects(withTerrain({ cell: 1, deepWater: [lake(-272.5, 270)] }), /Structure Site 2 of Territory 0 at \(-272.5, 270\) is on deep water/);
+  rejects(withTerrain({ cell: 1, deepWater: [lake(-147, 228)] }), /Structure Site 2 of Territory 0 at \(-147, 228\) is on deep water/);
   rejects(withTerrain({ cell: 1, cliffs: [lake(-153.6, 153.6)] }), /Gate of Territory 0 at \(-153.6, 153.6\) is on a cliff/);
   rejects(withTerrain({ cell: 1, cliffs: [lake(-220.8, 220.8)] }), /Hero spawn of Territory 0 at \(-220.8, 220.8\) is on a cliff/);
   rejects(withTerrain({ cell: 1, deepWater: [lake(196.8, -196.8)] }), /Troop spawn of Territory 2 at \(196.8, -196.8\) is on deep water/);

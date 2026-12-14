@@ -27,9 +27,9 @@ test('the default Map is 625 m across and every layout number is the original sc
   const first = map.territories[0];
   assert.ok(Math.abs(first.productionSpawns[1].x - first.productionSpawns[0].x - 1.8) < 1e-9);
   assert.ok(Math.abs(first.startingTroops[1].x - first.startingTroops[0].x - 1.7) < 1e-9);
-  // Each base holds its Keep and five Structures with room to move: every footprint sits inside the base and clear of the others.
+  // Each base holds its Keep, Barracks and Workshop with room to move: every footprint sits inside the base and clear of the others. The gold mine, quarry and lumber camp stand outside it (map-fortifications.test.ts).
   for (const territory of map.territories) {
-    const boxes = [{ ...territory.base, ...unitDefinition('base').footprint! }, ...territory.structures.map(site => ({ x: site.x, z: site.z, ...STRUCTURES[site.structure].footprint }))];
+    const boxes = [{ ...territory.base, ...unitDefinition('base').footprint! }, ...territory.structures.filter(site => site.structure === 'barracks' || site.structure === 'crafting').map(site => ({ x: site.x, z: site.z, ...STRUCTURES[site.structure].footprint }))];
     for (const box of boxes) {
       assert.ok(Math.abs(box.x - territory.base.x) + box.halfWidth <= territory.base.half && Math.abs(box.z - territory.base.z) + box.halfDepth <= territory.base.half, 'footprint inside base');
     }

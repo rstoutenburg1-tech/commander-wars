@@ -5,6 +5,7 @@ import { cloneMap, MAPS, registerMap, terrainHeightAt, terrainKindAt, TERRAIN_KI
 
 function terrainMap() {
   const map = cloneMap(MAPS.default);
+  map.fortifications = undefined;
   const heights: number[] = [], columns = Math.ceil(map.size.half * 2 / 2);
   for (let j = 0; j <= columns; j++) for (let i = 0; i <= columns; i++) heights.push(Math.round(Math.sin(i / 7) * Math.cos(j / 5) * 40) / 10);
   map.gates[0] = { ...map.gates[0], x: -66, z: 66 };

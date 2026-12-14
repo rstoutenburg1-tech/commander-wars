@@ -2,6 +2,7 @@ import type { StructureId } from '../structures';
 import type { MapTerrain } from './terrain';
 import { validateMap } from './map-validation';
 import { buildDefaultTerrain } from './default-terrain';
+import { buildDefaultFortifications } from './default-fortifications';
 import { cloneDefinition, deepFreeze, type Point } from '../core';
 
 export interface MapLane { territory: number; from: Point; to: Point; width: number }
@@ -30,7 +31,21 @@ export type Weather = 'clear' | 'fog' | 'rain' | 'snow';
 export interface Atmosphere { biome: Biome; timeOfDay: TimeOfDay; weather: Weather }
 export const DEFAULT_ATMOSPHERE: Readonly<Atmosphere> = Object.freeze({ biome: 'temperate', timeOfDay: 'day', weather: 'clear' });
 
+/**
+ * Fortification lines of one Territory: presentation-only Map data like Atmosphere (the simulation never reads
+ * it; clients draw walls and towers from it). Points are on the ground, in metres.
+ * - baseWall: an open polyline along the base square's edge that leaves the lane's mouth open (the gap between
+ *   its two ends is the lane's full width where the lane crosses the square's edge).
+ * - baseTowers: the wall's corners and the two ends of the gap.
+ * - gateWall: two polylines, one each side of the Gate, each from an end of the Gate's 10 m body across the lane
+ *   to the foot of its bluff; the last point lies inside the cliff shape.
+ * validateMap rejects a line that crosses walkable ground other than at the Gate, and a gate wall end that is not on a cliff.
+ */
+export interface MapFortification { territory: number; baseWall: Point[]; baseTowers: Point[]; gateWall: Point[][] }
+
 export interface MapDefinition {
+  /** Optional presentation-only fortification lines, one per Territory. See MapFortification. */
+  fortifications?: MapFortification[];
   /** Optional; see mapAtmosphere for the default. */
   atmosphere?: Atmosphere;
   /** Optional Terrain: height field plus cliffs, deep water, fords and bridges. See MapTerrain. */
@@ -66,6 +81,7 @@ export interface MapDefinition {
 const defaultMap: MapDefinition = {
   atmosphere: { biome: 'temperate', timeOfDay: 'dusk', weather: 'fog' },
   terrain: buildDefaultTerrain(),
+  fortifications: buildDefaultFortifications(),
   size: { half: 312.5 },
   arena: { x: 0, z: 0, half: 125 },
   lanes: [
@@ -89,9 +105,9 @@ const defaultMap: MapDefinition = {
       structures: [
         { structure: 'barracks', x: -202.5, z: 240, barracksSpawns: [{ x: -202.5, z: 255 }, { x: -200.7, z: 255 }, { x: -198.9, z: 255 }, { x: -197.1, z: 255 }] },
         { structure: 'crafting', x: -240, z: 202.5 },
-        { structure: 'goldmine', x: -272.5, z: 270 },
-        { structure: 'forest', x: -275, z: 207.5 },
-        { structure: 'quarry', x: -207.5, z: 275 },
+        { structure: 'goldmine', x: -147, z: 228 },
+        { structure: 'forest', x: -268, z: 135 },
+        { structure: 'quarry', x: -135, z: 268 },
       ] },
     { site: 1, base: { x: -240, z: -240, half: 65 }, regimentAnchor: { x: -196.8, z: -196.8 }, heroSpawn: { x: -220.8, z: -220.8 }, troopSpawn: { x: -196.8, z: -196.8 },
       startingTroops: [{ x: -199.3, z: -196.8 }, { x: -197.6, z: -196.8 }, { x: -195.9, z: -196.8 }, { x: -194.2, z: -196.8 }, { x: -199.3, z: -195.1 }, { x: -197.6, z: -195.1 }, { x: -195.9, z: -195.1 }, { x: -194.2, z: -195.1 }],
@@ -101,9 +117,9 @@ const defaultMap: MapDefinition = {
       structures: [
         { structure: 'barracks', x: -202.5, z: -240, barracksSpawns: [{ x: -202.5, z: -225 }, { x: -200.7, z: -225 }, { x: -198.9, z: -225 }, { x: -197.1, z: -225 }] },
         { structure: 'crafting', x: -240, z: -202.5 },
-        { structure: 'goldmine', x: -272.5, z: -270 },
-        { structure: 'forest', x: -275, z: -207.5 },
-        { structure: 'quarry', x: -207.5, z: -275 },
+        { structure: 'goldmine', x: -147, z: -228 },
+        { structure: 'forest', x: -268, z: -135 },
+        { structure: 'quarry', x: -135, z: -268 },
       ] },
     { site: 2, base: { x: 240, z: -240, half: 65 }, regimentAnchor: { x: 196.8, z: -196.8 }, heroSpawn: { x: 220.8, z: -220.8 }, troopSpawn: { x: 196.8, z: -196.8 },
       startingTroops: [{ x: 194.3, z: -196.8 }, { x: 196, z: -196.8 }, { x: 197.7, z: -196.8 }, { x: 199.4, z: -196.8 }, { x: 194.3, z: -195.1 }, { x: 196, z: -195.1 }, { x: 197.7, z: -195.1 }, { x: 199.4, z: -195.1 }],
@@ -113,9 +129,9 @@ const defaultMap: MapDefinition = {
       structures: [
         { structure: 'barracks', x: 202.5, z: -240, barracksSpawns: [{ x: 202.5, z: -225 }, { x: 204.3, z: -225 }, { x: 206.1, z: -225 }, { x: 207.9, z: -225 }] },
         { structure: 'crafting', x: 240, z: -202.5 },
-        { structure: 'goldmine', x: 272.5, z: -270 },
-        { structure: 'forest', x: 275, z: -207.5 },
-        { structure: 'quarry', x: 207.5, z: -275 },
+        { structure: 'goldmine', x: 147, z: -228 },
+        { structure: 'forest', x: 268, z: -135 },
+        { structure: 'quarry', x: 135, z: -268 },
       ] },
     { site: 3, base: { x: 240, z: 240, half: 65 }, regimentAnchor: { x: 196.8, z: 196.8 }, heroSpawn: { x: 220.8, z: 220.8 }, troopSpawn: { x: 196.8, z: 196.8 },
       startingTroops: [{ x: 194.3, z: 196.8 }, { x: 196, z: 196.8 }, { x: 197.7, z: 196.8 }, { x: 199.4, z: 196.8 }, { x: 194.3, z: 198.5 }, { x: 196, z: 198.5 }, { x: 197.7, z: 198.5 }, { x: 199.4, z: 198.5 }],
@@ -125,9 +141,9 @@ const defaultMap: MapDefinition = {
       structures: [
         { structure: 'barracks', x: 202.5, z: 240, barracksSpawns: [{ x: 202.5, z: 255 }, { x: 204.3, z: 255 }, { x: 206.1, z: 255 }, { x: 207.9, z: 255 }] },
         { structure: 'crafting', x: 240, z: 202.5 },
-        { structure: 'goldmine', x: 272.5, z: 270 },
-        { structure: 'forest', x: 275, z: 207.5 },
-        { structure: 'quarry', x: 207.5, z: 275 },
+        { structure: 'goldmine', x: 147, z: 228 },
+        { structure: 'forest', x: 268, z: 135 },
+        { structure: 'quarry', x: 135, z: 268 },
       ] },
   ],
   merchant: { x: -85, z: -30, radius: 25 },
