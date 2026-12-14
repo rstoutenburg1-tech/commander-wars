@@ -534,3 +534,72 @@ Every building must visibly change from the first reference image:
 
 Team cloth is larger: a very tall plain sky-blue banner with a bone-white trim band on the central tower, a banner above each building and on each gate tower, sky-blue cloth hangings beside the main doors and a row of round sky-blue shields on the gate. Sky-blue cloth and the soldiers' shields are the only saturated colours; no roof, wall or door is blue. Keep the block of soldiers, the mud paths and the open ground as they are. Muted, earthy, gritty and worn. No thatch, no tents, no spires, no civilians, no animals, no fire, no smoke, no text, no labels, no numbers, no arrows, no interface, no logos, no watermark.
 ```
+
+# Resource sites outside the walls (owner, 2026-12-14)
+
+The owner asked for a realistic base: the mine, quarry and lumber mill stand outside the walls and blend into the country around the fort. Only the Keep, Barracks and Workshop are inside. This differs from the slice Map, which has all five Structure Sites inside the base square. References for frame 40, in this order: the finished frame 32 (style, wall and gate look), then the gate sheet (frame 29). Add `--new-chat --name <id>`.
+
+## 40. Realistic base level 2 (landscape, 16:9)
+
+```
+Generate an image: wide 16:9 concept art for a real-time strategy game, a high three-quarter overhead view from about 110 metres up, looking down at about 50 degrees. A believable late-medieval frontier fort from around the year 1500 and the working country around it, at true-to-life scale. Grounded and realistic, as if painted from a real place: the fort sits where the ground suits it and the industries sit where their raw material is. Painted over realistic materials, not cartoon, not toy-like, not a diorama, not a neat game board.
+
+Use the first reference image for the painting style, the palette, the light, the look of the wall and of the buildings, and the scale. Do not copy its layout: this is a new, more natural arrangement. The second reference image shows the gate design; use its middle version.
+
+The fort stands on a low rise in the middle of the frame. Its wall is a palisade of heavy sharpened logs on a waist-high dry-stone footing, about 4.5 metres tall, with a timber wall-walk behind it and roofed timber watch towers with shingle roofs at its corners. The enclosure is compact, about 90 metres across, and roughly four-sided, but its line bends a little to follow the rise instead of being a perfect square. Inside the wall there are only three buildings, with open trampled mustering ground between them: in the middle a square tower of weathered ash-grey stone about 20 metres tall with four corner turrets, a timber fighting gallery and a stone forebuilding, the tallest thing in the picture; to one side a long, low timber-framed barracks hall on a stone sill with off-white plaster panels, a shingle roof and a fenced drill yard with practice posts and spear racks; to the other side an enclosed timber-framed smith's workshop with a timber jib crane and a charcoal store. One block of about twenty soldiers with round sky-blue shields stands in ranks on the open ground; they are tiny next to the buildings. The wall has a single opening on the side facing the river, flanked by two roofed timber towers.
+
+Three working sites stand OUTSIDE the wall, each 60 to 120 metres from it, each set into the landscape where it belongs, and each joined to the fort's opening by its own rutted cart track:
+- The mine: at the foot of a dark, craggy rock hillside on the left, a timber-propped tunnel mouth under a timber headframe with a pulley wheel, an ore cart on plank rails, a small sorting shed and a grey spoil heap spilling down the slope.
+- The quarry: on the right, a pale stone cliff face cut into two stepped terraces, with a pole hoist, a ladder, neat rows of squared blocks, a rubble heap and a small tool shed.
+- The lumber mill: at the back, at the edge of the woodland, in a clearing of fresh stumps where the tree line has been cut back, a roofed saw pit, squared stacks of logs with pale cut ends, a log sledge and a woodpile.
+Each working site has only a simple post-and-rail fence, no defensive wall, and one small sky-blue banner on a pole.
+
+In the foreground a slow dark river crosses the frame. A rutted road runs from the fort's opening down a long open grass approach to a shallow gravel ford. Standing at the ford is the gate, like the middle one in the second reference image: an ash-grey stone gate arch with iron-banded timber doors between two square towers that are stone below and timber above, with a palisade on a stone footing running from each side of it to the river banks. The doors are shut.
+
+The country around is natural and uneven: moss-olive temperate grass with worn patches, mossy grey boulders, rock outcrops, gentle slopes, hedged scraps of rough pasture, pale-trunked aspen and hornbeam woodland that thins toward the fort where it has been felled, and cart tracks that curve with the ground instead of running straight. Small tidy stacks of crates, barrels and firewood lean against the inside of the wall.
+
+Muted, earthy and low in saturation: brown-grey loam, ash-grey stone, weathered grey-brown timber, dark shingle, off-white plaster. Soft overcast late-afternoon light, shadows cool grey and never black, thin mist over the river. One tall plain sky-blue banner with a bone-white trim band flies from the stone tower, one sky-blue banner above each building and one above the gate doors; this cloth and the soldiers' shields are the only saturated colours, and no roof, wall or door is blue. Gritty and worn: mud splashed up the walls, soot above the doors, patched roofs, moss on the shaded sides. No thatch, no tents, no civilians, no animals, no fire, no smoke, no text, no labels, no numbers, no arrows, no interface, no logos, no watermark.
+```
+
+Frames 41 and 42 repaint the finished frame 40 at levels 1 and 3. References, in this order: the finished frame 40, then the Keep, Barracks, Workshop, Gold mine and Lumber camp level sheets (frames 23 to 27).
+
+## 41. Realistic base level 1 (landscape, 16:9)
+
+```
+Generate an image: repaint the first reference image. It is a finished concept painting of a late-medieval frontier fort with a mine, a quarry and a lumber mill outside its wall, at its second level of development. Paint exactly the same place from exactly the same camera, with the same terrain, rock hillside, cliff, woodland, river, cart tracks, light and painting style, and with every building, the wall and the gate in exactly the same position. Change one thing only: rebuild every structure as its FIRST, earliest level, so the whole place reads at a glance as newly founded: smaller, lower, rougher and all in timber.
+
+The other reference images are design sheets, each showing one building at several levels growing from left to right. Use the LEFT-hand version of each, with two changes: every roof is weathered plank or rough timber shingle and never thatch, and there are no tents.
+
+Every structure must visibly change from the first reference image:
+- The stone tower becomes a squat early tower about 16 metres tall, clearly lower, with four low corner turrets under timber shingle caps and a timber outer stair: no fighting gallery, no stone forebuilding.
+- The barracks becomes a long, low hall of earthfast timber posts and rough-sawn planks under a plank roof: no plaster panels, no stone sill.
+- The smith's workshop becomes an open timber lean-to over a forge hearth and anvil with a hoist of two lashed poles: no enclosed building, no crane.
+- The mine becomes a bare timber-propped tunnel mouth in the rock with a hand windlass and a small spoil heap: no headframe, no rails, no shed.
+- The quarry becomes one single shallow cut step in the cliff with a stone sledge and a few rough blocks: no hoist, no terraces, no shed.
+- The lumber mill becomes a felling camp: a plank shelter, a sawhorse and one log pile among fresh stumps: no roofed saw pit.
+- The fort wall becomes a plain palisade of sharpened upright logs about 3.5 metres tall with no stone footing and no wall-walk, with open timber watch platforms on four posts instead of roofed towers.
+- The gate at the river becomes all timber: plank doors on a heavy timber frame between two open timber lookout platforms, with a plain log palisade either side.
+
+Team cloth is smaller: one small plain sky-blue pennon with a bone-white trim band at each building, each working site and the gate, and one banner on the tower. Sky-blue cloth and the soldiers' shields are the only saturated colours. Keep the soldiers, the tracks and the open ground as they are. Muted, earthy, gritty and worn. No thatch, no tents, no plaster, no stonework except the tower, no civilians, no animals, no fire, no smoke, no text, no labels, no numbers, no arrows, no interface, no logos, no watermark.
+```
+
+## 42. Realistic base level 3 (landscape, 16:9)
+
+```
+Generate an image: repaint the first reference image. It is a finished concept painting of a late-medieval frontier fort with a mine, a quarry and a lumber mill outside its wall, at its second level of development. Paint exactly the same place from exactly the same camera, with the same terrain, rock hillside, cliff, woodland, river, cart tracks, light and painting style, and with every building, the wall and the gate in exactly the same position, and no new buildings added anywhere. Change one thing only: rebuild every structure as its THIRD and highest level, so the whole place reads at a glance as a permanent stronghold in ash-grey stone and dark slate: taller, heavier and fuller, but just as weathered and muddy, not clean or new.
+
+The other reference images are design sheets, each showing one building at several levels growing from left to right. Use the RIGHT-hand version of each.
+
+Every structure must visibly change from the first reference image:
+- The stone tower becomes about 24 metres tall, clearly taller, its four corner towers raised above the walls and roofed with dark slate cones, with a timber fighting gallery, a stone forebuilding and a low walled inner yard.
+- The barracks loses its plaster panels and becomes a long hall with a full stone lower storey, a dark timber upper wall, a steep dark slate roof and two stone chimneys, with a stone-walled drill yard.
+- The smith's workshop becomes a stone forge-house with a slate roof and a broad stone chimney, beside a tall timber crane gantry with a large treadwheel.
+- The mine gets a squared portal of dressed stone, a headframe twice as tall and heavily braced with a large pulley wheel, two ore carts on plank rails, a long washing trough, a stone store with a slate roof and a much larger spoil heap held by a low stone wall.
+- The quarry is cut into three clear stepped terraces with a timber treadwheel crane, a timber ramp, a stone mason's lodge with a slate roof and tall neat stacks of squared blocks.
+- The lumber mill becomes a long timber-framed saw hall on a stone sill with a slate roof and open sides, with tall squared log stacks, stacks of pale sawn planks and a loaded timber wagon.
+- The fort wall becomes a curtain wall of ash-grey stone about 6 metres tall with a walkway and square battlements, and square stone towers with dark slate pyramid roofs in place of the timber towers. It has no opening except the one it already has.
+- The gate at the river becomes a full stone gatehouse: a battlemented span with an arched gateway and iron-banded doors between two square stone towers with slate pyramid roofs, with a battlemented stone wall either side.
+- The three working sites keep simple fences and gain low stone yard walls; they still have no defensive wall.
+
+Team cloth is larger: a very tall plain sky-blue banner with a bone-white trim band on the tower, a banner at each building, each working site and each gate tower, cloth hangings beside the main doors and a row of round sky-blue shields on the gatehouse. Sky-blue cloth and the soldiers' shields are the only saturated colours; no roof, wall or door is blue. Keep the soldiers, the tracks and the open ground as they are. Muted, earthy, gritty and worn. No thatch, no tents, no spires, no civilians, no animals, no fire, no smoke, no text, no labels, no numbers, no arrows, no interface, no logos, no watermark.
+```
