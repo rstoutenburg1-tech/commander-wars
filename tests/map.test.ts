@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { MAPS, mapTerritory, registerMap } from '../src/game/maps';
+import { DEFAULT_ATMOSPHERE, MAPS, mapAtmosphere, mapTerritory, registerMap } from '../src/game/maps';
 import { defaultSettings, projectWalkableOnMap, walkableOnMap, walkable, createWorld, spawn, command, step } from '../src/game/core';
 import { SnapshotDecoder, worldSnapshot } from '../src/network/delta';
 import { navigationFixtureMap } from './fixtures/navigation-map';
 
-test('default Map and derived battlefield positions match the original values', () => {
+test('default Map and derived battlefield positions match the metre-scale values', () => {
   const map = MAPS.default;
   const world = createWorld();
   const teams = [0, 1, 2, 3];
@@ -33,73 +33,75 @@ test('default Map and derived battlefield positions match the original values', 
       boss: world.units.filter(unit => unit.kind === 'boss').map(({ x, z }) => ({ x, z })),
     },
   }, {
-    size: { half: 125 }, arena: { x: 0, z: 0, half: 50 },
+    size: { half: 312.5 }, arena: { x: 0, z: 0, half: 125 },
     lanes: [
-      { territory: 0, from: { x: -96, z: 96 }, to: { x: 0, z: 0 }, width: 24 },
-      { territory: 1, from: { x: -96, z: -96 }, to: { x: 0, z: 0 }, width: 24 },
-      { territory: 2, from: { x: 96, z: -96 }, to: { x: 0, z: 0 }, width: 24 },
-      { territory: 3, from: { x: 96, z: 96 }, to: { x: 0, z: 0 }, width: 24 },
+      { territory: 0, from: { x: -240, z: 240 }, to: { x: 0, z: 0 }, width: 60 },
+      { territory: 1, from: { x: -240, z: -240 }, to: { x: 0, z: 0 }, width: 60 },
+      { territory: 2, from: { x: 240, z: -240 }, to: { x: 0, z: 0 }, width: 60 },
+      { territory: 3, from: { x: 240, z: 240 }, to: { x: 0, z: 0 }, width: 60 },
     ],
     gates: [
-      { territory: 0, x: -61.44, z: 61.44, facingDegrees: -45 }, { territory: 1, x: -61.44, z: -61.44, facingDegrees: -135 },
-      { territory: 2, x: 61.44, z: -61.44, facingDegrees: 135 }, { territory: 3, x: 61.44, z: 61.44, facingDegrees: 45 },
+      { territory: 0, x: -153.6, z: 153.6, facingDegrees: -45 },
+      { territory: 1, x: -153.6, z: -153.6, facingDegrees: -135 },
+      { territory: 2, x: 153.6, z: -153.6, facingDegrees: 135 },
+      { territory: 3, x: 153.6, z: 153.6, facingDegrees: 45 },
     ],
     territories: [
-      { site: 0, base: { x: -96, z: 96, half: 26 }, regimentAnchor: { x: -78.72, z: 78.72 }, heroSpawn: { x: -88.32, z: 88.32 }, troopSpawn: { x: -78.72, z: 78.72 },
-        startingTroops: [{ x: -81.22, z: 78.72 }, { x: -79.52, z: 78.72 }, { x: -77.82, z: 78.72 }, { x: -76.12, z: 78.72 }, { x: -81.22, z: 80.42 }, { x: -79.52, z: 80.42 }, { x: -77.82, z: 80.42 }, { x: -76.12, z: 80.42 }],
-        productionSpawns: [{ x: -82.32, z: 78.72 }, { x: -80.52, z: 78.72 }, { x: -78.72, z: 78.72 }, { x: -76.92, z: 78.72 }, { x: -75.12, z: 78.72 }, { x: -82.32, z: 80.52 }, { x: -80.52, z: 80.52 }, { x: -78.72, z: 80.52 }, { x: -76.92, z: 80.52 }, { x: -75.12, z: 80.52 }],
-        debugSpawns: [{ x: -78.72, z: 78.72 }, { x: -76.72, z: 78.72 }, { x: -74.72, z: 78.72 }, { x: -72.72, z: 78.72 }], rally: { x: -76.8, z: 76.8 }, retreat: { x: -81.6, z: 81.6 }, facingDegrees: 135, wallSides: { x: -1, z: 1 }, flagPositions: [{ x: -115, z: 117 }, { x: -77, z: 117 }],
-        structures: [{ structure: 'barracks', x: -81, z: 96, barracksSpawns: [{ x: -81, z: 102 }, { x: -79.2, z: 102 }, { x: -77.4, z: 102 }, { x: -75.6, z: 102 }] }, { structure: 'crafting', x: -96, z: 81 }, { structure: 'goldmine', x: -109, z: 108 }, { structure: 'forest', x: -110, z: 83 }, { structure: 'quarry', x: -83, z: 110 }] },
-      { site: 1, base: { x: -96, z: -96, half: 26 }, regimentAnchor: { x: -78.72, z: -78.72 }, heroSpawn: { x: -88.32, z: -88.32 }, troopSpawn: { x: -78.72, z: -78.72 },
-        startingTroops: [{ x: -81.22, z: -78.72 }, { x: -79.52, z: -78.72 }, { x: -77.82, z: -78.72 }, { x: -76.12, z: -78.72 }, { x: -81.22, z: -77.02 }, { x: -79.52, z: -77.02 }, { x: -77.82, z: -77.02 }, { x: -76.12, z: -77.02 }],
-        productionSpawns: [{ x: -82.32, z: -78.72 }, { x: -80.52, z: -78.72 }, { x: -78.72, z: -78.72 }, { x: -76.92, z: -78.72 }, { x: -75.12, z: -78.72 }, { x: -82.32, z: -76.92 }, { x: -80.52, z: -76.92 }, { x: -78.72, z: -76.92 }, { x: -76.92, z: -76.92 }, { x: -75.12, z: -76.92 }],
-        debugSpawns: [{ x: -78.72, z: -78.72 }, { x: -76.72, z: -78.72 }, { x: -74.72, z: -78.72 }, { x: -72.72, z: -78.72 }], rally: { x: -76.8, z: -76.8 }, retreat: { x: -81.6, z: -81.6 }, facingDegrees: 45, wallSides: { x: -1, z: -1 }, flagPositions: [{ x: -115, z: -117 }, { x: -77, z: -117 }],
-        structures: [{ structure: 'barracks', x: -81, z: -96, barracksSpawns: [{ x: -81, z: -90 }, { x: -79.2, z: -90 }, { x: -77.4, z: -90 }, { x: -75.6, z: -90 }] }, { structure: 'crafting', x: -96, z: -81 }, { structure: 'goldmine', x: -109, z: -108 }, { structure: 'forest', x: -110, z: -83 }, { structure: 'quarry', x: -83, z: -110 }] },
-      { site: 2, base: { x: 96, z: -96, half: 26 }, regimentAnchor: { x: 78.72, z: -78.72 }, heroSpawn: { x: 88.32, z: -88.32 }, troopSpawn: { x: 78.72, z: -78.72 },
-        startingTroops: [{ x: 76.22, z: -78.72 }, { x: 77.92, z: -78.72 }, { x: 79.62, z: -78.72 }, { x: 81.32, z: -78.72 }, { x: 76.22, z: -77.02 }, { x: 77.92, z: -77.02 }, { x: 79.62, z: -77.02 }, { x: 81.32, z: -77.02 }],
-        productionSpawns: [{ x: 75.12, z: -78.72 }, { x: 76.92, z: -78.72 }, { x: 78.72, z: -78.72 }, { x: 80.52, z: -78.72 }, { x: 82.32, z: -78.72 }, { x: 75.12, z: -76.92 }, { x: 76.92, z: -76.92 }, { x: 78.72, z: -76.92 }, { x: 80.52, z: -76.92 }, { x: 82.32, z: -76.92 }],
-        debugSpawns: [{ x: 78.72, z: -78.72 }, { x: 80.72, z: -78.72 }, { x: 82.72, z: -78.72 }, { x: 84.72, z: -78.72 }], rally: { x: 76.8, z: -76.8 }, retreat: { x: 81.6, z: -81.6 }, facingDegrees: -45, wallSides: { x: 1, z: -1 }, flagPositions: [{ x: 77, z: -117 }, { x: 115, z: -117 }],
-        structures: [{ structure: 'barracks', x: 81, z: -96, barracksSpawns: [{ x: 81, z: -90 }, { x: 82.8, z: -90 }, { x: 84.6, z: -90 }, { x: 86.4, z: -90 }] }, { structure: 'crafting', x: 96, z: -81 }, { structure: 'goldmine', x: 109, z: -108 }, { structure: 'forest', x: 110, z: -83 }, { structure: 'quarry', x: 83, z: -110 }] },
-      { site: 3, base: { x: 96, z: 96, half: 26 }, regimentAnchor: { x: 78.72, z: 78.72 }, heroSpawn: { x: 88.32, z: 88.32 }, troopSpawn: { x: 78.72, z: 78.72 },
-        startingTroops: [{ x: 76.22, z: 78.72 }, { x: 77.92, z: 78.72 }, { x: 79.62, z: 78.72 }, { x: 81.32, z: 78.72 }, { x: 76.22, z: 80.42 }, { x: 77.92, z: 80.42 }, { x: 79.62, z: 80.42 }, { x: 81.32, z: 80.42 }],
-        productionSpawns: [{ x: 75.12, z: 78.72 }, { x: 76.92, z: 78.72 }, { x: 78.72, z: 78.72 }, { x: 80.52, z: 78.72 }, { x: 82.32, z: 78.72 }, { x: 75.12, z: 80.52 }, { x: 76.92, z: 80.52 }, { x: 78.72, z: 80.52 }, { x: 80.52, z: 80.52 }, { x: 82.32, z: 80.52 }],
-        debugSpawns: [{ x: 78.72, z: 78.72 }, { x: 80.72, z: 78.72 }, { x: 82.72, z: 78.72 }, { x: 84.72, z: 78.72 }], rally: { x: 76.8, z: 76.8 }, retreat: { x: 81.6, z: 81.6 }, facingDegrees: -135, wallSides: { x: 1, z: 1 }, flagPositions: [{ x: 77, z: 117 }, { x: 115, z: 117 }],
-        structures: [{ structure: 'barracks', x: 81, z: 96, barracksSpawns: [{ x: 81, z: 102 }, { x: 82.8, z: 102 }, { x: 84.6, z: 102 }, { x: 86.4, z: 102 }] }, { structure: 'crafting', x: 96, z: 81 }, { structure: 'goldmine', x: 109, z: 108 }, { structure: 'forest', x: 110, z: 83 }, { structure: 'quarry', x: 83, z: 110 }] },
+      { site: 0, base: { x: -240, z: 240, half: 65 }, regimentAnchor: { x: -196.8, z: 196.8 }, heroSpawn: { x: -220.8, z: 220.8 }, troopSpawn: { x: -196.8, z: 196.8 },
+        startingTroops: [{ x: -199.3, z: 196.8 }, { x: -197.6, z: 196.8 }, { x: -195.9, z: 196.8 }, { x: -194.2, z: 196.8 }, { x: -199.3, z: 198.5 }, { x: -197.6, z: 198.5 }, { x: -195.9, z: 198.5 }, { x: -194.2, z: 198.5 }],
+        productionSpawns: [{ x: -200.4, z: 196.8 }, { x: -198.6, z: 196.8 }, { x: -196.8, z: 196.8 }, { x: -195, z: 196.8 }, { x: -193.2, z: 196.8 }, { x: -200.4, z: 198.6 }, { x: -198.6, z: 198.6 }, { x: -196.8, z: 198.6 }, { x: -195, z: 198.6 }, { x: -193.2, z: 198.6 }],
+        debugSpawns: [{ x: -196.8, z: 196.8 }, { x: -194.8, z: 196.8 }, { x: -192.8, z: 196.8 }, { x: -190.8, z: 196.8 }], rally: { x: -192, z: 192 }, retreat: { x: -204, z: 204 }, facingDegrees: 135, wallSides: { x: -1, z: 1 }, flagPositions: [{ x: -287.5, z: 292.5 }, { x: -192.5, z: 292.5 }],
+        structures: [{ structure: 'barracks', x: -202.5, z: 240, barracksSpawns: [{ x: -202.5, z: 255 }, { x: -200.7, z: 255 }, { x: -198.9, z: 255 }, { x: -197.1, z: 255 }] }, { structure: 'crafting', x: -240, z: 202.5 }, { structure: 'goldmine', x: -147, z: 228 }, { structure: 'forest', x: -268, z: 135 }, { structure: 'quarry', x: -135, z: 268 }] },
+      { site: 1, base: { x: -240, z: -240, half: 65 }, regimentAnchor: { x: -196.8, z: -196.8 }, heroSpawn: { x: -220.8, z: -220.8 }, troopSpawn: { x: -196.8, z: -196.8 },
+        startingTroops: [{ x: -199.3, z: -196.8 }, { x: -197.6, z: -196.8 }, { x: -195.9, z: -196.8 }, { x: -194.2, z: -196.8 }, { x: -199.3, z: -195.1 }, { x: -197.6, z: -195.1 }, { x: -195.9, z: -195.1 }, { x: -194.2, z: -195.1 }],
+        productionSpawns: [{ x: -200.4, z: -196.8 }, { x: -198.6, z: -196.8 }, { x: -196.8, z: -196.8 }, { x: -195, z: -196.8 }, { x: -193.2, z: -196.8 }, { x: -200.4, z: -195 }, { x: -198.6, z: -195 }, { x: -196.8, z: -195 }, { x: -195, z: -195 }, { x: -193.2, z: -195 }],
+        debugSpawns: [{ x: -196.8, z: -196.8 }, { x: -194.8, z: -196.8 }, { x: -192.8, z: -196.8 }, { x: -190.8, z: -196.8 }], rally: { x: -192, z: -192 }, retreat: { x: -204, z: -204 }, facingDegrees: 45, wallSides: { x: -1, z: -1 }, flagPositions: [{ x: -287.5, z: -292.5 }, { x: -192.5, z: -292.5 }],
+        structures: [{ structure: 'barracks', x: -202.5, z: -240, barracksSpawns: [{ x: -202.5, z: -225 }, { x: -200.7, z: -225 }, { x: -198.9, z: -225 }, { x: -197.1, z: -225 }] }, { structure: 'crafting', x: -240, z: -202.5 }, { structure: 'goldmine', x: -147, z: -228 }, { structure: 'forest', x: -268, z: -135 }, { structure: 'quarry', x: -135, z: -268 }] },
+      { site: 2, base: { x: 240, z: -240, half: 65 }, regimentAnchor: { x: 196.8, z: -196.8 }, heroSpawn: { x: 220.8, z: -220.8 }, troopSpawn: { x: 196.8, z: -196.8 },
+        startingTroops: [{ x: 194.3, z: -196.8 }, { x: 196, z: -196.8 }, { x: 197.7, z: -196.8 }, { x: 199.4, z: -196.8 }, { x: 194.3, z: -195.1 }, { x: 196, z: -195.1 }, { x: 197.7, z: -195.1 }, { x: 199.4, z: -195.1 }],
+        productionSpawns: [{ x: 193.2, z: -196.8 }, { x: 195, z: -196.8 }, { x: 196.8, z: -196.8 }, { x: 198.6, z: -196.8 }, { x: 200.4, z: -196.8 }, { x: 193.2, z: -195 }, { x: 195, z: -195 }, { x: 196.8, z: -195 }, { x: 198.6, z: -195 }, { x: 200.4, z: -195 }],
+        debugSpawns: [{ x: 196.8, z: -196.8 }, { x: 198.8, z: -196.8 }, { x: 200.8, z: -196.8 }, { x: 202.8, z: -196.8 }], rally: { x: 192, z: -192 }, retreat: { x: 204, z: -204 }, facingDegrees: -45, wallSides: { x: 1, z: -1 }, flagPositions: [{ x: 192.5, z: -292.5 }, { x: 287.5, z: -292.5 }],
+        structures: [{ structure: 'barracks', x: 202.5, z: -240, barracksSpawns: [{ x: 202.5, z: -225 }, { x: 204.3, z: -225 }, { x: 206.1, z: -225 }, { x: 207.9, z: -225 }] }, { structure: 'crafting', x: 240, z: -202.5 }, { structure: 'goldmine', x: 147, z: -228 }, { structure: 'forest', x: 268, z: -135 }, { structure: 'quarry', x: 135, z: -268 }] },
+      { site: 3, base: { x: 240, z: 240, half: 65 }, regimentAnchor: { x: 196.8, z: 196.8 }, heroSpawn: { x: 220.8, z: 220.8 }, troopSpawn: { x: 196.8, z: 196.8 },
+        startingTroops: [{ x: 194.3, z: 196.8 }, { x: 196, z: 196.8 }, { x: 197.7, z: 196.8 }, { x: 199.4, z: 196.8 }, { x: 194.3, z: 198.5 }, { x: 196, z: 198.5 }, { x: 197.7, z: 198.5 }, { x: 199.4, z: 198.5 }],
+        productionSpawns: [{ x: 193.2, z: 196.8 }, { x: 195, z: 196.8 }, { x: 196.8, z: 196.8 }, { x: 198.6, z: 196.8 }, { x: 200.4, z: 196.8 }, { x: 193.2, z: 198.6 }, { x: 195, z: 198.6 }, { x: 196.8, z: 198.6 }, { x: 198.6, z: 198.6 }, { x: 200.4, z: 198.6 }],
+        debugSpawns: [{ x: 196.8, z: 196.8 }, { x: 198.8, z: 196.8 }, { x: 200.8, z: 196.8 }, { x: 202.8, z: 196.8 }], rally: { x: 192, z: 192 }, retreat: { x: 204, z: 204 }, facingDegrees: -135, wallSides: { x: 1, z: 1 }, flagPositions: [{ x: 192.5, z: 292.5 }, { x: 287.5, z: 292.5 }],
+        structures: [{ structure: 'barracks', x: 202.5, z: 240, barracksSpawns: [{ x: 202.5, z: 255 }, { x: 204.3, z: 255 }, { x: 206.1, z: 255 }, { x: 207.9, z: 255 }] }, { structure: 'crafting', x: 240, z: 202.5 }, { structure: 'goldmine', x: 147, z: 228 }, { structure: 'forest', x: 268, z: 135 }, { structure: 'quarry', x: 135, z: 268 }] },
     ],
-    merchant: { x: -34, z: -12, radius: 10 }, boss: { x: 0, z: 0, radius: 20 },
-    labels: { merchant: { x: -34, z: -5.2 }, boss: { x: 0, z: 23 }, villages: [{ x: -96, z: 107 }, { x: -96, z: -85 }, { x: 96, z: -85 }, { x: 96, z: 107 }] },
-    dressing: [{ x: -112, z: 112 }, { x: -112, z: -112 }, { x: 112, z: -112 }, { x: 112, z: 112 }, { x: -55, z: 55 }, { x: -55, z: -55 }, { x: 55, z: -55 }, { x: 55, z: 55 }, { x: -42, z: 35 }, { x: 42, z: 35 }, { x: -42, z: -35 }, { x: 42, z: -35 }], ravines: [], obstacles: [],
-    minimap: { arena: { x: -50, z: -50, width: 50, height: 50 }, territoryRects: [{ territory: 0, xOffset: -26, zOffset: -26, width: 26, height: 26 }, { territory: 1, xOffset: -26, zOffset: -26, width: 26, height: 26 }, { territory: 2, xOffset: -26, zOffset: -26, width: 26, height: 26 }, { territory: 3, xOffset: -26, zOffset: -26, width: 26, height: 26 }], lanes: [{ from: { x: 20, z: 20 }, to: { x: 140, z: 140 } }, { from: { x: 140, z: 20 }, to: { x: 20, z: 140 } }], laneWidth: 7, capturedTerritoryHalf: 15 },
-    cartoon: { nearLaneMargin: 17 / Math.SQRT2, tuftLaneMargin: 7 / Math.SQRT2 },
+    merchant: { x: -85, z: -30, radius: 25 }, boss: { x: 0, z: 0, radius: 50 },
+    labels: { merchant: { x: -85, z: -13 }, boss: { x: 0, z: 57.5 }, villages: [{ x: -240, z: 267.5 }, { x: -240, z: -212.5 }, { x: 240, z: -212.5 }, { x: 240, z: 267.5 }] },
+    dressing: [{ x: -280, z: 280 }, { x: -280, z: -280 }, { x: 280, z: -280 }, { x: 280, z: 280 }, { x: -137.5, z: 137.5 }, { x: -137.5, z: -137.5 }, { x: 137.5, z: -137.5 }, { x: 137.5, z: 137.5 }, { x: -105, z: 87.5 }, { x: 105, z: 87.5 }, { x: -105, z: -87.5 }, { x: 105, z: -87.5 }], ravines: [], obstacles: [],
+    minimap: { arena: { x: -125, z: -125, width: 125, height: 125 }, territoryRects: [{ territory: 0, xOffset: -65, zOffset: -65, width: 65, height: 65 }, { territory: 1, xOffset: -65, zOffset: -65, width: 65, height: 65 }, { territory: 2, xOffset: -65, zOffset: -65, width: 65, height: 65 }, { territory: 3, xOffset: -65, zOffset: -65, width: 65, height: 65 }], lanes: [{ from: { x: 20, z: 20 }, to: { x: 140, z: 140 } }, { from: { x: 140, z: 20 }, to: { x: 20, z: 140 } }], laneWidth: 7, capturedTerritoryHalf: 15 },
+    cartoon: { nearLaneMargin: 42.5 / Math.SQRT2, tuftLaneMargin: 17.5 / Math.SQRT2 },
     spawned: {
-      bases: [{ x: -96, z: 96 }, { x: -96, z: -96 }, { x: 96, z: -96 }, { x: 96, z: 96 }],
+      bases: [{ x: -240, z: 240 }, { x: -240, z: -240 }, { x: 240, z: -240 }, { x: 240, z: 240 }],
       structures: [
-        { site: 0, structure: 'base', x: -96, z: 96 }, { site: 0, structure: 'barracks', x: -81, z: 96 }, { site: 0, structure: 'crafting', x: -96, z: 81 }, { site: 0, structure: 'goldmine', x: -109, z: 108 }, { site: 0, structure: 'forest', x: -110, z: 83 }, { site: 0, structure: 'quarry', x: -83, z: 110 },
-        { site: 1, structure: 'base', x: -96, z: -96 }, { site: 1, structure: 'barracks', x: -81, z: -96 }, { site: 1, structure: 'crafting', x: -96, z: -81 }, { site: 1, structure: 'goldmine', x: -109, z: -108 }, { site: 1, structure: 'forest', x: -110, z: -83 }, { site: 1, structure: 'quarry', x: -83, z: -110 },
-        { site: 2, structure: 'base', x: 96, z: -96 }, { site: 2, structure: 'barracks', x: 81, z: -96 }, { site: 2, structure: 'crafting', x: 96, z: -81 }, { site: 2, structure: 'goldmine', x: 109, z: -108 }, { site: 2, structure: 'forest', x: 110, z: -83 }, { site: 2, structure: 'quarry', x: 83, z: -110 },
-        { site: 3, structure: 'base', x: 96, z: 96 }, { site: 3, structure: 'barracks', x: 81, z: 96 }, { site: 3, structure: 'crafting', x: 96, z: 81 }, { site: 3, structure: 'goldmine', x: 109, z: 108 }, { site: 3, structure: 'forest', x: 110, z: 83 }, { site: 3, structure: 'quarry', x: 83, z: 110 },
+        { site: 0, structure: 'base', x: -240, z: 240 }, { site: 0, structure: 'barracks', x: -202.5, z: 240 }, { site: 0, structure: 'crafting', x: -240, z: 202.5 }, { site: 0, structure: 'goldmine', x: -147, z: 228 }, { site: 0, structure: 'forest', x: -268, z: 135 }, { site: 0, structure: 'quarry', x: -135, z: 268 },
+        { site: 1, structure: 'base', x: -240, z: -240 }, { site: 1, structure: 'barracks', x: -202.5, z: -240 }, { site: 1, structure: 'crafting', x: -240, z: -202.5 }, { site: 1, structure: 'goldmine', x: -147, z: -228 }, { site: 1, structure: 'forest', x: -268, z: -135 }, { site: 1, structure: 'quarry', x: -135, z: -268 },
+        { site: 2, structure: 'base', x: 240, z: -240 }, { site: 2, structure: 'barracks', x: 202.5, z: -240 }, { site: 2, structure: 'crafting', x: 240, z: -202.5 }, { site: 2, structure: 'goldmine', x: 147, z: -228 }, { site: 2, structure: 'forest', x: 268, z: -135 }, { site: 2, structure: 'quarry', x: 135, z: -268 },
+        { site: 3, structure: 'base', x: 240, z: 240 }, { site: 3, structure: 'barracks', x: 202.5, z: 240 }, { site: 3, structure: 'crafting', x: 240, z: 202.5 }, { site: 3, structure: 'goldmine', x: 147, z: 228 }, { site: 3, structure: 'forest', x: 268, z: 135 }, { site: 3, structure: 'quarry', x: 135, z: 268 },
       ],
-      gates: [{ x: -61.44, z: 61.44 }, { x: -61.44, z: -61.44 }, { x: 61.44, z: -61.44 }, { x: 61.44, z: 61.44 }],
-      heroes: [{ x: -88.32, z: 88.32 }, { x: -88.32, z: -88.32 }, { x: 88.32, z: -88.32 }, { x: 88.32, z: 88.32 }],
+      gates: [{ x: -153.6, z: 153.6 }, { x: -153.6, z: -153.6 }, { x: 153.6, z: -153.6 }, { x: 153.6, z: 153.6 }],
+      heroes: [{ x: -220.8, z: 220.8 }, { x: -220.8, z: -220.8 }, { x: 220.8, z: -220.8 }, { x: 220.8, z: 220.8 }],
       footmen: [
-        [{ x: -81.22, z: 78.72 }, { x: -79.52, z: 78.72 }, { x: -77.82, z: 78.72 }, { x: -76.12, z: 78.72 }],
-        [{ x: -81.22, z: -78.72 }, { x: -79.52, z: -78.72 }, { x: -77.82, z: -78.72 }, { x: -76.12, z: -78.72 }],
-        [{ x: 76.22, z: -78.72 }, { x: 77.92, z: -78.72 }, { x: 79.62, z: -78.72 }, { x: 81.32, z: -78.72 }],
-        [{ x: 76.22, z: 78.72 }, { x: 77.92, z: 78.72 }, { x: 79.62, z: 78.72 }, { x: 81.32, z: 78.72 }],
+        [{ x: -199.3, z: 196.8 }, { x: -197.6, z: 196.8 }, { x: -195.9, z: 196.8 }, { x: -194.2, z: 196.8 }],
+        [{ x: -199.3, z: -196.8 }, { x: -197.6, z: -196.8 }, { x: -195.9, z: -196.8 }, { x: -194.2, z: -196.8 }],
+        [{ x: 194.3, z: -196.8 }, { x: 196, z: -196.8 }, { x: 197.7, z: -196.8 }, { x: 199.4, z: -196.8 }],
+        [{ x: 194.3, z: 196.8 }, { x: 196, z: 196.8 }, { x: 197.7, z: 196.8 }, { x: 199.4, z: 196.8 }],
       ],
-      anchors: [{ anchor: { x: -78.67, z: 78.72 }, facing: 0 }, { anchor: { x: -78.67, z: -78.72 }, facing: 45 * Math.PI / 180 }, { anchor: { x: 78.77, z: -78.72 }, facing: -45 * Math.PI / 180 }, { anchor: { x: 78.77, z: 78.72 }, facing: -135 * Math.PI / 180 }],
+      anchors: [{ anchor: { x: -196.75, z: 196.8 }, facing: 0 * Math.PI / 180 }, { anchor: { x: -196.75, z: -196.8 }, facing: 45 * Math.PI / 180 }, { anchor: { x: 196.85, z: -196.8 }, facing: -45 * Math.PI / 180 }, { anchor: { x: 196.85, z: 196.8 }, facing: -135 * Math.PI / 180 }],
       boss: [{ x: 0, z: 0 }],
     },
   });
-  assert.deepEqual(map.territories.map(territory => territory.base), [{ x: -96, z: 96, half: 26 }, { x: -96, z: -96, half: 26 }, { x: 96, z: -96, half: 26 }, { x: 96, z: 96, half: 26 }]);
+  assert.deepEqual(map.territories.map(territory => territory.base), [{ x: -240, z: 240, half: 65 }, { x: -240, z: -240, half: 65 }, { x: 240, z: -240, half: 65 }, { x: 240, z: 240, half: 65 }]);
   assert.equal(map.territories[0].structures.some(site => site.structure === 'base'), false, 'the Keep coordinate remains separate from the five Structure Sites');
-  const projected = projectWalkableOnMap({ x: -69, z: 123 }, map);
-  assert.ok(Math.abs(projected.x + 70.4) < 0.01 && Math.abs(projected.z - 121.6) < 0.01, 'projection follows the continuous base edge');
+  const projected = projectWalkableOnMap({ x: -172.5, z: 307.5 }, map);
+  assert.ok(Math.abs(projected.x + 175.4) < 0.01 && Math.abs(projected.z - 304.6) < 0.01, 'projection follows the continuous base edge');
 });
 
 test('a selected fixture Map controls spawning and lane movement during simulation', () => {
   const fixture = navigationFixtureMap();
-  const fixtureOnly = { x: 88, z: -17 };
+  const fixtureOnly = { x: 220, z: -42.5 };
   assert.equal(walkableOnMap(fixtureOnly, fixture), true);
   assert.equal(walkableOnMap(fixtureOnly, MAPS.default), false);
   const unregister = registerMap('fixture', fixture);
@@ -122,7 +124,7 @@ test('a selected fixture Map controls spawning and lane movement during simulati
     assert.deepEqual({ x: spawnedBase.x, z: spawnedBase.z }, { x: fixtureTerritory.base.x, z: fixtureTerritory.base.z });
     assert.deepEqual({ x: hero.x, z: hero.z }, fixtureTerritory.heroSpawn);
     assert.deepEqual(footmen.map(({ x, z }) => ({ x, z })), fixtureTerritory.startingTroops.slice(0, world.balance.rules.startingFootmen));
-    assert.deepEqual(fixtureTerritory.regimentAnchor, { x: -142.72, z: 142.72 });
+    assert.deepEqual(fixtureTerritory.regimentAnchor, { x: -356.8, z: 356.8 });
     assert.ok(footmen.every(unit => walkable(unit, world.map, world.structures, world.units)));
 
     world.aiEnabled = false;
@@ -131,7 +133,7 @@ test('a selected fixture Map controls spawning and lane movement during simulati
     const traveler = spawn(world, 0, 'footman', fixtureTerritory.troopSpawn);
     const target = { x: fixture.lanes[0].from.x + (fixture.arena.x - fixture.lanes[0].from.x) * 0.15, z: fixture.lanes[0].from.z + (fixture.arena.z - fixture.lanes[0].from.z) * 0.15 };
     command(world, new Set([traveler.id]), 'move', target);
-    for (let i = 0; i < 240 && Math.hypot(traveler.x - target.x, traveler.z - target.z) > 0.75; i++) step(world, 0.05);
+    for (let i = 0; i < 1200 && Math.hypot(traveler.x - target.x, traveler.z - target.z) > 0.75; i++) step(world, 0.05);
     assert.ok(Math.hypot(traveler.x - target.x, traveler.z - target.z) <= 0.75, 'unit arrives at its fixture lane point through step');
     assert.equal(walkable(target, world.map, world.structures, world.units), true);
   } finally {
@@ -141,4 +143,29 @@ test('a selected fixture Map controls spawning and lane movement during simulati
 
 test('server-side MatchSettings rejects an unknown Map name', () => {
   assert.throws(() => createWorld({ ...defaultSettings(), map: 'missing-map' }), /Unknown match Map/);
+});
+
+test('Atmosphere is plain data with a default, and never affects the simulation', () => {
+  assert.deepEqual(mapAtmosphere(MAPS.default), { biome: 'temperate', timeOfDay: 'dusk', weather: 'fog' });
+  const { atmosphere: _omitted, ...bare } = structuredClone(MAPS.default);
+  assert.deepEqual(mapAtmosphere(bare), DEFAULT_ATMOSPHERE);
+  assert.deepEqual(JSON.parse(JSON.stringify(mapAtmosphere(MAPS.default))), mapAtmosphere(MAPS.default));
+
+  const calm = { ...structuredClone(MAPS.default), atmosphere: { biome: 'arid', timeOfDay: 'day', weather: 'clear' } } as const;
+  const storm = { ...structuredClone(MAPS.default), atmosphere: { biome: 'snow', timeOfDay: 'night', weather: 'rain' } } as const;
+  const offA = registerMap('atmo-calm', calm);
+  const offB = registerMap('atmo-storm', storm);
+  try {
+    const run = (map: string) => {
+      const world = createWorld({ ...defaultSettings(), map });
+      for (let i = 0; i < 400; i++) step(world, 0.05);
+      return world;
+    };
+    const a = run('atmo-calm'), b = run('atmo-storm');
+    assert.notDeepEqual(mapAtmosphere(a.map), mapAtmosphere(b.map));
+    assert.deepEqual(new SnapshotDecoder().full(worldSnapshot(b)).map.atmosphere, storm.atmosphere, 'client resolves the Atmosphere from the registry by Map name');
+    const strip = (world: typeof a) => { const snap = JSON.parse(JSON.stringify(worldSnapshot(world))); delete snap.settings.map; return snap; };
+    assert.ok(a.units.length > 0 && a.time > 0);
+    assert.deepEqual(strip(a), strip(b));
+  } finally { offA(); offB(); }
 });

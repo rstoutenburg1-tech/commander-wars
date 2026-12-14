@@ -4,7 +4,7 @@ import { createWorld, spawn, command } from '../src/game/core';
 import { isTroopDefinition, refreshStats } from '../src/game/units';
 import { MAPS } from '../src/game/maps';
 const MAP = MAPS.default;
-import { gatePosition, gateSide, toggleGate, moveWithGates, blockingGate, buildTower, stepGates, garrisonUnit, repairGate, captureTerritory, selectedStructure } from '../src/game/structures';
+import { gatePosition, gateSide, toggleGate, moveWithGates, blockingGate, gateInTheWay, buildTower, stepGates, garrisonUnit, repairGate, captureTerritory, selectedStructure } from '../src/game/structures';
 import { startStructureUpgrade, stepEconomy, stepTerritory, resourceIncome } from '../src/game/economy';
 import { damageUnit, kill, stepCombat, gatherArmy } from '../src/game/combat';
 import { Input } from '../src/view/input';
@@ -12,13 +12,16 @@ const point = (site: number, side: number, lateral = 0) => {
   const c = gatePosition(site, MAP), b = MAP.territories[site].base, n = Math.hypot(b.x, b.z);
   return { x: c.x + b.x / n * side + b.z / n * lateral, z: c.z + b.z / n * side - b.x / n * lateral };
 };
-test('gates charge only their owner, stop both directions across the full lane and reopen passage', () => {
+test('gates charge only their owner, stop both directions through the opening, keep the walls beside it closed and reopen passage', () => {
   const w = createWorld(), p = w.players[0], gold = p.gold;
   assert.equal(toggleGate(w, 1), false); assert.equal(p.gold, gold);
   assert.equal(toggleGate(w, 0), true); assert.equal(p.gold, gold - w.balance.gates.toggleGold);
   for (const lateral of [-11, 0, 11]) for (const side of [-1, 1]) {
     const a = point(0, side * 5, lateral), b = point(0, -side * 5, lateral), before = { ...a };
-    assert.equal(blockingGate(w, a, b)?.id, w.gates[0].id); moveWithGates(w, a, b, 100); assert.deepEqual(a, before);
+    // The gate itself seals the opening; the wall beside it is solid ground (gate-walls.test.ts), so a unit there stays on its side.
+    assert.equal(blockingGate(w, a, b)?.id, lateral === 0 ? w.gates[0].id : undefined); assert.equal(gateInTheWay(w, a, b)?.id, w.gates[0].id);
+    moveWithGates(w, a, b, 100);
+    if (lateral === 0) assert.deepEqual(a, before); else assert.ok(gateSide(0, a, MAP) * gateSide(0, before, MAP) > 0, 'a unit crossed the wall');
   }
   p.gold = 0; assert.equal(toggleGate(w, 0), false); p.gold = 20; assert.equal(toggleGate(w, 0), true); assert.equal(p.gold, 0);
   const a = point(0, 5), b = point(0, -5); moveWithGates(w, a, b, 100); assert.ok(gateSide(0, a, MAP) < 0);
@@ -87,7 +90,7 @@ test('captured barracks spawns paid local waves to its own regiment while respec
   const w = createWorld(), p = w.players[0], h = w.units.find(u => u.team === 0 && u.kind === 'hero')!; kill(w, w.units.find(u => u.team === 1 && u.kind === 'base')!, h);
   Object.assign(p, { gold: 3000, wood: 1000, ore: 1000 }); const barracks = w.structures.find(s => s.site === 1 && s.structure === 'barracks')!; assert.equal(startStructureUpgrade(w, 0, barracks.id), true); stepTerritory(w, 1, 25.1);
   const t = w.territories[1]; t.regiment = 8; p.gold = 90; barracks.spawnTimer = 0; const before = w.units.filter(u => u.team === 0 && isTroopDefinition(u.kind)).length;
-  stepTerritory(w, 1, .05); const local = w.units.filter(u => u.team === 0 && u.regiment === 8 && isTroopDefinition(u.kind)); assert.equal(local.length, 2); assert.ok(local.every(u => Math.hypot(u.x - MAP.territories[1].base.x, u.z - MAP.territories[1].base.z) < 26)); assert.equal(p.gold, 58);
+  stepTerritory(w, 1, .05); const local = w.units.filter(u => u.team === 0 && u.regiment === 8 && isTroopDefinition(u.kind)); assert.equal(local.length, 2); assert.ok(local.every(u => Math.hypot(u.x - MAP.territories[1].base.x, u.z - MAP.territories[1].base.z) < 65)); assert.equal(p.gold, 58);
   barracks.spawnTimer = 0; p.gold = 60; stepTerritory(w, 1, .05); assert.equal(w.units.filter(u => u.team === 0 && isTroopDefinition(u.kind)).length, before + 2);
   for (let i = before + 2; i < w.balance.rules.armyCap; i++) spawn(w, 0, 'footman', MAP.territories[0].base); p.gold = 1000; barracks.spawnTimer = 0; stepTerritory(w, 1, .05); assert.equal(w.units.filter(u => u.team === 0 && isTroopDefinition(u.kind)).length, w.balance.rules.armyCap);
   p.production.interval = 0; barracks.spawnTimer = 0; stepTerritory(w, 1, 25); assert.equal(barracks.spawnTimer, 0);

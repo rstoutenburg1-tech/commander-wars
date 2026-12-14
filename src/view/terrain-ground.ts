@@ -142,8 +142,14 @@ export function createGroundMaterial(splat: THREE.DataTexture, detail: THREE.Dat
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms);
     injectWorldPosition(shader);
+    // Reinforce the existing south-west key on shallow slopes, once per vertex.
+    // The original flat tops have a vertical normal and a factor of exactly one.
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying float vSlopeShade;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSlopeShade = clamp(1.0 + dot(normal.xz, vec2(-1.65, 1.05)), 0.56, 1.48);');
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `
 #include <common>
+  varying float vSlopeShade;
   uniform sampler2D uSplat;
   uniform sampler2D uDetail;
   uniform float uHalf;
@@ -176,7 +182,7 @@ export function createGroundMaterial(splat: THREE.DataTexture, detail: THREE.Dat
   float terrainSpeckle = texture2D(uDetail, terrainWorldXZ * (1.0 / 2.2)).b;
   float dryDust = 1.0 + (1.0 - smoothstep(0.18, 0.28, terrainSpeckle)) * 0.10;
   float darkClods = smoothstep(0.72, 1.0, terrainSpeckle) * 0.25;
-  diffuseColor.rgb = terrainAlbedo * (0.72 + 0.56 * terrainGrain) * dryDust * (1.0 - darkClods);
+  diffuseColor.rgb = terrainAlbedo * vSlopeShade * (0.72 + 0.56 * terrainGrain) * dryDust * (1.0 - darkClods);
 `);
     shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', `
 #include <normal_fragment_maps>
@@ -193,13 +199,14 @@ ${DERIVATIVE_BUMP}`);
 }
 
 /** Make a subdued, animated Phong water material with grazing-angle sheen and ripple highlights. */
-export function createWaterMaterial(detail: THREE.DataTexture, half = 125): THREE.MeshPhongMaterial {
+export function createWaterMaterial(detail: THREE.DataTexture, half: number, river = false): THREE.MeshPhongMaterial {
   if (!Number.isFinite(half) || half <= 0) throw new RangeError('Water material needs a positive Map half-size');
   const uniforms = {
     uDetail: { value: detail },
     uTime: { value: 0 },
     uHalf: { value: half },
     uWaterColor: paletteUniform(W.water),
+    uSand: paletteUniform(W.shallowWater),
     uWaterSheen: paletteUniform(W.waterSheen),
   };
   const specular = new THREE.Color(W.waterReflection).multiplyScalar(0.6).multiply(gradeBalanceColor());
@@ -212,6 +219,12 @@ export function createWaterMaterial(detail: THREE.DataTexture, half = 125): THRE
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms);
     injectWorldPosition(shader);
+    if (river) {
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec2 vWaterMask;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWaterMask = uv;');
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vWaterMask;\nuniform vec3 uSand;');
+    }
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `
 #include <common>
   uniform sampler2D uDetail;
@@ -228,8 +241,9 @@ export function createWaterMaterial(detail: THREE.DataTexture, half = 125): THRE
   float terrainHeight = (texture2D(uDetail, waterUvA).a + texture2D(uDetail, waterUvB).a) * 0.5;
 ${DERIVATIVE_BUMP.replace('0.14 * terrainGradient', '0.10 * terrainGradient')}
   float waterFresnel = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 4.0);
-  float waterFarEdge = smoothstep(uHalf, uHalf + 18.0, max(abs(waterWorldXZ.x), abs(waterWorldXZ.y)));
-  float waterSky = smoothstep(-uHalf - 18.0, uHalf + 18.0, waterWorldXZ.y);
+  float waterHorizon = uHalf + uHalf * 0.144;
+  float waterFarEdge = smoothstep(uHalf, waterHorizon, max(abs(waterWorldXZ.x), abs(waterWorldXZ.y)));
+  float waterSky = smoothstep(-waterHorizon, waterHorizon, waterWorldXZ.y);
   vec3 waterGradient = mix(uWaterColor * 0.84, uWaterColor, waterFarEdge);
   waterGradient = mix(waterGradient, uWaterSheen, waterFarEdge * 0.20 + waterSky * 0.08);
   vec2 windDirection = normalize(vec2(0.8, 0.35));
@@ -239,13 +253,21 @@ ${DERIVATIVE_BUMP.replace('0.14 * terrainGradient', '0.10 * terrainGradient')}
   float slickNoise = texture2D(uDetail, slickUv).g;
   float windSlick = smoothstep(0.44, 0.72, slickNoise) * 0.35;
   vec2 sunDirection = normalize(vec2(-55.0, 35.0));
-  float sunSheen = (0.5 + 0.5 * dot(waterWorldXZ / (uHalf + 18.0), sunDirection)) * 0.15;
+  float sunSheen = (0.5 + 0.5 * dot(waterWorldXZ / waterHorizon, sunDirection)) * 0.15;
   waterGradient = mix(waterGradient, uWaterSheen, clamp(sunSheen, 0.0, 0.15));
   waterGradient = mix(waterGradient, uWaterSheen, windSlick);
   diffuseColor.rgb = mix(waterGradient, uWaterSheen, waterFresnel * 0.55);
+${river ? `
+  if (vWaterMask.x > 0.5) {
+    vec3 deep = diffuseColor.rgb * vec3(0.26, 0.58, 0.72);
+    float gravel = smoothstep(0.56, 0.72, texture2D(uDetail, waterWorldXZ / 13.0).r);
+    vec3 shallows = mix(uWaterSheen * vec3(0.58, 1.06, 1.17), uSand * 1.35, gravel * 0.78);
+    float ripple = texture2D(uDetail, waterWorldXZ * vec2(0.035, 0.27) + uTime * 0.035).r;
+    diffuseColor.rgb = mix(deep, shallows, vWaterMask.y) + uWaterSheen * smoothstep(0.62, 0.76, ripple) * 0.48;
+  }` : ''}
 `);
   };
-  material.customProgramCacheKey = () => 'commander-wars-terrain-water-v1';
+  material.customProgramCacheKey = () => river ? 'terrain-river-v1' : 'commander-wars-terrain-water-v1';
   material.userData.ownedRuntimeMaterial = true;
   material.userData.ownedTextures = [detail];
   material.userData.terrainUniforms = uniforms;
@@ -395,9 +417,10 @@ export function planGroundSplat(map: MapDefinition, resolution = 512): GroundSpl
       const broad = fbm(x * 0.035, z * 0.035, 1207, 3);
       const edgeNoise = (fbm(x * 0.12, z * 0.12, 445, 2) - 0.5) * 3;
       const grassFieldNoise = fbm(x * 0.09, z * 0.09, 908, 2);
-      let ochre = 0, verge = 0, grassOutsideLane = 1;
+      let ochre = 0, verge = 0, grassOutsideLane = 1, onLane = false;
       for (const lane of preparedLanes) {
         const distance = segmentDistance(x, z, lane.fromX, lane.fromZ, lane.dx, lane.dz, lane.lengthSquared);
+        if (distance <= lane.width / 2) onLane = true;
         const inner = lane.width * 0.30 + edgeNoise, outer = lane.width * 0.46 + edgeNoise;
         let weight = 1 - smoothstep(inner, outer, distance);
         let laneEndFade = 1;
@@ -422,7 +445,14 @@ export function planGroundSplat(map: MapDefinition, resolution = 512): GroundSpl
         const inBase = Math.abs(x - base.x) <= base.half - 5 && Math.abs(z - base.z) <= base.half - 5;
         if (inBase && (Math.abs(x - base.x) < 1.8 || Math.abs(z - base.z) < 1.8)) grassWeight = 0;
       }
-      const centerWet = Math.exp(-Math.hypot(x - map.arena.x, z - map.arena.z) / 42) * 0.28;
+      // The old islands were surrounded by sea. Keep their playable outlines legible
+      // on the continuous mesh with cooler, darker wild ground between them.
+      if (map.terrain && !onLane &&
+          (Math.abs(x - map.arena.x) > map.arena.half || Math.abs(z - map.arena.z) > map.arena.half) &&
+          !map.territories.some(({ base }) => Math.abs(x - base.x) <= base.half && Math.abs(z - base.z) <= base.half)) {
+        grassWeight = 1;
+      }
+      const centerWet = Math.exp(-Math.hypot(x - map.arena.x, z - map.arena.z) / (map.arena.half * 0.84)) * 0.28;
       const wet = clamp01(0.045 + smoothstep(0.52, 0.79, broad) * 0.28 + centerWet);
       const offset = index * 4;
       data[offset] = Math.round(clamp01(ochre) * 255);

@@ -2,7 +2,7 @@ import { TEAMS, clamp, clearRoute, compactSignature, copyPoint, distance, naviga
 import type { Priority } from './target-priorities';
 import { isTroopDefinition, refreshStats, hasUnitFlag, isRangedTroopDefinition, isStructureUnit, statsFor, unitDefinition } from '../units';
 import { inMerchantZone, equipmentBonuses } from '../items';
-import { blockingGate, moveWithGates, leaveTower, captureTerritory } from '../structures';
+import { blockingGate, gateInTheWay, moveWithGates, leaveTower, captureTerritory } from '../structures';
 import { skillDefinition, dispatchSkillHooks, type AuraTickResult } from '../abilities';
 import { regimentTroops, troopFormationSlots } from './regiment-movement';
 import { PROJECTILE_IMPACT_DURATION, projectileTiming } from './projectiles';
@@ -37,7 +37,7 @@ export function clampBoss(w: World, boss: Unit) {
 export function damageUnit(w: World, victim: Unit, attacker: Unit, amount: number) {
   if (victim.hp <= 0 || !enemies(w, attacker.team, victim.team) || inMerchantZone(victim, w.map) || inMerchantZone(attacker, w.map) || w.invulnerable && victim.team === localPlayer(w)) return;
   const victimDefinition = unitDefinition(victim.kind);
-  if (blockingGate(w, attacker, victim, [attacker.garrison ?? -1, victim.garrison ?? -1, victimDefinition.flags.gate ? victim.id : -1])) return;
+  if (gateInTheWay(w, attacker, victim, [attacker.garrison ?? -1, victim.garrison ?? -1, victimDefinition.flags.gate ? victim.id : -1])) return;
   const r = w.regiments.find(r => r.team === victim.team && r.index === victim.regiment);
   const frontal = r && Math.cos(Math.atan2(attacker.x - victim.x, attacker.z - victim.z) - r.facing) > w.balance.tuning.combat.frontalCosThreshold;
   if (r && isTroopDefinition(victim.kind) && victim.garrison === undefined && frontal) {
@@ -449,7 +449,7 @@ export function stepCombat(w: World, dt: number) {
       // Defensive doctrine must still notice enemies already within firing range.
       const aggro = Math.max(attackRange, (ranged ? Math.max(awareness, attackRange) : awareness) + w.balance.tuning.combat.acquireRangeMargin);
       const priority = definition.flags.hero ? w.players[u.team].heroPriority : r?.priority ?? 'closest';
-      const retained = tracked && targetValid(tracked) && !(hasUnitFlag(tracked.kind, 'gate') && w.gates.find(g => g.id === tracked.id)?.open) && !blockingGate(w, u, tracked, [u.garrison ?? -1, tracked.garrison ?? -1, hasUnitFlag(tracked.kind, 'gate') ? tracked.id : -1]) && distance(u, tracked) <= aggro * w.balance.tuning.combat.targetRetentionMultiplier && withinLeash(tracked) ? tracked : undefined;
+      const retained = tracked && targetValid(tracked) && !(hasUnitFlag(tracked.kind, 'gate') && w.gates.find(g => g.id === tracked.id)?.open) && !gateInTheWay(w, u, tracked, [u.garrison ?? -1, tracked.garrison ?? -1, hasUnitFlag(tracked.kind, 'gate') ? tracked.id : -1]) && distance(u, tracked) <= aggro * w.balance.tuning.combat.targetRetentionMultiplier && withinLeash(tracked) ? tracked : undefined;
       enemy = retained;
       let best = Infinity;
       visitTargetCandidates(targetingHash, u, aggro, t => {
@@ -463,7 +463,7 @@ export function stepCombat(w: World, dt: number) {
         // Neutral boss responds to nearby attackers; ordinary units need an explicit boss order.
         if (hasUnitFlag(t.kind, 'boss') && !definition.flags.keep) return;
         if (!withinLeash(t)) return;
-        if (hasUnitFlag(t.kind, 'gate') && w.gates.find(g => g.id === t.id)?.open || blockingGate(w, u, t, [u.garrison ?? -1, t.garrison ?? -1, hasUnitFlag(t.kind, 'gate') ? t.id : -1])) return;
+        if (hasUnitFlag(t.kind, 'gate') && w.gates.find(g => g.id === t.id)?.open || gateInTheWay(w, u, t, [u.garrison ?? -1, t.garrison ?? -1, hasUnitFlag(t.kind, 'gate') ? t.id : -1])) return;
         const preferred = matchesPriority(t, priority);
         const score = d - (preferred ? w.balance.tuning.combat.targetPriorityBias : 0);
         if ((!retained || preferred && !matchesPriority(retained, priority)) && (score < best || score === best && t.id < (enemy?.id ?? Infinity))) { enemy = t; best = score; }
@@ -473,7 +473,7 @@ export function stepCombat(w: World, dt: number) {
       if (enemy) u.reacquireAfter = undefined;
       else u.autoTargetAnchor = undefined;
     }
-    const barrier = blockingGate(w, u, enemy ?? u.goal, [u.garrison ?? -1, enemy?.garrison ?? -1, enemy && hasUnitFlag(enemy.kind, 'gate') ? enemy.id : -1]);
+    const barrier = gateInTheWay(w, u, enemy ?? u.goal, [u.garrison ?? -1, enemy?.garrison ?? -1, enemy && hasUnitFlag(enemy.kind, 'gate') ? enemy.id : -1]);
     if (barrier && enemy) enemy = enemies(w, u.team, barrier.team) ? barrier : undefined;
     else if (barrier && enemies(w, u.team, barrier.team) && u.order !== 'move' && u.order !== 'retreat' && u.order !== 'hold' && w.players[u.team]?.autoTracking) { enemy = barrier; u.autoTarget = barrier.id; }
     const d = enemy ? distance(u, enemy) - statsFor(w, enemy.kind).radius : Infinity;

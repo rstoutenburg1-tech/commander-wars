@@ -1,4 +1,4 @@
-import { mapGate, mapLane, type MapDefinition } from '../maps';
+import { gateOpeningHalf, mapGate, mapLane, type MapDefinition } from '../maps';
 import { distance, localPlayer, moveOnMap, moveOnMapSteered, projectWalkable, walkable, notify, spawn, type Gate, type Point, type Unit, type World } from '../core';
 import { afford, pay } from '../economy';
 import { hasUnitFlag } from '../units';
@@ -7,8 +7,16 @@ export function gateSide(site: number, p: Point, map: MapDefinition) {
   const center = gatePosition(site, map), facing = mapGate(map, site).facingDegrees * Math.PI / 180;
   return (p.x - center.x) * Math.sin(facing) + (p.z - center.z) * Math.cos(facing);
 }
-// Every gate spans the only walkable approach between a corner and the arena.
-export function blockingGate(w: World, a: Point, b: Point, ignore?: number | number[]): Unit | undefined {
+/**
+ * The ground of a gate line is walls and one opening (the gate wall strips, see maps/gate-walls.ts): the walls block
+ * the ground, so a closed gate only has to seal the opening. For ground movement the gate blocks a step that crosses
+ * its plane within the opening. A Map without gate walls has no opening to speak of, and the whole lane (plus a margin)
+ * is the gate line.
+ */
+const openingReach = (w: World, site: number) => gateOpeningHalf(w.map, site) ?? mapLane(w.map, site).width / 2 + 1.5;
+// The gate line, for the line of sight: a closed gate seals its whole line, wall and opening, as before the walls were real.
+const lineReach = (w: World, site: number) => mapLane(w.map, site).width / 2 + 1.5;
+function closedGateAcross(w: World, a: Point, b: Point, ignore: number | number[] | undefined, reach: (w: World, site: number) => number): Unit | undefined {
   let nearest: Unit | undefined, best = Infinity;
   for (const g of w.gates) {
     if (g.open || (Array.isArray(ignore) ? ignore.includes(g.id) : g.id === ignore)) continue;
@@ -17,11 +25,15 @@ export function blockingGate(w: World, a: Point, b: Point, ignore?: number | num
     if (from * to > 0 || Math.abs(from - to) < 0.0001) continue;
     const unit = w.units.find(u => u.id === g.id && u.hp > 0); if (!unit) continue;
     const t = from / (from - to), cross = { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t };
-    if (distance(cross, unit) > mapLane(w.map, g.site).width / 2 + 1.5) continue;
+    if (distance(cross, unit) > reach(w, g.site)) continue;
     const d = distance(a, cross); if (d < best) { nearest = unit; best = d; }
   }
   return nearest;
 }
+/** A closed, living gate that a ground step from a to b would pass through: the opening. Walls block the rest of the line. */
+export const blockingGate = (w: World, a: Point, b: Point, ignore?: number | number[]) => closedGateAcross(w, a, b, ignore, openingReach);
+/** A closed, living gate between a and b for sight, targeting and fire: the whole gate line, wall included. */
+export const gateInTheWay = (w: World, a: Point, b: Point, ignore?: number | number[]) => closedGateAcross(w, a, b, ignore, lineReach);
 export function moveWithGates(w: World, a: Point, destination: Point, amount: number, steering?: Point) {
   const before = { ...a };
   if (steering) moveOnMapSteered(a, destination, amount, w.map, w.structures, w.units, steering, w.balance.tuning.steering.lateralGain);

@@ -30,7 +30,7 @@ test('bots choose distinct affordable openings without granting hero levels', ()
 
 test('nearby cavalry changes reinforcements but distant enemy composition does not', () => {
   const w = createWorld(), p = developed(w, 3, 2); w.time = 250;
-  const enemies = [spawn(w, 0, 'knight', { x: 100, z: 95 }), spawn(w, 0, 'knight', { x: 102, z: 95 })];
+  const enemies = [spawn(w, 0, 'knight', { x: 250, z: 237.5 }), spawn(w, 0, 'knight', { x: 252, z: 237.5 })];
   stepAI(w, .05);
   assert.deepEqual(p.production.counts, { footman: 2, archer: 0, musketeer: 2, knight: 0 });
   assert.equal(w.regiments.find(r => r.team === 3 && r.index === 0)!.formation, 'wall');
@@ -73,15 +73,15 @@ test('default material fallback lists match the pre-registry AI lists', () => {
 });
 
 test('attacking bots place ranged regiments behind infantry and cavalry on a flank', () => {
-  const w = createWorld(); developed(w, 3, 2); w.time = 250;
+  const w = createWorld(); developed(w, 3, 2); w.time = 200;
   const hero = w.units.find(u => u.team === 3 && u.kind === 'hero')!;
-  Object.assign(hero, { x: 0, z: 45 });
-  for (let i = 0; i < 8; i++) spawn(w, 3, i < 4 ? 'archer' : 'knight', { x: i, z: 45 });
+  Object.assign(hero, { x: 0, z: 112.5 });
+  for (let i = 0; i < 8; i++) spawn(w, 3, i < 4 ? 'archer' : 'knight', { x: i, z: 112.5 });
   stepAI(w, .05);
   const front = w.regiments.find(r => r.team === 3 && r.index === 0)!;
   const ranged = w.regiments.find(r => r.team === 3 && r.index === 1)!;
   const cavalry = w.regiments.find(r => r.team === 3 && r.index === 2)!;
-  assert.deepEqual(front.goal, { x: 32, z: 32 });
+  assert.deepEqual(front.goal, { x: 80, z: 80 });
   const length = Math.hypot(front.goal.x - hero.x, front.goal.z - hero.z);
   const direction = { x: (front.goal.x - hero.x) / length, z: (front.goal.z - hero.z) / length };
   assert.ok(Math.abs((ranged.goal.x - front.goal.x) * direction.x + (ranged.goal.z - front.goal.z) * direction.z + 8) < .001);
@@ -95,7 +95,8 @@ test('AI resupply heals a withdrawn army and waits when an enemy remains nearby'
   const w = createWorld(), p = developed(w, 2); w.time = 100;
   const hero = w.units.find(u => u.team === 2 && u.kind === 'hero')!;
   const troops = w.units.filter(u => u.team === 2 && isTroopDefinition(u.kind));
-  for (const u of troops) u.hp = u.maxHp * .5;
+  // Troops start about 35 m from their hero at this scale; the resupply aura reaches 18 m.
+  troops.forEach((u, i) => { u.x = hero.x - 4 - i * .5; u.z = hero.z; u.hp = u.maxHp * .5; });
   stepAI(w, .05);
   assert.ok(troops.every(u => u.hp > u.maxHp * .5));
   assert.ok(p.supportReady.resupply > w.time);
@@ -143,4 +144,16 @@ test('twenty-minute bot economy sustains replacements and advances material prod
     assert.ok(army.length >= w.balance.rules.ai.minAttackArmy && army.length <= w.balance.rules.armyCap);
     assert.ok(new Set(army.map(u => u.kind)).size >= 2);
   }
+});
+
+test('normal bots stage at the rally point after their first attack time, then march on the enemy Keep once the base assault starts (real-scale pacing, #87)', () => {
+  const w = createWorld(), p = developed(w, 3, 2);
+  const normal = w.balance.aiDifficulties.normal, rally = { x: 80, z: 80 };
+  assert.ok(normal.firstAttack < normal.baseAssault && normal.baseAssault <= 240, 'the staging wait is short enough that the longer walk does not stretch the match');
+  for (let i = 0; i < 8; i++) spawn(w, 3, 'footman', { x: i, z: 112.5 });
+  w.time = normal.firstAttack + 10; p.aiTimer = 0; stepAI(w, .05);
+  assert.deepEqual(w.regiments.find(r => r.team === 3 && r.index === 0)!.goal, rally);
+  w.time = normal.baseAssault + 10; p.aiTimer = 0; stepAI(w, .05);
+  assert.notDeepEqual(w.regiments.find(r => r.team === 3 && r.index === 0)!.goal, rally);
+  assert.equal(w.balance.rules.ai.defendRadius, 40);
 });

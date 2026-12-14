@@ -2,6 +2,7 @@ import { applyAction, commandCard, distance, enemies, GRID_KEYS, localPlayer, or
 import { selectedRegiments, type Formation } from '../game/combat';
 import { isTroopDefinition, hasUnitFlag, isArmyUnit } from '../game/units';
 import { canGarrison, gatePosition, structureIdsForRole, hasTerritoryPanel, type StructureId } from '../game/structures';
+import { mapLane } from '../game/maps';
 import type { Battlefield } from './cartoon-battlefield';
 import { advanceOrderMarkerState, createOrderMarkerState, recordOrderCommand as recordOrderMarkerCommand, type OrderMarkerCommand, type OrderMarkerState } from './order-marker';
 
@@ -229,7 +230,7 @@ export class Input {
     const units = this.w.units.filter(u => this.selected.has(u.id) && u.team === this.team && u.hp > 0 && canGarrison(u) && u.garrison === undefined);
     if (!units.length) return false;
     const gate = gatePosition(site, this.w.map), far: number[] = [];
-    for (const u of units) if (distance(u, gate) > 14 || !this.dispatch({ type: 'garrison', site, unit: u.id })) far.push(u.id);
+    for (const u of units) if (distance(u, gate) > this.w.balance.tuning.gates.garrisonDistance || !this.dispatch({ type: 'garrison', site, unit: u.id })) far.push(u.id);
     if (far.length) this.dispatchOrder({ type: 'order', ids: far, order: 'move', point: gate });
     return true;
   }
@@ -361,13 +362,13 @@ export class Input {
     const g = this.w.gates.find(g => g.site === site && g.owner === this.team); if (!g) return;
     this.resetSelection(); this.setTargeting(null); this.selectionView = 'gate'; this.activeGateSite = site;
     if (this.w.units.some(u => u.id === g.id && u.hp > 0)) this.selected.add(g.id);
-    if (focus) this.focus(gatePosition(site, this.w.map), 45);
+    if (focus) this.focus(gatePosition(site, this.w.map), mapLane(this.w.map, site).width * 1.875);
   }
   selectTerritory(site: number, focus = true) {
     const t = this.w.territories[site], keep = this.w.map.territories[site]?.base;
     if (!t || !hasTerritoryPanel(this.w, site) || t.owner !== this.team || !this.w.structures.some(s => s.site === site && s.team === this.team) || !keep) return;
     this.resetSelection(); this.selectedTerritorySite = site; this.setTargeting(null); this.selectionView = 'selection';
-    if (focus) this.focus(keep, 65);
+    if (focus) this.focus(keep, keep.half * 2.5);
   }
   selectArmy() {
     this.resetSelection(); this.selectionView = 'selection';

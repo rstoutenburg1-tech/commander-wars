@@ -16,6 +16,16 @@ This is the spec for the tooling that makes D1–D4 assets reproducible. It does
    Output goes to a staging folder, not to `public/models/`.
 5. **Check** (`art:check`): reject an asset that breaks any of the checker rules below.
 
+### Reference images and base plans
+
+- `pnpm art:image <prompt-id> --reference <file>[,<file>...]` sends reference images with the prompt. The flag can be repeated. PNG or JPEG, at most 6 files, each at most 15 MB. The images go first in `input`, in the order given, then the prompt text. A dry run checks that every file exists and is a PNG or JPEG, and names the bad file. The metadata JSON records the file paths (relative to the repo root where possible).
+- `--name <output-name>` saves `<output-name>.png` and `.json` instead of `<prompt-id>.*`, so one prompt can be run more than once.
+- `--new-chat` leaves out `previous_interaction_id` for that call. The session file is still updated afterwards.
+- `pnpm art:plan <mapName> --territory <n> [--out <file>] [--size <px>]` (free) draws a to-scale, text-free top-down plan of one Territory's base to use as a reference. It covers the base and its lane out to 40 m past the gate, plus a 10 m margin. Default output is `art-src/raw/plan-<mapName>-t<n>.png`, 2048 px square.
+  - Orientation matches the minimap: world +x is right, world +z is down.
+  - Flat colours for unwalkable ground, walkable ground, deep water, ford, bridge, cliff, the Keep, each Structure Site (one colour per Structure id) and the gate (10 m by 3 m, turned to its facing). Footprints come from the game's registries.
+  - `<out>.legend.json` lists the colours, each Structure's id, centre and footprint, the region bounds, metres per pixel and the orientation.
+
 Raw outputs (sheets, views, Tripo GLBs) go to `art-src/raw/`, which is git-ignored. Only the processed assets that a D ticket accepts are committed later.
 
 ## Spending and key safety

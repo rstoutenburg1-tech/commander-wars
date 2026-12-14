@@ -3,26 +3,29 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkStagedAsset } from './checker.ts';
 import { normalizeImageSize, runImageGeneration } from './gemini.ts';
+import { renderBasePlanToFile } from './base-plan.ts';
 import { splitTurnaroundSheet } from './png.ts';
 import { processAsset } from './process.ts';
 import { runTripoModel, runTripoRetargetOnly } from './tripo.ts';
 import { ASSET_CLASSES, type AssetClass, type QualityTier } from './lod.ts';
 import { stageAsset, type StageDependencies } from './stage.ts';
 
-interface ParsedArgs { positionals: string[]; flags: Map<string, string | true> }
+interface ParsedArgs { positionals: string[]; flags: Map<string, string | true>; repeated: Map<string, string[]> }
 
 function parseArgs(values: string[]): ParsedArgs {
   const positionals: string[] = [];
   const flags = new Map<string, string | true>();
+  const repeated = new Map<string, string[]>();
+  const record = (name: string, value: string) => repeated.set(name, [...(repeated.get(name) ?? []), value]);
   for (let index = 0; index < values.length; index++) {
     const value = values[index];
     if (!value.startsWith('--')) { positionals.push(value); continue; }
     const [name, inlineValue] = value.slice(2).split('=', 2);
-    if (inlineValue !== undefined) flags.set(name, inlineValue);
-    else if (values[index + 1] && !values[index + 1].startsWith('--')) flags.set(name, values[++index]);
+    if (inlineValue !== undefined) { flags.set(name, inlineValue); record(name, inlineValue); }
+    else if (values[index + 1] && !values[index + 1].startsWith('--')) { const next = values[++index]; flags.set(name, next); record(name, next); }
     else flags.set(name, true);
   }
-  return { positionals, flags };
+  return { positionals, flags, repeated };
 }
 
 function flagString(args: ParsedArgs, name: string): string | undefined {
@@ -83,6 +86,12 @@ export async function runArtCommand(command: string, values: string[], dependenc
   const args = parseArgs(values);
   if (command === 'image') {
     const promptId = requiredPosition(args, '<prompt-id>');
+    let references: string[] | undefined;
+    if (args.flags.has('reference')) {
+      references = (args.repeated.get('reference') ?? []).flatMap(value => value.split(',')).map(value => value.trim()).filter(Boolean);
+      if (!references.length) throw new Error('--reference requires at least one image file.');
+    }
+    if (args.flags.has('name') && flagString(args, 'name') === undefined) throw new Error('--name requires an output name.');
     const result = await runImageGeneration({
       promptId,
       spend: args.flags.has('spend'),
@@ -90,10 +99,22 @@ export async function runArtCommand(command: string, values: string[], dependenc
       model: flagString(args, 'model'),
       aspectRatio: flagString(args, 'aspect-ratio'),
       imageSize: imageSize(args),
+      references,
+      name: flagString(args, 'name'),
+      newChat: args.flags.has('new-chat'),
     });
     console.log(result.status === 'dry-run'
       ? `Dry run: ${result.promptId}, estimated $${result.estimatedUsd.toFixed(2)}. Add --spend --max-usd <n> to call Gemini.`
       : `Saved ${result.outputPath} (interaction ${result.interactionId}).`);
+    return;
+  }
+  if (command === 'plan') {
+    const mapName = requiredPosition(args, '<mapName>');
+    const territory = optionalNumber(args, 'territory');
+    if (territory === undefined) throw new Error('Pass --territory <n>.');
+    const size = optionalNumber(args, 'size');
+    const result = await renderBasePlanToFile({ mapName, territory, out: flagString(args, 'out'), size });
+    console.log(`Wrote ${result.outputPath} and ${result.legendPath}.`);
     return;
   }
   if (command === 'views') {
@@ -152,7 +173,7 @@ export async function runArtCommand(command: string, values: string[], dependenc
     console.log(`Staged ${entity} to ${result.outputDirectory}.`);
     return;
   }
-  throw new Error('Command must be image, views, model, process, check or stage.');
+  throw new Error('Command must be image, plan, views, model, process, check or stage.');
 }
 
 const invokedFile = process.argv[1] ? path.resolve(process.argv[1]) : '';

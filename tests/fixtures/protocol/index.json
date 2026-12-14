@@ -1,0 +1,29 @@
+{
+  "format": 1,
+  "protocolVersion": 1,
+  "map": {
+    "name": "default",
+    "exportFile": "default.map.json",
+    "exportCommand": "pnpm map:export default",
+    "exportSha256": "7d9cc08ceeeb6ffc373a2b057edb6fbe5f917db2ef0ff405e6f4d02914f39811"
+  },
+  "scenarios": [
+    {
+      "name": "lobby",
+      "transcript": "lobby.json",
+      "messages": 31
+    },
+    {
+      "name": "hud",
+      "transcript": "hud.json",
+      "messages": 20
+    },
+    {
+      "name": "match",
+      "transcript": "match.json",
+      "expected": "match.expected.json",
+      "messages": 114,
+      "checkpoints": 15
+    }
+  ]
+}

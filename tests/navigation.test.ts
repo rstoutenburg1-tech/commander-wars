@@ -7,6 +7,12 @@ import { STRUCTURES } from '../src/game/structures';
 import { unitDefinition } from '../src/game/units';
 import { navigationFixtureMap } from './fixtures/navigation-map';
 
+/** A work Structure inside the base: the Quarry on fixture Maps; on the default Map the Quarry stands outside the base wall, so the Workshop stands in. */
+function innerWorkSite(world: ReturnType<typeof createWorld>, site: number) {
+  const base = world.map.territories[site].base;
+  const inside = (s: { x: number; z: number }) => Math.abs(s.x - base.x) <= base.half && Math.abs(s.z - base.z) <= base.half;
+  return world.structures.find(s => s.site === site && s.structure === 'quarry' && inside(s)) ?? world.structures.find(s => s.site === site && s.structure === 'crafting')!;
+}
 function insideStructureFootprint(point: { x: number; z: number }, structures: ReturnType<typeof createWorld>['structures']) {
   return structures.some(structure => {
     const footprint = STRUCTURES[structure.structure].footprint;
@@ -45,7 +51,7 @@ test('a standing Keep remains centered on its own blocked footprint during simul
 test('routes around a living Keep and reaches a point behind it', () => {
   const world = createWorld(), keep = world.units.find(unit => unit.kind === 'base' && unit.team === 0)!;
   const footprint = (unitDefinition('base') as { footprint: { halfWidth: number; halfDepth: number } }).footprint;
-  const start = { x: keep.x - 12, z: keep.z }, target = { x: keep.x + 12, z: keep.z };
+  const start = { x: keep.x - 30, z: keep.z }, target = { x: keep.x + 30, z: keep.z };
   const path = [start, ...route(start, target, world.map, world.structures, world.units)];
   assert.ok(path.length > 2, 'the Keep divides the direct segment');
   for (let i = 1; i < path.length; i++) for (let n = 0; n <= 30; n++) {
@@ -57,13 +63,13 @@ test('routes around a living Keep and reaches a point behind it', () => {
 test('units route around a Structure and clicks on its footprint project beside it', () => {
   const world = createWorld();
   const barracks = world.structures.find(structure => structure.structure === 'barracks')!;
-  const start = { x: barracks.x - 10, z: barracks.z };
-  const target = { x: barracks.x + 10, z: barracks.z };
+  const start = { x: barracks.x - 25, z: barracks.z };
+  const target = { x: barracks.x + 25, z: barracks.z };
 
   assert.equal(walkableOnMap(barracks, world.map), false);
   const projected = projectWalkableOnMap(barracks, world.map);
   assert.equal(walkableOnMap(projected, world.map), true);
-  assert.ok(Math.hypot(projected.x - barracks.x, projected.z - barracks.z) < 8);
+  assert.ok(Math.hypot(projected.x - barracks.x, projected.z - barracks.z) < 20);
 
   const path = routeOnMap(start, target, world.map);
   assert.ok(path.length > 1, 'a route around the Structure has intermediate points');
@@ -96,7 +102,7 @@ test('orders use live Structure occupancy when a Structure appears or disappears
   assert.equal(navigationGridBuildCountForTests(world.map), initialBuilds + 2);
   command(world, new Set([hero.id]), 'move', site, undefined, [], structure.team);
   assert.equal(walkable(hero.goal, world.map, world.structures, world.units), true);
-  assert.ok(Math.hypot(hero.goal.x - site.x, hero.goal.z - site.z) < 8);
+  assert.ok(Math.hypot(hero.goal.x - site.x, hero.goal.z - site.z) < 20);
 });
 
 test('living Keep occupancy rebuilds when a building Unit replaces another in-place', () => {
@@ -132,17 +138,17 @@ test('map spawn, rally, retreat and gate exit points stay outside Structure foot
 
 test('clicks in water project to a reachable point and units stay walkable en route', () => {
   const world = createWorld();
-  const click = { x: 0, z: 80 };
+  const click = { x: 0, z: 200 };
   assert.equal(walkable(click, world.map, world.structures, world.units), false);
   const target = projectWalkable(click, world.map, world.structures, world.units);
   assert.equal(walkable(target, world.map, world.structures, world.units), true);
-  assert.ok(Math.hypot(target.x - click.x, target.z - click.z) <= 32);
+  assert.ok(Math.hypot(target.x - click.x, target.z - click.z) <= 80);
 
   const start = { ...world.map.territories[0].troopSpawn }, path = route(start, click, world.map, world.structures, world.units);
   assert.ok(path.length > 0);
   assert.ok(path.every(point => walkable(point, world.map, world.structures, world.units)));
   const traveler = { ...start };
-  for (let i = 0; i < 300 && Math.hypot(traveler.x - target.x, traveler.z - target.z) > 0.5; i++) {
+  for (let i = 0; i < 2000 && Math.hypot(traveler.x - target.x, traveler.z - target.z) > 0.5; i++) {
     moveOnMap(traveler, click, 0.75, world.map, world.structures, world.units);
     assert.equal(walkable(traveler, world.map, world.structures, world.units), true);
   }
@@ -150,16 +156,16 @@ test('clicks in water project to a reachable point and units stay walkable en ro
 });
 
 test('unwalkable goals project to the nearest continuous map edge point', () => {
-  const world = createWorld(), click = { x: 11.5, z: 62 };
+  const world = createWorld(), click = { x: 28.75, z: 155 };
   const projected = projectWalkable(click, world.map, world.structures, world.units);
   assert.ok(Math.abs(projected.x - click.x) < 0.5, `projection shifted along the edge to x=${projected.x}`);
-  assert.ok(Math.abs(projected.z - 50) < 0.5, `projection should sit at the arena edge, got z=${projected.z}`);
+  assert.ok(Math.abs(projected.z - 125) < 0.5, `projection should sit at the arena edge, got z=${projected.z}`);
 });
 
 test('routes use map obstacle polygons to detour around blocked terrain', () => {
   const map = cloneMap(createWorld().map);
-  map.obstacles = [[{ x: -6, z: -12 }, { x: 6, z: -12 }, { x: 6, z: 12 }, { x: -6, z: 12 }]];
-  const start = { x: -30, z: 0 }, target = { x: 30, z: 0 };
+  map.obstacles = [[{ x: -15, z: -30 }, { x: 15, z: -30 }, { x: 15, z: 30 }, { x: -15, z: 30 }]];
+  const start = { x: -75, z: 0 }, target = { x: 75, z: 0 };
   assert.equal(walkableOnMap(start, map), true);
   assert.equal(walkableOnMap({ x: 0, z: 0 }, map), false);
   const path = routeOnMap(start, target, map);
@@ -167,7 +173,7 @@ test('routes use map obstacle polygons to detour around blocked terrain', () => 
   assert.ok(path.every(point => walkableOnMap(point, map)));
 
   const traveler = { ...start };
-  for (let i = 0; i < 150 && Math.hypot(traveler.x - target.x, traveler.z - target.z) > 0.5; i++) {
+  for (let i = 0; i < 600 && Math.hypot(traveler.x - target.x, traveler.z - target.z) > 0.5; i++) {
     moveOnMapStatic(traveler, target, 0.5, map);
     assert.equal(walkableOnMap(traveler, map), true);
   }
@@ -177,18 +183,18 @@ test('routes use map obstacle polygons to detour around blocked terrain', () => 
 test('projectWalkable and route stay in the reachable component around an enclosed pocket', () => {
   const map = navigationFixtureMap();
   map.obstacles.push(
-    [{ x: 62, z: -25 }, { x: 66, z: -25 }, { x: 66, z: -9 }, { x: 62, z: -9 }],
-    [{ x: 78, z: -25 }, { x: 82, z: -25 }, { x: 82, z: -9 }, { x: 78, z: -9 }],
-    [{ x: 66, z: -25 }, { x: 78, z: -25 }, { x: 78, z: -21 }, { x: 66, z: -21 }],
-    [{ x: 66, z: -13 }, { x: 78, z: -13 }, { x: 78, z: -9 }, { x: 66, z: -9 }],
+    [{ x: 155, z: -62.5 }, { x: 165, z: -62.5 }, { x: 165, z: -22.5 }, { x: 155, z: -22.5 }],
+    [{ x: 195, z: -62.5 }, { x: 205, z: -62.5 }, { x: 205, z: -22.5 }, { x: 195, z: -22.5 }],
+    [{ x: 165, z: -62.5 }, { x: 195, z: -62.5 }, { x: 195, z: -52.5 }, { x: 165, z: -52.5 }],
+    [{ x: 165, z: -32.5 }, { x: 195, z: -32.5 }, { x: 195, z: -22.5 }, { x: 165, z: -22.5 }],
   );
-  const click = { x: 72, z: -17 }, start = { x: 72, z: -30 };
+  const click = { x: 180, z: -42.5 }, start = { x: 180, z: -75 };
   assert.equal(walkableOnMap(click, map), true, 'the pocket is walkable geometry');
   const projected = projectWalkableOnMap(click, map);
-  assert.ok(Math.hypot(projected.x - click.x, projected.z - click.z) >= 4, 'without a mover, projection selects the main component');
+  assert.ok(Math.hypot(projected.x - click.x, projected.z - click.z) >= 10, 'without a mover, projection selects the main component');
   const path = routeOnMap(start, click, map);
   assert.ok(path.length > 0);
-  assert.ok(Math.hypot(path.at(-1)!.x - click.x, path.at(-1)!.z - click.z) >= 4, 'a mover cannot route into the pocket');
+  assert.ok(Math.hypot(path.at(-1)!.x - click.x, path.at(-1)!.z - click.z) >= 10, 'a mover cannot route into the pocket');
 });
 
 test('all adjacent Structure gaps wider than three units and barracks rally routes stay open on both Maps', () => {
@@ -239,20 +245,23 @@ test('all adjacent Structure gaps wider than three units and barracks rally rout
       const territory = world.map.territories[0];
       const barracks = sites.find(site => site.site === territory.site && site.structure === 'barracks')!;
       const quarry = sites.find(site => site.site === territory.site && site.structure === 'quarry')!;
-      const barracksFootprint = STRUCTURES[barracks.structure].footprint, quarryFootprint = STRUCTURES[quarry.structure].footprint;
-      const x = (Math.max(barracks.x - barracksFootprint.halfWidth, quarry.x - quarryFootprint.halfWidth) + Math.min(barracks.x + barracksFootprint.halfWidth, quarry.x + quarryFootprint.halfWidth)) / 2;
-      const lower = barracks.z < quarry.z ? [barracks, barracksFootprint, quarry, quarryFootprint] as const : [quarry, quarryFootprint, barracks, barracksFootprint] as const;
-      const gapStart = { x, z: lower[0].z + lower[1].halfDepth + 0.1 };
-      const gapEnd = { x, z: lower[2].z - lower[3].halfDepth - 0.1 };
-      assert.ok(Math.hypot(gapEnd.x - gapStart.x, gapEnd.z - gapStart.z) >= 3, 'the Barracks to Quarry opening is at least three units wide');
-      assert.equal(walkable(gapStart, world.map, world.structures, world.units), true, 'the Barracks to Quarry gap starts on walkable ground');
-      assert.equal(walkable(gapEnd, world.map, world.structures, world.units), true, 'the Barracks to Quarry gap ends on walkable ground');
-      for (let sample = 0; sample <= 20; sample++) {
-        const t = sample / 20, point = { x: gapStart.x + (gapEnd.x - gapStart.x) * t, z: gapStart.z + (gapEnd.z - gapStart.z) * t };
-        assert.equal(walkable(point, world.map, world.structures, world.units), true, 'the full Barracks to Quarry gap is walkable');
+      // The default Map's Quarry stands outside the base wall, so there is no Barracks to Quarry gap to open there.
+      if (Math.abs(quarry.x - territory.base.x) <= territory.base.half && Math.abs(quarry.z - territory.base.z) <= territory.base.half) {
+        const barracksFootprint = STRUCTURES[barracks.structure].footprint, quarryFootprint = STRUCTURES[quarry.structure].footprint;
+        const x = (Math.max(barracks.x - barracksFootprint.halfWidth, quarry.x - quarryFootprint.halfWidth) + Math.min(barracks.x + barracksFootprint.halfWidth, quarry.x + quarryFootprint.halfWidth)) / 2;
+        const lower = barracks.z < quarry.z ? [barracks, barracksFootprint, quarry, quarryFootprint] as const : [quarry, quarryFootprint, barracks, barracksFootprint] as const;
+        const gapStart = { x, z: lower[0].z + lower[1].halfDepth + 0.1 };
+        const gapEnd = { x, z: lower[2].z - lower[3].halfDepth - 0.1 };
+        assert.ok(Math.hypot(gapEnd.x - gapStart.x, gapEnd.z - gapStart.z) >= 3, 'the Barracks to Quarry opening is at least three units wide');
+        assert.equal(walkable(gapStart, world.map, world.structures, world.units), true, 'the Barracks to Quarry gap starts on walkable ground');
+        assert.equal(walkable(gapEnd, world.map, world.structures, world.units), true, 'the Barracks to Quarry gap ends on walkable ground');
+        for (let sample = 0; sample <= 20; sample++) {
+          const t = sample / 20, point = { x: gapStart.x + (gapEnd.x - gapStart.x) * t, z: gapStart.z + (gapEnd.z - gapStart.z) * t };
+          assert.equal(walkable(point, world.map, world.structures, world.units), true, 'the full Barracks to Quarry gap is walkable');
+        }
+        const gapPath = route(gapStart, gapEnd, world.map, world.structures, world.units);
+        assert.ok(Math.hypot(gapPath.at(-1)!.x - gapEnd.x, gapPath.at(-1)!.z - gapEnd.z) < 0.75, `the Barracks to Quarry gap is not routable: ${JSON.stringify(gapPath)}`);
       }
-      const gapPath = route(gapStart, gapEnd, world.map, world.structures, world.units);
-      assert.ok(Math.hypot(gapPath.at(-1)!.x - gapEnd.x, gapPath.at(-1)!.z - gapEnd.z) < 0.75, `the Barracks to Quarry gap is not routable: ${JSON.stringify(gapPath)}`);
       const rally = territory.rally;
       for (const spawn of barracks.barracksSpawns ?? []) {
         const path = route(spawn, rally, world.map, world.structures, world.units);
@@ -309,7 +318,7 @@ test('Structure-safe routing also works on the shifted fixture Map', () => {
     for (const point of mapPoints) assert.equal(walkable(point, world.map, world.structures, world.units), true, `fixture Map point is blocked at ${point.x}, ${point.z}`);
 
     const structure = world.structures.find(entry => entry.team === 0 && entry.structure === 'barracks')!;
-    const start = { x: structure.x, z: structure.z - 10 }, target = { x: structure.x, z: structure.z + 10 };
+    const start = { x: structure.x, z: structure.z - 25 }, target = { x: structure.x, z: structure.z + 25 };
     assert.equal(walkable(start, world.map, world.structures, world.units), true);
     assert.equal(walkable(target, world.map, world.structures, world.units), true);
     const path = route(start, target, world.map, world.structures, world.units);
@@ -498,7 +507,7 @@ test('real home production and captured barracks recruits reach rally on both Ma
       }
       const targets = new Map(recruits.map(unit => [unit.id, { ...unit.goal }]));
       const arrived = new Set<number>(), keeps = world.units.filter(candidate => candidate.kind === 'base' && candidate.hp > 0), keepFootprint = unitDefinition('base').footprint!;
-      for (let tick = 0; tick < 5000; tick++) {
+      for (let tick = 0; tick < 12000; tick++) {
         step(world, 0.05);
         for (const unit of recruits) {
           assert.equal(insideStructureFootprint(unit, world.structures), false, `recruit entered a Structure at ${unit.x}, ${unit.z}`);
@@ -547,13 +556,13 @@ test('troops from every spawn point route toward Structures and Keeps without en
           assert.equal(walkable(unit, world.map, world.structures, world.units), true, `spawn is not walkable at ${unit.x}, ${unit.z}`);
           const destinationSite = (territory.site + 2) % world.map.territories.length;
           const enemyBarracks = world.structures.find(structure => structure.site === destinationSite && structure.structure === 'barracks')!;
-          const enemyQuarry = world.structures.find(structure => structure.site === destinationSite && structure.structure === 'quarry')!;
+          const enemyQuarry = innerWorkSite(world, destinationSite);
           const base = world.map.territories[destinationSite].base;
           const keep = world.units.find(candidate => candidate.kind === 'base' && candidate.team === destinationSite)!;
           const destinationsForTeam = [
-            { x: enemyBarracks.x + Math.sign(base.x - enemyBarracks.x) * 8, z: enemyBarracks.z },
-            { x: keep.x + Math.sign(base.x) * 8, z: keep.z + Math.sign(base.z) * 8 },
-            { x: enemyQuarry.x + Math.sign(base.x - enemyQuarry.x) * 8, z: enemyQuarry.z + Math.sign(base.z - enemyQuarry.z) * 8 },
+            { x: enemyBarracks.x + Math.sign(base.x - enemyBarracks.x) * 20, z: enemyBarracks.z },
+            { x: keep.x + Math.sign(base.x) * 20, z: keep.z + Math.sign(base.z) * 20 },
+            { x: enemyQuarry.x + Math.sign(base.x - enemyQuarry.x) * 20, z: enemyQuarry.z + Math.sign(base.z - enemyQuarry.z) * 20 },
           ];
           const destination = destinationsForTeam[recruits.length % destinationsForTeam.length];
           assert.equal(walkable(destination, world.map, world.structures, world.units), true);
@@ -587,12 +596,12 @@ test('troops arrive behind Structures and the Keep at normal dt on both Maps', (
       unit.maxHp = unit.hp = 1_000_000;
       unit.damage = unit.meleeDamage = 0;
       const barracks = world.structures.find(site => site.site === 0 && site.structure === 'barracks')!;
-      const quarry = world.structures.find(site => site.site === 0 && site.structure === 'quarry')!;
+      const quarry = innerWorkSite(world, 0);
       const keep = world.units.find(candidate => candidate.kind === 'base' && candidate.team === 0)!;
       const targets = [
-        { x: barracks.x + Math.sign(base.x - barracks.x) * 8, z: barracks.z },
-        { x: keep.x - Math.sign(territory.troopSpawn.x - keep.x) * 18, z: keep.z - Math.sign(territory.troopSpawn.z - keep.z) * 3 },
-        { x: quarry.x, z: quarry.z + Math.sign(quarry.z - territory.troopSpawn.z) * 6 },
+        { x: barracks.x + Math.sign(base.x - barracks.x) * 20, z: barracks.z },
+        { x: keep.x - Math.sign(territory.troopSpawn.x - keep.x) * 30, z: keep.z - Math.sign(territory.troopSpawn.z - keep.z) * 7 },
+        { x: quarry.x, z: quarry.z + Math.sign(quarry.z - territory.troopSpawn.z) * 15 },
       ];
       for (const target of targets) {
         assert.equal(insideAnyFootprint(unit, world), false);
@@ -600,7 +609,7 @@ test('troops arrive behind Structures and the Keep at normal dt on both Maps', (
         command(world, new Set([unit.id]), 'move', target, undefined, [], 0);
         const goal = { ...unit.goal };
         let arrived = false;
-        for (let tick = 0; tick < 2000; tick++) {
+        for (let tick = 0; tick < 4000; tick++) {
           step(world, 0.05);
           assert.equal(insideAnyFootprint(unit, world), false, `unit entered a footprint at ${unit.x},${unit.z}`);
           if (Math.hypot(unit.x - goal.x, unit.z - goal.z) < 1) { arrived = true; break; }
@@ -613,7 +622,7 @@ test('troops arrive behind Structures and the Keep at normal dt on both Maps', (
   }
 });
 
-test('full four-player army routes fit within the 40 ms budget', t => {
+test('full four-player army routes fit within the 120 ms budget', t => {
   const world = createWorld();
   const ordered: ReturnType<typeof spawn>[] = [];
   for (let team = 0; team < 4; team++) {
@@ -625,7 +634,7 @@ test('full four-player army routes fit within the 40 ms budget', t => {
     const destinationSite = (team + 2) % 4;
     const barracks = world.structures.find(structure => structure.site === destinationSite && structure.structure === 'barracks')!;
     const base = world.map.territories[destinationSite].base;
-    const destination = { x: barracks.x + Math.sign(base.x - barracks.x) * 10, z: barracks.z };
+    const destination = { x: barracks.x + Math.sign(base.x - barracks.x) * 25, z: barracks.z };
     command(world, new Set(existing.map(unit => unit.id)), 'move', destination, undefined, [], team);
     ordered.push(...existing);
   }
@@ -643,7 +652,8 @@ test('full four-player army routes fit within the 40 ms budget', t => {
   } finally { endNavigationTick(world.structures); }
   t.diagnostic(`existing full-army order routes: ${elapsed.toFixed(2)} ms; A* detours=${detoured}/${ordered.length}`);
   assert.ok(ordered.length >= world.balance.rules.armyCap * 4, 'all four armies are routed');
-  assert.ok(elapsed < 40, `routing ${ordered.length} units took ${elapsed.toFixed(2)} ms`);
+  // Was 40 ms (about 25 ms measured). The gate walls (MAP-GATEWALL) are solid ground, so 115 of the 160 routes (was 40) go through the opening and need an A* search: about 50-80 ms measured.
+  assert.ok(elapsed < 120, `routing ${ordered.length} units took ${elapsed.toFixed(2)} ms`);
 });
 
 test('unique full-army A* routes meet the median and worst-case budgets', t => {

@@ -1,3 +1,5 @@
+import type { MapDefinition } from '../game/maps';
+import { terrainRelief } from './terrain-relief';
 import type { Order, Point } from '../game/core';
 
 export interface OrderMarkerCommand {
@@ -31,6 +33,8 @@ export const ORDER_MARKER_DURATION = 0.6;
 export const ORDER_MARKER_LIFT = 0.32;
 export const ORDER_TARGET_FLASH_DURATION = 0.42; // --dur-long: 420ms.
 const ORDER_MARKER_EASE_OUT_POWER = 5;
+const ORDER_MARKER_START_RADIUS = 2.4;
+const ORDER_MARKER_END_RADIUS = 0.9;
 const ORDER_MARKER_FADE_START = 0.45;
 
 /** Phase 10 owns the final palette; keeping it here keeps marker colors easy to change. */
@@ -43,9 +47,8 @@ export const ORDER_MARKER_COLORS = {
   targetFlash: '#ffe38d',
 } as const;
 
-/** Map terrain is flat today; keep all ground-height sampling behind this seam. */
-export function sampleGroundHeight(_point: Point): number {
-  return 0;
+export function sampleGroundHeight(point: Point, map?: MapDefinition): number {
+  return map ? terrainRelief(map)?.visibleHeight(point.x, point.z) ?? 0 : 0;
 }
 
 export function orderMarkerColor(order: Order): string | undefined {
@@ -88,7 +91,7 @@ export function orderMarkerVisual(marker: OrderMarker) {
   const fadeProgress = Math.max(0, (progress - ORDER_MARKER_FADE_START) / (1 - ORDER_MARKER_FADE_START));
   return {
     progress,
-    scale: 2.4 - easedProgress * 1.5,
+    scale: ORDER_MARKER_START_RADIUS - easedProgress * (ORDER_MARKER_START_RADIUS - ORDER_MARKER_END_RADIUS),
     opacity: 1 - fadeProgress,
     color: orderMarkerColor(marker.order)!,
     shape: orderMarkerShape(marker.order)!,
