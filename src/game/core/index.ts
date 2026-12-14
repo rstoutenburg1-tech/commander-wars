@@ -13,3 +13,5 @@ export * from './navigation';
 export * from './objectives';
 export * from './command-card';
 export * from './map-export';
+export * from './command-actions';
+export * from './hud';
