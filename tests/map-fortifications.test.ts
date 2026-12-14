@@ -133,10 +133,11 @@ test('the bluffs leave the lane, ford and bridge landings open', () => {
       assert.ok(distanceToLane(lane, x, z) <= 1e-6);
     }
   }
-  // The lane's ground is open edge to edge at the Gate.
-  const g = map.gates[3], lane = map.lanes[3];
+  // The lane's ground is open edge to edge 3 m in front of the Gate, and through the opening; the gate walls (MAP-GATEWALL) close the rest of the Gate's line.
+  const g = map.gates[3], lane = map.lanes[3], back = 3 / Math.SQRT2;
   for (let v = -lane.width / 2 + 1; v <= lane.width / 2 - 1; v += 1) {
-    assert.equal(walkable({ x: g.x + v / Math.SQRT2, z: g.z - v / Math.SQRT2 }, map, [], []), true, `lane at ${v}`);
+    assert.equal(walkable({ x: g.x + v / Math.SQRT2 - back, z: g.z - v / Math.SQRT2 - back }, map, [], []), true, `lane in front of the Gate at ${v}`);
+    assert.equal(walkable({ x: g.x + v / Math.SQRT2, z: g.z - v / Math.SQRT2 }, map, [], []), Math.abs(v) <= 5, `gate line at ${v}`);
   }
 });
 
@@ -206,7 +207,7 @@ test('validateMap rejects a base wall across walkable ground and a gate wall tha
   assert.match(messages, /Gate wall 1 of Territory 1 ends at \(-170, -140\), which is not on a cliff/);
   const across = cloneMap(map);
   across.fortifications![2].gateWall[0] = [{ x: 150, z: -120 }, { x: 120, z: -150 }];
-  assert.match(validateMap(across).join('\n'), /Gate wall 0 of Territory 2 crosses walkable ground/);
+  assert.match(validateMap(across).join('\n'), /Gate wall 0 of Territory 2 starts at \(150, -120\), which is not on the gate line/);
 });
 
 test('nothing in the rules reads fortifications, and the export carries it as is', () => {

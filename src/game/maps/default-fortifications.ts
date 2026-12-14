@@ -12,7 +12,7 @@ const GATE_HALF_BODY = 5;
 const GATE_WALL_REACH = 36;
 
 /**
- * Fortification lines of the default Map (presentation only). Built once for the (+,+) corner, Territory 3, with the
+ * Fortification lines of the default Map (the gate walls also block movement, ADR 0004). Built once for the (+,+) corner, Territory 3, with the
  * lane running along the diagonal x = z; the other Territories are exact turns of it, so the four are identical up to
  * rotation. Territory 3 turns into 0, 0 into 1 and 1 into 2.
  */

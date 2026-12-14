@@ -1,4 +1,4 @@
-import { terrainBlockingKey, terrainBlocksAt, terrainBlocksWithin, type MapDefinition } from '../maps';
+import { mapBlockers, terrainBlockingKey, terrainBlocksAt, terrainBlocksWithin, type MapDefinition } from '../maps';
 import { STRUCTURES } from '../structures';
 import { unitDefinition } from '../units';
 import { clamp, copyPoint, distance, moveToward } from './math';
@@ -101,7 +101,20 @@ export function projectSegment(p: Point, a: Point, b: Point): Point {
   const t = clamp(((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz || 1), 0, 1);
   return { x: a.x + dx * t, z: a.z + dz * t };
 }
+// Polygons are tiny next to the Map and most queries are far from them, so a bounding box test rejects almost every one.
+const polygonBoxes = new WeakMap<readonly Point[], { left: number; right: number; top: number; bottom: number }>();
+function polygonBox(polygon: readonly Point[]) {
+  let box = polygonBoxes.get(polygon);
+  if (!box) {
+    box = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
+    for (const { x, z } of polygon) { box.left = Math.min(box.left, x); box.right = Math.max(box.right, x); box.top = Math.min(box.top, z); box.bottom = Math.max(box.bottom, z); }
+    polygonBoxes.set(polygon, box);
+  }
+  return box;
+}
 function insidePolygon(p: Point, polygon: readonly Point[]) {
+  const box = polygonBox(polygon);
+  if (p.x < box.left || p.x > box.right || p.z < box.top || p.z > box.bottom) return false;
   let inside = false;
   for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
     const a = polygon[i], b = polygon[j];
@@ -117,7 +130,7 @@ function walkableGeometry(p: Point, map: MapDefinition) {
   for (const lane of map.lanes) if (distance(p, projectSegment(p, lane.from, lane.to)) <= lane.width / 2) { onLane = true; break; }
   if (!onArena && !onBase && !onLane) return false;
   for (const area of map.ravines) if (insidePolygon(p, area)) return false;
-  for (const area of map.obstacles) if (insidePolygon(p, area)) return false;
+  for (const area of mapBlockers(map)) if (insidePolygon(p, area)) return false;
   if (map.terrain && terrainBlocksAt(map, p.x, p.z)) return false;
   return true;
 }
@@ -148,7 +161,7 @@ function geometryNeedsExactPointCheck(p: Point, map: MapDefinition) {
   for (const polygon of map.ravines) for (let i = 0; i < polygon.length; i++) {
     if (distance(p, projectSegment(p, polygon[i], polygon[(i + 1) % polygon.length])) <= CELL_GEOMETRY_RADIUS) return true;
   }
-  for (const polygon of map.obstacles) for (let i = 0; i < polygon.length; i++) {
+  for (const polygon of mapBlockers(map)) for (let i = 0; i < polygon.length; i++) {
     if (distance(p, projectSegment(p, polygon[i], polygon[(i + 1) % polygon.length])) <= CELL_GEOMETRY_RADIUS) return true;
   }
   return false;
@@ -252,7 +265,7 @@ function mapGeometryKey(map: MapDefinition) {
   if (cached && cached.terrainKey === terrainKey) {
     const previous = cached.snapshot;
     let same = previous.sizeHalf === map.size.half && previous.arena[0] === map.arena.x && previous.arena[1] === map.arena.z && previous.arena[2] === map.arena.half &&
-      previous.lanes.length === map.lanes.length && previous.territories.length === map.territories.length && previous.ravines.length === map.ravines.length && previous.obstacles.length === map.obstacles.length;
+      previous.lanes.length === map.lanes.length && previous.territories.length === map.territories.length && previous.ravines.length === map.ravines.length && previous.obstacles.length === mapBlockers(map).length;
     for (let i = 0; same && i < map.lanes.length; i++) {
       const lane = map.lanes[i], before = previous.lanes[i];
       same = before[0] === lane.territory && before[1] === lane.from.x && before[2] === lane.from.z && before[3] === lane.to.x && before[4] === lane.to.z && before[5] === lane.width;
@@ -261,7 +274,7 @@ function mapGeometryKey(map: MapDefinition) {
       const { site, base } = map.territories[i], before = previous.territories[i];
       same = before[0] === site && before[1] === base.x && before[2] === base.z && before[3] === base.half;
     }
-    for (const [areas, beforeAreas] of [[map.ravines, previous.ravines], [map.obstacles, previous.obstacles]] as const) {
+    for (const [areas, beforeAreas] of [[map.ravines, previous.ravines], [mapBlockers(map), previous.obstacles]] as const) {
       for (let i = 0; same && i < areas.length; i++) {
         const polygon = areas[i], before = beforeAreas[i];
         same = polygon.length === before.length;
@@ -280,7 +293,7 @@ function mapGeometryKey(map: MapDefinition) {
   const territories = [...map.territories].sort((a, b) => a.site - b.site)
     .map(({ site, base }) => [site, base.x, base.z, base.half]);
   const ravines = map.ravines.map(polygon => polygon.map(({ x, z }) => [x, z]));
-  const obstacles = map.obstacles.map(polygon => polygon.map(({ x, z }) => [x, z]));
+  const obstacles = mapBlockers(map).map(polygon => polygon.map(({ x, z }) => [x, z]));
   const snapshot: MapGeometrySnapshot = { sizeHalf: map.size.half, arena: [map.arena.x, map.arena.z, map.arena.half], lanes: laneSnapshot, territories: territorySnapshot, ravines, obstacles };
   const key = JSON.stringify([snapshot.sizeHalf, snapshot.arena, lanes, territories, ravines, obstacles]) + terrainKey;
   geometryKeys.set(map, { key, snapshot, terrainKey });
@@ -474,7 +487,7 @@ function nearestGeometryPoint(p: Point, map: MapDefinition, grid: NavGrid, compo
       consider({ x: q.x - nx * radius, z: q.z - nz * radius });
     }
   }
-  for (const polygon of [...map.ravines, ...map.obstacles]) for (let i = 0; i < polygon.length; i++) {
+  for (const polygon of [...map.ravines, ...mapBlockers(map)]) for (let i = 0; i < polygon.length; i++) {
     const a = polygon[i], b = polygon[(i + 1) % polygon.length], q = projectSegment(p, a, b);
     const dx = p.x - q.x, dz = p.z - q.z, d = Math.hypot(dx, dz);
     if (d > 1e-6) {
@@ -635,6 +648,8 @@ function segmentsIntersect(a: Point, b: Point, c: Point, d: Point) {
   return (abC > 0) !== (abD > 0) && (cdA > 0) !== (cdB > 0);
 }
 function segmentHitsPolygon(a: Point, b: Point, polygon: readonly Point[]) {
+  const box = polygonBox(polygon);
+  if (Math.max(a.x, b.x) < box.left - 1e-9 || Math.min(a.x, b.x) > box.right + 1e-9 || Math.max(a.z, b.z) < box.top - 1e-9 || Math.min(a.z, b.z) > box.bottom + 1e-9) return false;
   for (let i = 0; i < polygon.length; i++) if (segmentsIntersect(a, b, polygon[i], polygon[(i + 1) % polygon.length])) return true;
   return false;
 }
@@ -644,7 +659,7 @@ function segmentHitsRectangle(a: Point, b: Point, left: number, right: number, t
 function geometrySegmentWalkable(a: Point, b: Point, map: MapDefinition, placements: readonly Placement[]) {
   if (!walkableWithPlacements(a, map, placements) || !walkableWithPlacements(b, map, placements)) return false;
   if (lineCoveredByPlayableGeometry(a, b, map)) {
-    for (const polygon of [...map.ravines, ...map.obstacles]) if (segmentHitsPolygon(a, b, polygon)) return false;
+    for (const polygon of [...map.ravines, ...mapBlockers(map)]) if (segmentHitsPolygon(a, b, polygon)) return false;
     for (const { x, z, halfWidth, halfDepth } of placements) {
       if (segmentHitsRectangle(a, b, x - halfWidth, x + halfWidth, z - halfDepth, z + halfDepth)) return false;
     }

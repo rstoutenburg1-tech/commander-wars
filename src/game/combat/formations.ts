@@ -2,7 +2,7 @@ import { isTroopDefinition, isRangedTroopDefinition, hasUnitFlag, statsFor } fro
 import { distance, clamp, commandRegiment, localPlayer, enemies, type World } from '../core';
 import type { Formation } from './formation-definitions';
 import { updateRegimentGoals } from './regiment-movement';
-import { blockingGate } from '../structures';
+import { gateInTheWay } from '../structures';
 import { inMerchantZone } from '../items';
 import { dispatchSkillHooks } from '../abilities';
 export function gatherArmy(w: World, team = localPlayer(w)) {
@@ -32,7 +32,7 @@ export function stepRegiments(w: World, dt: number) {
       const exact = byId.get(u.target ?? -1), tracked = byId.get(u.autoTarget ?? -1);
       let target = exact && valid(exact) ? exact : tracked && valid(tracked) ? tracked : undefined;
       if (target) {
-        const barrier = blockingGate(w, u, target, [target.garrison ?? -1, hasUnitFlag(target.kind, 'gate') ? target.id : -1]);
+        const barrier = gateInTheWay(w, u, target, [target.garrison ?? -1, hasUnitFlag(target.kind, 'gate') ? target.id : -1]);
         if (barrier) target = enemies(w, u.team, barrier.team) ? barrier : undefined;
       }
       return target && distance(u, target) - statsFor(w, target.kind).radius <= u.range + 1e-6;

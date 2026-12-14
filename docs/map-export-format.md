@@ -21,12 +21,12 @@
 
 ## Fortifications
 
-`map.fortifications` (optional, additive: `formatVersion` stays 1) is presentation-only, like `atmosphere`: the simulation never reads it. One entry per Territory, `{territory, baseWall, baseTowers, gateWall}`, all points `{x, z}` on the ground in metres.
+`map.fortifications` (optional, additive: `formatVersion` stays 1) is presentation data for clients, with one exception: the `gateWall` lines also block movement (below). The base wall and towers are never read by the simulation. One entry per Territory, `{territory, baseWall, baseTowers, gateWall}`, all points `{x, z}` on the ground in metres.
 
 - `baseWall`: an open polyline along the base square's edge. It leaves the lane's mouth open: the straight gap between its first and last point is the lane's full width where the lane crosses the square's edge (it cuts the base's inner corner).
 - `baseTowers`: the wall's corner points and the two ends of the gap.
-- `gateWall`: two polylines, one each side of the Gate, each from an end of the Gate's 10 m body across the lane to the foot of its bluff. The last point lies at least 2 m inside a `cliff` shape (the gate bluffs, rock rising at least 6 m above the lane), so the wall ends in rock.
-- The four Territories are exact 90 degree turns of one another. `validateMap` rejects a line that cuts walkable ground other than at the Gate, and a gate wall end that is not on a cliff.
+- `gateWall`: two polylines, one each side of the Gate, each from an end of the Gate's 10 m body across the lane to the foot of its bluff. The last point lies at least 2 m inside a `cliff` shape (the gate bluffs, rock rising at least 6 m above the lane), so the wall ends in rock. **Gate walls block movement** (ADR 0004): the rules block a strip 2 m thick centred on each segment of each `gateWall` line (a rectangle per segment, widened by 1 m to either side and, at the joints of a multi-segment line, by 1 m along it), so the drawn wall and the blocked ground are the same thing. The strips are part of `walkableGround` and `walkableAtStart` and nowhere else in the export: `kinds` and `heights` do not change. The gap between the two lines' first points (10 m on the default Map) is the Gate's opening, the only way through the gate line; a closed Gate blocks it. A client may draw the wall as thick as it likes up to 2 m, but must not move or reshape the line.
+- The four Territories are exact 90 degree turns of one another. `validateMap` rejects a base wall that cuts walkable ground, and for each gate wall: a first point off the gate line or more than the Gate's 5 m half body from the Gate's centre (a walkable gap between wall and Gate), a walkable point along it, an end that is not on a cliff or has less than 1.5 m of rock all round, and an opening narrower than 8 m (as wide as a bridge).
 
 Structure Sites of the gold mine, quarry and lumber camp stand outside the base square, on ground that is not in `walkableGround`. The Keep, Barracks and Workshop stand inside it. The gold mine has rock (cliff with real height) behind it and the quarry a cliff face.
 

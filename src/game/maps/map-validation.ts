@@ -1,10 +1,13 @@
 import { connectedOnMap, walkable, type Point } from '../core';
 import type { MapDefinition } from './maps';
 import { terrainBlocksAt, terrainKindAt } from './terrain';
+import { GATE_BODY_HALF_WIDTH, GATE_WALL_THICKNESS, MIN_GATE_OPENING } from './gate-walls';
 
 const KIND_TEXT = { cliff: 'a cliff', deepWater: 'deep water' } as const;
 /** A wall line is sampled this often, and probed this far to either side, to find where it cuts walkable ground. */
 const LINE_STEP = 1, LINE_PROBE = 1, GATE_PLANE_TOLERANCE = 1.5;
+/** A gate wall is sampled this often along its line; its inner end may stand this far (m) from the Gate's body; its outer end must have rock this far (m) all round (the wall's half thickness and 0.5 m). */
+const WALL_STEP = 0.5, GAP_TOLERANCE = 0.25, ROCK_REACH = GATE_WALL_THICKNESS / 2 + 0.5;
 const fmt = (p: Point) => `(${+p.x.toFixed(2)}, ${+p.z.toFixed(2)})`;
 
 /**
@@ -69,14 +72,45 @@ function crossing(map: MapDefinition, line: readonly Point[], territory: number)
 function checkFortifications(map: MapDefinition, problems: string[]) {
   for (const f of map.fortifications ?? []) {
     const who = `of Territory ${f.territory}`;
-    const lines: [string, Point[]][] = [[`Base wall ${who}`, f.baseWall], ...f.gateWall.map((line, i): [string, Point[]] => [`Gate wall ${i} ${who}`, line])];
+    const lines: [string, Point[]][] = [[`Base wall ${who}`, f.baseWall]];
     for (const [what, line] of lines) {
       const at = crossing(map, line, f.territory);
       if (at) problems.push(`${what} crosses walkable ground at ${fmt(at)}`);
     }
-    f.gateWall.forEach((line, i) => {
-      const end = line[line.length - 1];
-      if (end && terrainKindAt(map, end.x, end.z) !== 'cliff') problems.push(`Gate wall ${i} ${who} ends at ${fmt(end)}, which is not on a cliff`);
-    });
+    checkGateWalls(map, f, problems);
+  }
+}
+
+/** A gate wall must be solid from the Gate's body to rock, and the opening between the two must let a regiment through. */
+function checkGateWalls(map: MapDefinition, f: NonNullable<MapDefinition['fortifications']>[number], problems: string[]) {
+  const who = `of Territory ${f.territory}`, gate = map.gates.find(entry => entry.territory === f.territory);
+  if (f.gateWall.length === 0 || !gate) return;
+  if (f.gateWall.length !== 2) problems.push(`Gate ${who} has ${f.gateWall.length} gate wall(s); it needs one on each side`);
+  const facing = gate.facingDegrees * Math.PI / 180, usable: Point[][] = [];
+  f.gateWall.forEach((line, i) => {
+    if (line.length < 2) { problems.push(`Gate wall ${i} ${who} needs at least two points`); return; }
+    const start = line[0], end = line[line.length - 1];
+    if (Math.abs((start.x - gate.x) * Math.sin(facing) + (start.z - gate.z) * Math.cos(facing)) > GATE_PLANE_TOLERANCE) { problems.push(`Gate wall ${i} ${who} starts at ${fmt(start)}, which is not on the gate line`); return; }
+    usable.push(line);
+    const toBody = Math.hypot(start.x - gate.x, start.z - gate.z);
+    if (toBody > GATE_BODY_HALF_WIDTH + GAP_TOLERANCE) problems.push(`Gate wall ${i} ${who} starts ${+toBody.toFixed(2)} m from the Gate's centre, leaving a walkable gap of ${+(toBody - GATE_BODY_HALF_WIDTH).toFixed(2)} m between the wall and the Gate's body`);
+    if (terrainKindAt(map, end.x, end.z) !== 'cliff') problems.push(`Gate wall ${i} ${who} ends at ${fmt(end)}, which is not on a cliff`);
+    else for (let k = 0; k < 8; k++) {
+      const angle = k * Math.PI / 4, probe = { x: end.x + Math.cos(angle) * ROCK_REACH, z: end.z + Math.sin(angle) * ROCK_REACH };
+      if (!terrainBlocksAt(map, probe.x, probe.z)) { problems.push(`Gate wall ${i} ${who} ends at ${fmt(end)}, less than ${ROCK_REACH} m inside rock: a walkable gap at its end (${fmt(probe)})`); break; }
+    }
+    for (let j = 0; j + 1 < line.length; j++) {
+      const a = line[j], b = line[j + 1], length = Math.hypot(b.x - a.x, b.z - a.z), steps = Math.ceil(length / WALL_STEP);
+      let gap: Point | undefined;
+      for (let k = j === 0 ? 1 : 0; k <= steps && !gap; k++) {
+        const t = k / steps, p = { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t };
+        if (walkable(p, map, [], [])) gap = p;
+      }
+      if (gap) { problems.push(`Gate wall ${i} ${who} has a walkable gap at ${fmt(gap)}`); break; }
+    }
+  });
+  if (usable.length === 2) {
+    const opening = Math.hypot(usable[0][0].x - usable[1][0].x, usable[0][0].z - usable[1][0].z);
+    if (opening < MIN_GATE_OPENING - 1e-6) problems.push(`Gate ${who} has an opening ${+opening.toFixed(2)} m wide, narrower than the ${MIN_GATE_OPENING} m a regiment needs to pass`);
   }
 }

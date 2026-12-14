@@ -622,7 +622,7 @@ test('troops arrive behind Structures and the Keep at normal dt on both Maps', (
   }
 });
 
-test('full four-player army routes fit within the 40 ms budget', t => {
+test('full four-player army routes fit within the 120 ms budget', t => {
   const world = createWorld();
   const ordered: ReturnType<typeof spawn>[] = [];
   for (let team = 0; team < 4; team++) {
@@ -652,7 +652,8 @@ test('full four-player army routes fit within the 40 ms budget', t => {
   } finally { endNavigationTick(world.structures); }
   t.diagnostic(`existing full-army order routes: ${elapsed.toFixed(2)} ms; A* detours=${detoured}/${ordered.length}`);
   assert.ok(ordered.length >= world.balance.rules.armyCap * 4, 'all four armies are routed');
-  assert.ok(elapsed < 40, `routing ${ordered.length} units took ${elapsed.toFixed(2)} ms`);
+  // Was 40 ms (about 25 ms measured). The gate walls (MAP-GATEWALL) are solid ground, so 115 of the 160 routes (was 40) go through the opening and need an A* search: about 50-80 ms measured.
+  assert.ok(elapsed < 120, `routing ${ordered.length} units took ${elapsed.toFixed(2)} ms`);
 });
 
 test('unique full-army A* routes meet the median and worst-case budgets', t => {
