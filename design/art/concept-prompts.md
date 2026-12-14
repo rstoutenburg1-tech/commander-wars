@@ -488,3 +488,49 @@ A slow, dark river about 40 metres wide crosses the frame from left to right. In
 Behind the gate the road climbs a broad open grass approach toward a distant stone-walled settlement with a tall square stone tower, small and hazy, about 120 metres away. One large plain sky-blue banner with a bone-white trim band hangs above the doors, one flies from each tower, and a row of five round sky-blue shields hangs along the wall top; this cloth is the only saturated colour. Moss-olive grass, reeds on the banks, mossy grey boulders, pale-trunked aspen woodland on rising ground either side. Muted, earthy, low in saturation: ash-grey stone, dark slate, weathered timber, brown-grey mud, dark water. Soft overcast light, shadows cool grey and never black, thin mist on the water. Gritty and worn, not clean or new: waterline stains and moss on the stone, soot stains, mud splashed up the walls. The ground and water in front of the gate are completely empty. No bridge, no spires, no people other than the one silhouette, no animals, no boats, no fire, no text, no labels, no numbers, no arrows, no interface, no logos, no watermark.
 ```
 | Labels or numbers | "Remove all text, letters, numbers and arrows." |
+
+# Level repaints of the full base (owner, 2026-12-14: "for each upgrade the buildings themselves should also get an upgrade")
+
+Frames 31 and 33 kept the level 2 buildings. These two repaint frame 32 with every building at the right level. References, in this order: the finished frame 32, then the Keep, Barracks, Workshop, Gold mine and Lumber camp level sheets (frames 23 to 27). Add `--new-chat --name <id>`.
+
+## 37. Full base level 1 repaint (landscape, 16:9)
+
+```
+Generate an image: repaint the first reference image. It is a finished concept painting of a fortified late-medieval military settlement at its second level of development. Paint exactly the same place from exactly the same camera, with the same terrain, river, woodland, roads, light and painting style, and with every building, the wall and the gate standing in exactly the same position and at the same size on the ground. Change one thing only: rebuild every structure as its FIRST, earliest level, so the whole place reads at a glance as newly founded, smaller, lower and rougher, all in timber.
+
+The other reference images are design sheets, each showing one building at several levels growing from left to right. Use the LEFT-hand version of each as the design, with two changes: every roof is weathered plank or rough timber shingle and never thatch, and there are no tents.
+
+Every building must visibly change from the first reference image:
+- The central stone tower becomes the squat early tower from the left of its sheet: about 16 metres tall, clearly lower than in the first reference image, four low corner turrets with timber shingle caps, a timber outer stair, no fighting gallery and no stone forebuilding.
+- The barracks becomes a long, low hall of earthfast timber posts and rough-sawn planks under a plank roof: no plaster panels, no stone sill, no cook-house.
+- The smith's workshop becomes an open timber lean-to over a forge hearth and anvil, with a hoist of two lashed poles: no enclosed shed, no jib crane.
+- The mine becomes a bare timber-propped tunnel mouth in the rock with a hand windlass: no headframe.
+- The lumber camp becomes a plank shelter, a sawhorse and one log pile among stumps: no roofed saw pit.
+- The quarry becomes one single cut step in the rock with a stone sledge: no hoist, no terraces.
+- Each plot has only one short run of timber rail fence, and each building takes up less than half of its plot.
+- The outer wall becomes a plain palisade of sharpened upright logs about 3.5 metres tall with no stone footing and no wall-walk, with an open timber watch platform on four posts at each corner and each side of the open corner.
+- The gate at the river becomes an all-timber gate: plank doors on a heavy timber frame between two open timber lookout platforms, with a plain log palisade running from it to the banks.
+
+Team cloth is smaller: one small plain sky-blue pennon with a bone-white trim band on each building and on the gate, and one banner on the tower. Sky-blue cloth and the soldiers' shields are the only saturated colours. Keep the block of soldiers, the mud paths and the open ground as they are. Muted, earthy, gritty and worn. No thatch, no tents, no plaster, no stonework except the central tower, no civilians, no animals, no fire, no glowing forge, no smoke, no text, no labels, no numbers, no arrows, no interface, no logos, no watermark.
+```
+
+## 38. Full base level 3 repaint (landscape, 16:9)
+
+```
+Generate an image: repaint the first reference image. It is a finished concept painting of a fortified late-medieval military settlement at its second level of development. Paint exactly the same place from exactly the same camera, with the same terrain, river, woodland, roads, light and painting style, and with every building, the wall and the gate standing in exactly the same position and on the same plot. Change one thing only: rebuild every structure as its THIRD and highest level, so the whole place reads at a glance as a permanent fortress town in stone and dark slate: taller, heavier and fuller, but just as weathered and muddy, not clean or new.
+
+The other reference images are design sheets, each showing one building at several levels growing from left to right. Use the RIGHT-hand version of each as the design.
+
+Every building must visibly change from the first reference image:
+- The central stone tower becomes the fully grown tower from the right of its sheet: about 24 metres tall, clearly taller than in the first reference image, its four corner towers raised above the walls and roofed with dark slate cones, a timber fighting gallery, a stone forebuilding and a low walled inner yard.
+- The barracks becomes a long hall with an ash-grey stone lower wall, a timber-framed upper wall and a steep dark slate roof with two stone chimneys, beside a stone-walled drill yard.
+- The smith's workshop becomes a stone forge-house with a slate roof and a broad stone chimney, beside a tall timber crane gantry with a large treadwheel.
+- The mine gets a squared stone portal under a taller, heavily braced timber headframe, two ore carts on plank rails, a washing trough and a large spoil heap held by a low stone wall.
+- The lumber camp becomes a long timber-framed saw hall on a stone sill with a slate roof, tall squared log stacks, stacks of sawn planks and a loaded timber wagon.
+- The quarry is cut into three stepped terraces with a treadwheel crane, a stone mason's lodge with a slate roof and tall neat stacks of squared blocks.
+- Every yard has a waist-high stone wall with coping on all sides but the door, and each building fills most of its plot.
+- The outer wall becomes a curtain wall of ash-grey stone about 6 metres tall with a walkway and square battlements, with a square stone tower under a dark slate pyramid roof at each corner and each side of the open corner. It has no door, arch or opening anywhere except the one open corner.
+- The gate at the river becomes a full stone gatehouse: a battlemented wall span with an arched gateway and heavy iron-banded doors between two square stone towers with slate pyramid roofs, with a battlemented stone wall running from it to the banks.
+
+Team cloth is larger: a very tall plain sky-blue banner with a bone-white trim band on the central tower, a banner above each building and on each gate tower, sky-blue cloth hangings beside the main doors and a row of round sky-blue shields on the gate. Sky-blue cloth and the soldiers' shields are the only saturated colours; no roof, wall or door is blue. Keep the block of soldiers, the mud paths and the open ground as they are. Muted, earthy, gritty and worn. No thatch, no tents, no spires, no civilians, no animals, no fire, no smoke, no text, no labels, no numbers, no arrows, no interface, no logos, no watermark.
+```
