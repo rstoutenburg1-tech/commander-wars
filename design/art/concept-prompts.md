@@ -603,3 +603,128 @@ Every structure must visibly change from the first reference image:
 
 Team cloth is larger: a very tall plain sky-blue banner with a bone-white trim band on the tower, a banner at each building, each working site and each gate tower, cloth hangings beside the main doors and a row of round sky-blue shields on the gatehouse. Sky-blue cloth and the soldiers' shields are the only saturated colours; no roof, wall or door is blue. Keep the soldiers, the tracks and the open ground as they are. Muted, earthy, gritty and worn. No thatch, no tents, no spires, no civilians, no animals, no fire, no smoke, no text, no labels, no numbers, no arrows, no interface, no logos, no watermark.
 ```
+
+
+# Model sheets for the realistic base (owner approved the design and up to 5 USD of models, 2026-12-14)
+
+One object per image, square, with no scale figure, so each can go straight to Tripo image-to-model. Level 1 is timber. Reference for the wall and tower sheets: the gate sheet (frame 29). Reference for each building sheet: that building's levels sheet (frames 23 to 28). Add `--aspect-ratio 1:1 --new-chat --name <id>`.
+
+## 43. Wall segment level 1 model sheet (square, 1:1)
+
+```
+Generate an image: square 1:1 concept design sheet for a grounded late-medieval war game set around the year 1500, a modelling reference for a 3D model and not a game screenshot. Exactly one object, whole and uncropped, centred and filling about 80 percent of the frame, standing on a plain, flat, pale grey-brown ground under soft, even, overcast daylight with only a faint contact shadow, against a plain light grey backdrop. It is seen from a three-quarter view about 35 degrees above. Use the reference image only for the painting style, the materials and the design language; paint only the one object described here.
+
+One straight length of palisade wall about 12 metres long and 3.5 metres tall: sharpened upright logs set side by side, bound by two horizontal timber rails on the inner side, with three slanted timber bracing props on the inner side. Both ends are cut off clean, square and vertical so that lengths can be joined end to end. It is seen from the inner side. No tower, no gate, no platform.
+
+There is no flag, banner or cloth of any kind, and nothing blue. Everything is muted and low in saturation: ash-grey stone, weathered grey-brown timber, dark slate, dull iron. Gritty and worn but sound and orderly: mud splashed up the lower part, soot stains, paler replacement timbers, moss on the shaded side. Painted over realistic materials, true-to-life scale and proportions. Not cartoon, not toy-like, not a diorama on a raised base, not fairy-tale, no saturated fantasy colours. No people, no scale figure, no animals, no trees, no flames, no smoke, no text, no labels, no numbers, no arrows, no captions, no watermark, no logos, and nothing else in the image.
+```
+
+## 44. Wall segment level 2 model sheet (square, 1:1)
+
+```
+Generate an image: square 1:1 concept design sheet for a grounded late-medieval war game set around the year 1500, a modelling reference for a 3D model and not a game screenshot. Exactly one object, whole and uncropped, centred and filling about 80 percent of the frame, standing on a plain, flat, pale grey-brown ground under soft, even, overcast daylight with only a faint contact shadow, against a plain light grey backdrop. It is seen from a three-quarter view about 35 degrees above. Use the reference image only for the painting style, the materials and the design language; paint only the one object described here.
+
+One straight length of defensive wall about 12 metres long and 4.5 metres tall: a palisade of heavy sharpened upright logs standing on a waist-high dry-stone footing, with a timber wall-walk on posts along the inner side and a plank handrail. Both ends are cut off clean, square and vertical so that lengths can be joined end to end. It is seen from the inner side. No tower, no gate, no roof.
+
+There is no flag, banner or cloth of any kind, and nothing blue. Everything is muted and low in saturation: ash-grey stone, weathered grey-brown timber, dark slate, dull iron. Gritty and worn but sound and orderly: mud splashed up the lower part, soot stains, paler replacement timbers, moss on the shaded side. Painted over realistic materials, true-to-life scale and proportions. Not cartoon, not toy-like, not a diorama on a raised base, not fairy-tale, no saturated fantasy colours. No people, no scale figure, no animals, no trees, no flames, no smoke, no text, no labels, no numbers, no arrows, no captions, no watermark, no logos, and nothing else in the image.
+```
+
+## 45. Wall segment level 3 model sheet (square, 1:1)
+
+```
+Generate an image: square 1:1 concept design sheet for a grounded late-medieval war game set around the year 1500, a modelling reference for a 3D model and not a game screenshot. Exactly one object, whole and uncropped, centred and filling about 80 percent of the frame, standing on a plain, flat, pale grey-brown ground under soft, even, overcast daylight with only a faint contact shadow, against a plain light grey backdrop. It is seen from a three-quarter view about 35 degrees above. Use the reference image only for the painting style, the materials and the design language; paint only the one object described here.
+
+One straight length of curtain wall about 12 metres long, 6 metres tall and 2 metres thick, of weathered ash-grey stone, with a walkway along its top behind square battlements and one shallow buttress on the outer face. Both ends are cut off clean, square and vertical so that lengths can be joined end to end. No tower, no gate, no roof.
+
+There is no flag, banner or cloth of any kind, and nothing blue. Everything is muted and low in saturation: ash-grey stone, weathered grey-brown timber, dark slate, dull iron. Gritty and worn but sound and orderly: mud splashed up the lower part, soot stains, paler replacement timbers, moss on the shaded side. Painted over realistic materials, true-to-life scale and proportions. Not cartoon, not toy-like, not a diorama on a raised base, not fairy-tale, no saturated fantasy colours. No people, no scale figure, no animals, no trees, no flames, no smoke, no text, no labels, no numbers, no arrows, no captions, no watermark, no logos, and nothing else in the image.
+```
+
+## 46. Wall tower level 1 model sheet (square, 1:1)
+
+```
+Generate an image: square 1:1 concept design sheet for a grounded late-medieval war game set around the year 1500, a modelling reference for a 3D model and not a game screenshot. Exactly one object, whole and uncropped, centred and filling about 80 percent of the frame, standing on a plain, flat, pale grey-brown ground under soft, even, overcast daylight with only a faint contact shadow, against a plain light grey backdrop. It is seen from a three-quarter view about 35 degrees above. Use the reference image only for the painting style, the materials and the design language; paint only the one object described here.
+
+One open timber watch platform about 7 metres tall: a plank floor with a waist-high plank parapet, carried on four stout braced posts, with a ladder up one side and a simple plank roof on four slimmer posts. One small sky-blue pennon flies from a pole at one corner.
+
+Sky-blue cloth (#3FA9F5) with a bone-white trim band, plain with no emblem, is the only saturated colour; roofs, walls, doors and timber are never blue. Everything is muted and low in saturation: ash-grey stone, weathered grey-brown timber, dark slate, dull iron. Gritty and worn but sound and orderly: mud splashed up the lower part, soot stains, paler replacement timbers, moss on the shaded side. Painted over realistic materials, true-to-life scale and proportions. Not cartoon, not toy-like, not a diorama on a raised base, not fairy-tale, no saturated fantasy colours. No people, no scale figure, no animals, no trees, no flames, no smoke, no text, no labels, no numbers, no arrows, no captions, no watermark, no logos, and nothing else in the image.
+```
+
+## 47. Wall tower level 2 model sheet (square, 1:1)
+
+```
+Generate an image: square 1:1 concept design sheet for a grounded late-medieval war game set around the year 1500, a modelling reference for a 3D model and not a game screenshot. Exactly one object, whole and uncropped, centred and filling about 80 percent of the frame, standing on a plain, flat, pale grey-brown ground under soft, even, overcast daylight with only a faint contact shadow, against a plain light grey backdrop. It is seen from a three-quarter view about 35 degrees above. Use the reference image only for the painting style, the materials and the design language; paint only the one object described here.
+
+One square watch tower about 9 metres tall: a lower half of dry-stone masonry, an upper half that is an enclosed timber gallery with open lookout openings on all four sides, and a pyramid roof of split-timber shingles. A small plank door at the foot. One sky-blue banner hangs from the gallery.
+
+Sky-blue cloth (#3FA9F5) with a bone-white trim band, plain with no emblem, is the only saturated colour; roofs, walls, doors and timber are never blue. Everything is muted and low in saturation: ash-grey stone, weathered grey-brown timber, dark slate, dull iron. Gritty and worn but sound and orderly: mud splashed up the lower part, soot stains, paler replacement timbers, moss on the shaded side. Painted over realistic materials, true-to-life scale and proportions. Not cartoon, not toy-like, not a diorama on a raised base, not fairy-tale, no saturated fantasy colours. No people, no scale figure, no animals, no trees, no flames, no smoke, no text, no labels, no numbers, no arrows, no captions, no watermark, no logos, and nothing else in the image.
+```
+
+## 48. Wall tower level 3 model sheet (square, 1:1)
+
+```
+Generate an image: square 1:1 concept design sheet for a grounded late-medieval war game set around the year 1500, a modelling reference for a 3D model and not a game screenshot. Exactly one object, whole and uncropped, centred and filling about 80 percent of the frame, standing on a plain, flat, pale grey-brown ground under soft, even, overcast daylight with only a faint contact shadow, against a plain light grey backdrop. It is seen from a three-quarter view about 35 degrees above. Use the reference image only for the painting style, the materials and the design language; paint only the one object described here.
+
+One square stone tower about 11 metres tall of weathered ash-grey stone, with narrow arrow slits, square battlements around the top and a dark slate pyramid roof rising behind them. A small iron-banded door at the foot. One sky-blue banner flies from the roof and one hangs down the outer face.
+
+Sky-blue cloth (#3FA9F5) with a bone-white trim band, plain with no emblem, is the only saturated colour; roofs, walls, doors and timber are never blue. Everything is muted and low in saturation: ash-grey stone, weathered grey-brown timber, dark slate, dull iron. Gritty and worn but sound and orderly: mud splashed up the lower part, soot stains, paler replacement timbers, moss on the shaded side. Painted over realistic materials, true-to-life scale and proportions. Not cartoon, not toy-like, not a diorama on a raised base, not fairy-tale, no saturated fantasy colours. No people, no scale figure, no animals, no trees, no flames, no smoke, no text, no labels, no numbers, no arrows, no captions, no watermark, no logos, and nothing else in the image.
+```
+
+## 49. Barracks level 1 timber model sheet (square, 1:1)
+
+```
+Generate an image: square 1:1 concept design sheet for a grounded late-medieval war game set around the year 1500, a modelling reference for a 3D model and not a game screenshot. Exactly one object, whole and uncropped, centred and filling about 80 percent of the frame, standing on a plain, flat, pale grey-brown ground under soft, even, overcast daylight with only a faint contact shadow, against a plain light grey backdrop. It is seen from a three-quarter view about 35 degrees above. Use the reference image only for the painting style, the materials and the design language; paint only the one object described here.
+
+One army barracks at its first level: a long, low hall, much longer than it is tall, built of earthfast timber posts and rough-sawn plank walls under a weathered plank roof, with a plank door in the long side. Beside it are a spear rack, two timber practice posts, a bench, a cold fire pit in a stone ring and one short run of timber rail fence. It stands on its own flat patch of packed earth about 19 metres wide and 20 metres deep with an irregular edge, at ground level with no raised slab, and takes up less than half of that patch. One small sky-blue pennon flies from a pole.
+
+Sky-blue cloth (#3FA9F5) with a bone-white trim band, plain with no emblem, is the only saturated colour; roofs, walls, doors and timber are never blue. Everything is muted and low in saturation: ash-grey stone, weathered grey-brown timber, dark slate, dull iron. Gritty and worn but sound and orderly: mud splashed up the lower part, soot stains, paler replacement timbers, moss on the shaded side. Painted over realistic materials, true-to-life scale and proportions. Not cartoon, not toy-like, not a diorama on a raised base, not fairy-tale, no saturated fantasy colours. No people, no scale figure, no animals, no trees, no flames, no smoke, no text, no labels, no numbers, no arrows, no captions, no watermark, no logos, and nothing else in the image.
+```
+
+## 50. Workshop level 1 timber model sheet (square, 1:1)
+
+```
+Generate an image: square 1:1 concept design sheet for a grounded late-medieval war game set around the year 1500, a modelling reference for a 3D model and not a game screenshot. Exactly one object, whole and uncropped, centred and filling about 80 percent of the frame, standing on a plain, flat, pale grey-brown ground under soft, even, overcast daylight with only a faint contact shadow, against a plain light grey backdrop. It is seen from a three-quarter view about 35 degrees above. Use the reference image only for the painting style, the materials and the design language; paint only the one object described here.
+
+One smith's workshop at its first level: an open timber lean-to under a plank roof sheltering a cold stone forge hearth and an anvil on a log, with a simple hoist made of two tall lashed poles and a rope standing well above the roof, a quench trough, a grindstone, a small stack of timber and one short run of timber rail fence. It stands on its own flat patch of packed earth about 17 metres wide and 17 metres deep with an irregular edge, at ground level with no raised slab, and takes up less than half of that patch. One small sky-blue pennon flies from the top of the hoist.
+
+Sky-blue cloth (#3FA9F5) with a bone-white trim band, plain with no emblem, is the only saturated colour; roofs, walls, doors and timber are never blue. Everything is muted and low in saturation: ash-grey stone, weathered grey-brown timber, dark slate, dull iron. Gritty and worn but sound and orderly: mud splashed up the lower part, soot stains, paler replacement timbers, moss on the shaded side. Painted over realistic materials, true-to-life scale and proportions. Not cartoon, not toy-like, not a diorama on a raised base, not fairy-tale, no saturated fantasy colours. No people, no scale figure, no animals, no trees, no flames, no smoke, no text, no labels, no numbers, no arrows, no captions, no watermark, no logos, and nothing else in the image.
+```
+
+## 51. Gold mine level 1 timber model sheet (square, 1:1)
+
+```
+Generate an image: square 1:1 concept design sheet for a grounded late-medieval war game set around the year 1500, a modelling reference for a 3D model and not a game screenshot. Exactly one object, whole and uncropped, centred and filling about 80 percent of the frame, standing on a plain, flat, pale grey-brown ground under soft, even, overcast daylight with only a faint contact shadow, against a plain light grey backdrop. It is seen from a three-quarter view about 35 degrees above. Use the reference image only for the painting style, the materials and the design language; paint only the one object described here.
+
+One small mine at its first level: a low outcrop of dark rock with a black tunnel mouth in its face, braced with rough timber props, with a hand-cranked timber windlass and rope in front of it, a few ore baskets, a stack of pit props, a small grey spoil heap of broken rock, a small plank shelter and one short run of timber rail fence. The ore is dull dark rock with no bright gold and nothing yellow. It stands on its own flat patch of packed earth about 20 metres wide and 24 metres deep with an irregular edge, at ground level with no raised slab, and takes up less than half of that patch. One small sky-blue pennon flies from a pole.
+
+Sky-blue cloth (#3FA9F5) with a bone-white trim band, plain with no emblem, is the only saturated colour; roofs, walls, doors and timber are never blue. Everything is muted and low in saturation: ash-grey stone, weathered grey-brown timber, dark slate, dull iron. Gritty and worn but sound and orderly: mud splashed up the lower part, soot stains, paler replacement timbers, moss on the shaded side. Painted over realistic materials, true-to-life scale and proportions. Not cartoon, not toy-like, not a diorama on a raised base, not fairy-tale, no saturated fantasy colours. No people, no scale figure, no animals, no trees, no flames, no smoke, no text, no labels, no numbers, no arrows, no captions, no watermark, no logos, and nothing else in the image.
+```
+
+## 52. Quarry level 1 timber model sheet (square, 1:1)
+
+```
+Generate an image: square 1:1 concept design sheet for a grounded late-medieval war game set around the year 1500, a modelling reference for a 3D model and not a game screenshot. Exactly one object, whole and uncropped, centred and filling about 80 percent of the frame, standing on a plain, flat, pale grey-brown ground under soft, even, overcast daylight with only a faint contact shadow, against a plain light grey backdrop. It is seen from a three-quarter view about 35 degrees above. Use the reference image only for the painting style, the materials and the design language; paint only the one object described here.
+
+One small stone quarry at its first level: a block of pale grey rock cut into one single square step with a flat top and a vertical face, and in front of it a timber stone sledge, iron levers and wedges, a few rough-cut blocks, a small heap of rubble, a small plank shelter on posts and one short run of timber rail fence. It stands on its own flat patch of packed earth about 14 metres wide and 16 metres deep with an irregular edge, at ground level with no raised slab, and takes up less than half of that patch. One small sky-blue pennon flies from a pole.
+
+Sky-blue cloth (#3FA9F5) with a bone-white trim band, plain with no emblem, is the only saturated colour; roofs, walls, doors and timber are never blue. Everything is muted and low in saturation: ash-grey stone, weathered grey-brown timber, dark slate, dull iron. Gritty and worn but sound and orderly: mud splashed up the lower part, soot stains, paler replacement timbers, moss on the shaded side. Painted over realistic materials, true-to-life scale and proportions. Not cartoon, not toy-like, not a diorama on a raised base, not fairy-tale, no saturated fantasy colours. No people, no scale figure, no animals, no trees, no flames, no smoke, no text, no labels, no numbers, no arrows, no captions, no watermark, no logos, and nothing else in the image.
+```
+
+## 53. Lumber camp level 1 timber model sheet (square, 1:1)
+
+```
+Generate an image: square 1:1 concept design sheet for a grounded late-medieval war game set around the year 1500, a modelling reference for a 3D model and not a game screenshot. Exactly one object, whole and uncropped, centred and filling about 80 percent of the frame, standing on a plain, flat, pale grey-brown ground under soft, even, overcast daylight with only a faint contact shadow, against a plain light grey backdrop. It is seen from a three-quarter view about 35 degrees above. Use the reference image only for the painting style, the materials and the design language; paint only the one object described here.
+
+One woodcutters' camp at its first level: a small open plank shelter on posts, a sawhorse, a chopping block with an axe in it, one pile of rough logs with pale cut ends, four tree stumps and one short run of timber rail fence, on ground littered with bark and wood chips. There are no standing trees. It stands on its own flat patch of packed earth about 17 metres wide and 17 metres deep with an irregular edge, at ground level with no raised slab, and takes up less than half of that patch. One small sky-blue pennon flies from a pole.
+
+Sky-blue cloth (#3FA9F5) with a bone-white trim band, plain with no emblem, is the only saturated colour; roofs, walls, doors and timber are never blue. Everything is muted and low in saturation: ash-grey stone, weathered grey-brown timber, dark slate, dull iron. Gritty and worn but sound and orderly: mud splashed up the lower part, soot stains, paler replacement timbers, moss on the shaded side. Painted over realistic materials, true-to-life scale and proportions. Not cartoon, not toy-like, not a diorama on a raised base, not fairy-tale, no saturated fantasy colours. No people, no scale figure, no animals, no trees, no flames, no smoke, no text, no labels, no numbers, no arrows, no captions, no watermark, no logos, and nothing else in the image.
+```
+
+## 54. Keep level 2 model sheet (square, 1:1)
+
+```
+Generate an image: square 1:1 concept design sheet for a grounded late-medieval war game set around the year 1500, a modelling reference for a 3D model and not a game screenshot. Exactly one object, whole and uncropped, centred and filling about 80 percent of the frame, standing on a plain, flat, pale grey-brown ground under soft, even, overcast daylight with only a faint contact shadow, against a plain light grey backdrop. It is seen from a three-quarter view about 35 degrees above. Use the reference image only for the painting style, the materials and the design language; paint only the one object described here.
+
+One fortified stone tower at its second level, the stage between the two towers in the reference image: a heavy square tower of weathered ash-grey stone about 20 metres tall, wider at the base, with four round corner turrets capped with split-timber shingles, a covered timber fighting gallery projecting around the top, narrow arrow slits, and a stone forebuilding with a heavy iron-banded door at its foot. Against its base are timber store sheds, a stone well, stacked barrels and crates, a woodpile and a timber rail fence around part of the yard. It stands on its own flat patch of packed earth about 22 metres across with an irregular edge, at ground level with no raised slab. One sky-blue banner flies from a pole on the roof and one sky-blue cloth hanging drapes above the door.
+
+Sky-blue cloth (#3FA9F5) with a bone-white trim band, plain with no emblem, is the only saturated colour; roofs, walls, doors and timber are never blue. Everything is muted and low in saturation: ash-grey stone, weathered grey-brown timber, dark slate, dull iron. Gritty and worn but sound and orderly: mud splashed up the lower part, soot stains, paler replacement timbers, moss on the shaded side. Painted over realistic materials, true-to-life scale and proportions. Not cartoon, not toy-like, not a diorama on a raised base, not fairy-tale, no saturated fantasy colours. No people, no scale figure, no animals, no trees, no flames, no smoke, no text, no labels, no numbers, no arrows, no captions, no watermark, no logos, and nothing else in the image.
+```
