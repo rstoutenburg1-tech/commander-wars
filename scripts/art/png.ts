@@ -95,7 +95,7 @@ function decodePng(png: Uint8Array): DecodedPng {
   return { width, height, rgba };
 }
 
-function encodeRgbaPng(width: number, height: number, pixels: Uint8Array): Uint8Array {
+export function encodeRgbaPng(width: number, height: number, pixels: Uint8Array): Uint8Array {
   const header = Buffer.alloc(13);
   header.writeUInt32BE(width, 0); header.writeUInt32BE(height, 4);
   header[8] = 8; header[9] = 6;

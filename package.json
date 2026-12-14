@@ -11,6 +11,7 @@
     "build": "tsc --noEmit && vite build",
     "assets": "node scripts/build-assets.mjs",
     "art:image": "tsx scripts/art/cli.ts image",
+    "art:plan": "tsx scripts/art/cli.ts plan",
     "art:views": "tsx scripts/art/cli.ts views",
     "art:model": "tsx scripts/art/cli.ts model",
     "art:process": "tsx scripts/art/cli.ts process",
