@@ -14,6 +14,11 @@
       "messages": 31
     },
     {
+      "name": "hud",
+      "transcript": "hud.json",
+      "messages": 20
+    },
+    {
       "name": "match",
       "transcript": "match.json",
       "expected": "match.expected.json",

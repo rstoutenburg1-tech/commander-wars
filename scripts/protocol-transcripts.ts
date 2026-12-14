@@ -7,7 +7,7 @@ import { WebSocket } from 'ws';
 import { RoomManager, type Room, type RoomRandom } from '../server/rooms.ts';
 import { PROTOCOL_VERSION, type ClientMessage, type ServerMessage } from '../src/network/protocol.ts';
 import { SnapshotDecoder } from '../src/network/delta.ts';
-import { defaultSettings, exportMap, spawn, step, type MatchSettings, type World } from '../src/game/core';
+import { commandCard, defaultSettings, exportMap, spawn, step, type MatchSettings, type World } from '../src/game/core';
 
 /**
  * Generates the shared protocol transcripts (tests/fixtures/protocol/*) by driving the real RoomManager
@@ -203,6 +203,48 @@ function matchScenario() {
   } finally { s.close(); }
 }
 
+// ---- HUD scenario ---------------------------------------------------------------------------------------------------
+
+/** The server-built HUD: selection context messages, hud on state messages, and a card command. */
+function hudScenario() {
+  const s = new Session();
+  try {
+    s.connect('host');
+    const settings = defaultSettings();
+    settings.slots[1].controller = 'ai'; settings.slots[1].alliance = 1;
+    settings.slots[2].controller = 'closed'; settings.slots[3].controller = 'closed';
+    s.enter('host', { type: 'create', version: PROTOCOL_VERSION, name: 'Hosta', settings });
+    const code = [...s.manager.rooms.keys()][0];
+    s.send('host', { type: 'start' });
+    s.attachRoom(code);
+    const world = s.world!, room = s.room!;
+    clearInterval(room.tickTimer); world.aiEnabled = false;
+    s.tick(); // full snapshot, empty selection
+    // Troop card: three footmen, plus ids the player does not own, which the server drops.
+    const footmen = world.units.filter(u => u.team === 0 && u.kind === 'footman' && u.hp > 0).slice(0, 3).map(u => u.id);
+    const foreign = world.units.find(u => u.team === 1 && u.kind === 'footman')!.id;
+    s.send('host', { type: 'selection', ids: [...footmen, foreign, 999_999], regiments: [] });
+    s.tick();
+    // Keep card: upgrade disabled for cost, then affordable. Prerequisite Structures are built so only the price blocks it.
+    for (const x of world.structures) if (x.team === 0 && x.level < 1) x.level = 1;
+    Object.assign(world.players[0], { gold: 0, wood: 0, ore: 0 });
+    const keep = world.units.find(u => u.team === 0 && u.kind === 'base')!;
+    s.send('host', { type: 'selection', ids: [keep.id] });
+    s.tick();
+    Object.assign(world.players[0], { gold: 5000, wood: 2000, ore: 2000 });
+    s.tick();
+    // Production Structure card: train-troop slots, one locked behind a Barracks level.
+    const barracks = world.structures.find(x => x.team === 0 && x.structure !== 'forest' && commandCard(world, 0, { ids: new Set([x.id]) }).some(slot => slot.command.type === 'troop'))!;
+    s.send('host', { type: 'selection', ids: [barracks.id] });
+    s.tick();
+    s.send('host', { type: 'card', id: 'troop:footman', sequence: 1 }); // train a troop
+    s.tick();
+    s.send('host', { type: 'card', id: 'troop:footman', sequence: 2, shift: true }); // shift removes one
+    s.tick();
+    return { entries: s.entries };
+  } finally { s.close(); }
+}
+
 // ---- checkpoints -------------------------------------------------------------------------------------------------------
 
 /** Replays the s2c messages of one connection through the real SnapshotDecoder and reads the plain battlefield state. */
@@ -260,12 +302,15 @@ export function generate(): Generated {
   files['match.json'] = transcriptFile('match', 'Scripted 1v1 on the default Map: start, movement, melee, ranged, death, ability, Structure upgrade, accepted and rejected actions, resync, match end.', match.entries);
   const checkpoints = checkpointsFor(match.entries, match.marks, 'host');
   files['match.expected.json'] = expectedFile('match', checkpoints);
+  const hud = hudScenario();
+  files['hud.json'] = transcriptFile('hud', 'Server-built HUD: selection context (with foreign and unknown ids dropped), a troop card, a Keep card with the upgrade disabled for cost then enabled, a production Structure card with train-troop slots, and card commands that train and untrain a troop.', hud.entries);
   const mapJson = JSON.stringify(exportMap(MAP_NAME)) + '\n';
   files['index.json'] = JSON.stringify({
     format: FORMAT, protocolVersion: PROTOCOL_VERSION,
     map: { name: MAP_NAME, exportFile: `${MAP_NAME}.map.json`, exportCommand: `pnpm map:export ${MAP_NAME}`, exportSha256: createHash('sha256').update(mapJson).digest('hex') },
     scenarios: [
       { name: 'lobby', transcript: 'lobby.json', messages: lobby.entries.length },
+      { name: 'hud', transcript: 'hud.json', messages: hud.entries.length },
       { name: 'match', transcript: 'match.json', expected: 'match.expected.json', messages: match.entries.length, checkpoints: checkpoints.length },
     ],
   }, null, 2) + '\n';

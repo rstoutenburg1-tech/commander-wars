@@ -124,3 +124,24 @@ test('the match transcript covers the required events', () => {
   assert.equal(end.winner, 0); assert.equal(end.phase, 'finished');
   assert.equal(named('match started').winner, null); assert.equal(named('match started').phase, 'playing');
 });
+
+test('the hud transcript shows a selection context, a troop card, Keep cards (disabled for cost, then enabled), train slots and a training card command', () => {
+  const { messages } = json<Transcript>('hud.json');
+  const c2s = messages.filter(m => m.dir === 'c2s').map(m => m.message as { type: string; id?: string; ids?: number[] });
+  const states = messages.filter(m => m.dir === 's2c').map(m => m.message as ServerMessage).filter(m => m.type === 'snapshot' || m.type === 'delta' || m.type === 'start') as { type: string; hud?: import('../src/game/core').Hud }[];
+  assert.ok(c2s.some(m => m.type === 'selection'), 'a selection context message');
+  assert.ok(states.every(m => m.type === 'delta' || m.hud), 'start and snapshot always carry a hud');
+  const huds = states.flatMap(m => m.hud ? [m.hud] : []);
+  assert.ok(huds.some(h => h.card.kind === 'troops' && h.card.slots.some(slot => slot.id === 'formation:wall' && slot.tooltip.body)), 'troop card');
+  const keep = huds.filter(h => h.card.kind === 'keep').map(h => h.card.slots.find(slot => slot.id === 'upgradeKeep')!);
+  assert.ok(keep.some(slot => !slot.enabled && /Need \d+ gold/.test(slot.reason ?? '')), 'Keep upgrade disabled for cost');
+  assert.ok(keep.some(slot => slot.enabled), 'Keep upgrade enabled once affordable');
+  const structure = huds.filter(h => h.card.kind === 'structure').flatMap(h => h.card.slots);
+  assert.ok(structure.some(slot => slot.id === 'troop:footman' && slot.enabled) && structure.some(slot => slot.id.startsWith('troop:') && !slot.enabled), 'train slots, enabled and disabled');
+  const train = c2s.filter(m => m.type === 'card' && m.id === 'troop:footman');
+  assert.equal(train.length, 2);
+  const results = messages.filter(m => m.dir === 's2c' && (m.message as { type: string }).type === 'actionResult').map(m => (m.message as unknown as { accepted: boolean }).accepted);
+  assert.deepEqual(results, [true, true]);
+  const selected = messages.find(m => m.dir === 'c2s' && (m.message as { type: string }).type === 'selection')!.message as { ids: number[] };
+  assert.ok(selected.ids.includes(999_999), 'the transcript sends an unknown id on purpose');
+});

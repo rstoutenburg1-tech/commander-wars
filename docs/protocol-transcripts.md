@@ -13,6 +13,7 @@ Everything lives in `tests/fixtures/protocol/` of the rules repo (`commander-war
 | File | Content |
 |---|---|
 | `index.json` | Protocol version, Map reference, list of scenarios. Start here. |
+| `hud.json` | Transcript: the server-built HUD (selection context, command cards, card commands). See "The HUD". |
 | `lobby.json` | Transcript: lobby exchange (create, join, configure, team, ready, start, refusals). |
 | `match.json` | Transcript: a scripted match on the real-scale default Map. |
 | `match.expected.json` | Checkpoints: the battlefield state a correct client holds after chosen messages of `match.json`. |
@@ -100,6 +101,8 @@ Rate limit: more than 60 messages from one connection in one second closes it (W
 | `ready` | `ready` (boolean) | Sets the sender's ready flag. |
 | `start` | none | Host only. Needs at least two opposing teams, and every human seat connected and ready. |
 | `action` | `action`, `sequence` | A player command (below). `sequence` is an integer that must be strictly greater than the previous one the member sent (the first must be `>= 1`). |
+| `selection` | `ids`, `regiments?`, `gateSite?`, `territorySite?` | The player's current selection, so the server can build their HUD. Send it whenever the selection changes. See "The HUD". |
+| `card` | `id`, `sequence`, `point?`, `target?`, `shift?` | Run a command card slot by its `id`. Shares the `action` sequence counter and gets an `actionResult`. See "The HUD". |
 | `ping` | `sent` (number) | Echoed back as `pong`. |
 | `resync` | none | "Send me a full snapshot." |
 | `leave` | none | Leave the lobby/match. The seat is taken over by AI if a match is running. |
@@ -114,9 +117,9 @@ The seat of an action is always the sender's seat; the server ignores any other 
 |---|---|---|
 | `welcome` | `id`, `token`, `seat`, `lobby` | Sent to a member who just created/joined/resumed. `id` identifies the member; `token` is the secret for `resume`; `seat` is the 0..3 seat. |
 | `lobby` | `lobby` | Full lobby state, sent to every member on every change. |
-| `start` | `world`, `seat`, `ack?` | The match has begun (or the client resumed). `world` is a full world snapshot, not rounded (see below). Carries no `seq`. |
-| `snapshot` | `seq`, `ack`, `world` | A full world, rounded. `seq` is the snapshot's sequence number. |
-| `delta` | `seq`, `ack`, `base`, `patch`, `fx` | Changes since snapshot `base` (below). |
+| `start` | `world`, `seat`, `ack?`, `hud?` | The match has begun (or the client resumed). `world` is a full world snapshot, not rounded (see below). Carries no `seq`. |
+| `snapshot` | `seq`, `ack`, `hud`, `world` | A full world, rounded. `seq` is the snapshot's sequence number. |
+| `delta` | `seq`, `ack`, `hud?`, `base`, `patch`, `fx` | Changes since snapshot `base` (below). |
 | `actionResult` | `sequence`, `accepted` | Verdict for the `action` with that `sequence`. When `accepted` is false an `error` message follows immediately. |
 | `pong` | `sent` | Echo of `ping.sent`. |
 | `error` | `message`, `code?`, plus code-specific fields | Human-readable refusal. Does not close the connection. `code` is an optional machine-readable string; most errors have none. Currently only `code: "protocol-version"` exists, with the extra fields `clientVersion` (number or `null`) and `serverVersion` (number). A client must ignore unknown `code`s and extra fields. |
@@ -151,6 +154,35 @@ Refusals seen in `lobby.json` (all `error` replies): wrong protocol version; `st
 | `craft`, `equip`, `unequip`, `buy`, `sell`, `consumable`, `support`, `gate`, `garrison`, `dismount`, `territoryRegiment` | see `GameAction` in `src/game/core/actions.ts` |
 
 The transcripts use `order`, `upgradeStructure`, `skill` and `ability`. Orders for units of another seat are rejected. Order points are clamped to the Map.
+
+## The HUD
+
+The server computes each player's HUD from the rules, so a client with no World never reimplements them. Everything below is additive: the protocol version stays **1** (the policy in `protocol.ts` bumps it only for wire-incompatible changes; old clients ignore `hud`, and a server that predates `selection`/`card` answers them with an `error`).
+
+**Selection context.** Send `{type:"selection", ids:[...], regiments?:[...], gateSite?, territorySite?}` whenever the selection changes. `ids` are unit and Structure ids (the Keep and a gate are units), `regiments` are Regiment indexes, `gateSite` opens the gate card, `territorySite` selects a captured Territory's Structure card. The server keeps only what the sender owns right now: unknown, dead or foreign ids are dropped without an error (a malformed shape, such as `ids` not an array, gets an `error`). Before the first message the selection is empty. The reply is the next state message.
+
+**`hud` on state messages.** `start` and `snapshot` always carry `hud`; a `delta` carries it **only when it changed** since the last one sent to that connection, so keep the last `hud` you received. It is built for the receiving seat only. Shape:
+
+```
+hud: {
+  card: { kind: "none"|"troops"|"hero"|"structure"|"keep"|"gate",
+          slots: [ { key: "q".."v" (grid key, QWER/ASDF/ZXCV), id, label, icon, detail?, enabled, reason?, active?,
+                     cooldown?: { remaining, total }, tooltip: { title, body? }, needsPoint?, clientOnly? } ] },
+  selection: { title, unit?: { id, kind, name, hp, maxHp, mana?, maxMana?, level? },
+               counts?: [ { kind, name, count } ], regiments?: [ { index, name, size, cohesion } ],
+               structure?: { id, structure, name, level }, gate?: { site, name, open, tower, hp, maxHp } },
+  resources: { income: { gold, wood, ore } },
+  result: "ongoing" | "victory" | "defeat" }
+```
+
+- Slot text is the browser's own: `label`, `detail` (the cost or state line, e.g. `180g / 40w / 30o`), `reason` (why it cannot run) and `tooltip.body` come from the same Balance-backed functions as the browser command card. `enabled` is false exactly when `reason` is set. The tooltip the browser shows is title + hotkey + `detail` + `tooltip.body` + `reason`.
+- `id` is stable (`move`, `formation:wall`, `ability:rally`, `troop:footman`, `upgradeKeep`, `upgradeStructure:<id>`, `gate:toggle:<site>`, `support:resupply` ...). `engagement` and `priority` cycle on each use, so their id has no value. `icon` is `ability:<id>`, `troop:<kind>` or `command:<type>`. `cooldown` is present for abilities and support operations (seconds, whole numbers).
+- `needsPoint` slots (move, attack-move) need `point` in the `card` message (and optionally `target`, an enemy unit id, for attack-move). `clientOnly` slots open a window in the client (hero menu, production panel); `card` does nothing for them.
+- Costs are not a separate field: they are in `detail`. Troop slots are never disabled for price (adding to a wave charges nothing); they are disabled only by `Requires Barracks N` or a full wave.
+- **Resources** are not in `hud`: gold, wood, ore, xp, mana and level are `world.players[seat]` in every snapshot. Only the per-second `income` needs the rules, so it is in `hud.resources`.
+- **Result.** `world.winner` is also on the wire (a seat id, `-1` for no survivor, `null` while playing); `hud.result` applies the alliance rule for you.
+
+**Card command.** `{type:"card", id, sequence, point?, target?, shift?}` runs the slot whose `id` matches in the server's current card for your selection, through the same `applyAction` path as an `action`, so rule validation is unchanged. `shift: true` on a `troop:<kind>` slot removes one from the wave, as shift-click does in the browser. A slot that is disabled, missing or client-only gets `actionResult` with `accepted: false` and an `error`. Orders that need several actions (a mixed selection) are all applied; the result is accepted if any was.
 
 ## Map
 
@@ -264,6 +296,10 @@ The file contains, in order: `create`, `welcome`, `lobby`, `start` (c2s), `start
 `lobby.json` has three connections: `stale` (sends `create` with `version: 0`, receives `error`), `host` and `guest`. It also shows `ping`/`pong`, `configure` by the host (accepted), a `start` refused because the guest is not ready, a `configure` refused for a non-host, `team` changes, `ready`, and a successful `start` that sends each seat a `start` message with its own `seat`.
 
 Ids in the transcripts are deterministic placeholders (`00000000-0000-4000-8000-00000000000N` for members, a counter in hex for tokens, a fixed lobby code), not real random values. Treat them as opaque strings.
+
+## What the hud transcript shows
+
+`hud.json` is one connection (`host`) with the same setup as `match.json`. In order: `start` and a first `snapshot` with an empty selection (`card.kind` `none`); a `selection` of three footmen plus one enemy and one unknown id (both dropped) and the next state message with the troop card; a `selection` of the Keep, whose `upgradeKeep` slot is disabled for cost (`reason` `Need ... gold / ... wood / ... ore`) and, after the generator grants resources, enabled (the `hud` appears again in a delta because it changed); a `selection` of a production Structure whose card has train slots (some enabled, some `Requires Barracks N`); a `card` `troop:footman` (trains one) and the same with `shift: true` (removes one), each answered by `actionResult`.
 
 ## Regenerating and checking
 
