@@ -8,7 +8,11 @@ import type { PacingResult } from './fixtures/pacing-match';
 // "Seeds" are alliance layouts (the rules are deterministic); the three matches run in parallel workers.
 
 const LAYOUTS: Record<string, number[]> = { 'free for all': [0, 1, 2, 3], 'neighbours allied': [0, 0, 1, 1], 'neighbours across the river allied': [0, 1, 1, 0] };
-const WINDOW = { min: 580, max: 970 }; // seconds: 773 s plus or minus 25 percent
+// Widened 2026-12-14 (owner accepted): gate walls block movement since a723ab3 (ADR 0004), so units walk round to the
+// gate opening and the neighbours allied match grew from about 773 s to 1002 s. The upper bound is now 1250 s (1002 s
+// plus 25 percent); the lower bound is unchanged at 580 s. Current results: free for all 796 s, neighbours allied
+// 1002 s, across the river 715 s.
+const WINDOW = { min: 580, max: 1250 }; // seconds
 const LIMIT = 1500;
 
 const results = Promise.all(Object.values(LAYOUTS).map(alliance => new Promise<PacingResult>((resolve, reject) => {
@@ -17,7 +21,7 @@ const results = Promise.all(Object.values(LAYOUTS).map(alliance => new Promise<P
 })));
 
 for (const [name, alliance] of Object.entries(LAYOUTS)) {
-  test(`four normal AIs finish a ${name} match within 25 percent of the pre-enlargement length`, async () => {
+  test(`four normal AIs finish a ${name} match within the pacing window`, async () => {
     const result = (await results).find(entry => entry.alliance === alliance || entry.alliance.join() === alliance.join())!;
     assert.notEqual(result.winner, null, `no winner by t=${LIMIT}`);
     assert.ok(result.time >= WINDOW.min && result.time <= WINDOW.max, `finished at ${result.time.toFixed(0)} s, outside ${WINDOW.min}-${WINDOW.max} s`);
