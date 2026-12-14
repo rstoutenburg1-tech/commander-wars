@@ -42,6 +42,7 @@ holding its placeholder is incomplete; a later run fills only those.
   - **Approved the helm (2026-12-13).** The owner approved the regal helm as painted in the hero portrait close-up: "Yes, use it". `design/art/concepts/blueprint_hero_portrait.jpg` is the reference design for the Hero's helm, face, mantle and clasp. Every later portrait, icon and model of the Hero is made against it. Where a concept sheet differs (a brass or gold brow band, a closed face), the close-up wins: the brow band and its teeth are pale steel, and brass only edges the cheek plates, plate borders and clasp.
   - **Still proposed, not addressed by the user:** the four icon treatments listed at the end of Section 7's art view.
 - **Desktop presets (2026-12-13):** no Lumen on Medium or Low for now, far troops vertex-animated on Low and Medium, bloom on every preset (Section 8).
+- **Bases feel settled (2026-12-13), *Direction approved by the owner 2026-12-13 ("Direction is right") from concept frame 22; open decisions below still stand*.** The owner said of the earlier Structure models: "I was not a fan of the look of the buildings in the previous versions. Each person's base should feel more filled out and settled, while keeping the gritty aesthetic." The section "Bases feel settled (2026-12-13)" after Section 6 holds the proposed rules. It stays proposed until the owner approves concept frames 22–30 of `design/art/concept-prompts.md`.
 
 ## 1. Visual Identity Statement
 
@@ -282,6 +283,119 @@ Red Leather stays at value 40% or below so it never reads as Crimson. Bars sit o
 *Design test:* a screenshot from minute 15 should show where the fighting was.
 
 **Minimap.** Dark, muted terrain: warm lanes and cool wilds. Units show as team-colour pips, and Keeps and Structures as team crest icons.
+
+## Bases feel settled (2026-12-13)
+
+> **Status: direction approved by the owner on 2026-12-13 after seeing the concept frames ("Direction is right"). The open decisions at the end of this section are not yet answered. The owner also asked for ambient peasants working the resource sites (#115) and for every level to look definitely upgraded. It answers the owner's feedback of 2026-12-13: "I was not a fan of the look of the buildings in the previous versions. Each person's base should feel more filled out and settled, while keeping the gritty aesthetic." The earlier models (prompts 5–12) showed each Structure as one building on its own stone plinth on bare ground.
+
+**Rule: a base is one fortified settlement, not seven objects.** Every Structure stands in its own worked yard, every yard is joined to the Keep by a trodden path, and the wall line ties the whole into one shape.
+- *Design test (settled):* crop any Structure from a base screenshot with a 5 m margin. If the crop shows a building on clean ground with nothing touching it, it fails.
+- *Design test (gritty, not messy):* the grit is mud, soot, patching and wear. It is never disorder. If a stack is toppled or a prop lies at a random angle on an undamaged base, straighten it (Section 6: owned ground is ordered; broken things belong to contested ground and to damage).
+- *Serves:* looks good; "Muted World, Loud Allegiance", because a fuller base adds no saturation except Team cloth.
+
+### Model or dressing
+
+A base is built from three layers. Each thing below belongs to exactly one.
+
+| Layer | What it is | Holds |
+|---|---|---|
+| **Structure model** | One mesh per Structure per level (`SM_Struct_Barracks_T1` to `_T3`), wholly inside the Structure's footprint | The building, its lean-tos and chimney, its yard surface, the yard fence or wall, the work clutter that names the trade (the list under "Levels"), one fire pit or chimney, the banner pole and all its Team cloth |
+| **Dressing kit** | 16 reusable props, placed by hand or by scatter rules, instanced, with no collision | Handcart, wagon, crate stack, barrel cluster, sack pile, spear rack, wall-hung shield board, ridge tent, canvas lean-to, woodpile, fire ring with tripod, brazier, banner pole, palisade straight segment, palisade post (corner and end), wattle fence segment |
+| **Ground** | Landscape layers and decals, no geometry | Trodden mud paths, wheel ruts, straw and wood-chip scatter, puddles, ash patches, the worn mustering ground |
+
+- **No plinth.** A Structure model has no raised slab. Its yard is a skirt of packed earth at ground level with an irregular edge that blends into the terrain. The slab is what made the earlier models read as game pieces.
+- **No figures.** No villagers, workers, draught animals or livestock, in the models or the kit. Anything shaped like a person or a horse is a Unit (Section 3 priority). Carts and wagons stand unhitched.
+- **No trees in a model.** The Forest site's grove is scanned woodland placed around the footprint; the model holds stumps, logs and the camp.
+- **No fire or smoke in a model.** Flame, glow and smoke are engine effects on a socket. The model holds the cold fire pit, brazier or chimney.
+
+### Footprints and paths
+
+- **The footprint is fixed** by the rules and does not grow with level: Barracks 18.75 × 20 m, Workshop 17.5 × 17.5 m, Gold Mine 20 × 23.75 m, Forest 17.5 × 17.5 m, Quarry 13.75 × 15.5 m; the Keep is about 22 m across. (Read from `structure-registry.ts` on 2026-12-13; the registry wins if they differ.)
+- **Everything solid in a Structure model stays 0.5 m inside the footprint.** Units path around the footprint, so anything outside it would be walked through. Only cloth above 3 m may overhang.
+- **A level fills the footprint, it does not widen it.** Building mass covers about 40% of the footprint at level 1, 55% at level 2 and 70% at level 3. The rest is yard.
+- **Dressing has no collision, so it goes where troops do not stand.** A dressing prop taller than 0.5 m sits within 2 m of a wall run's inner face or of a footprint's side or back, never its door side. Lower dressing and all ground decals go anywhere.
+- **Kept clear, always:** lanes; a gate's gap and 10 m either side of it; 6 m in front of every Structure door; every trodden path; each rally point. At least half the ground inside the walls stays open as mustering ground.
+- **Dressing comes in clusters of 3 to 7 props that lean on something** (a wall, a footprint side, a path edge), squared to the nearest building. No prop stands alone in open ground.
+- **Dressing never carries information.** Small props may be thinned on Low (Section 8), so the Structure, its level and its owner must read from the Structure model alone.
+- **Paths** run from every Structure door to the Keep's yard and from the Keep to each gate: warm trodden mud, Field Loam darkened by 15–20%, 3 to 4 m wide, with ruts. They are a ground layer, so they never block anything. Walkable stays warm (Section 6).
+
+### Levels 1 to 3
+
+A level is told by **material, fill and cloth**, never by height alone. Each Structure keeps its Section 3 profile at every level. Level 0 is the unbuilt site (foundation stones, stakes and rope, Section 6).
+
+| | Level 1: staked | Level 2: built | Level 3: fortified |
+|---|---|---|---|
+| Walls | Earthfast posts, wattle, plank | Timber frame on a stone sill, plaster panels | Ash Stone lower storey, timber above |
+| Roof | Grey-brown thatch, turf or canvas | Split-timber shingle | Dark slate, a stone chimney |
+| Yard edge | One wattle fence run | Post-and-rail or wattle on all sides but the door | Waist-high stone yard wall with coping |
+| Fill of footprint | 40% | 55% | 70% |
+| Roof ridge at most | 6 m | 9 m | 12 m |
+| Team cloth | One pennon, 1 × 2.5 m | One banner, 1.5 × 4 m | That banner, two wall hangings and a row of 3 to 5 painted shields |
+
+- **Cranes and headframes** (Workshop, Gold Mine, Quarry) may rise to 15 m at level 3. Nothing else in a base passes 15 m. The Keep's roofline is 16 m or more at level 1, so it is always the tallest (Section 3).
+- **Thatch and straw are grey-brown, never yellow or golden**, so they cannot read as Amber.
+
+| Structure | Level 1 | Level 2 | Level 3 | Clutter that names it |
+|---|---|---|---|---|
+| Keep (level = Keep tier) | Squat square stone tower, about 16 m, four low corner turrets with shingle caps, timber outer stair | About 20 m, a timber fighting gallery, a stone forebuilding at the door | About 24 m, slate cone roofs on the corner towers, a walled inner yard | Store sheds against the base, a well, stacked barrels, the largest banner in the base |
+| Barracks | Long post-built hall under thatch with a row of four ridge tents | Long timber-framed hall on a stone sill, shingle roof, a cook-house lean-to | Long stone-and-timber hall, slate roof, two chimneys, a walled drill yard | Spear racks, practice posts, a pell, benches, a cook fire pit |
+| Workshop | Open lean-to forge and a shear-legs hoist (two lashed poles) | Enclosed shed, a jib crane, a charcoal store | Stone forge-house, a treadwheel crane gantry | Anvil, quench trough, grindstone, timber baulks, iron bar stock, a part-built frame |
+| Gold Mine | Timber-propped adit in dark rock, a hand windlass | Timber headframe with a pulley wheel, an ore cart on plank rails, a sorting shed | Stone-faced portal, a taller braced headframe, a washing trough | A spoil heap that grows with each level, pit props, ore baskets. Ore is dull, with no bright gold. |
+| Forest (lumber camp) | Felling camp: a canvas lean-to, a sawhorse, one log pile | A roofed saw pit, squared log stacks, a log sledge | Timber-framed saw hall on a stone sill, slate roof, stacks of sawn planks, a timber wagon | Stumps, bark and chip litter, a chopping block, stacked logs with pale cut ends |
+| Quarry | One cut step, sledges and levers, a canvas shelter | Two stepped terraces, a shear-legs hoist, stacked blocks | Three stepped terraces, a treadwheel crane, a mason's lodge, a timber ramp | Squared blocks, a rubble spoil heap, wedges, a stone sledge |
+| Gate | Timber gate in the palisade between two open timber platforms | Stone gate arch between two timber-topped towers | Full stone span between two stone towers with slate roofs | Braziers and a spear rack on the inner side only, clear of the gap |
+
+- **Walls.** The base wall is a palisade of the kit's segments, 3.5 m tall, placed along the Map's wall line. Section 6 says "house masonry"; see "Open decisions" below.
+- **Gate levels.** The rules give a gate no level. *Proposed:* a gate and the wall take the look of the owner's Keep tier.
+
+### Team colour
+
+Team cloth is the only saturated thing in a base, apart from Ember.
+
+- **Where it shows:** on cloth flown above the roofline and hung on walls. Each Structure has the cloth listed for its level; the Keep's banner is the largest and highest in the base. From straight above, Team cloth covers 3–8% of a Structure's footprint. Under 3% the owner is lost at 120 m; over 8% a building out-shouts the troops in front of it (Section 3 priority).
+- **Painted shields hang upright on a wall or board, in a row.** They never lie flat and never stand on the ground: a Team-colour disc at ground level is a Footman (Section 3).
+- **Where it must not show:** roofs, walls, doors and timber are never painted in Team colour. Tent and awning canvas is undyed, at most 60% value, darker than bone. Carts, crates, barrels and fences carry none. No Team colour sits below 2 m except the shield row.
+- **Dressing props carry none**, except the kit's banner pole. One kit serves all four teams.
+- **How it is made:** all Team cloth is the mask channel on the Structure material (Section 8). The cloth is plain; the heraldic beast is added in the engine. A captured Structure changes owner by changing the mask colour.
+- **Fire.** One fire source per Structure, and it is that Structure's one thin smoke column (Section 2). A cook fire sits in a stone ring in the yard at least 3 m from any wall, with flame under 0.5 m. Gate braziers glow and make no smoke column. A fire on a wall or roof, or smoke that is thick and leaning, means damage (Section 10) and nothing else.
+
+### Wear and damage
+
+- **Wear at full health, on every level:** mud splashed 1 m up the walls, soot above every opening, one roof patch, paler replacement planks, moss on the north side, ruts at the door. Fence posts lean at most 5°. Level 3 is as worn as level 1: more permanent, never cleaner.
+- **Damage follows the Section 10 table** for anything the rules give health, which today is the Keep and the gates. Their yard clutter joins in: at 66–34% the banner is torn, one fence run is down and one stack has spilled; at 33–1% the clutter is scattered and charred.
+- **Structures without health show wear only.** No damaged meshes are made for them unless the rules change.
+
+### What must read from 60 to 120 m up
+
+At 120 m a metre is about 12 px at 1080p, and at 60 m about 25 px. Detail under 0.3 m is painted, never modelled (Section 5).
+
+| Question | Answered by |
+|---|---|
+| Which Structure is it? | Its Section 3 profile from above: the roof shape and the one tall feature. Yard clutter stays below 2.5 m and below the eaves so it cannot change the profile. |
+| What level is it? | Roof material by value (thatch, shingle, slate against pale stone), how full the footprint is, and the amount of cloth |
+| Whose is it? | The banner |
+| Where do troops come out? | The door faces a clear 6 m apron and its path |
+| Where can I walk? | Warm open ground and paths. Dressing stays within 15% of the value of the ground under it, so no prop reads as a troop. |
+
+### How this sits with the existing rules
+
+| Existing rule | Tension | Resolution |
+|---|---|---|
+| Section 6: home bases are "ordered and intact" and owned ground is tidier | "Gritty" and "filled out" could mean mess | Fill comes from more things, placed in order. Grit comes from wear. Disorder stays reserved for damage and contested ground. |
+| Section 6: home bases are Ash Stone, timber and slate | Level 1 uses thatch, wattle and canvas | Stone and slate are what level 3 reaches. The Keep is stone at every level, so a base always has a stone heart. |
+| Section 4: Ember is "never decoration" | Cook fires and braziers | Each fire is a working fire, one per Structure, small and contained. Fire on the building itself still only means damage. |
+| Section 3: a troop-sized prop in a lane loses contrast or goes | Tents, carts and racks are troop-sized | They are banned from lanes, paths, door aprons and gate throats, held to the ground's value, and carry no Team colour. |
+| Section 3: the Forest profile is "managed grove and log stacks" | Nature now comes from scanned woodland | The grove is scanned trees placed around the footprint. The model is the camp and the log stacks. |
+| Prompts 5–12: each Structure "stands on a low stone footing that is its own base" | The plinth isolates the building | Replaced by the ground-level yard skirt once this section is approved. |
+| Section 8 triangle and texture budgets | More clutter per model | Unchanged. Clutter is counted inside the Structure's budget; the kit shares one atlas. |
+
+### Open decisions for the owner
+
+1. Approve, change or reject this direction from concept frames 22–30.
+2. **Wall material.** A palisade at every tier, or a palisade at Keep tiers 1 and 2 and house masonry at tier 3? Section 6 currently says masonry.
+3. **Gate and wall levels.** Do they follow the Keep tier (three looks), or ship one look?
+4. **Level 1 thatch and canvas** in the home base, or timber and shingle from the start?
+5. **Kit size.** 16 props is a starting number.
 
 ## 7. UI/HUD Visual Direction
 
