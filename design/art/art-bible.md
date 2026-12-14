@@ -325,8 +325,8 @@ A level is told by **material, fill and cloth**, never by height alone. Each Str
 
 | | Level 1: staked | Level 2: built | Level 3: fortified |
 |---|---|---|---|
-| Walls | Earthfast posts, wattle, plank | Timber frame on a stone sill, plaster panels | Ash Stone lower storey, timber above |
-| Roof | Grey-brown thatch, turf or canvas | Split-timber shingle | Dark slate, a stone chimney |
+| Walls | Earthfast timber posts and rough-sawn plank (owner, 2026-12-14: level 1 starts at timber, not thatch or wattle) | Timber frame on a stone sill, plaster panels | Ash Stone lower storey, timber above |
+| Roof | Weathered plank or rough split-timber shingle | Neat split-timber shingle, a timber smoke louvre | Dark slate, a stone chimney |
 | Yard edge | One wattle fence run | Post-and-rail or wattle on all sides but the door | Waist-high stone yard wall with coping |
 | Fill of footprint | 40% | 55% | 70% |
 | Roof ridge at most | 6 m | 9 m | 12 m |
@@ -345,8 +345,9 @@ A level is told by **material, fill and cloth**, never by height alone. Each Str
 | Quarry | One cut step, sledges and levers, a canvas shelter | Two stepped terraces, a shear-legs hoist, stacked blocks | Three stepped terraces, a treadwheel crane, a mason's lodge, a timber ramp | Squared blocks, a rubble spoil heap, wedges, a stone sledge |
 | Gate | Timber gate in the palisade between two open timber platforms | Stone gate arch between two timber-topped towers | Full stone span between two stone towers with slate roofs | Braziers and a spear rack on the inner side only, clear of the gap |
 
-- **Walls.** The base wall is a palisade of the kit's segments, 3.5 m tall, placed along the Map's wall line. Section 6 says "house masonry"; see "Open decisions" below.
-- **Gate levels.** The rules give a gate no level. *Proposed:* a gate and the wall take the look of the owner's Keep tier.
+- **Walls upgrade (owner, 2026-12-14).** The base wall has three looks and takes the look of the owner's Keep tier. *Proposed materials, awaiting the owner's approval of concept frames 31–36:* tier 1 a palisade of sharpened logs, 3.5 m tall, with open timber watch platforms at the corners; tier 2 the palisade raised on a dry-stone footing with a timber wall-walk behind it and roofed timber corner towers, about 4.5 m; tier 3 an Ash Stone curtain wall with battlements and square stone corner towers under slate, about 6 m. The wall stands on ground the rules already block, around the base's edge; it never crosses walkable ground.
+- **Gate levels (owner, 2026-12-14).** Three looks, one per Keep tier, matching the wall of that tier. The rules give a gate no level, so the client needs the Keep tier on the wire to draw them (additive protocol field).
+- **Where the gate really is.** On the slice Map a base has one gate, and it does not stand in the base wall: it closes the approach about 120 m from the Keep, at the river ford. Concept frames must show it there.
 
 ### Team colour
 
@@ -392,10 +393,12 @@ At 120 m a metre is about 12 px at 1080p, and at 60 m about 25 px. Detail under 
 ### Open decisions for the owner
 
 1. Approve, change or reject this direction from concept frames 22–30.
-2. **Wall material.** A palisade at every tier, or a palisade at Keep tiers 1 and 2 and house masonry at tier 3? Section 6 currently says masonry.
-3. **Gate and wall levels.** Do they follow the Keep tier (three looks), or ship one look?
-4. **Level 1 thatch and canvas** in the home base, or timber and shingle from the start?
+2. **Wall material.** *Decided 2026-12-14:* the outer wall upgrades with the Keep tier. The material at each tier is proposed under "Levels 1 to 3" and shown in concept frames 31–33.
+3. **Gate and wall levels.** *Decided 2026-12-14:* three gate looks, one per tier.
+4. **Level 1.** *Decided 2026-12-14:* level 1 starts at timber. The level 1 models made on 2026-12-13 with thatch and tents (Barracks and others) no longer match and need redrawing once the new frames are approved.
 5. **Kit size.** 16 props is a starting number.
+6. **Soldier proportions.** *Decided 2026-12-14:* 7.5 heads.
+7. **Concepts before models (owner, 2026-12-14).** No new 3D model is generated until the owner has approved concept frames of the full base at each level and of the gate at each level.
 
 ## 7. UI/HUD Visual Direction
 
