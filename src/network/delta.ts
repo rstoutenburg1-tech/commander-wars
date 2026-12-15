@@ -12,9 +12,9 @@ import { cloneMap, MAPS } from '../game/maps';
  */
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 type JsonObject = { [key: string]: Json };
-export type WorldSnapshot = Omit<World, 'balance' | 'map'>;
+export type WorldSnapshot = Omit<World, 'balance' | 'map' | 'obstacleRules'>;
 export function worldSnapshot(world: World): WorldSnapshot {
-  const { balance: _balance, map: _map, ...snapshot } = world;
+  const { balance: _balance, map: _map, obstacleRules: _obstacleRules, ...snapshot } = world; // obstacle rules are server-side only: thousands of entries would exceed the client's message limit
   return {
     ...snapshot,
     units: snapshot.units.map(({ navigationRoute: _route, ...unit }) => unit),

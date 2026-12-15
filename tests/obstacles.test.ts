@@ -303,3 +303,11 @@ test('map export bakes walkableAtStart at Tier 1 and walkableGround with every o
   assert.equal(cell(gated.terrain.walkableAtStart, spot), cell(plain.terrain.walkableAtStart, spot));
   assert.equal(cell(gated.terrain.walkableGround, spot), '0');
 });
+
+test('the network snapshot never carries the obstacle rules (a full obstacle list would exceed the client message limit)', async () => {
+  const { worldSnapshot } = await import('../src/network/delta');
+  const world = { balance: {}, map: {}, units: [], regiments: [], movementGroups: [], obstacleRules: { all: new Array(5000).fill({ id: 'x', shape: 'circle', x: 0, z: 0, r: 1 }) } } as unknown as Parameters<typeof worldSnapshot>[0];
+  const snapshot = worldSnapshot(world) as Record<string, unknown>;
+  assert.equal('obstacleRules' in snapshot, false);
+  assert.ok(JSON.stringify(snapshot).length < 1000);
+});
