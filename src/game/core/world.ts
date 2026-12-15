@@ -2,7 +2,7 @@ import { BALANCES } from '../balance';
 import { cloneDefinition } from './definition-data';
 import { unitDefinition, hasUnitFlag, isTroopDefinition, refreshStats, statsFor, trainableTroopKinds, type Kind } from '../units';
 import { type SkillId } from '../abilities';
-import { cloneMap, MAPS, mapGate, mapWithObstacles, type ObstacleFile } from '../maps';
+import { cloneMap, MAPS, mapGate, mapWithObstacles, obstacleActive, obstaclePolygon, type ObstacleFile } from '../maps';
 import { projectWalkable, walkable } from './navigation';
 import type { World, Unit, Point } from './types';
 import { createStructures, gatePosition } from '../structures';
@@ -26,7 +26,7 @@ export function spawn(w: World, team: number, kind: Kind, pos: Point, regiment =
 export function createWorld(settings?: MatchSettings, options: { obstacles?: ObstacleFile } = {}): World {
   const match = validateSettings(settings ?? defaultSettings());
   const balance = cloneDefinition(BALANCES[match.balance ?? 'default']);
-  const map = mapWithObstacles(cloneMap(MAPS[match.map ?? 'default']), options.obstacles);
+  const map = mapWithObstacles(cloneMap(MAPS[match.map ?? 'default']), options.obstacles, () => 1);
   const w: World = { time: 0, units: [], players: [], effects: [], projectileHits: [], meleeHits: [], events: ['Choose an opening: wood for archers, ore for musketeers, or workshop gear for your hero.'], nextId: 1, nextProjectileId: 1, winner: null, paused: false,
     balance, map, regiments: [], movementGroups: [], structures: [], gates: [], territories: map.territories.map(({ site }) => ({ site, owner: match.slots[site].controller === 'closed' ? null : site, kind: 'home', regiment: 0 })), aiEnabled: true, invulnerable: false, bossTimer: 0, merchantGold: balance.tuning.world.merchantGold, settings: match };
   map.territories.forEach((territory, team) => {
@@ -54,8 +54,45 @@ export function createWorld(settings?: MatchSettings, options: { obstacles?: Obs
     }
   });
   spawn(w, 4, 'boss', { x: map.boss.x, z: map.boss.z });
-  if (options.obstacles?.obstacles.length) pushOutOfObstacles(w);
+  if (options.obstacles?.obstacles.length) {
+    // Every Keep starts at Tier 1 and owns its own Territory, so Tier-gated obstacles start inactive (see syncObstacles).
+    w.obstacleRules = {
+      base: [...MAPS[match.map ?? 'default'].obstacles],
+      entries: options.obstacles.obstacles.map(o => ({ polygon: obstaclePolygon(o), territory: o.territory, minTier: o.minTier })),
+      tiers: map.territories.map(() => 1), active: options.obstacles.obstacles.map(o => obstacleActive(o, () => 1)),
+    };
+    pushOutOfObstacles(w);
+  }
   return w;
+}
+/**
+ * The Keep Tier that decides a Territory's Tier-gated obstacles: the Tier of the Territory's current owner (a captured
+ * base follows its captor). Unowned, or an owner whose Keep is destroyed (eliminated), counts as Tier 1.
+ */
+export function territoryKeepTier(w: World, site: number): number {
+  const owner = w.territories[site]?.owner;
+  const player = owner === null || owner === undefined ? undefined : w.players[owner];
+  return !player || player.eliminated ? 1 : player.tier;
+}
+/**
+ * Rule: an obstacle with a `minTier` is solid exactly while territoryKeepTier of its Territory is at least `minTier`,
+ * re-read every tick. So it turns solid when the owner's Keep rises to that Tier or when a Territory changes hands to
+ * a higher-Tier owner, and it turns passable again only if ownership passes to a lower-Tier owner (or the owner's Keep
+ * falls); a Tier on its own never falls. Each change swaps the Map's blockers once (the walk grid rebuilds once) and
+ * pushes units now inside to the nearest free ground. Cheap when nothing changed: one comparison per Territory.
+ */
+export function syncObstacles(w: World) {
+  const rules = w.obstacleRules;
+  if (!rules) return;
+  const tiers = w.map.territories.map(({ site }) => territoryKeepTier(w, site));
+  if (tiers.length === rules.tiers.length && tiers.every((tier, i) => tier === rules.tiers[i])) return;
+  rules.tiers = tiers;
+  const active = rules.entries.map(entry => obstacleActive(entry, site => territoryKeepTier(w, site)));
+  if (active.every((on, i) => on === rules.active[i])) return;
+  const gained = active.some((on, i) => on && !rules.active[i]);
+  rules.active = active;
+  w.map.obstacles = [...rules.base, ...rules.entries.filter((_, i) => active[i]).map(entry => entry.polygon)];
+  if (gained) pushOutOfObstacles(w);
 }
 /** A unit found on blocked ground at load goes to the nearest free ground it can walk to. Buildings (a Keep, a Gate) keep their place: the check refuses obstacles that touch them. */
 function pushOutOfObstacles(w: World) {

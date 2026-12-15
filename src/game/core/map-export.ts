@@ -44,12 +44,12 @@ function walkRows(map: MapDefinition, columns: number, test: (x: number, z: numb
 
 /**
  * Pure, JSON-compatible export of a registered Map for clients that cannot import the TypeScript registry. See docs/map-export-format.md.
- * `obstacles` (a checked obstacle file for this Map) is baked into `walkableGround` and `walkableAtStart`; the `map` field stays as registered.
+ * `obstacles` (a checked obstacle file for this Map) is baked into `walkableGround` (every obstacle) and `walkableAtStart` (those solid at Keep Tier 1); the `map` field stays as registered.
  */
 export function exportMap(name: string, obstacles?: ObstacleFile): MapExport {
   const registered = MAPS[name];
   if (!registered || !Object.hasOwn(MAPS, name)) throw new Error(`Unknown Map: ${name}`);
-  const map = mapWithObstacles(registered, obstacles);
+  const map = mapWithObstacles(registered, obstacles), startMap = mapWithObstacles(registered, obstacles, () => 1);
   const half = map.size.half, terrain = terrainGrid(map);
   const walkColumns = Math.ceil(half * 2 / NAVIGATION_CELL_SIZE);
   const terrainCell = terrain ? terrain.cell : NAVIGATION_CELL_SIZE;
@@ -74,7 +74,7 @@ export function exportMap(name: string, obstacles?: ObstacleFile): MapExport {
         : { mode: 'flat', columns: terrainColumns + 1, rows: terrainRows + 1, values: [] },
       kinds,
       walkableGround: walkRows(map, walkColumns, (x, z) => walkable({ x, z }, map, [], [])),
-      walkableAtStart: walkRows(map, walkColumns, (x, z) => walkableOnMap({ x, z }, map)),
+      walkableAtStart: walkRows(startMap, walkColumns, (x, z) => walkableOnMap({ x, z }, startMap)),
     },
   };
 }

@@ -4,7 +4,8 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { createWorld, exportMap, moveOnMap, routeOnMap, walkable, walkableOnMap, type Point } from '../src/game/core';
+import { captureTerritory } from '../src/game/structures';
+import { createWorld, exportMap, moveOnMap, navigationGridBuildCountForTests, routeOnMap, step, walkable, walkableOnMap, type Point } from '../src/game/core';
 import { checkObstacles, MAPS, mapWithObstacles, obstaclePolygon, parseObstacleFile, type Obstacle, type ObstacleFile } from '../src/game/maps';
 import { parseServerArgs } from '../server/cli';
 import { loadObstacleFile, obstaclesForMatch } from '../server/obstacles';
@@ -214,4 +215,91 @@ test('pnpm map:export --obstacles bakes the file, refuses a bad one', () => {
   const refused = run('scripts/export-map.ts', 'default', '--out', path.join(dir, 'out2'), '--obstacles', bad);
   assert.equal(refused.status, 1);
   assert.match(refused.stderr, /on-hero/);
+});
+
+// ---- Keep Tier obstacles (#139) ----
+const far = (territory: number): Point => ({ x: MAP.territories[territory].base.x * 0.5, z: MAP.territories[territory].base.z * 0.5 });
+const tierFile = (spot: Point, extra: Partial<Obstacle> = {}) => fileOf([{ id: 'dress-t2', shape: 'circle', x: spot.x, z: spot.z, r: 2, territory: 0, minTier: 2, ...extra } as Obstacle]);
+
+test('parse reads territory and minTier, refuses a minTier alone or out of range, and absent means always solid', () => {
+  const entry = (extra: object) => ({ version: 1, map: 'default', obstacles: [{ id: 'a', shape: 'circle', x: 0, z: 0, r: 1, ...extra }] });
+  const ok = parseObstacleFile(entry({ territory: 2, minTier: 3 }), 'default');
+  assert.deepEqual([ok.file!.obstacles[0].territory, ok.file!.obstacles[0].minTier], [2, 3]);
+  assert.equal(parseObstacleFile(entry({}), 'default').file!.obstacles[0].minTier, undefined);
+  assert.equal(parseObstacleFile(entry({ territory: 1 }), 'default').problems.length, 0);
+  for (const [extra, text] of [[{ minTier: 2 }, 'no territory'], [{ territory: 0, minTier: 4 }, 'minTier'], [{ territory: 0, minTier: 0 }, 'minTier'], [{ territory: 0, minTier: 1.5 }, 'minTier'], [{ territory: -1, minTier: 2 }, 'territory'], [{ territory: 1.5 }, 'territory']] as const) {
+    const result = parseObstacleFile(entry(extra), 'default');
+    assert.equal(result.file, undefined, text);
+    assert.ok(result.problems.some(problem => problem.message.includes(text)), JSON.stringify(result.problems));
+  }
+});
+
+test('checkObstacles validates with every obstacle active and refuses an unknown territory', () => {
+  const t = TERRITORY;
+  assert.deepEqual(idsOf([{ id: 'on-hero', shape: 'circle', x: t.heroSpawn.x, z: t.heroSpawn.z, r: 0.5, territory: 0, minTier: 3 }]), ['on-hero']);
+  assert.deepEqual(idsOf([{ id: 'nowhere', shape: 'circle', x: -60, z: 10, r: 1, territory: 9, minTier: 2 }]), ['nowhere']);
+});
+
+test('a Tier 2 obstacle is passable at Tier 1 and solid once the owner Keep reaches Tier 2, pushing units out and rebuilding the grid once', () => {
+  const spot = far(0), file = tierFile(spot), world = createWorld(undefined, { obstacles: file });
+  assert.equal(walkable(spot, world.map, world.structures, world.units), true, 'inactive at Tier 1');
+  assert.equal(world.map.obstacles.length, 0);
+  const trooper = world.units.find(u => u.team === 0 && u.kind === 'footman')!;
+  Object.assign(trooper, spot, { goal: { ...spot } });
+  step(world, 0.05); step(world, 0.05);
+  assert.equal(walkable(spot, world.map, world.structures, world.units), true, 'still inactive');
+  world.players[0].tier = 2;
+  const builds = navigationGridBuildCountForTests(world.map);
+  step(world, 0.05);
+  assert.equal(world.map.obstacles.length, 1);
+  assert.equal(walkable(spot, world.map, world.structures, world.units), false);
+  assert.equal(walkable(trooper, world.map, world.structures, world.units), true, 'the unit was pushed out');
+  assert.ok(Math.hypot(trooper.x - spot.x, trooper.z - spot.z) >= 2);
+  step(world, 0.05); step(world, 0.05);
+  assert.equal(navigationGridBuildCountForTests(world.map), builds + 1, 'one rebuild for the change');
+  assert.equal(world.obstacleRules!.active[0], true);
+});
+
+test('a captured Territory follows the captor Tier; an unowned or destroyed-Keep Territory counts as Tier 1; no minTier is always solid', () => {
+  const spot = far(1), file = fileOf([
+    { id: 'gated', shape: 'circle', x: spot.x, z: spot.z, r: 2, territory: 1, minTier: 2 },
+    { id: 'plain', shape: 'circle', x: -60, z: 10, r: 2 },
+    { id: 'gated-on-1', shape: 'circle', x: 60, z: -10, r: 2, territory: 1, minTier: 1 },
+  ]);
+  const world = createWorld(undefined, { obstacles: file });
+  assert.equal(world.map.obstacles.length, 2, 'plain and minTier 1 solid from the start');
+  world.players[0].tier = 3; step(world, 0.05);
+  assert.equal(world.map.obstacles.length, 2, 'seat 0 Tier does not touch Territory 1');
+  captureTerritory(world, 1, 0); step(world, 0.05);
+  assert.equal(world.map.obstacles.length, 3, 'captured by a Tier 3 owner');
+  world.players[0].eliminated = true; step(world, 0.05);
+  assert.equal(world.map.obstacles.length, 2, 'owner Keep destroyed counts as Tier 1');
+  world.players[0].eliminated = false; world.territories[1].owner = null; step(world, 0.05);
+  assert.equal(world.map.obstacles.length, 2, 'unowned counts as Tier 1');
+});
+
+test('with no Tier-gated obstacles a tick never touches the blockers', () => {
+  const world = createWorld(undefined, { obstacles: fileOf([{ id: 'plain', shape: 'circle', x: -60, z: 10, r: 2 }]) }), before = world.map.obstacles;
+  world.players[0].tier = 3; step(world, 0.05);
+  assert.equal(world.map.obstacles, before);
+});
+
+test('a tier change with 5,000 obstacles stays cheap', () => {
+  const obstacles: Obstacle[] = [];
+  for (let i = 0; i < 5000; i++) obstacles.push({ id: `o${i}`, shape: 'circle', x: -280 + (i % 100) * 5.6, z: -280 + Math.floor(i / 100) * 11, r: 0.6, ...(i % 2 ? { territory: 0, minTier: 2 } : {}) });
+  const world = createWorld(undefined, { obstacles: fileOf(obstacles) });
+  step(world, 0.05);
+  const idle = performance.now(); step(world, 0.05); const idleMs = performance.now() - idle;
+  world.players[0].tier = 2;
+  const start = performance.now(); step(world, 0.05); const changeMs = performance.now() - start;
+  assert.equal(world.map.obstacles.length, 5000);
+  console.log(`# tier change with 5000 obstacles: ${changeMs.toFixed(1)} ms (idle tick ${idleMs.toFixed(1)} ms)`);
+  assert.ok(changeMs < 5000, `${changeMs} ms`);
+});
+
+test('map export bakes walkableAtStart at Tier 1 and walkableGround with every obstacle', () => {
+  const spot = far(0), plain = exportMap('default'), gated = exportMap('default', tierFile(spot));
+  const cell = (rows: string[], p: Point) => { const g = plain.terrain.grid; return rows[Math.floor((p.z - g.origin.z) / g.walkCell)][Math.floor((p.x - g.origin.x) / g.walkCell)]; };
+  assert.equal(cell(gated.terrain.walkableAtStart, spot), cell(plain.terrain.walkableAtStart, spot));
+  assert.equal(cell(gated.terrain.walkableGround, spot), '0');
 });
