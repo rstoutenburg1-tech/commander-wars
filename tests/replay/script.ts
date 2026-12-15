@@ -381,6 +381,8 @@ export function runCombatReplay() {
     [siegeGateArcher.id, world.units.find(unit => unit.id === world.gates.find(value => value.site === 1)!.id)!.id],
     [siegeKeepMusketeer.id, world.units.find(unit => unit.team === 1 && unit.kind === 'base')!.id],
   ];
+  // The reserve knight stays where the wall's march left it (a regiment closes ranks round whoever is left in it when its neighbour is detached, #132).
+  add(20, 1, { type: 'order', ids: [wallKnightReserve.id], order: 'hold' });
   for (const [attacker, target] of duels) {
     const unit = world.units.find(value => value.id === attacker)!;
     const victim = world.units.find(value => value.id === target)!;

@@ -86,10 +86,13 @@ test('troop command card uses the fixed QWER / ASDF / ZXCV layout', () => {
   assert.equal(cardKind(w, 0, { ids }), 'troops');
   const card = commandCard(w, 0, { ids });
   assert.deepEqual(card.map(s => s.key), [...GRID_KEYS]);
-  assert.deepEqual(card.map(s => s.command.type), ['move', 'stop', 'hold', 'attackMove', 'formation', 'formation', 'formation', 'retreat', 'escort', 'engagement', 'priority', 'rejoin']);
+  assert.deepEqual(card.map(s => s.command.type), ['move', 'stop', 'hold', 'attackMove', 'formation', 'formation', 'formation', 'formation', 'escort', 'engagement', 'priority', 'retreat']);
+  assert.deepEqual(card.filter(s => s.command.type === 'formation').map(s => s.command.type === 'formation' && s.command.formation), ['line', 'wall', 'wedge', 'column']);
   assert.equal(card.find(s => s.key === 'a')!.active, true, 'regiments start in line');
-  assert.ok(card.find(s => s.key === 'v')!.reason, 'nothing to rejoin yet');
+  // The twelve-key grid has one slot for both: Rejoin takes over from Retreat while detached troops are selected.
+  assert.equal(card.find(s => s.key === 'v')!.command.type, 'retreat');
   troops[0].tactical = true;
+  assert.equal(commandCard(w, 0, { ids }).find(s => s.key === 'v')!.command.type, 'rejoin');
   assert.equal(commandCard(w, 0, { ids }).find(s => s.key === 'v')!.reason, undefined);
   const engagement = card.find(s => s.key === 'x')!.command;
   assert.deepEqual(engagement, { type: 'engagement', value: nextEngagement('aggressive') });

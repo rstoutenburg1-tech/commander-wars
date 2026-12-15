@@ -387,17 +387,38 @@ const defaultBalance = {
     "line": {
       "speed": 1,
       "spacing": 1.9,
-      "frontalReduction": 0.1
+      "frontalReduction": 0.1,
+      "flankIncrease": 0,
+      "minFiles": 2,
+      "maxFiles": 8,
+      "defaultFiles": 8
     },
     "wall": {
       "speed": 0.65,
       "spacing": 1.55,
-      "frontalReduction": 0.48
+      "frontalReduction": 0.48,
+      "flankIncrease": 0,
+      "minFiles": 2,
+      "maxFiles": 6,
+      "defaultFiles": 6
     },
     "wedge": {
       "speed": 1.12,
       "spacing": 2.1,
-      "frontalReduction": 0
+      "frontalReduction": 0,
+      "flankIncrease": 0,
+      "minFiles": 0,
+      "maxFiles": 0,
+      "defaultFiles": 0
+    },
+    "column": {
+      "speed": 1.2,
+      "spacing": 1.7,
+      "frontalReduction": 0,
+      "flankIncrease": 0.3,
+      "minFiles": 2,
+      "maxFiles": 4,
+      "defaultFiles": 3
     }
   },
   "doctrine": {
@@ -1042,7 +1063,9 @@ const defaultBalance = {
       "towerGoldThreshold": 1600,
       "territoryBarracksGoldThreshold": 600,
       "retreatBaseFactor": 0.9,
-      "regimentOffset": 8
+      "regimentOffset": 8,
+      "columnMarchDistance": 110,
+      "columnReleaseDistance": 60
     },
     "economy": {
       "musketeerBarracksTier": 2,

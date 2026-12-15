@@ -22,7 +22,19 @@ export function escortOffset(layout: 'ring' | 'vanguard' | 'rearguard', index: n
   return { x: side * Math.cos(angle) + front * Math.sin(angle), z: -side * Math.sin(angle) + front * Math.cos(angle) };
 }
 
-export function formationSlot(formation: Formation, i: number, n: number, facing: number, balance: Balance): Point {
+/**
+ * Files (soldiers abreast) a formation stands in: its own default, or the ordered width in metres clamped to what the
+ * formation allows (Balance minFiles/maxFiles). A formation with no files setting (the wedge, whose shape is fixed) keeps its shape.
+ */
+export function formationFiles(formation: Formation, count: number, balance: Balance, width?: number) {
+  const definition = balance.formations[formation];
+  if (definition.maxFiles <= 0) return Math.max(1, count);
+  let files = definition.defaultFiles;
+  if (width !== undefined && Number.isFinite(width)) files = Math.floor(width / definition.spacing + 1e-9) + 1;
+  return Math.max(1, Math.min(count, Math.max(definition.minFiles, Math.min(definition.maxFiles, files))));
+}
+
+export function formationSlot(formation: Formation, i: number, n: number, facing: number, balance: Balance, width?: number): Point {
   const spacing = balance.formations[formation].spacing;
   let side: number, back: number;
   if (formation === 'wedge') {
@@ -30,25 +42,46 @@ export function formationSlot(formation: Formation, i: number, n: number, facing
     while (index > row) { index -= row + 1; row++; }
     side = (index - row / 2) * spacing; back = -row * spacing;
   } else {
-    const width = Math.min(formation === 'wall' ? 6 : 8, n);
-    side = (i % width - (width - 1) / 2) * spacing;
-    back = -Math.floor(i / width) * spacing;
+    const files = formationFiles(formation, n, balance, width);
+    side = (i % files - (files - 1) / 2) * spacing;
+    back = -Math.floor(i / files) * spacing;
   }
   return { x: side * Math.cos(facing) + back * Math.sin(facing), z: -side * Math.sin(facing) + back * Math.cos(facing) };
 }
 
+/**
+ * Gives every soldier a fixed place in the formation (#132). A soldier keeps its `slotIndex` for as long as it lives; when
+ * soldiers die, the holes are filled from the rear (the rearmost soldier takes the frontmost hole), so one death moves one
+ * soldier, not everyone behind it. A recruit takes a hole first, then the next place at the rear. Melee and ranged soldiers
+ * are counted separately, as the ranks are.
+ */
+export function assignSlotIndices(troops: readonly Unit[]) {
+  for (const ranged of [false, true]) {
+    const group = troops.filter(unit => isRangedTroopDefinition(unit.kind) === ranged), count = group.length, taken = new Set<number>(), movers: Unit[] = [];
+    for (const unit of [...group].sort((a, b) => (a.slotIndex ?? Infinity) - (b.slotIndex ?? Infinity) || a.id - b.id)) {
+      if (unit.slotIndex !== undefined && unit.slotIndex < count && !taken.has(unit.slotIndex)) taken.add(unit.slotIndex); else movers.push(unit);
+    }
+    if (!movers.length) continue;
+    const free: number[] = [];
+    for (let index = 0; index < count; index++) if (!taken.has(index)) free.push(index);
+    movers.sort((a, b) => (b.slotIndex ?? Infinity) - (a.slotIndex ?? Infinity) || a.id - b.id);
+    movers.forEach((unit, order) => { unit.slotIndex = free[order]; });
+  }
+}
+const bySlot = (a: Unit, b: Unit) => Number(isRangedTroopDefinition(a.kind)) - Number(isRangedTroopDefinition(b.kind)) || (a.slotIndex ?? Infinity) - (b.slotIndex ?? Infinity) || a.id - b.id;
+
 export function regimentTroops(w: World, r: Regiment) {
   return w.units.filter(u => u.hp > 0 && u.team === r.team && u.regiment === r.index && isTroopDefinition(u.kind) && u.garrison === undefined && !u.tactical)
-    .sort((a, b) => Number(isRangedTroopDefinition(a.kind)) - Number(isRangedTroopDefinition(b.kind)) || a.id - b.id);
+    .sort(bySlot);
 }
 
 /** Separate weapon roles into complete ranks, even when the melee row is small. */
-export function troopFormationSlots(formation: Formation, troops: readonly Unit[], facing: number, balance: Balance): Map<number, Point> {
-  const ordered = [...troops].sort((a, b) => Number(isRangedTroopDefinition(a.kind)) - Number(isRangedTroopDefinition(b.kind)) || a.id - b.id);
+export function troopFormationSlots(formation: Formation, troops: readonly Unit[], facing: number, balance: Balance, orderedWidth?: number): Map<number, Point> {
+  const ordered = [...troops].sort(bySlot);
   const meleeCount = ordered.filter(u => !isRangedTroopDefinition(u.kind)).length;
-  if (!meleeCount || meleeCount === ordered.length) return new Map(ordered.map((u, i) => [u.id, formationSlot(formation, i, ordered.length, facing, balance)]));
+  if (!meleeCount || meleeCount === ordered.length) return new Map(ordered.map((u, i) => [u.id, formationSlot(formation, i, ordered.length, facing, balance, orderedWidth)]));
   const slots = new Map<number, Point>(), spacing = balance.formations[formation].spacing;
-  const width = Math.min(formation === 'wall' ? 6 : 8, ordered.length);
+  const width = formationFiles(formation, ordered.length, balance, orderedWidth);
   let row = 0;
   for (const rank of [ordered.slice(0, meleeCount), ordered.slice(meleeCount)]) {
     let start = 0;
@@ -66,10 +99,10 @@ export function troopFormationSlots(formation: Formation, troops: readonly Unit[
 
 const regimentSlotCache = new WeakMap<Regiment, { balance: Balance; signature: string; slots: Map<number, Point> }>();
 export function cachedRegimentSlots(regiment: Regiment, troops: readonly Unit[], balance: Balance) {
-  const signature = `${regiment.formation}|${regiment.facing}|${troops.map(unit => `${unit.id}:${unit.kind}`).join(',')}`;
+  const signature = `${regiment.formation}|${regiment.facing}|${regiment.width ?? ''}|${troops.map(unit => `${unit.id}:${unit.kind}:${unit.slotIndex ?? ''}`).join(',')}`;
   const cached = regimentSlotCache.get(regiment);
   if (cached?.balance === balance && cached.signature === signature) return cached.slots;
-  const slots = troopFormationSlots(regiment.formation, troops, regiment.facing, balance);
+  const slots = troopFormationSlots(regiment.formation, troops, regiment.facing, balance, regiment.width);
   regimentSlotCache.set(regiment, { balance, signature, slots });
   return slots;
 }
@@ -92,7 +125,7 @@ function escortFacing(hero: Unit) {
 }
 
 function escortFootprint(r: Regiment, troops: Unit[], balance: Balance): EscortFootprint {
-  const slots = [...troopFormationSlots(r.formation, troops, 0, balance).values()];
+  const slots = [...troopFormationSlots(r.formation, troops, 0, balance, r.width).values()];
   const min = Math.min(...slots.map(slot => slot.x)), max = Math.max(...slots.map(slot => slot.x));
   const radius = Math.max(...troops.map(u => statsFor(balance, u.kind).radius));
   return { width: max - min + radius * 2, depth: -Math.min(...slots.map(slot => slot.z)), center: (min + max) / 2 };
@@ -101,6 +134,7 @@ function escortFootprint(r: Regiment, troops: Unit[], balance: Balance): EscortF
 // Every troop heads straight for its destination slot. The anchor measures the
 // actual group position; it is never a rendezvous that must be reached first.
 export function updateRegimentGoals(w: World, r: Regiment, options: { reform?: boolean; newMember?: Unit } = {}) {
+  assignSlotIndices(regimentTroops(w, r));
   const troops = regimentTroops(w, r);
   if (troops.length) r.anchor = centroid(troops);
   const hero = w.units.find(u => u.team === r.team && hasUnitFlag(u.kind, 'hero') && u.hp > 0);

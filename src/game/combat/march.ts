@@ -31,6 +31,11 @@ const HEAD_LOOKAHEAD = 8;
 const WIDEN_AFTER_TICKS = 10;
 /** A unit this far from its place is a straggler: it is not held to the slowest member's pace. */
 const STRAGGLER_DISTANCE = 4;
+/** A soldier this far behind its place along the route is catching up: it is not held to the block's pace. A stuck one further behind than `ABANDONED_LAG` is not waited for. */
+const LAG_TOLERANCE = 0.2;
+const ABANDONED_LAG = 12;
+/** While anyone is catching up, the block walks at this share of the slowest soldier's pace, so even the slowest can close the gap. */
+const WAITING_PACE = 0.8;
 
 /**
  * The formation squeezed to at most `files` files without anyone changing places: soldiers keep their front-to-back
@@ -157,6 +162,14 @@ export function marchTroops(w: World, input: MarchInput): MarchResult {
   const arriving = rawAnchor >= total - front - tune.formationReformDistance;
   let slowest = Infinity;
   for (const troop of troops) slowest = Math.min(slowest, troop.speed * w.balance.formations[input.formation].speed);
+  const lags = new Map<number, number>();
+  let waiting = false;
+  for (const troop of troops) {
+    const memberProgress = Math.max(0, Math.min(total, anchor + mean + slots.get(troop.id)!.z)), lag = memberProgress - projectOnPath(troop, points, lengths);
+    lags.set(troop.id, lag);
+    if (lag > LAG_TOLERANCE && lag < ABANDONED_LAG) waiting = true;
+  }
+  const pace = waiting ? slowest * WAITING_PACE : slowest;
   for (const troop of troops) {
     const slot = slots.get(troop.id)!, relative = mean + slot.z, memberProgress = Math.max(0, Math.min(total, anchor + relative));
     troop.marchProgress = { signature: input.signature, offset: relative };
@@ -170,7 +183,7 @@ export function marchTroops(w: World, input: MarchInput): MarchResult {
     const placed = walkable(target, w.map, w.structures, w.units) ? target : projectWalkable(target, w.map, w.structures, w.units, troop);
     const goal = clearOfCorners(w, placed, ahead.normal, state.columns < input.naturalFiles ? room : cornerRoom);
     goals.set(troop.id, goal);
-    caps.set(troop.id, distance(troop, goal) > STRAGGLER_DISTANCE ? Infinity : slowest);
+    caps.set(troop.id, distance(troop, goal) > STRAGGLER_DISTANCE || lags.get(troop.id)! > LAG_TOLERANCE ? Infinity : pace);
   }
   return { goals, caps, columns: state.columns };
 }
