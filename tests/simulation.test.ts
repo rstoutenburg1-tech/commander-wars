@@ -77,9 +77,9 @@ test('regiment movement follows hero while individual orders remain independent'
 });
 test('ranged target priority changes which in-range enemy is attacked', () => {
   const w = createWorld(), friendly = w.units.find(u => u.team === 0 && u.kind === 'footman')!, enemyHero = w.units.find(u => u.team === 1 && u.kind === 'hero')!;
-  const archer = spawn(w, 1, 'archer', { x: 2, z: 0 });
+  const archer = spawn(w, 1, 'archer', { x: 1.9, z: 0 });
   w.units = [friendly, enemyHero, archer]; friendly.x = 0; friendly.z = 0; friendly.order = 'advance';
-  enemyHero.x = 1; enemyHero.z = 0; enemyHero.attackTimer = 10; archer.attackTimer = 10;
+  enemyHero.x = 0; enemyHero.z = 1.8; enemyHero.attackTimer = 10; archer.attackTimer = 10;
   w.regiments[0].anchor = { x: 0, z: 0 }; w.regiments[0].priority = 'ranged';
   const before = archer.hp; stepCombat(w, 0.05);
   assert.ok(w.meleeHits.some(hit => hit.attacker === friendly.id && hit.target === archer.id), 'ranged priority selects the archer for the melee swing');

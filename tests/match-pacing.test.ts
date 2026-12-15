@@ -10,8 +10,9 @@ import type { PacingResult } from './fixtures/pacing-match';
 const LAYOUTS: Record<string, number[]> = { 'free for all': [0, 1, 2, 3], 'neighbours allied': [0, 0, 1, 1], 'neighbours across the river allied': [0, 1, 1, 0] };
 // Widened 2026-12-14 (owner accepted): gate walls block movement since a723ab3 (ADR 0004), so units walk round to the
 // gate opening and the neighbours allied match grew from about 773 s to 1002 s. The upper bound is now 1250 s (1002 s
-// plus 25 percent); the lower bound is unchanged at 580 s. Current results: free for all 796 s, neighbours allied
-// 1002 s, across the river 715 s.
+// plus 25 percent); the lower bound is unchanged at 580 s. Troops keep their spacing in combat since #118 (attack slots,
+// hard separation, ADR 0005), which slows sieges, so melee damage against a Gate or Keep was retuned in Balance data.
+// Current results: free for all 631 s, neighbours allied 1087 s, across the river 677 s.
 const WINDOW = { min: 580, max: 1250 }; // seconds
 const LIMIT = 1500;
 

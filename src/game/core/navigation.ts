@@ -551,6 +551,10 @@ export function connectedOnMap(a: Point, b: Point, map: MapDefinition) {
 export function routeOnMap(a: Point, destination: Point, map: MapDefinition): Point[] {
   return routeOnGrid(a, destination, map, staticGrid(map));
 }
+/** True when a unit of this radius at `p` would touch a Structure or gate footprint (each box grown by the radius). Terrain is not counted. */
+export function touchesFootprint(p: Point, radius: number, map: MapDefinition, structures: readonly Structure[], units: readonly Unit[]) {
+  return occupies(p, runtimeGrid(map, structures, units).placements, radius);
+}
 export function walkable(p: Point, map: MapDefinition, structures: readonly Structure[], units: readonly Unit[]) {
   return walkableOnGrid(p, map, runtimeGrid(map, structures, units));
 }
@@ -848,6 +852,7 @@ function moveOnGrid(a: Point, destination: Point, amount: number, map: MapDefini
   }
   while (cached.points.length > 1 && distance(a, cached.points[0]) < 1) cached.points.shift();
   const target = cached.points[0] ?? projectStartingPoint(destination, map, grid);
+  const origin = { x: a.x, z: a.z };
   const dx = target.x - a.x, dz = target.z - a.z, length = Math.hypot(dx, dz);
   if (steeringGain > 0 && length > 1e-6 && amount > 0) {
     const fx = dx / length, fz = dz / length, along = steering.x * fx + steering.z * fz;
@@ -861,7 +866,42 @@ function moveOnGrid(a: Point, destination: Point, amount: number, map: MapDefini
     if (segmentWalkable(a, candidate, map, grid)) { a.x = candidate.x; a.z = candidate.z; }
     else moveToward(a, target, amount);
   } else moveToward(a, target, amount);
-  if (!walkableOnGrid(a, map, grid)) Object.assign(a, projectStartingPoint(a, map, grid));
+  if (!walkableOnGrid(a, map, grid)) {
+    // The step ended on blocked ground (a rock corner, a cliff edge, a Structure corner). Do not snap to the nearest open
+    // cell, which can be a cell or two away: take the longest part of the step that is open, or slide along one axis,
+    // or stay where the unit was (#118: no jump larger than a unit can walk in a tick).
+    const end = { x: a.x, z: a.z };
+    let placed = false;
+    for (const fraction of [0.75, 0.5, 0.25]) {
+      const candidate = { x: origin.x + (end.x - origin.x) * fraction, z: origin.z + (end.z - origin.z) * fraction };
+      if (Math.hypot(candidate.x - origin.x, candidate.z - origin.z) > amount * 0.1 && walkableOnGrid(candidate, map, grid)) { a.x = candidate.x; a.z = candidate.z; placed = true; break; }
+    }
+    if (!placed) for (const candidate of [{ x: end.x, z: origin.z }, { x: origin.x, z: end.z }]) {
+      if (Math.hypot(candidate.x - origin.x, candidate.z - origin.z) > amount * 0.1 && walkableOnGrid(candidate, map, grid)) { a.x = candidate.x; a.z = candidate.z; placed = true; break; }
+    }
+    if (!placed && length > 1e-6) {
+      // The way straight ahead is shut (a unit pressed against a corner): slide along the obstacle, taking the open turn of the step that ends nearest the target.
+      const heading = Math.atan2(dx, dz), reach = Math.min(amount, 1.5);
+      let best: Point | undefined, bestGap = Infinity;
+      for (const turn of [0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.4, -1.4]) for (const scale of [1, 0.5]) {
+        const candidate = { x: origin.x + Math.sin(heading + turn) * reach * scale, z: origin.z + Math.cos(heading + turn) * reach * scale };
+        if (!walkableOnGrid(candidate, map, grid) || !segmentWalkable(origin, candidate, map, grid)) continue;
+        const gap = Math.hypot(candidate.x - target.x, candidate.z - target.z);
+        if (gap < bestGap) { best = candidate; bestGap = gap; }
+      }
+      if (best) { a.x = best.x; a.z = best.z; placed = true; }
+    }
+    if (!placed) {
+      // Nothing of the step is open (a unit pressed against a corner): glide towards the open cell nearest where the step ended, by at most one step, so it works free without a jump.
+      a.x = origin.x; a.z = origin.z;
+      const open = projectStartingPoint(end, map, grid), gap = Math.hypot(open.x - origin.x, open.z - origin.z);
+      if (gap > 1e-6) {
+        const glide = { x: origin.x + (open.x - origin.x) * Math.min(1, amount / gap), z: origin.z + (open.z - origin.z) * Math.min(1, amount / gap) };
+        if (walkableOnGrid(glide, map, grid)) { a.x = glide.x; a.z = glide.z; }
+      }
+    }
+    if (!walkableOnGrid(a, map, grid)) Object.assign(a, projectStartingPoint(a, map, grid));
+  }
 }
 export function moveOnMap(a: Point, destination: Point, amount: number, map: MapDefinition, structures: readonly Structure[], units: readonly Unit[]) {
   moveOnGrid(a, destination, amount, map, runtimeGrid(map, structures, units));

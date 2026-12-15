@@ -5,3 +5,5 @@ export * from './formation-definitions';
 export * from './target-priorities';
 export * from './projectiles';
 export * from './melee';
+export * from './slots';
+export { narrowSlots } from './march';

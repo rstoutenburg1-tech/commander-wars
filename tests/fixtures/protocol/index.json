@@ -22,7 +22,7 @@
       "name": "match",
       "transcript": "match.json",
       "expected": "match.expected.json",
-      "messages": 114,
+      "messages": 109,
       "checkpoints": 15
     }
   ]
