@@ -124,6 +124,47 @@ function insidePolygon(p: Point, polygon: readonly Point[]) {
   }
   return inside;
 }
+// A level can hold thousands of obstacles, and the walkability grid asks about each of its 390k cells, so the
+// blocking polygons are bucketed on a coarse grid (one index per blockers array, rebuilt when its length changes)
+// and a query only looks at the polygons whose bounding box touches its own buckets. Answers are exactly the same
+// as testing every polygon: a bucket holds every polygon whose box overlaps it.
+const BUCKET = 16;
+interface BlockerIndex { count: number; buckets: Map<number, number[]>; stamps: Uint32Array; generation: number }
+const blockerIndexes = new WeakMap<readonly Point[][], BlockerIndex>();
+const bucketKey = (bx: number, bz: number) => (bx + 4096) * 8192 + (bz + 4096);
+function blockerIndex(blockers: readonly Point[][]): BlockerIndex {
+  const cached = blockerIndexes.get(blockers);
+  if (cached && cached.count === blockers.length) return cached;
+  const buckets = new Map<number, number[]>();
+  blockers.forEach((polygon, index) => {
+    const box = polygonBox(polygon);
+    for (let bz = Math.floor(box.top / BUCKET); bz <= Math.floor(box.bottom / BUCKET); bz++) for (let bx = Math.floor(box.left / BUCKET); bx <= Math.floor(box.right / BUCKET); bx++) {
+      const key = bucketKey(bx, bz), list = buckets.get(key);
+      if (list) list.push(index); else buckets.set(key, [index]);
+    }
+  });
+  const made = { count: blockers.length, buckets, stamps: new Uint32Array(blockers.length), generation: 0 };
+  blockerIndexes.set(blockers, made);
+  return made;
+}
+/** Calls fn for each blocking polygon whose buckets touch the box (once each, ascending bucket order); stops when fn returns true. */
+function someBlockerInBox(map: MapDefinition, left: number, right: number, top: number, bottom: number, fn: (polygon: Point[], index: number) => boolean): boolean {
+  const blockers = mapBlockers(map);
+  if (blockers.length === 0) return false;
+  const index = blockerIndex(blockers);
+  const generation = index.generation = (index.generation + 1) >>> 0 || 1;
+  if (generation === 1) index.stamps.fill(0);
+  for (let bz = Math.floor(top / BUCKET); bz <= Math.floor(bottom / BUCKET); bz++) for (let bx = Math.floor(left / BUCKET); bx <= Math.floor(right / BUCKET); bx++) {
+    const list = index.buckets.get(bucketKey(bx, bz));
+    if (!list) continue;
+    for (const polygonIndex of list) {
+      if (index.stamps[polygonIndex] === generation) continue;
+      index.stamps[polygonIndex] = generation;
+      if (fn(blockers[polygonIndex], polygonIndex)) return true;
+    }
+  }
+  return false;
+}
 function walkableGeometry(p: Point, map: MapDefinition) {
   const onArena = Math.abs(p.x - map.arena.x) <= map.arena.half && Math.abs(p.z - map.arena.z) <= map.arena.half;
   let onBase = false;
@@ -132,7 +173,7 @@ function walkableGeometry(p: Point, map: MapDefinition) {
   for (const lane of map.lanes) if (distance(p, projectSegment(p, lane.from, lane.to)) <= lane.width / 2) { onLane = true; break; }
   if (!onArena && !onBase && !onLane) return false;
   for (const area of map.ravines) if (insidePolygon(p, area)) return false;
-  for (const area of mapBlockers(map)) if (insidePolygon(p, area)) return false;
+  if (someBlockerInBox(map, p.x, p.x, p.z, p.z, area => insidePolygon(p, area))) return false;
   if (map.terrain && terrainBlocksAt(map, p.x, p.z)) return false;
   return true;
 }
@@ -163,10 +204,10 @@ function geometryNeedsExactPointCheck(p: Point, map: MapDefinition) {
   for (const polygon of map.ravines) for (let i = 0; i < polygon.length; i++) {
     if (distance(p, projectSegment(p, polygon[i], polygon[(i + 1) % polygon.length])) <= CELL_GEOMETRY_RADIUS) return true;
   }
-  for (const polygon of mapBlockers(map)) for (let i = 0; i < polygon.length; i++) {
-    if (distance(p, projectSegment(p, polygon[i], polygon[(i + 1) % polygon.length])) <= CELL_GEOMETRY_RADIUS) return true;
-  }
-  return false;
+  return someBlockerInBox(map, p.x - CELL_GEOMETRY_RADIUS, p.x + CELL_GEOMETRY_RADIUS, p.z - CELL_GEOMETRY_RADIUS, p.z + CELL_GEOMETRY_RADIUS, polygon => {
+    for (let i = 0; i < polygon.length; i++) if (distance(p, projectSegment(p, polygon[i], polygon[(i + 1) % polygon.length])) <= CELL_GEOMETRY_RADIUS) return true;
+    return false;
+  });
 }
 const sameSignature = (left: PlacementSignature | undefined, id: string, x: number, z: number, halfWidth: number, halfDepth: number) =>
   !!left && left.id === id && left.x === x && left.z === z && left.halfWidth === halfWidth && left.halfDepth === halfDepth;
@@ -465,7 +506,17 @@ function componentAt(p: Point, grid: NavGrid) {
   // as a componentless mover and repeatedly projecting it from scratch.
   return grid.component[index] >= 0 ? grid.component[index] : grid.component[nearestWalkableCell(p, grid)];
 }
+// With thousands of blockers only those within this reach of p are asked for projection points (the nearest edge is
+// near p); a search that finds nothing there falls back to every blocker.
+const BLOCKER_PROJECTION_REACH = 24, BLOCKER_PROJECTION_ALL = 64;
 function nearestGeometryPoint(p: Point, map: MapDefinition, grid: NavGrid, component?: number): Point | undefined {
+  const blockers = mapBlockers(map);
+  if (blockers.length <= BLOCKER_PROJECTION_ALL) return nearestGeometryPointAmong(p, map, grid, component, blockers);
+  const near: Point[][] = [];
+  someBlockerInBox(map, p.x - BLOCKER_PROJECTION_REACH, p.x + BLOCKER_PROJECTION_REACH, p.z - BLOCKER_PROJECTION_REACH, p.z + BLOCKER_PROJECTION_REACH, polygon => { near.push(polygon); return false; });
+  return nearestGeometryPointAmong(p, map, grid, component, near) ?? nearestGeometryPointAmong(p, map, grid, component, blockers);
+}
+function nearestGeometryPointAmong(p: Point, map: MapDefinition, grid: NavGrid, component: number | undefined, blockers: readonly Point[][]): Point | undefined {
   const candidates: Point[] = [];
   const consider = (candidate: Point) => {
     if (!walkableWithPlacements(candidate, map, grid.placements)) return;
@@ -489,7 +540,7 @@ function nearestGeometryPoint(p: Point, map: MapDefinition, grid: NavGrid, compo
       consider({ x: q.x - nx * radius, z: q.z - nz * radius });
     }
   }
-  for (const polygon of [...map.ravines, ...mapBlockers(map)]) for (let i = 0; i < polygon.length; i++) {
+  for (const polygon of [...map.ravines, ...blockers]) for (let i = 0; i < polygon.length; i++) {
     const a = polygon[i], b = polygon[(i + 1) % polygon.length], q = projectSegment(p, a, b);
     const dx = p.x - q.x, dz = p.z - q.z, d = Math.hypot(dx, dz);
     if (d > 1e-6) {
@@ -671,7 +722,8 @@ function segmentHitsRectangle(a: Point, b: Point, left: number, right: number, t
 function geometrySegmentWalkable(a: Point, b: Point, map: MapDefinition, placements: readonly Placement[]) {
   if (!walkableWithPlacements(a, map, placements) || !walkableWithPlacements(b, map, placements)) return false;
   if (lineCoveredByPlayableGeometry(a, b, map)) {
-    for (const polygon of [...map.ravines, ...mapBlockers(map)]) if (segmentHitsPolygon(a, b, polygon)) return false;
+    for (const polygon of map.ravines) if (segmentHitsPolygon(a, b, polygon)) return false;
+    if (someBlockerInBox(map, Math.min(a.x, b.x), Math.max(a.x, b.x), Math.min(a.z, b.z), Math.max(a.z, b.z), polygon => segmentHitsPolygon(a, b, polygon))) return false;
     for (const { x, z, halfWidth, halfDepth } of placements) {
       if (segmentHitsRectangle(a, b, x - halfWidth, x + halfWidth, z - halfDepth, z + halfDepth)) return false;
     }

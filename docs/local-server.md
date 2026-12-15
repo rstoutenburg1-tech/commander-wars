@@ -20,6 +20,7 @@ With no options the server behaves as the hosted one (`PORT`, default 8787; `HOS
 | `--host <addr>`, `--port <n>` | Override `HOST` / `PORT`. Port `0` picks a free port. |
 | `--report-port` | After the port is open, print one line `CW_SERVER_LISTENING port=NNNN` on stdout. |
 | `--parent-pid <pid>` | Poll once a second; shut down cleanly when that process no longer exists. |
+| `--obstacles-dir <dir>` | Directory of `<map>.obstacles.json` files (the level's solid objects). Also the env `CW_OBSTACLES_DIR`; the option wins; either wins over the repo's `maps/`. Read at match creation; a missing file is no obstacles, a refused one is logged and ignored. See ADR 0006. |
 | `--exit-on-stdin-close` | Shut down cleanly when stdin reaches end-of-file (the parent closed the pipe or died). |
 
 Typical solo use: `node server.mjs --local --port 0 --parent-pid <client pid> --exit-on-stdin-close`.

@@ -1,6 +1,6 @@
 # Map export format (formatVersion 1)
 
-`pnpm map:export [name] [--out <dir>]` writes `<dir>/<name>.map.json` (default `dist/maps/default.map.json`). The file is compact single-line JSON plus a trailing newline, deterministic (same Map gives identical bytes). It is produced by `exportMap(name)` in `src/game/core/map-export.ts`. The client consumes the file by Map name; the Map never travels in the network protocol.
+`pnpm map:export [name] [--out <dir>] [--obstacles <file>]` writes `<dir>/<name>.map.json` (default `dist/maps/default.map.json`). The file is compact single-line JSON plus a trailing newline, deterministic (same Map gives identical bytes). It is produced by `exportMap(name)` in `src/game/core/map-export.ts`. The client consumes the file by Map name; the Map never travels in the network protocol.
 
 ## Conventions
 
@@ -62,3 +62,7 @@ Map validation (`validateMap`) keeps the water off the bases: no deep water, for
 - `walkableAtStart`: the same with the Map's starting Structure footprints (all Structure Sites) also blocked. Cells that are `1` in ground and `0` here are Structure footprints.
 
 Walkability is a coarse grid answer; the game also checks exact geometry near edges, so treat cell centres as authoritative and edge cells as approximate.
+
+## Obstacles file
+
+The level's solid objects (rocks, trees, props) arrive as `<name>.obstacles.json`: `{ "version": 1, "map": "<name>", "obstacles": [ { "id", "shape": "circle", "x", "z", "r" } | { "id", "shape": "box", "x", "z", "hx", "hz", "yaw" } ] }`, metres in Map coordinates, `yaw` in radians (local +x points to `(cos yaw, sin yaw)` in x/z), `hx`/`hz` half extents. `pnpm map:export` bakes the file into `walkableGround` and `walkableAtStart` (a cell whose centre is on an obstacle is `0`); the `map` field stays as registered, so `map.obstacles` does not list them. The file used is `--obstacles <file>`, else `$CW_OBSTACLES_DIR/<name>.obstacles.json`, else `maps/<name>.obstacles.json` in the repo, else none. A file the rules refuse (see ADR 0006, "Obstacles from the level") stops the export with the reasons and exit code 1. `pnpm obstacles:check <map> <file>` runs the same check alone: exit 0 when usable, 1 with a line `offending: <id> <id>...` on stdout and the reasons on stderr, 2 on bad usage. `formatVersion` is unchanged.

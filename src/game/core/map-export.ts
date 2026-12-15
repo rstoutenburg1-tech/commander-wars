@@ -1,4 +1,4 @@
-import { mapAtmosphere, MAPS, terrainGrid, TERRAIN_KINDS, type Atmosphere, type MapDefinition } from '../maps';
+import { mapAtmosphere, mapWithObstacles, MAPS, terrainGrid, TERRAIN_KINDS, type Atmosphere, type MapDefinition, type ObstacleFile } from '../maps';
 import { NAVIGATION_CELL_SIZE, walkable, walkableOnMap } from './navigation';
 
 export const MAP_EXPORT_FORMAT_VERSION = 1;
@@ -42,10 +42,14 @@ function walkRows(map: MapDefinition, columns: number, test: (x: number, z: numb
   return rows;
 }
 
-/** Pure, JSON-compatible export of a registered Map for clients that cannot import the TypeScript registry. See docs/map-export-format.md. */
-export function exportMap(name: string): MapExport {
-  const map = MAPS[name];
-  if (!map || !Object.hasOwn(MAPS, name)) throw new Error(`Unknown Map: ${name}`);
+/**
+ * Pure, JSON-compatible export of a registered Map for clients that cannot import the TypeScript registry. See docs/map-export-format.md.
+ * `obstacles` (a checked obstacle file for this Map) is baked into `walkableGround` and `walkableAtStart`; the `map` field stays as registered.
+ */
+export function exportMap(name: string, obstacles?: ObstacleFile): MapExport {
+  const registered = MAPS[name];
+  if (!registered || !Object.hasOwn(MAPS, name)) throw new Error(`Unknown Map: ${name}`);
+  const map = mapWithObstacles(registered, obstacles);
   const half = map.size.half, terrain = terrainGrid(map);
   const walkColumns = Math.ceil(half * 2 / NAVIGATION_CELL_SIZE);
   const terrainCell = terrain ? terrain.cell : NAVIGATION_CELL_SIZE;
@@ -60,7 +64,7 @@ export function exportMap(name: string): MapExport {
   return {
     formatVersion: MAP_EXPORT_FORMAT_VERSION,
     name,
-    map: JSON.parse(JSON.stringify(map)),
+    map: JSON.parse(JSON.stringify(registered)),
     atmosphere: mapAtmosphere(map),
     terrain: {
       grid: { origin: { x: -half, z: -half }, extent: half * 2, terrainCell, terrainColumns, terrainRows, walkCell: NAVIGATION_CELL_SIZE, walkColumns, walkRows: walkColumns },
