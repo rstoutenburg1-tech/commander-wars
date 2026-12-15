@@ -763,9 +763,9 @@ const defaultBalance = {
         "archer": 1,
         "musketeer": 1,
         "knight": 1.4,
-        "base": 1,
+        "base": 1.4,
         "boss": 1,
-        "gate": 1
+        "gate": 2.1
       },
       "archer": {
         "hero": 1,
@@ -783,9 +783,9 @@ const defaultBalance = {
         "archer": 1,
         "musketeer": 1,
         "knight": 1.35,
-        "base": 0.8,
+        "base": 1.12,
         "boss": 1,
-        "gate": 0.8
+        "gate": 1.68
       },
       "knight": {
         "hero": 1,
@@ -793,9 +793,9 @@ const defaultBalance = {
         "archer": 1.35,
         "musketeer": 1.35,
         "knight": 1,
-        "base": 1,
+        "base": 1.05,
         "boss": 1,
-        "gate": 1
+        "gate": 2.1
       },
       "hero": {
         "hero": 1,
@@ -803,9 +803,9 @@ const defaultBalance = {
         "archer": 1,
         "musketeer": 1,
         "knight": 1,
-        "base": 1,
+        "base": 1.4,
         "boss": 1,
-        "gate": 1
+        "gate": 2.1
       },
       "base": {
         "hero": 1,
@@ -906,7 +906,14 @@ const defaultBalance = {
       "garrisonAwarenessBonus": 1,
       "holdAwarenessBonus": 1,
       "heroEscortRadius": 22,
-      "maxTravelDistance": 12
+      "maxTravelDistance": 12,
+      "slotGap": 0.15,
+      "slotPitch": 1.7,
+      "slotRingSpacing": 1.6,
+      "slotMaxRings": 6,
+      "slotStructureArc": 0.3,
+      "crowdPenalty": 1.5,
+      "slotSettleDistance": 0.3
     },
     "hero": {
       "baseHpPerTier": 0.25,
@@ -967,7 +974,15 @@ const defaultBalance = {
       "routeLookaheadDistance": 2,
       "formationReformDistance": 5,
       "stuckTicksBeforeReroute": 12,
-      "stuckProgressEpsilon": 0.02
+      "stuckProgressEpsilon": 0.02,
+      "overlapFloor": 0.95,
+      "separationIterations": 4,
+      "separationMaxStep": 0.3,
+      "rangedSpacingFactor": 1.5,
+      "holdInertia": 3,
+      "turnRate": 8,
+      "arrivalSlowDistance": 1.5,
+      "arrivalMinSpeed": 0.4
     },
     "support": {
       "enemyDistance": 29

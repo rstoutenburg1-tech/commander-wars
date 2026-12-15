@@ -29,6 +29,7 @@ RUNS.forEach((run, index) => {
     assert.ok(result.samples > 10000, `only ${result.samples} unit samples: the match did not run`);
     assert.deepEqual(result.offGround, [], 'units on ground that is not walkable');
     assert.deepEqual(result.gateCrossings, [], 'units crossed a closed gate');
+    assert.deepEqual(result.jumps, [], 'units moved further in one tick than any unit can walk (a snap, #118)');
   });
 });
 
