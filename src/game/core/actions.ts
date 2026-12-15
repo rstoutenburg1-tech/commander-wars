@@ -9,7 +9,7 @@ import { buildTower, garrisonUnit, leaveTower, repairGate, setGateMode, hasTerri
 import { enemies } from './match';
 import { clamp } from './math';
 export type GameAction =
-  | { type: 'order'; ids: number[]; regiments?: number[]; order: Order; point?: Point; target?: number }
+  | { type: 'order'; ids: number[]; regiments?: number[]; order: Order; point?: Point; target?: number; facing?: number; width?: number }
   | { type: 'formation'; ids: number[]; regiments?: number[]; formation: Formation }
   | { type: 'assign'; ids: number[]; index: number }
   | { type: 'escort'; ids: number[]; regiments?: number[]; all?: boolean }
@@ -57,13 +57,15 @@ export function applyAction(w: World, seat: number, input: unknown): boolean {
       if (a.point && (typeof a.point !== 'object' || !Number.isFinite(a.point.x) || !Number.isFinite(a.point.z))) return false;
       if (['move', 'advance', 'attack'].includes(a.order) && !a.point) return false;
       if (a.target !== undefined && (!Number.isSafeInteger(a.target) || a.target <= 0)) return false;
+      if (a.facing !== undefined && (typeof a.facing !== 'number' || !Number.isFinite(a.facing) || Math.abs(a.facing) > 1e6)) return false;
+      if (a.width !== undefined && (typeof a.width !== 'number' || !Number.isFinite(a.width) || a.width <= 0 || a.width > 1000)) return false;
       const target = a.target === undefined ? undefined : w.units.find(u => u.id === a.target && u.hp > 0);
       if (target && !enemies(w, seat, target.team)) return false;
       const point = a.point ? { x: clamp(a.point.x, -w.map.size.half, w.map.size.half), z: clamp(a.point.z, -w.map.size.half, w.map.size.half) } : undefined;
       // An enemy can die while an internet command is in flight. Keep the order
       // useful instead of rejecting the whole army's command against a stale ID.
       const order = a.order === 'attack' && a.target !== undefined && !target ? 'advance' : a.order;
-      command(w, new Set(a.ids), order, point, target?.id, a.regiments, seat); return true;
+      command(w, new Set(a.ids), order, point, target?.id, a.regiments, seat, { facing: a.facing, width: a.width }); return true;
     }
     case 'formation': {
       if (!selection(a.ids) || !groups(a.regiments) || !ownKey(FORMATIONS, a.formation)) return false;

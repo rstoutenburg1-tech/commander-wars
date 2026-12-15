@@ -21,9 +21,12 @@ test('scattered troops immediately head to destination slots without visiting an
   r.anchor = { x: -45, z: -35 };
   commandRegiment(w, 0, 0, 'move', destination);
   assert.ok(troops.every(u => distance(u.goal, destination) < 8 && u.goal.x > 25));
-  const before = troops.map(u => ({ x: u.x, distance: distance(u, u.goal) }));
-  stepRegiments(w, .05); stepCombat(w, .05);
-  troops.forEach((u, i) => { assert.ok(u.x > before[i].x); assert.ok(distance(u, u.goal) < before[i].distance); });
+  // The block forms while it walks (#132): a soldier that stood ahead of the block's middle may step back into its place in the moving
+  // formation instead of marching alone, but the group as a whole is under way at once and nobody walks away from the destination for long.
+  const meanDistance = () => troops.reduce((sum, u) => sum + distance(u, destination), 0) / troops.length;
+  const startDistance = meanDistance();
+  for (let tick = 0; tick < 40; tick++) { stepRegiments(w, .05); stepCombat(w, .05); }
+  assert.ok(meanDistance() < startDistance - 1, 'the group is on its way');
 });
 
 test('a replacement order interrupts the old destination and target on the next movement tick', () => {
@@ -35,8 +38,8 @@ test('a replacement order interrupts the old destination and target on the next 
   assert.equal(r.target, undefined);
   assert.ok(troops.every(u => u.target === undefined && u.autoTarget === undefined && u.goal.x < -30));
   const before = troops.map(u => u.x);
-  stepRegiments(w, .05); stepCombat(w, .05);
-  troops.forEach((u, i) => assert.ok(u.x < before[i]));
+  for (let tick = 0; tick < 40; tick++) { stepRegiments(w, .05); stepCombat(w, .05); }
+  assert.ok(troops.reduce((sum, u) => sum + u.x, 0) < before.reduce((sum, x) => sum + x, 0) - 1, 'the regiment is under way for the new destination');
 });
 
 test('a partial selection uses one facing and distinct slots without pulling unselected troops along', () => {

@@ -20,6 +20,10 @@ _Avoid_: Soldier, minion
 A numbered group of troops that takes orders together, with a formation and a facing.
 _Avoid_: Squad, group, army
 
+**Column**:
+The fourth formation a Regiment can take, next to line, wall and wedge: two to four files wide, the fastest on the march (a little faster than the wedge), with no frontal damage reduction and the worst damage from the flanks. It is meant for long marches; it keeps the Regiment's slots like any formation and is narrow enough to pass a gate or bridge without squeezing.
+_Avoid_: Marching column, file
+
 **Structure**:
 A building on a territory site: Barracks, Workshop, Gold Mine, Forest or Quarry. The Keep is a unit, not a structure.
 _Avoid_: Building (in general speech), outpost

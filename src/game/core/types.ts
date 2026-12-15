@@ -15,6 +15,8 @@ export interface Unit extends Point {
   navigationStuck?: { goal: Point; ticks: number };
   navigationRoute?: { target: Point; points: Point[]; signature: string };
   marchProgress?: { signature: string; offset: number };
+  /** The soldier's place in its regiment's formation, counted from the front among soldiers of the same weapon role (melee or ranged). Fixed for as long as the soldier lives; only a death behind it or a recruit can move it (#132). */
+  slotIndex?: number;
   movementGroup?: number;
 }
 export interface ConstructionJob { to: number; remaining: number; total: number }
@@ -43,7 +45,11 @@ export type Engagement = 'aggressive' | 'defensive' | 'charge';
 export interface Regiment {
   team: number; index: number; formation: Formation; movement: Order;
   engagement: Engagement; priority: Priority; cohesion: number; facing: number; anchor: Point; goal: Point; target?: number;
-  march?: { goal: Point; points: Point[]; signature: string; navigationSignature: string; formationSignature: string; reformSlots?: Record<number, Point>; individual?: boolean };
+  /** Ordered width in metres (clamped to what the formation allows); absent: the formation's own width. */
+  width?: number;
+  /** True when the order carried its own facing; the block then arrives facing that way. */
+  facingOrdered?: boolean;
+  march?: { goal: Point; points: Point[]; signature: string; navigationSignature: string; formationSignature: string; reformSlots?: Record<number, Point> };
 }
 export interface MovementGroup {
   id: number; team: number; memberIds: number[]; anchor: Point; goal: Point; facing: number;

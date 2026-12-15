@@ -137,8 +137,8 @@ Refusals seen in `lobby.json` (all `error` replies): wrong protocol version; `st
 
 | `type` | Fields |
 |---|---|
-| `order` | `ids: number[]` (unit ids), `regiments?: number[]`, `order: "move" \| "advance" \| "hold" \| "attack" \| "follow" \| "retreat"`, `point?: {x, z}` (required for move/advance/attack), `target?: number` (enemy unit id for attack) |
-| `formation` | `ids`, `regiments?`, `formation: "line" \| "wall" \| "wedge"` |
+| `order` | `ids: number[]` (unit ids), `regiments?: number[]`, `order: "move" \| "advance" \| "hold" \| "attack" \| "follow" \| "retreat"`, `point?: {x, z}` (required for move/advance/attack), `target?: number` (enemy unit id for attack), `facing?: number` (radians, 0 along +z; move/advance only: the heading the regiment ends up facing), `width?: number` (metres, move/advance only: how wide the block stands, clamped to what its formation allows; both optional, see ADR 0006) |
+| `formation` | `ids`, `regiments?`, `formation: "line" \| "wall" \| "wedge" \| "column"` |
 | `assign` | `ids`, `index` (regiment 0..) |
 | `escort` | `ids`, `regiments?`, `all?` |
 | `stopEscorts`, `pause` | (`pause` is always refused in networked matches) |

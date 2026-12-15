@@ -4,7 +4,7 @@ import { isTroopDefinition, refreshStats, hasUnitFlag, isRangedTroopDefinition, 
 import { inMerchantZone, equipmentBonuses } from '../items';
 import { blockingGate, gateInTheWay, moveWithGates, leaveTower, captureTerritory } from '../structures';
 import { skillDefinition, dispatchSkillHooks, type AuraTickResult } from '../abilities';
-import { regimentTroops, troopFormationSlots } from './regiment-movement';
+import { formationFiles, regimentTroops, troopFormationSlots } from './regiment-movement';
 import { PROJECTILE_IMPACT_DURATION, projectileTiming } from './projectiles';
 import { meleeHitDelay } from './melee';
 import { SlotBook, ringZeroCapacity, type Slot, type SlotTuning } from './slots';
@@ -46,7 +46,7 @@ export function damageUnit(w: World, victim: Unit, attacker: Unit, amount: numbe
   if (r && isTroopDefinition(victim.kind) && victim.garrison === undefined && frontal) {
     const reduction = hasUnitFlag(victim.kind, 'frontline') ? w.balance.formations[r.formation].frontalReduction : w.balance.formations[r.formation].frontalReduction * w.balance.tuning.combat.nonFootmanFrontalFactor;
     amount *= 1 - reduction * r.cohesion / 100;
-  }
+  } else if (r && isTroopDefinition(victim.kind) && victim.garrison === undefined) amount *= 1 + w.balance.formations[r.formation].flankIncrease;
   if (victimDefinition.flags.hero) amount *= 1 - equipmentBonuses(w.players[victim.team], w.balance).mitigation;
   if (victim.garrison !== undefined) amount *= 1 - w.balance.gates.mitigation;
   dispatchSkillHooks('damageModifier', (id, hook) => {
@@ -283,7 +283,7 @@ function arrivalHeading(points: readonly Point[], fallback: number) {
   for (let index = points.length - 1; index > 0; index--) if (distance(points[index], points[index - 1]) > 0.1) return Math.atan2(points[index].x - points[index - 1].x, points[index].z - points[index - 1].z);
   return fallback;
 }
-const naturalFiles = (formation: Regiment['formation'], count: number) => Math.max(1, Math.min(formation === 'wall' ? 6 : 8, count));
+const naturalFiles = (w: World, formation: Regiment['formation'], count: number, width?: number) => formation === 'wedge' ? Math.max(1, Math.min(8, count)) : formationFiles(formation, count, w.balance, width);
 function regimentMarchGoals(w: World, navSignature: string, caps: Map<number, number>) {
   const goals = new Map<number, Point>();
   for (const regiment of w.regiments) {
@@ -291,32 +291,21 @@ function regimentMarchGoals(w: World, navSignature: string, caps: Map<number, nu
     const troops = regimentTroops(w, regiment).filter(troop => troop.movementGroup === undefined);
     if (!troops.length) continue;
     let march = regiment.march;
-    const formationSignature = `${regiment.formation}|${troops.map(troop => `${troop.id}:${troop.kind}`).join(',')}`;
-    if (!march || march.navigationSignature !== navSignature || march.formationSignature !== formationSignature || distance(march.goal, regiment.goal) > 1 || !march.individual && !march.points.length) {
-      const slots = troopFormationSlots(regiment.formation, troops, regiment.facing, w.balance);
-      const middle = { x: 0, z: 0 };
-      for (const slot of slots.values()) { middle.x += slot.x / slots.size; middle.z += slot.z / slots.size; }
-      // Scattered troops each walk to their own destination slot; a body that is still together marches as one.
-      const spread = Math.max(...troops.map(troop => {
-        const slot = slots.get(troop.id)!;
-        return distance(troop, { x: regiment.anchor.x + slot.x - middle.x, z: regiment.anchor.z + slot.z - middle.z });
-      }));
-      const individual = spread > w.balance.tuning.steering.formationRouteSpreadTolerance;
-      const points = individual ? [] : formationRoute(w, regiment);
-      if (!individual && points.length === 1) points.push(copyPoint(regiment.goal));
+    const formationSignature = `${regiment.formation}|${regiment.width ?? ''}|${troops.map(troop => `${troop.id}:${troop.kind}:${troop.slotIndex ?? ''}`).join(',')}`;
+    if (!march || march.navigationSignature !== navSignature || march.formationSignature !== formationSignature || distance(march.goal, regiment.goal) > 1 || !march.points.length) {
+      // The block always marches as a block, however scattered it starts: each soldier heads for its own place on the
+      // moving formation, so it forms while walking (#132) instead of walking separately and forming at the end.
+      const points = formationRoute(w, regiment);
+      if (points.length === 1) points.push(copyPoint(regiment.goal));
       const signature = `${navSignature}.${compactSignature(`${regiment.goal.x},${regiment.goal.z}|${formationSignature}`)}`;
-      march = regiment.march = { goal: copyPoint(regiment.goal), points, signature, navigationSignature: navSignature, formationSignature, individual };
+      march = regiment.march = { goal: copyPoint(regiment.goal), points, signature, navigationSignature: navSignature, formationSignature };
     }
-    if (march.individual) continue;
     const active = march;
     const result = marchTroops(w, {
-      points: active.points, troops, formation: regiment.formation, signature: active.signature, naturalFiles: naturalFiles(regiment.formation, troops.length),
-      slots: () => troopFormationSlots(regiment.formation, troops, 0, w.balance),
-      destination: troop => {
-        active.reformSlots ??= reformSlotAssignment(troops, regiment.facing, arrivalHeading(active.points, regiment.facing));
-        troop.goal = active.reformSlots[troop.id] ?? troop.goal;
-        return troop.goal;
-      },
+      points: active.points, troops, formation: regiment.formation, signature: active.signature, naturalFiles: naturalFiles(w, regiment.formation, troops.length, regiment.width),
+      slots: () => troopFormationSlots(regiment.formation, troops, 0, w.balance, regiment.width),
+      // Every soldier dresses into its own slot, with the ordered facing (updateRegimentGoals sets `goal` to it), so nobody swaps places.
+      destination: troop => troop.goal,
     });
     for (const [id, goal] of result.goals) goals.set(id, goal);
     for (const [id, cap] of result.caps) caps.set(id, cap);
@@ -349,7 +338,7 @@ function movementGroupGoals(w: World, navSignature: string, caps: Map<number, nu
     const cos = Math.cos(group.facing), sin = Math.sin(group.facing);
     const upright = () => new Map(troops.map(troop => { const slot = offsets.get(troop.id)!; return [troop.id, { x: slot.x * cos - slot.z * sin, z: slot.x * sin + slot.z * cos }] as const; }));
     const result = marchTroops(w, {
-      points: group.points, troops, formation: 'line', signature: group.signature, naturalFiles: naturalFiles('line', troops.length),
+      points: group.points, troops, formation: 'line', signature: group.signature, naturalFiles: naturalFiles(w, 'line', troops.length),
       slots: upright,
       destination: troop => {
         if (!group.reformSlots) {
@@ -541,7 +530,8 @@ export function stepCombat(w: World, dt: number) {
   const advance = (p: Plan, slotGoal?: Point, nudge = false) => {
     const { u, definition, r, hero, rally, ranged, attackRange, enemy, d } = p;
     const goal = definition.flags.boss ? enemy ?? w.map.boss : enemy && u.order !== 'hold' ? enemy : u.goal;
-    if (!nudge) u.facing = turnToward(u.facing, distance(u, goal) > 0.1 ? Math.atan2(goal.x - u.x, goal.z - u.z) : r?.facing ?? u.facing, turnLimit);
+    // A soldier in its place faces the way the regiment was ordered to face (#132); one still walking faces where it is going.
+    if (!nudge) u.facing = turnToward(u.facing, !enemy && r && distance(u, goal) < w.balance.tuning.formations.movingDestinationThreshold || distance(u, goal) <= 0.1 ? r?.facing ?? u.facing : Math.atan2(goal.x - u.x, goal.z - u.z), turnLimit);
     let speed = u.speed * (r && !u.tactical ? w.balance.formations[r.formation].speed : 1) * (rally?.movement ?? 1) * (u.order === 'retreat' ? w.balance.tuning.combat.retreatSpeedMultiplier : 1);
     if (definition.flags.hero && w.players[u.team].marchWithArmy && !inMerchantZone(u, w.map)) {
       const escorts = w.units.filter(t => t.hp > 0 && t.team === u.team && isTroopDefinition(t.kind) && t.garrison === undefined && distance(t, u) < w.balance.tuning.combat.heroEscortRadius && !t.tactical && w.regiments.some(group => group.team === u.team && group.index === t.regiment && group.movement === 'follow'));

@@ -152,7 +152,9 @@ export function stepAI(w: World, dt: number) {
     const origin = hero ?? b, heading = Math.atan2(goal.x - origin.x, goal.z - origin.z);
     for (const u of army) if (isTroopDefinition(u.kind)) u.regiment = hasUnitFlag(u.kind, 'cavalry') ? 2 : hasUnitFlag(u.kind, 'frontline') ? 0 : 1;
     for (const r of w.regiments.filter(r => r.team === p.id)) {
-      r.formation = r.index === 2 ? 'wedge' : threat && r.index === 0 ? 'wall' : 'line';
+      // A long march goes in column (fastest, narrow); it shakes out into line when the target is near.
+      const farAway = distance(origin, goal) > (r.formation === 'column' ? tuning.columnReleaseDistance : tuning.columnMarchDistance);
+      r.formation = r.index === 2 ? 'wedge' : threat && r.index === 0 ? 'wall' : !threat && !retreat && farAway ? 'column' : 'line';
       r.engagement = r.index === 2 ? 'charge' : threat ? 'defensive' : 'aggressive';
       r.priority = r.index === 2 ? 'ranged' : r.index === 1 && army.some(u => unitDefinition(u.kind).unlock === 'musketeerBarracksTier') ? 'knight' : 'closest';
       const offset = retreat ? { x: 0, z: 0 } : r.index === 1 ? { x: -Math.sin(heading) * tuning.regimentOffset, z: -Math.cos(heading) * tuning.regimentOffset } : r.index === 2 ? { x: Math.cos(heading) * tuning.regimentOffset, z: -Math.sin(heading) * tuning.regimentOffset } : { x: 0, z: 0 };
