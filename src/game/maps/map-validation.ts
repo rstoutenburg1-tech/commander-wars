@@ -1,6 +1,6 @@
 import { connectedOnMap, walkable, type Point } from '../core';
 import type { MapDefinition } from './maps';
-import { terrainBlocksAt, terrainKindAt } from './terrain';
+import { terrainBlocksAt, terrainGrid, terrainKindAt, TERRAIN_KINDS } from './terrain';
 import { GATE_BODY_HALF_WIDTH, GATE_WALL_THICKNESS, MIN_GATE_OPENING } from './gate-walls';
 
 const KIND_TEXT = { cliff: 'a cliff', deepWater: 'deep water' } as const;
@@ -49,6 +49,7 @@ export function validateMap(map: MapDefinition): string[] {
     const from = b.name === 'the arena' ? a : b, to = b.name === 'the arena' ? b : a;
     problems.push(`${from.name[0].toUpperCase()}${from.name.slice(1)} cannot reach ${to.name}: ${cause}`);
   }
+  checkWater(map, problems);
   return problems;
 }
 
@@ -112,5 +113,121 @@ function checkGateWalls(map: MapDefinition, f: NonNullable<MapDefinition['fortif
   if (usable.length === 2) {
     const opening = Math.hypot(usable[0][0].x - usable[1][0].x, usable[0][0].z - usable[1][0].z);
     if (opening < MIN_GATE_OPENING - 1e-6) problems.push(`Gate ${who} has an opening ${+opening.toFixed(2)} m wide, narrower than the ${MIN_GATE_OPENING} m a regiment needs to pass`);
+  }
+}
+
+/** No water (deep water, ford or bridge) may lie nearer than this to a base wall or an outer Gate, in metres. */
+export const WATER_CLEARANCE = 30;
+/** A ford or bridge on a lane must be at least this wide to let a regiment column through, in metres. */
+export const MIN_CROSSING_WIDTH = 8;
+const WATER_CODES = new Set([2, 3, 4]), CROSSING_CODES = new Set([3, 4]);
+
+function distanceToSegment(x: number, z: number, a: Point, b: Point) {
+  const dx = b.x - a.x, dz = b.z - a.z;
+  const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1)));
+  return Math.hypot(x - (a.x + dx * t), z - (a.z + dz * t));
+}
+
+/**
+ * Water rules: nothing wet near a base wall or an outer Gate, every lane that meets deep water crosses it by a ford or
+ * bridge wide enough for a regiment column, and no ford or bridge leads nowhere. Reads only the Terrain raster.
+ */
+function checkWater(map: MapDefinition, problems: string[]) {
+  const grid = terrainGrid(map);
+  if (!grid) return;
+  const at = (column: number, row: number) => grid.kinds[row * grid.columns + column];
+  const centre = (column: number, row: number): Point => ({ x: grid.min + (column + 0.5) * grid.cell, z: grid.min + (row + 0.5) * grid.cell });
+
+  // 1. Clearance from base walls and Gates. A target is a Gate (its position and its gate walls) or a Territory's base wall
+  // (the fortification line, or the base square's outline when the Map has none) and its inside.
+  const targets: { what: string; territory: number; lines: Point[][]; inside?: { x: number; z: number; half: number } }[] = [];
+  for (const gate of map.gates) {
+    const walls = map.fortifications?.find(entry => entry.territory === gate.territory)?.gateWall ?? [];
+    targets.push({ what: `the Gate of Territory ${gate.territory}`, territory: gate.territory, lines: [[gate, gate], ...walls] });
+  }
+  for (const t of map.territories) {
+    const wall = map.fortifications?.find(entry => entry.territory === t.site)?.baseWall;
+    const b = t.base, corners = [{ x: b.x - b.half, z: b.z - b.half }, { x: b.x + b.half, z: b.z - b.half }, { x: b.x + b.half, z: b.z + b.half }, { x: b.x - b.half, z: b.z + b.half }];
+    targets.push({ what: `the base wall of Territory ${t.site}`, territory: t.site, lines: wall ? [wall] : [[...corners, corners[0]]], inside: b });
+  }
+  const reported = new Set<string>();
+  for (let row = 0; row < grid.rows; row++) for (let column = 0; column < grid.columns; column++) {
+    if (!WATER_CODES.has(at(column, row))) continue;
+    const p = centre(column, row);
+    for (const target of targets) {
+      if (reported.has(target.what)) continue;
+      let near = Infinity;
+      for (const line of target.lines) for (let i = 0; i + 1 < line.length; i++) near = Math.min(near, distanceToSegment(p.x, p.z, line[i], line[i + 1]));
+      const within = target.inside && Math.abs(p.x - target.inside.x) <= target.inside.half && Math.abs(p.z - target.inside.z) <= target.inside.half;
+      if (near >= WATER_CLEARANCE && !within) continue;
+      reported.add(target.what);
+      problems.push(within ? `Water at ${fmt(p)} is inside the base of Territory ${target.territory}; no water may lie within ${WATER_CLEARANCE} m of a base wall or Gate` : `Water at ${fmt(p)} is ${+near.toFixed(1)} m from ${target.what}; no water may lie within ${WATER_CLEARANCE} m of a base wall or Gate`);
+    }
+  }
+
+  // 2. Every lane section that holds deep water must still let a column through: a ford, a bridge or open ground at least
+  // MIN_CROSSING_WIDTH wide. (A pond beside the road is no crossing; a river across it needs a ford or bridge.)
+  for (const lane of map.lanes) {
+    const dx = lane.to.x - lane.from.x, dz = lane.to.z - lane.from.z, length = Math.hypot(dx, dz);
+    if (length === 0) continue;
+    const ux = dx / length, uz = dz / length, nx = -uz, nz = ux, step = 0.5;
+    for (let along = 0; along <= length; along += 1) {
+      let wet = false, run = 0, widest = 0;
+      for (let v = -lane.width / 2; v <= lane.width / 2 + 1e-9; v += step) {
+        const x = lane.from.x + ux * along + nx * v, z = lane.from.z + uz * along + nz * v;
+        const column = Math.floor((x - grid.min) / grid.cell), row = Math.floor((z - grid.min) / grid.cell);
+        if (column < 0 || row < 0 || column >= grid.columns || row >= grid.rows) { run = 0; continue; }
+        const code = at(column, row);
+        if (code === 2) wet = true;
+        if (code !== 1 && code !== 2) { run += step; widest = Math.max(widest, run); } else run = 0;
+      }
+      // One cell of slack: a crossing is rasterised by cell centres, so a stated width may measure up to a cell short.
+      if (wet && widest < MIN_CROSSING_WIDTH - grid.cell / 2) {
+        const at0 = { x: lane.from.x + ux * along, z: lane.from.z + uz * along };
+        problems.push(`Lane of Territory ${lane.territory} meets deep water at ${fmt(at0)} with no ford or bridge ${MIN_CROSSING_WIDTH} m wide on it${widest > 0 ? ` (the widest is ${+widest.toFixed(1)} m)` : ''}`);
+        break;
+      }
+    }
+  }
+
+  // 3. A ford or bridge must join two banks of walkable ground, not end in water, rock or nothing.
+  const seen = new Uint8Array(grid.kinds.length);
+  const neighbours = (column: number, row: number) => {
+    const out: [number, number][] = [];
+    for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+      const c = column + dc, r = row + dr;
+      if ((dc || dr) && c >= 0 && r >= 0 && c < grid.columns && r < grid.rows) out.push([c, r]);
+    }
+    return out;
+  };
+  for (let row = 0; row < grid.rows; row++) for (let column = 0; column < grid.columns; column++) {
+    if (!CROSSING_CODES.has(at(column, row)) || seen[row * grid.columns + column]) continue;
+    const component: [number, number][] = [[column, row]], members = new Set<number>([row * grid.columns + column]);
+    seen[row * grid.columns + column] = 1;
+    for (let i = 0; i < component.length; i++) for (const [c, r] of neighbours(...component[i])) {
+      const index = r * grid.columns + c;
+      if (CROSSING_CODES.has(at(c, r)) && !members.has(index)) { members.add(index); seen[index] = 1; component.push([c, r]); }
+    }
+    if (!component.some(([c, r]) => neighbours(c, r).some(([nc, nr]) => at(nc, nr) === 2))) continue;
+    // Landings: walkable ground touching the span, grouped by touching each other. A span between two banks has at least two groups.
+    const landing = new Map<number, [number, number]>();
+    for (const [c, r] of component) for (const [nc, nr] of neighbours(c, r)) {
+      const index = nr * grid.columns + nc;
+      if (!members.has(index) && !CROSSING_CODES.has(at(nc, nr)) && walkable(centre(nc, nr), map, [], [])) landing.set(index, [nc, nr]);
+    }
+    const groups = new Set<number>(), visited = new Set<number>();
+    for (const [index, start] of landing) {
+      if (visited.has(index)) continue;
+      groups.add(index); visited.add(index);
+      const queue = [start];
+      for (let i = 0; i < queue.length; i++) for (const [c, r] of neighbours(...queue[i])) {
+        const next = r * grid.columns + c;
+        if (landing.has(next) && !visited.has(next)) { visited.add(next); queue.push([c, r]); }
+      }
+    }
+    if (groups.size < 2) {
+      const middle = centre(...component[Math.floor(component.length / 2)]), kind = TERRAIN_KINDS[at(...component[0])];
+      problems.push(`The ${kind} at ${fmt(middle)} leads nowhere: ${groups.size === 0 ? 'no walkable ground touches it' : 'walkable ground reaches only one bank'}`);
+    }
   }
 }

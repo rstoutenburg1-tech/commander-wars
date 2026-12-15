@@ -8,12 +8,12 @@ function terrainMap() {
   map.fortifications = undefined;
   const heights: number[] = [], columns = Math.ceil(map.size.half * 2 / 2);
   for (let j = 0; j <= columns; j++) for (let i = 0; i <= columns; i++) heights.push(Math.round(Math.sin(i / 7) * Math.cos(j / 5) * 40) / 10);
-  map.gates[0] = { ...map.gates[0], x: -66, z: 66 };
+  map.gates[0] = { ...map.gates[0], x: -105, z: 105 };
   map.terrain = {
     cell: 2, heights,
     deepWater: [{ path: [{ x: -80, z: 40 }, { x: -40, z: 80 }], width: 6 }],
-    fords: [{ path: [{ x: -60, z: 72 }, { x: -48, z: 60 }], width: 6 }],
-    bridges: [{ path: [{ x: -70, z: 50 }, { x: -62, z: 58 }], width: 4 }],
+    fords: [{ path: [{ x: -60, z: 72 }, { x: -48, z: 60 }], width: 10 }],
+    bridges: [{ path: [{ x: -76, z: 56 }, { x: -64, z: 44 }], width: 4 }],
     cliffs: [{ polygon: [{ x: 20, z: 90 }, { x: 30, z: 90 }, { x: 30, z: 100 }, { x: 20, z: 100 }] }],
   };
   return map;

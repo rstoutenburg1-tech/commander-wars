@@ -1556,7 +1556,7 @@ test('art:plan draws the default Map territory 0 to scale with flat colours at k
   assert.equal(at(-202.5, 240), hex('Structure Site footprint: barracks'));
   assert.equal(at(-240, 225), hex('walkable ground'));
   assert.equal(at(-300, 150), hex('unwalkable ground'));
-  assert.equal(at(-150, 150), hex('ford'));
+  assert.equal(at(-150, 150), hex('walkable ground'));
   assert.equal(at(-153.6, 153.6), hex(plan.legend.colours.at(-1)!.meaning));
   assert.equal(new Set(plan.legend.colours.map(entry => entry.hex)).size, plan.legend.colours.length);
   assert.deepEqual(plan.legend.orientation.right, '+x');

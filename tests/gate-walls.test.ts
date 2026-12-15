@@ -158,13 +158,13 @@ for (const site of SITES) {
   });
 }
 
-test('a regiment of forty in line formation gets through the open gate from a bridge landing and from the lane centre, in bounded time, none stuck', t => {
+test('a regiment of forty in line formation gets through the open gate from the lane centre and from either side of the lane, in bounded time, none stuck', t => {
   const times: string[] = [];
-  for (const site of SITES) for (const v of [0, 23, -23]) {
+  for (const site of SITES) for (const v of [0, 15, -15]) {
     const { world } = quietWorld(site, 'open'), at = frame(site), count = 40;
     const facing = Math.atan2(MAP.territories[site].base.x - MAP.gates[site].x, MAP.territories[site].base.z - MAP.gates[site].z);
     const troops = Array.from({ length: count }, (_, index) => {
-      const slot = formationSlot('line', index, count, facing, world.balance), centre = at(-12, v);
+      const slot = formationSlot('line', index, count, facing, world.balance), centre = at(-45, v);
       return spawn(world, site, 'footman', { x: centre.x + slot.x, z: centre.z + slot.z }, 0);
     });
     commandRegiment(world, site, 0, 'move', MAP.territories[site].regimentAnchor);

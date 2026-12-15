@@ -30,6 +30,15 @@
 
 Structure Sites of the gold mine, quarry and lumber camp stand outside the base square, on ground that is not in `walkableGround`. The Keep, Barracks and Workshop stand inside it. The gold mine has rock (cliff with real height) behind it and the quarry a cliff face.
 
+## River reaches and crossing spans
+
+`map.terrain.rivers` and `map.terrain.crossings` (both optional and additive: `formatVersion` stays 1, and a Map without them simply has none) are presentation data for clients. They sit inside the `map` object next to the raw shape lists. The rules never read them: the water that blocks movement is `map.terrain.deepWater`, and the walkable crossings are `fords` and `bridges`, which the spans match.
+
+- `rivers`: one entry per river reach, `{name, points}`. `points` is the centreline in **flow order** (the last point is downstream); each point is `{x, z, width}` in metres, `width` being the full width of the water there. Draw flowing water along it and scroll the water from the first point to the last. Reaches share end points where they join. On the default Map: `north stream` and `south stream` flow in from the Map edge to the loop; `north-east branch`, `north-west branch`, `south-west branch` and `south-east branch` are the four arcs of the loop round the central hill (water flows from the north and south streams round to the east and west); `east stream` and `west stream` flow out from the loop to the Map edge. The painted `deepWater` is the union of chords of these centrelines at these widths, so drawn water and blocked ground agree to a terrain cell.
+- `crossings`: one entry per ford or bridge, `{kind, territory, start, end, width}` with `kind` `"ford"` or `"bridge"`. `start` and `end` are the middles of the span's two short edges: `start` the end nearer the Territory's base, `end` the end nearer the Map centre. `width` is across the span, so the deck is the rectangle of length `|end - start|` and that width, lying on the matching `fords`/`bridges` shape (a bridge shape is a path whose round end caps reach the span's ends, a ford shape is the rectangle). The span is square to the bank. A ford reaches 3.5 m onto each bank; a bridge reaches 16 m onto each bank, because the ground rises gently from the water, so the deck climbs from the bank over the water as a ramp. A client can draw one continuous bridge model (or a ford bed) from a span instead of a box per cell. `territory` is the Territory whose lane the crossing is on.
+
+Map validation (`validateMap`) keeps the water off the bases: no deep water, ford or bridge within `WATER_CLEARANCE` (30 m) of a base wall, a Gate or a gate wall, or inside a base; every lane section that holds deep water must have a ford, bridge or open ground at least `MIN_CROSSING_WIDTH` (8 m) wide through it; and no ford or bridge may lead nowhere (it must join two separate banks of walkable ground).
+
 ## `terrain`
 
 `grid`:

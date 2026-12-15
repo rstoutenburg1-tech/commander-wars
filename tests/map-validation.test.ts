@@ -16,12 +16,12 @@ const rejects = (map: MapDefinition, pattern: RegExp) => {
   off();
   assert.fail('invalid Map was registered');
 };
-// Lane 0 runs (-240, 240) -> (0, 0), 60 wide; a barrier along z = x + 350 cuts it clear of the Gate.
-const BARRIER = { path: [{ x: -275, z: 75 }, { x: -75, z: 275 }], width: 15 };
+// Lane 0 runs (-240, 240) -> (0, 0), 60 wide; a barrier across it 180 m from the centre (8 m thick, clear of the Gate and the base walls) cuts it.
+const BARRIER = { path: [{ x: -152.7, z: 101.8 }, { x: -101.8, z: 152.7 }], width: 8 };
 
 test('the default Map and a Map with a ford crossing the river pass', () => {
   assert.deepEqual(validateMap(MAPS.default), []);
-  const ford = { path: [{ x: -190, z: 160 }, { x: -160, z: 190 }], width: 75 };
+  const ford = { path: [{ x: -124.5, z: 124.5 }, { x: -113, z: 113 }], width: 20 };
   assert.deepEqual(validateMap(withTerrain({ cell: 2, deepWater: [BARRIER], fords: [ford] })), []);
   const off = registerMap('valid-ford-map', withTerrain({ cell: 2, deepWater: [BARRIER], bridges: [ford] }));
   off();

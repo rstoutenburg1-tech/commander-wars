@@ -6,7 +6,8 @@ import { STRUCTURES } from '../src/game/structures';
 
 const map = MAPS.default;
 const SITES = ['goldmine', 'quarry', 'forest'] as const;
-const RIVER_OUTER = 196 + 11;
+// The river loop and its feeder streams reach at most about 156 m from the centre; the Sites stand far beyond.
+const RIVER_OUTER = 160;
 const distanceToLane = (lane: MapDefinition['lanes'][number], x: number, z: number) => {
   const dx = lane.to.x - lane.from.x, dz = lane.to.z - lane.from.z;
   const t = Math.max(0, Math.min(1, ((x - lane.from.x) * dx + (z - lane.from.z) * dz) / (dx * dx + dz * dz)));
@@ -72,17 +73,19 @@ test('Barracks and Workshop stay inside the base wall', () => {
   }
 });
 
-test('the Terrain, with its new cliffs and heights, has the full symmetry of the square', () => {
+test('the Terrain has the symmetry of the square: rotations everywhere, diagonal mirrors wherever the Map is playable', () => {
   const grid = terrainGrid(map)!, n = grid.columns, kinds = grid.kinds, heights = map.terrain!.heights!, s = n + 1;
   const rotate = (c: number, r: number) => [n - 1 - r, c], swap = (c: number, r: number) => [r, c];
+  // The far reaches of the feeder streams (beyond 150 m along an axis) meander with rotational symmetry alone.
+  const playable = (c: number, r: number, offset: number) => { const x = Math.abs(grid.min + (c + offset) * grid.cell), z = Math.abs(grid.min + (r + offset) * grid.cell); return !(Math.max(x, z) > 150 && Math.min(x, z) < 60); };
   for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
     const [rc, rr] = rotate(c, r), [sc, sr] = swap(c, r);
     assert.equal(kinds[rr * n + rc], kinds[r * n + c], `rotation at ${c},${r}`);
-    assert.equal(kinds[sr * n + sc], kinds[r * n + c], `mirror at ${c},${r}`);
+    if (playable(c, r, 0.5)) assert.equal(kinds[sr * n + sc], kinds[r * n + c], `mirror at ${c},${r}`);
   }
   for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) {
-    assert.equal(heights[(n - i) * s + j], heights[j * s + i], `height rotation at ${i},${j}`);
-    assert.equal(heights[i * s + j], heights[j * s + i], `height mirror at ${i},${j}`);
+    assert.equal(heights[i * s + (s - 1 - j)], heights[j * s + i], `height rotation at ${i},${j}`);
+    if (playable(i, j, 0)) assert.equal(heights[i * s + j], heights[j * s + i], `height mirror at ${i},${j}`);
   }
 });
 

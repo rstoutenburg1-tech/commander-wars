@@ -5,7 +5,9 @@ const MAP = MAPS.default;
 import { gatePosition, homeStructure } from '../../src/game/structures';
 
 const STEP = 0.05;
-const DURATION = 170;
+// The boss stands in the middle of the river loop, so the single scripted army crosses its ford before the fight: the boss falls
+// at about 162 s (#120), later than when the river lay by the Gates, and the scenario runs to 190 s.
+const DURATION = 190;
 
 type ScheduledAction = { at: number; seat: number; action: GameAction };
 
@@ -205,7 +207,7 @@ export function runReplay(multiplayer: boolean) {
     step(world, STEP);
 
     const frame = tick + 1;
-    const seconds = [30, 90, 150].find(checkpoint => actionTime(checkpoint) === frame);
+    const seconds = [30, 90, 150, 170].find(checkpoint => actionTime(checkpoint) === frame);
     if (seconds !== undefined) {
       for (const seat of humanSeats) {
         const targetSite = multiplayer ? (seat === 0 ? 2 : 3) : 1;
@@ -221,12 +223,12 @@ export function runReplay(multiplayer: boolean) {
           assert.equal(world.structures.find(s => s.site === targetSite && s.structure === 'goldmine')?.level, 1, `seat ${seat} completed a captured gold mine by t=30s`);
         }
       }
-      if (seconds === 150) assert.ok(!world.units.some(unit => unit.kind === 'boss'), 'the scripted armies defeated the boss by t=150s');
+      if (seconds === 170) assert.ok(!world.units.some(unit => unit.kind === 'boss'), 'the scripted armies defeated the boss by t=170s');
       checkpoints.add(seconds);
     }
   }
 
-  assert.deepEqual([...checkpoints], [30, 90, 150]);
+  assert.deepEqual([...checkpoints], [30, 90, 150, 170]);
   return replaySnapshot(world);
 }
 
