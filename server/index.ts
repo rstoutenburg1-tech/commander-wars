@@ -73,7 +73,7 @@ export async function createGameServer(options: GameServerOptions = {}): Promise
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const cli = parseServerArgs(process.argv.slice(2), process.env);
-  const game = await createGameServer({ port: cli.port, host: cli.host });
+  const game = await createGameServer({ port: cli.port, host: cli.host, obstaclesDir: cli.obstaclesDir });
   console.log(`Commander Wars multiplayer server: ${game.url} (LAN access on port ${game.port})`);
   if (cli.reportPort) console.log(listeningLine(game.port));
   let stopping = false;

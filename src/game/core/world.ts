@@ -1,8 +1,9 @@
 import { BALANCES } from '../balance';
 import { cloneDefinition } from './definition-data';
-import { hasUnitFlag, isTroopDefinition, refreshStats, statsFor, trainableTroopKinds, type Kind } from '../units';
+import { unitDefinition, hasUnitFlag, isTroopDefinition, refreshStats, statsFor, trainableTroopKinds, type Kind } from '../units';
 import { type SkillId } from '../abilities';
-import { cloneMap, MAPS, mapGate } from '../maps';
+import { cloneMap, MAPS, mapGate, mapWithObstacles, type ObstacleFile } from '../maps';
+import { projectWalkable, walkable } from './navigation';
 import type { World, Unit, Point } from './types';
 import { createStructures, gatePosition } from '../structures';
 import { updateRegimentGoals } from '../combat';
@@ -17,10 +18,15 @@ export function spawn(w: World, team: number, kind: Kind, pos: Point, regiment =
   if (r) updateRegimentGoals(w, r, { newMember: unit });
   return unit;
 }
-export function createWorld(settings?: MatchSettings): World {
+/**
+ * Creates the World. `options.obstacles` is a checked obstacle file for the match's Map (see checkObstacles and
+ * server/obstacles.ts): its obstacles block ground like the Map's own, and any unit found inside one is moved to the
+ * nearest free ground. The file is not checked here.
+ */
+export function createWorld(settings?: MatchSettings, options: { obstacles?: ObstacleFile } = {}): World {
   const match = validateSettings(settings ?? defaultSettings());
   const balance = cloneDefinition(BALANCES[match.balance ?? 'default']);
-  const map = cloneMap(MAPS[match.map ?? 'default']);
+  const map = mapWithObstacles(cloneMap(MAPS[match.map ?? 'default']), options.obstacles);
   const w: World = { time: 0, units: [], players: [], effects: [], projectileHits: [], meleeHits: [], events: ['Choose an opening: wood for archers, ore for musketeers, or workshop gear for your hero.'], nextId: 1, nextProjectileId: 1, winner: null, paused: false,
     balance, map, regiments: [], movementGroups: [], structures: [], gates: [], territories: map.territories.map(({ site }) => ({ site, owner: match.slots[site].controller === 'closed' ? null : site, kind: 'home', regiment: 0 })), aiEnabled: true, invulnerable: false, bossTimer: 0, merchantGold: balance.tuning.world.merchantGold, settings: match };
   map.territories.forEach((territory, team) => {
@@ -48,6 +54,15 @@ export function createWorld(settings?: MatchSettings): World {
     }
   });
   spawn(w, 4, 'boss', { x: map.boss.x, z: map.boss.z });
+  if (options.obstacles?.obstacles.length) pushOutOfObstacles(w);
   return w;
+}
+/** A unit found on blocked ground at load goes to the nearest free ground it can walk to. Buildings (a Keep, a Gate) keep their place: the check refuses obstacles that touch them. */
+function pushOutOfObstacles(w: World) {
+  for (const unit of w.units) {
+    if (unit.hp <= 0 || unitDefinition(unit.kind).footprint || walkable(unit, w.map, w.structures, w.units)) continue;
+    Object.assign(unit, projectWalkable(unit, w.map, w.structures, w.units));
+    unit.goal = { x: unit.x, z: unit.z };
+  }
 }
 export function notify(w: World, message: string) { w.events.unshift(message); w.events = w.events.slice(0, 5); }

@@ -1,5 +1,6 @@
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { WebSocket } from 'ws';
+import { obstaclesForMatch, REPO_OBSTACLES_DIR } from './obstacles';
 import { applyAction, buildHud, cardActions, cleanSelection, ownSelection, defaultSettings, validateSettings, createWorld, notify, step, type MatchSettings, type StoredSelection, type World } from '../src/game/core';
 import { PROTOCOL_VERSION, type LobbyMember, type LobbyState, type ServerMessage } from '../src/network/protocol';
 import { SnapshotEncoder, worldSnapshot } from '../src/network/delta';
@@ -10,7 +11,15 @@ export interface Room { code: string; hostId: string; phase: LobbyState['phase']
 interface Connection { room?: Room; member?: Member; rateStart: number; rateCount: number }
 /** Replaceable sources of randomness (lobby codes, member ids, reconnect tokens). Production uses node:crypto; the protocol transcript generator injects fixed sequences. */
 export interface RoomRandom { int(max: number): number; uuid(): string; token(): string }
-export interface RoomOptions { reconnectGraceMs?: number; roomIdleMs?: number; random?: RoomRandom }
+export interface RoomOptions {
+  reconnectGraceMs?: number; roomIdleMs?: number; random?: RoomRandom;
+  /** Directory of `<map>.obstacles.json` files; wins over the repo's `maps/` directory (CLI `--obstacles-dir`, env CW_OBSTACLES_DIR). */
+  obstaclesDir?: string;
+  /** The repo's obstacle directory (default: `maps/` at the repo root). Tests point it elsewhere. */
+  repoObstaclesDir?: string;
+  /** Receives one line per refusal of an obstacles file (default: console.warn). */
+  obstaclesLog?: (line: string) => void;
+}
 const CRYPTO_RANDOM: RoomRandom = { int: max => randomInt(max), uuid: () => randomUUID(), token: () => randomBytes(32).toString('hex') };
 
 export function sanitizeName(value: unknown, fallback = 'Commander') {
@@ -29,8 +38,10 @@ export class RoomManager {
   private roomIdleMs: number;
   private urgentSnapshots = new Set<Room>();
   private random: RoomRandom;
+  private obstacles: Pick<RoomOptions, 'obstaclesDir' | 'repoObstaclesDir' | 'obstaclesLog'>;
   constructor(options: RoomOptions = {}) {
     this.random = options.random ?? CRYPTO_RANDOM;
+    this.obstacles = { obstaclesDir: options.obstaclesDir, repoObstaclesDir: options.repoObstaclesDir ?? REPO_OBSTACLES_DIR, obstaclesLog: options.obstaclesLog };
     this.reconnectGraceMs = options.reconnectGraceMs ?? 60_000;
     this.roomIdleMs = options.roomIdleMs ?? 300_000;
     this.maintenanceTimer = setInterval(() => this.expireRooms(), 1000);
@@ -219,7 +230,7 @@ export class RoomManager {
         const occupant = room.members.find(member => member.seat === seat);
         if (!occupant?.connected || !occupant.ready) fail('Every human player must be connected and ready');
       }
-      room.world = createWorld(room.settings); room.world.networked = true; room.phase = 'playing'; room.encoder = new SnapshotEncoder();
+      room.world = createWorld(room.settings, { obstacles: obstaclesForMatch(room.settings.map ?? 'default', this.obstacles.obstaclesDir, this.obstacles.repoObstaclesDir, this.obstacles.obstaclesLog) }); room.world.networked = true; room.phase = 'playing'; room.encoder = new SnapshotEncoder();
       room.tickTimer = setInterval(() => this.tickRoom(room), room.world.balance.rules.tick * 1000);
       room.tickTimer.unref();
       for (const occupant of room.members) occupant.baseSeq = undefined;
