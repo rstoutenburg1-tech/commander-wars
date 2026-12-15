@@ -2,7 +2,7 @@ import type { Balance } from '../balance';
 import { cloneDefinition, deepFreeze, type World } from '../core';
 
 export type UnitCategory = 'troop' | 'hero' | 'boss' | 'structure-unit';
-export type AttackStyle = 'melee' | 'ranged' | 'variable' | 'none';
+export type AttackStyle = 'melee' | 'ranged' | 'none';
 export interface UnitDefinition {
   id: string;
   category: UnitCategory;
@@ -52,7 +52,7 @@ export interface UnitDefinition {
 }
 
 export const UNIT_DEFINITION_DATA = {
-  hero: { id: 'hero', category: 'hero', statsKey: 'hero', trainable: false, attack: { style: 'variable' }, model: { type: 'character', asset: 'character_barbarian', scale: 1.35, props: ['axe', 'cape', 'crown_trim'], visibleProps: ['1H_Axe', 'Barbarian_Cape', 'Barbarian_Hat'], weapon: 'sword', discScale: 1.3, healthBarWidth: 2.3, ringScale: 1.6, attackDuration: 0.4, hitFrame: 0.2 }, hud: { name: 'Hero', noun: 'hero', plural: 'heroes', portrait: '♛', role: 'The commander leads the army and uses learned skills.' }, flags: { canGarrison: true, rangedTroop: false, hero: true } },
+  hero: { id: 'hero', category: 'hero', statsKey: 'hero', trainable: false, attack: { style: 'melee' }, model: { type: 'character', asset: 'character_barbarian', scale: 1.35, props: ['axe', 'cape', 'crown_trim'], visibleProps: ['1H_Axe', 'Barbarian_Cape', 'Barbarian_Hat'], weapon: 'sword', discScale: 1.3, healthBarWidth: 2.3, ringScale: 1.6, attackDuration: 0.4, hitFrame: 0.2 }, hud: { name: 'Hero', noun: 'hero', plural: 'heroes', portrait: '♛', role: 'The commander leads the army and uses learned skills.' }, flags: { canGarrison: false, rangedTroop: false, hero: true } },
   footman: { id: 'footman', category: 'troop', statsKey: 'footman', trainable: true, attack: { style: 'melee' }, model: { type: 'character', asset: 'character_knight', props: ['sword', 'round_shield'], visibleProps: ['1H_Sword', 'Round_Shield'], weapon: 'sword', discScale: 0.8, healthBarWidth: 1.75, attackDuration: 0.4, hitFrame: 0.2 }, hud: { name: 'Footman', noun: 'footman', plural: 'footmen', portrait: '⚔', role: 'Shield wall blocks frontal cavalry charges. +{bonus:knight} damage to knights.' }, flags: { canGarrison: false, rangedTroop: false, frontline: true, initialRecruit: true } },
   archer: { id: 'archer', category: 'troop', statsKey: 'archer', trainable: true, attack: { style: 'ranged', projectile: 'arrow' }, model: { type: 'character', asset: 'character_rogue_hooded', props: ['crossbow'], visibleProps: ['1H_Crossbow'], weapon: 'bow', discScale: 0.8, healthBarWidth: 1.75 }, hud: { name: 'Archer', noun: 'archer', plural: 'archers', portrait: '➶', role: '+{bonus:footman} damage to footmen; weak against knights and structures.' }, flags: { canGarrison: true, rangedTroop: true, aiGarrison: true } },
   musketeer: { id: 'musketeer', category: 'troop', statsKey: 'musketeer', trainable: true, attack: { style: 'ranged', projectile: 'shot' }, model: { type: 'character', asset: 'character_rogue', props: ['procedural_musket'], visibleProps: [], weapon: 'musket', discScale: 0.8, healthBarWidth: 1.75 }, hud: { name: 'Musketeer', noun: 'musketeer', plural: 'musketeers', portrait: '✸', role: '+{bonus:knight} damage to knights, +{bonus:hero} to heroes; vulnerable to cavalry.' }, flags: { canGarrison: true, rangedTroop: true, aiGarrison: true }, unlock: 'musketeerBarracksTier' },

@@ -184,7 +184,6 @@ const defaultBalance = {
     }
   },
   "gates": {
-    "toggleGold": 20,
     "repair": {
       "gold": 400,
       "wood": 100,
@@ -988,7 +987,10 @@ const defaultBalance = {
       "enemyDistance": 29
     },
     "gates": {
-      "garrisonDistance": 17
+      "garrisonDistance": 17,
+      "autoOpenReach": 14,
+      "passageHalfDepth": 3,
+      "passageMargin": 1
     },
     "world": {
       "merchantGold": 250,

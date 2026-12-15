@@ -34,7 +34,7 @@ function quietWorld(site?: number) {
   for (const player of world.players) player.production.interval = 0;
   world.units = [];
   world.structures = [];
-  for (const gate of world.gates) gate.open = true;
+  for (const gate of world.gates) { gate.mode = 'heldOpen'; gate.open = true; }
   if (site !== undefined) {
     const gate = world.gates.find(entry => entry.site === site)!;
     world.units = createWorld().units.filter(unit => unit.id === gate.id);

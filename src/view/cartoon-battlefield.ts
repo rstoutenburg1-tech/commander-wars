@@ -861,7 +861,7 @@ export class Battlefield {
     const phase = v.walkPhase, showcaseDead = showcasePhase === 4, showcaseHit = showcasePhase === 3, showcaseAttacking = showcasePhase === 2;
     const attack = showcasePhase >= 0 ? (showcaseAttacking ? 1 : 0) : Math.max(0, (v.attackUntil - w.time) / (modelSpec.attackDuration ?? 0.36));
     const hit = showcasePhase >= 0 ? showcaseHit : w.time < v.hitUntil;
-    const selectedClip = animationClip({ moving, attacking: attack > 0, attackKind: v.attackKind, hit, dead: showcaseDead, twoHanded: modelSpec.twoHanded === true, combatStyle: definition.flags.hero ? w.players[u.team].combatStyle : definition.attack.style === 'ranged' ? 'ranged' : 'melee' });
+    const selectedClip = animationClip({ moving, attacking: attack > 0, attackKind: v.attackKind, hit, dead: showcaseDead, twoHanded: modelSpec.twoHanded === true, combatStyle: definition.attack.style === 'ranged' ? 'ranged' : 'melee' });
     const meleeTiming: MeleeAnimationTiming | undefined = attack > 0 && (selectedClip === '1H_Melee_Attack_Chop' || selectedClip === '2H_Melee_Attack_Slice') ? meleeAnimationTiming(u.kind) : undefined;
     const attackElapsed = showcasePhase >= 0 ? w.time - Math.floor(w.time / 3) * 3 : w.time - v.attackStarted;
     v.root.userData.animationClip = selectedClip;
@@ -901,7 +901,7 @@ export class Battlefield {
     rig.head.rotation.y = !moving && !attack ? Math.sin(w.time * 0.9 + u.id) * 0.045 : 0;
     for (let i = 0; i < rig.legs.length; i++) rig.legs[i].rotation.x = moving ? Math.sin(phase + (i % 3 ? Math.PI : 0)) * (modelSpec.legSwing ?? 0.58) : 0;
     if (rig.cloak) rig.cloak.rotation.x = moving ? -0.18 + Math.sin(phase * 0.75) * 0.1 : Math.sin(w.time * 2.2 + u.id) * 0.035;
-    const heroRanged = !!definition.flags.hero && (u.garrison !== undefined || w.players[u.team].combatStyle === 'ranged') && !(attack && v.attackKind === 'melee');
+    const heroRanged = false; // the hero has no ranged attack (#130)
     if (rig.sword) rig.sword.visible = !heroRanged;
     if (definition.flags.hero && rig.bow) rig.bow.visible = heroRanged;
     if (modelSpec.weapon === 'bow' || heroRanged) {

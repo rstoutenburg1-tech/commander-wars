@@ -95,9 +95,9 @@ interface UnitSpatialHash { cellSize: number; cells: Map<number, Unit[]>; radii:
 const unitCellKey = (x: number, z: number, size: number) => (Math.floor(x / size) + 8192) * 16384 + Math.floor(z / size) + 8192;
 interface TargetSpatialHash { cellSize: number; cells: Map<string, Unit[]>; maxRadius: number; keys: Map<number, string> }
 function cellKey(x: number, z: number, size: number) { return `${Math.floor(x / size)},${Math.floor(z / size)}`; }
-/** A ground fighter that closes with its enemy: troops with a melee weapon and a hero fighting in melee. */
+/** A ground fighter that closes with its enemy: troops with a melee weapon, and the hero, which has no ranged attack (#130). */
 function isGroundMelee(w: World, u: Unit) {
-  return u.garrison === undefined && (hasUnitFlag(u.kind, 'hero') ? w.players[u.team].combatStyle === 'melee' : u.range < w.balance.tuning.combat.meleeReach);
+  return u.garrison === undefined && (hasUnitFlag(u.kind, 'hero') || u.range < w.balance.tuning.combat.meleeReach);
 }
 function slotTuning(w: World): SlotTuning {
   const t = w.balance.tuning.combat;
@@ -441,11 +441,11 @@ export function stepCombat(w: World, dt: number) {
     const hero = heroByTeam.get(u.team);
     const rally = activeAura(w, u, 'movement');
     const groundMelee = isGroundMelee(w, u);
-    const melee = definition.flags.hero && u.garrison === undefined && w.players[u.team].combatStyle === 'melee';
+    const melee = !!definition.flags.hero;
     const attackRange = melee ? w.balance.tuning.combat.meleeReach : u.range + (u.garrison !== undefined ? w.balance.gates.rangeBonus : 0);
     const movingAnchor = r && u.order !== 'hold' && distance(u, u.goal) > w.balance.cohesion.separationDistance ? { x: u.x, z: u.z } : u.goal;
     const withinLeash = (t: Unit) => !r || distance(u, t) - statsFor(w, t.kind).radius <= attackRange || distance(t, t.id === u.autoTarget ? u.autoTargetAnchor ?? movingAnchor : movingAnchor) <= w.balance.doctrine[r.engagement].leash;
-    const ranged = isRangedTroopDefinition(u.kind) || definition.flags.hero && !melee;
+    const ranged = isRangedTroopDefinition(u.kind);
     const targetValid = (t: Unit) => t.hp > 0 && enemies(w, u.team, t.team) && !inMerchantZone(t, w.map) && !(groundMelee && t.garrison !== undefined) && (!definition.flags.boss || !isStructureUnit(t.kind) && distance(t, w.map.boss) <= w.map.boss.radius);
     if (definition.flags.boss) {
       clampBoss(w, u);
@@ -595,8 +595,8 @@ export function stepCombat(w: World, dt: number) {
         const charge = definition.flags.cavalry && r?.engagement === 'charge' && u.travel > w.balance.tuning.combat.chargeTravelMinimum && !bracedAgainst(w, enemy, u);
         const warcry = activeAura(w, u, 'attackDamage');
         const aura = hero && isTroopDefinition(u.kind) && distance(u, hero) < w.balance.tuning.combat.commandAuraRadius ? 1 + w.players[u.team].training.command * w.balance.tuning.combat.commandAuraDamagePerRank : 1;
-        const meleeAttack = definition.attack.style === 'melee' || definition.flags.hero && u.garrison === undefined && (melee || d < w.balance.tuning.combat.meleeReach);
-        const damage = (definition.flags.hero && u.garrison === undefined && (melee || d < w.balance.tuning.combat.meleeReach) ? u.meleeDamage : u.damage) * ordinaryAttackModifier(w, u, enemy, meleeAttack) * (charge ? r?.formation === 'wedge' ? w.balance.tuning.combat.chargeWedgeMultiplier : w.balance.tuning.combat.chargeOtherMultiplier : 1) * (warcry?.attackDamage ?? 1) * aura * (u.garrison !== undefined ? w.balance.gates.damageBonus : 1);
+        const meleeAttack = definition.attack.style === 'melee';
+        const damage = (definition.flags.hero ? u.meleeDamage : u.damage) * ordinaryAttackModifier(w, u, enemy, meleeAttack) * (charge ? r?.formation === 'wedge' ? w.balance.tuning.combat.chargeWedgeMultiplier : w.balance.tuning.combat.chargeOtherMultiplier : 1) * (warcry?.attackDamage ?? 1) * aura * (u.garrison !== undefined ? w.balance.gates.damageBonus : 1);
         const kind = meleeAttack ? 'melee' : definition.attack.projectile ?? 'arrow';
         if (kind === 'melee') w.meleeHits.push({ attacker: u.id, target: enemy.id, remaining: meleeHitDelay(u.kind), damage, reach: attackRange,
           chargeCohesionLoss: charge ? w.balance.cohesion.chargeLoss : undefined });

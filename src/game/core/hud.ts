@@ -5,7 +5,7 @@ import { allied } from './match';
 import { regimentMembers } from './selection';
 import { cardKind, commandCard, type CardContext, type CardKind, type CommandSlot, type GridKey } from './command-card';
 import { commandId } from './command-actions';
-import type { World } from './types';
+import type { GateMode, World } from './types';
 
 /**
  * Everything a view-only client needs to draw one player's HUD, computed by the rules from that player's
@@ -40,7 +40,7 @@ export interface HudSelection {
   counts?: { kind: Kind; name: string; count: number }[];
   regiments?: { index: number; name: string; size: number; cohesion: number }[];
   structure?: { id: number; structure: string; name: string; level: number; hp?: number; maxHp?: number };
-  gate?: { site: number; name: string; open: boolean; tower: boolean; hp: number; maxHp: number };
+  gate?: { site: number; name: string; mode: GateMode; open: boolean; tower: boolean; hp: number; maxHp: number };
 }
 export interface Hud {
   card: { kind: CardKind; slots: HudSlot[] };
@@ -101,7 +101,7 @@ function summarise(w: World, team: number, ctx: CardContext, kind: CardKind): Hu
   const units = w.units.filter(u => ctx.ids.has(u.id) && u.team === team && u.hp > 0);
   if (kind === 'gate') {
     const g = w.gates.find(g => g.site === ctx.gateSite && g.owner === team), gate = g && w.units.find(u => u.id === g.id);
-    return g ? { title: unitDefinition('gate').hud.name, gate: { site: g.site, name: unitDefinition('gate').hud.name, open: g.open, tower: g.tower, hp: hp(gate?.hp ?? 0), maxHp: hp(gate?.maxHp ?? 0) } } : { title: '' };
+    return g ? { title: unitDefinition('gate').hud.name, gate: { site: g.site, name: unitDefinition('gate').hud.name, mode: g.mode, open: g.open, tower: g.tower, hp: hp(gate?.hp ?? 0), maxHp: hp(gate?.maxHp ?? 0) } } : { title: '' };
   }
   if (kind === 'structure') {
     const s = ctx.territorySite !== undefined && ctx.ids.size === 0 ? w.structures.find(s => s.site === ctx.territorySite && s.team === team) : w.structures.find(s => ctx.ids.has(s.id) && s.team === team);

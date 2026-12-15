@@ -40,7 +40,7 @@ test('tome abilities can be improved without consuming a normal slot or paying f
   const points = skillPoints(p); assert.equal(trainSkill(w, 0, 'warcry'), true); assert.equal(abilityRank(p, 'warcry'), 2); assert.equal(skillPoints(p), points - 1); assert.equal(p.abilityOrder.length, 3);
   assert.equal(trainSkill(w, 0, 'warcry'), true); assert.equal(abilityRank(p, 'warcry'), 3); assert.equal(trainSkill(w, 0, 'warcry'), false);
 });
-test('hero close attacks deal three times basic ranged damage', () => {
+test('the hero is melee-only: close attacks deal three times basic damage and no projectile is ever queued', () => {
   const dealt = (x: number, style: 'melee' | 'ranged') => {
     const w = createWorld(), h = w.units.find(u => u.team === 0 && u.kind === 'hero')!, enemy = w.units.find(u => u.team === 1 && u.kind === 'footman')!;
     w.units = [h, enemy]; h.x = 0; h.z = 0; enemy.x = x; enemy.z = 0; h.target = enemy.id; h.order = 'attack'; w.players[0].combatStyle = style;
@@ -50,7 +50,7 @@ test('hero close attacks deal three times basic ranged damage', () => {
     if (w.meleeHits.some(pending => pending.target === enemy.id)) stepCombat(w, meleeHitDelay(h.kind));
     return hp - enemy.hp;
   };
-  assert.equal(dealt(1.8, 'melee'), 135); assert.equal(dealt(5, 'ranged'), 45);
+  assert.equal(dealt(1.8, 'melee'), 135); assert.equal(dealt(1.8, 'ranged'), 135, 'the old ranged setting changes nothing'); assert.equal(dealt(5, 'melee'), 0, 'out of melee reach it closes in instead of shooting');
 });
 test('tracking retains moving targets, obeys type priorities and explicit orders, and reacquires after death', () => {
   const w = createWorld(), h = w.units.find(u => u.team === 0 && u.kind === 'hero')!;

@@ -77,7 +77,7 @@ export function gameplayTips(balance: Balance) {
     'Keep ranged troops behind infantry. Shield walls block frontal charges, so send knights around the flank.',
     ...trainableTroopKinds().map(k => `${k[0].toUpperCase()}${k.slice(1)}: ${troopRoleDescription(k, balance)}`),
     `Archers deal ${Math.round(balance.attackModifiers.normal.archer.base * 100)}% and musketeers ${Math.round(balance.attackModifiers.normal.musketeer.base * 100)}% damage to keeps and gates. Siege ammunition from the workshop raises that to ${Math.round(balance.attackModifiers.siege * 100)}% for ${balance.support.siege.duration} seconds.`,
-    `Closed gates stop ground troops. A gate tower holds ${balance.gates.capacity} archers, musketeers or the hero with +${balance.gates.rangeBonus} range and ${Math.round(balance.gates.mitigation * 100)}% protection.`,
+    `Closed gates stop ground troops. A gate tower holds ${balance.gates.capacity} archers or musketeers with +${balance.gates.rangeBonus} range and ${Math.round(balance.gates.mitigation * 100)}% protection.`,
     'The merchant in the center trades only while your living hero stands in its circle. The Iron Golem in the arena drops gold and ore.',
     'Escorting regiments follow the hero. Holding the hero (E) also stops its escorts.',
   ];

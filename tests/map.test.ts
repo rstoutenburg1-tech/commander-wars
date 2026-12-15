@@ -129,7 +129,7 @@ test('a selected fixture Map controls spawning and lane movement during simulati
 
     world.aiEnabled = false;
     world.players.forEach(player => { player.production.interval = 0; });
-    world.gates.forEach(gate => { gate.open = true; });
+    world.gates.forEach(gate => { gate.mode = 'heldOpen'; gate.open = true; });
     const traveler = spawn(world, 0, 'footman', fixtureTerritory.troopSpawn);
     const target = { x: fixture.lanes[0].from.x + (fixture.arena.x - fixture.lanes[0].from.x) * 0.15, z: fixture.lanes[0].from.z + (fixture.arena.z - fixture.lanes[0].from.z) * 0.15 };
     command(world, new Set([traveler.id]), 'move', target);

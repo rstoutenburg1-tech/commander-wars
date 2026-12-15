@@ -350,7 +350,7 @@ test('independent Worlds produce identical routes for identical inputs', () => {
 test('independent Worlds stay position-deterministic through repeated simulation steps', () => {
   const first = createWorld(), second = createWorld();
   first.aiEnabled = false; second.aiEnabled = false;
-  first.gates.forEach(gate => { gate.open = true; }); second.gates.forEach(gate => { gate.open = true; });
+  first.gates.forEach(gate => { gate.mode = 'heldOpen'; gate.open = true; }); second.gates.forEach(gate => { gate.mode = 'heldOpen'; gate.open = true; });
   const firstUnits = first.units.filter(unit => unit.team === 0 && unit.kind === 'footman');
   const secondUnits = second.units.filter(unit => unit.team === 0 && unit.kind === 'footman');
   const goal = { x: first.map.arena.x + 20, z: first.map.arena.z - 12 };
@@ -366,7 +366,7 @@ test('ordinary movement and combat do not rebuild the navigation grid after init
   const world = createWorld();
   world.aiEnabled = false;
   world.invulnerable = true;
-  world.gates.forEach(gate => { gate.open = true; });
+  world.gates.forEach(gate => { gate.mode = 'heldOpen'; gate.open = true; });
   const attacker = world.units.find(unit => unit.team === 0 && unit.kind === 'footman')!;
   const defender = world.units.find(unit => unit.team === 1 && unit.kind === 'footman')!;
   command(world, new Set([attacker.id]), 'attack', { x: defender.x, z: defender.z }, defender.id, [], 0);
@@ -434,7 +434,7 @@ test('freshly produced troops can walk to their rally points without entering a 
     player.autoTracking = false; player.production.timer = 1000; player.production.interval = 1000;
     for (const kind of Object.keys(player.production.counts)) player.production.counts[kind] = 0;
   });
-  world.gates.forEach(gate => { gate.open = true; });
+  world.gates.forEach(gate => { gate.mode = 'heldOpen'; gate.open = true; });
   const points = world.map.territories.map(territory => territory.productionSpawns), batchCount = Math.max(...points.map(spawns => spawns.length));
   for (let spawnIndex = 0; spawnIndex < batchCount; spawnIndex++) {
     world.units.splice(0, world.units.length, ...world.units.filter(unit => unit.kind === 'base' || unit.kind === 'gate'));
@@ -472,7 +472,7 @@ test('real home production and captured barracks recruits reach rally on both Ma
       world.invulnerable = true;
       world.players.forEach(entry => { entry.autoTracking = false; });
       world.units.forEach(unit => { unit.damage = 0; unit.meleeDamage = 0; });
-      world.gates.forEach(gate => { gate.open = true; });
+      world.gates.forEach(gate => { gate.mode = 'heldOpen'; gate.open = true; });
       for (const player of world.players) {
         for (const kind of Object.keys(player.production.counts)) player.production.counts[kind] = 0;
         player.production.timer = 1000;
@@ -541,7 +541,7 @@ test('troops from every spawn point route toward Structures and Keeps without en
         for (const kind of Object.keys(player.production.counts)) player.production.counts[kind] = 0;
       });
       world.units.forEach(unit => { unit.damage = 0; unit.meleeDamage = 0; });
-      world.gates.forEach(gate => { gate.open = true; });
+      world.gates.forEach(gate => { gate.mode = 'heldOpen'; gate.open = true; });
       world.units.splice(0, world.units.length, ...world.units.filter(unit => unit.kind === 'base' || unit.kind === 'gate'));
       const recruits: ReturnType<typeof spawn>[] = [];
       for (const territory of world.map.territories) {
@@ -589,7 +589,7 @@ test('troops arrive behind Structures and the Keep at normal dt on both Maps', (
         player.autoTracking = false; player.production.timer = 1000; player.production.interval = 1000;
         for (const kind of Object.keys(player.production.counts)) player.production.counts[kind] = 0;
       });
-      world.gates.forEach(gate => { gate.open = true; });
+      world.gates.forEach(gate => { gate.mode = 'heldOpen'; gate.open = true; });
       world.units.splice(0, world.units.length, ...world.units.filter(unit => unit.kind === 'base' || unit.kind === 'gate'));
       const territory = world.map.territories[0], base = territory.base;
       const unit = spawn(world, 0, 'footman', territory.troopSpawn);

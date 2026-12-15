@@ -1,7 +1,7 @@
 import { distance, projectWalkable, walkable, type Point, type Unit, type World } from '../core';
 import { statsFor } from '../units';
 import type { Formation } from './formation-definitions';
-import { CorridorProfile } from './corridor';
+import { CorridorProfile, CORRIDOR_EDGE_MARGIN, corridorPitch } from './corridor';
 
 export function pathLengths(points: readonly Point[]) {
   const lengths = [0];
@@ -33,26 +33,23 @@ const WIDEN_AFTER_TICKS = 10;
 const STRAGGLER_DISTANCE = 4;
 
 /**
- * The formation squeezed to at most `files` files without anyone changing places: each rank stays one rank and is cut
- * into evenly sized rows left to right, so the block grows longer and narrower, front to back in the same order.
+ * The formation squeezed to at most `files` files without anyone changing places: soldiers keep their front-to-back
+ * order and are dealt into full rows of `files` (the last row may be short), left to right by their natural side, so
+ * the block grows longer and narrower. Full rows matter in a squeeze: six files fill a gate opening that eight, cut
+ * into two rows of four, would leave a third empty (#130).
  */
 export function narrowSlots(natural: ReadonlyMap<number, Point>, files: number, spacing: number): Map<number, Point> {
   const entries = [...natural].sort((a, b) => b[1].z - a[1].z || a[1].x - b[1].x || a[0] - b[0]);
-  const ranks: [number, Point][][] = [];
-  for (const entry of entries) {
-    const last = ranks.at(-1);
-    if (last && Math.abs(last[0][1].z - entry[1].z) < spacing * 0.05) last.push(entry); else ranks.push([entry]);
+  let widest = 1, run = 0, rankZ = Infinity;
+  for (const [, point] of entries) {
+    if (Math.abs(point.z - rankZ) < spacing * 0.05) run++; else { run = 1; rankZ = point.z; }
+    widest = Math.max(widest, run);
   }
-  const widest = Math.max(...ranks.map(rank => rank.length)), per = Math.ceil(widest / Math.ceil(widest / Math.max(1, files)));
+  const per = Math.max(1, Math.min(files, widest));
   const slots = new Map<number, Point>();
-  let depth = 0;
-  for (const rank of ranks) {
-    const rows = Math.ceil(rank.length / per), size = Math.ceil(rank.length / rows);
-    for (let row = 0; row < rows; row++) {
-      const part = rank.slice(row * size, (row + 1) * size);
-      part.forEach(([id], index) => slots.set(id, { x: (index - (part.length - 1) / 2) * spacing, z: -depth * spacing }));
-      depth++;
-    }
+  for (let row = 0; row * per < entries.length; row++) {
+    const part = entries.slice(row * per, (row + 1) * per).sort((a, b) => a[1].x - b[1].x || a[0] - b[0]);
+    part.forEach(([id], index) => slots.set(id, { x: (index - (part.length - 1) / 2) * spacing, z: -row * spacing }));
   }
   return slots;
 }
@@ -107,7 +104,11 @@ export function marchTroops(w: World, input: MarchInput): MarchResult {
   if (!state) { state = { columns: input.naturalFiles, widerTicks: 0, slots: new Map(), slotSignature: '' }; marchStates.set(points, state); }
   const slotSignature = `${input.signature}|${troops.length}`;
   if (state.slotSignature !== slotSignature) { state.slots.clear(); state.slotSignature = slotSignature; }
-  const spacing = w.balance.formations[input.formation].spacing;
+  const formationSpacing = w.balance.formations[input.formation].spacing;
+  let radius = 0.5;
+  for (const troop of troops) radius = Math.max(radius, statsFor(w, troop.kind).radius);
+  // In a squeeze the files stand a body's width and 0.45 m apart (#130), not the formation's roomier spacing.
+  const spacing = corridorPitch(radius);
   const slotsFor = (columns: number) => {
     const key = columns >= input.naturalFiles ? 'natural' : String(columns);
     let slots = state!.slots.get(key);
@@ -119,10 +120,8 @@ export function marchTroops(w: World, input: MarchInput): MarchResult {
     }
     return slots;
   };
-  let radius = 0.5;
-  for (const troop of troops) radius = Math.max(radius, statsFor(w, troop.kind).radius);
-  // A unit keeps this far from blocked ground while marching: its radius and a margin for the corners it rounds.
-  const room = radius + CORNER_MARGIN;
+  // A unit keeps this far from blocked ground in a squeeze: its radius and a hand's width. On the open march it keeps a wider margin for the corners it rounds.
+  const room = radius + CORRIDOR_EDGE_MARGIN, cornerRoom = radius + CORNER_MARGIN;
   const meanBack = (slots: Map<number, Point>) => troops.reduce((sum, troop) => sum - slots.get(troop.id)!.z, 0) / troops.length;
 
   // Where the block's middle is on the route: the median of what each troop's own progress implies, so a few
@@ -141,7 +140,7 @@ export function marchTroops(w: World, input: MarchInput): MarchResult {
   let fit = 1;
   for (let files = input.naturalFiles; files >= 2; files--) {
     const half = lengthFor(files) / 2;
-    if (profile.minFiles(rawAnchor - half - TAIL_MARGIN, rawAnchor + half + HEAD_LOOKAHEAD, room, spacing, input.naturalFiles) >= files) { fit = files; break; }
+    if (profile.minFiles(rawAnchor - half - TAIL_MARGIN, rawAnchor + half + HEAD_LOOKAHEAD, room, files >= input.naturalFiles ? formationSpacing : spacing, input.naturalFiles) >= files) { fit = files; break; }
   }
   if (fit < state.columns) { state.columns = fit; state.widerTicks = 0; }
   else if (fit > state.columns) { if (++state.widerTicks >= WIDEN_AFTER_TICKS) { state.columns = fit; state.widerTicks = 0; } }
@@ -169,7 +168,7 @@ export function marchTroops(w: World, input: MarchInput): MarchResult {
     // Side axis of the formation (to the right of travel) and the route's own normal point opposite ways.
     const target = { x: ahead.point.x + ahead.tangent.z * slot.x + ahead.normal.x * shift, z: ahead.point.z - ahead.tangent.x * slot.x + ahead.normal.z * shift };
     const placed = walkable(target, w.map, w.structures, w.units) ? target : projectWalkable(target, w.map, w.structures, w.units, troop);
-    const goal = clearOfCorners(w, placed, ahead.normal, room);
+    const goal = clearOfCorners(w, placed, ahead.normal, state.columns < input.naturalFiles ? room : cornerRoom);
     goals.set(troop.id, goal);
     caps.set(troop.id, distance(troop, goal) > STRAGGLER_DISTANCE ? Infinity : slowest);
   }

@@ -101,7 +101,7 @@
         }
       ],
       "events": [
-        "Gate tower ready · station up to three archers, musketeers or heroes.",
+        "Gate tower ready · station up to three archers or musketeers.",
         "Azure commander fell. Respawning in 24s.",
         "Second Wind activated · 85 / 260 mana.",
         "Stand Fast activated · 125 / 260 mana.",
@@ -111,7 +111,8 @@
         {
           "garrison": [],
           "id": 7,
-          "open": true,
+          "mode": "auto",
+          "open": false,
           "owner": 0,
           "site": 0,
           "tower": true,
@@ -120,7 +121,8 @@
         {
           "garrison": [],
           "id": 19,
-          "open": true,
+          "mode": "auto",
+          "open": false,
           "owner": 1,
           "site": 1,
           "tower": false,
@@ -2610,6 +2612,7 @@
       {
         "garrison": [],
         "id": 7,
+        "mode": "auto",
         "open": true,
         "owner": 0,
         "site": 0,
@@ -2619,6 +2622,7 @@
       {
         "garrison": [],
         "id": 19,
+        "mode": "auto",
         "open": true,
         "owner": 1,
         "site": 1,
@@ -2628,6 +2632,7 @@
       {
         "garrison": [],
         "id": 31,
+        "mode": "auto",
         "open": true,
         "owner": 0,
         "site": 2,
@@ -2637,6 +2642,7 @@
       {
         "garrison": [],
         "id": 43,
+        "mode": "auto",
         "open": true,
         "owner": 3,
         "site": 3,
@@ -2680,7 +2686,7 @@
           "melee": "sword"
         },
         "escortLayout": "ring",
-        "gold": 19240.2,
+        "gold": 19280.2,
         "heroPriority": "closest",
         "highestLevel": 20,
         "id": 0,
@@ -2765,7 +2771,7 @@
           "melee": "sword"
         },
         "escortLayout": "ring",
-        "gold": 18272,
+        "gold": 18312,
         "heroPriority": "closest",
         "highestLevel": 20,
         "id": 1,
@@ -2845,7 +2851,7 @@
         "eliminated": true,
         "equipment": {},
         "escortLayout": "ring",
-        "gold": 270.6,
+        "gold": 290.6,
         "heroPriority": "closest",
         "highestLevel": 1,
         "id": 2,
@@ -2922,7 +2928,7 @@
         "eliminated": false,
         "equipment": {},
         "escortLayout": "ring",
-        "gold": 224,
+        "gold": 264,
         "heroPriority": "closest",
         "highestLevel": 4,
         "id": 3,
@@ -8382,6 +8388,7 @@
       {
         "garrison": [],
         "id": 7,
+        "mode": "auto",
         "open": true,
         "owner": 0,
         "site": 0,
@@ -8391,6 +8398,7 @@
       {
         "garrison": [],
         "id": 19,
+        "mode": "auto",
         "open": true,
         "owner": 0,
         "site": 1,
@@ -8400,6 +8408,7 @@
       {
         "garrison": [],
         "id": 31,
+        "mode": "auto",
         "open": true,
         "owner": 2,
         "site": 2,
@@ -8409,6 +8418,7 @@
       {
         "garrison": [],
         "id": 43,
+        "mode": "auto",
         "open": true,
         "owner": 3,
         "site": 3,
@@ -8452,7 +8462,7 @@
           "melee": "sword"
         },
         "escortLayout": "ring",
-        "gold": 19224.2,
+        "gold": 19264.2,
         "heroPriority": "closest",
         "highestLevel": 20,
         "id": 0,
@@ -8532,7 +8542,7 @@
         "eliminated": true,
         "equipment": {},
         "escortLayout": "ring",
-        "gold": 270.4,
+        "gold": 290.4,
         "heroPriority": "closest",
         "highestLevel": 1,
         "id": 1,
@@ -8609,7 +8619,7 @@
         "eliminated": false,
         "equipment": {},
         "escortLayout": "ring",
-        "gold": 196,
+        "gold": 216,
         "heroPriority": "closest",
         "highestLevel": 1,
         "id": 2,
@@ -8686,7 +8696,7 @@
         "eliminated": false,
         "equipment": {},
         "escortLayout": "ring",
-        "gold": 244,
+        "gold": 264,
         "heroPriority": "closest",
         "highestLevel": 1,
         "id": 3,
@@ -9312,7 +9322,7 @@
           "x": 138.122281,
           "z": 137.011973
         },
-        "cohesion": 72.13,
+        "cohesion": 72.235,
         "engagement": "aggressive",
         "facing": -2.346589,
         "formation": "line",
@@ -9338,28 +9348,28 @@
       },
       {
         "anchor": {
-          "x": 123.382927,
-          "z": 121.475255
+          "x": 123.369107,
+          "z": 121.56188
         },
-        "cohesion": 88.09,
+        "cohesion": 90.925,
         "engagement": "aggressive",
-        "facing": -2.332663,
+        "facing": -2.335359,
         "formation": "line",
         "goal": {
-          "x": 85.705845,
-          "z": 85.607435
+          "x": 85.753229,
+          "z": 85.558808
         },
         "index": 1,
         "march": {
           "formationSignature": "line|64:archer,65:archer,81:archer,82:archer,98:archer,99:archer,115:archer,116:archer,125:archer,126:archer,137:archer,138:archer",
           "goal": {
-            "x": 85.705845,
-            "z": 85.607435
+            "x": 85.753229,
+            "z": 85.558808
           },
           "individual": true,
           "navigationSignature": "1xgvhgf.1t13tjn",
           "points": [],
-          "signature": "1xgvhgf.1t13tjn.6ivjqe.y3hdea"
+          "signature": "1xgvhgf.1t13tjn.16ucj2c.1uz61og"
         },
         "movement": "advance",
         "priority": "closest",
@@ -9372,11 +9382,11 @@
         },
         "cohesion": 100,
         "engagement": "charge",
-        "facing": -2.307782,
+        "facing": -2.307767,
         "formation": "wedge",
         "goal": {
-          "x": 74.392565,
-          "z": 85.705845
+          "x": 74.441192,
+          "z": 85.753229
         },
         "index": 2,
         "movement": "advance",
@@ -10244,7 +10254,7 @@
         "attackTimer": 0,
         "cooldown": 1.1,
         "damage": 45,
-        "facing": -2.347496,
+        "facing": -2.339009,
         "goal": {
           "x": 80,
           "z": 80
@@ -10274,8 +10284,8 @@
         "tactical": false,
         "team": 3,
         "travel": 12,
-        "x": 105.962619,
-        "z": 105.514837
+        "x": 107.380942,
+        "z": 106.455647
       },
       {
         "attackTimer": 0,
@@ -10910,10 +10920,10 @@
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 18,
-        "facing": -2.376593,
+        "facing": -2.37874,
         "goal": {
-          "x": 90.296162,
-          "z": 80.795836
+          "x": 90.356501,
+          "z": 80.759601
         },
         "hp": 145,
         "id": 64,
@@ -10923,14 +10933,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 90.296162,
-              "z": 80.795836
+              "x": 90.356501,
+              "z": 80.759601
             }
           ],
           "signature": "1xgvhgf.1t13tjn",
           "target": {
-            "x": 90.296162,
-            "z": 80.795836
+            "x": 90.356501,
+            "z": 80.759601
           }
         },
         "order": "advance",
@@ -10940,17 +10950,17 @@
         "tactical": false,
         "team": 3,
         "travel": 12,
-        "x": 121.681191,
-        "z": 113.488105
+        "x": 124.166951,
+        "z": 116.129981
       },
       {
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 18,
-        "facing": -2.364322,
+        "facing": -2.364043,
         "goal": {
-          "x": 88.984643,
-          "z": 82.170579
+          "x": 89.04128,
+          "z": 82.130803
         },
         "hp": 145,
         "id": 65,
@@ -10960,14 +10970,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 88.984643,
-              "z": 82.170579
+              "x": 89.04128,
+              "z": 82.130803
             }
           ],
           "signature": "1xgvhgf.1t13tjn",
           "target": {
-            "x": 88.984643,
-            "z": 82.170579
+            "x": 89.04128,
+            "z": 82.130803
           }
         },
         "order": "advance",
@@ -10977,8 +10987,8 @@
         "tactical": false,
         "team": 3,
         "travel": 12,
-        "x": 119.667309,
-        "z": 113.356072
+        "x": 119.581612,
+        "z": 113.154332
       },
       {
         "attackTimer": 0,
@@ -11472,10 +11482,10 @@
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 18,
-        "facing": -2.343149,
+        "facing": -2.338674,
         "goal": {
-          "x": 87.673124,
-          "z": 83.545321
+          "x": 87.72606,
+          "z": 83.502005
         },
         "hp": 145,
         "id": 81,
@@ -11485,14 +11495,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 87.673124,
-              "z": 83.545321
+              "x": 87.72606,
+              "z": 83.502005
             }
           ],
           "signature": "1xgvhgf.1t13tjn",
           "target": {
-            "x": 87.673124,
-            "z": 83.545321
+            "x": 87.72606,
+            "z": 83.502005
           }
         },
         "order": "advance",
@@ -11502,17 +11512,17 @@
         "tactical": false,
         "team": 3,
         "travel": 12,
-        "x": 117.797164,
-        "z": 112.893451
+        "x": 117.808223,
+        "z": 112.548085
       },
       {
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 18,
-        "facing": -2.339183,
+        "facing": -2.332914,
         "goal": {
-          "x": 86.361605,
-          "z": 84.920064
+          "x": 86.41084,
+          "z": 84.873207
         },
         "hp": 145,
         "id": 82,
@@ -11522,14 +11532,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 86.361605,
-              "z": 84.920064
+              "x": 86.41084,
+              "z": 84.873207
             }
           ],
           "signature": "1xgvhgf.1t13tjn",
           "target": {
-            "x": 86.361605,
-            "z": 84.920064
+            "x": 86.41084,
+            "z": 84.873207
           }
         },
         "order": "advance",
@@ -11539,8 +11549,8 @@
         "tactical": false,
         "team": 3,
         "travel": 12,
-        "x": 116.85227,
-        "z": 114.390624
+        "x": 116.869539,
+        "z": 113.945719
       },
       {
         "attackTimer": 0,
@@ -12051,10 +12061,10 @@
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 18,
-        "facing": -2.322089,
+        "facing": -2.345436,
         "goal": {
-          "x": 85.050085,
-          "z": 86.294807
+          "x": 85.095619,
+          "z": 86.244409
         },
         "hp": 145,
         "id": 98,
@@ -12064,14 +12074,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 85.050085,
-              "z": 86.294807
+              "x": 85.095619,
+              "z": 86.244409
             }
           ],
           "signature": "1xgvhgf.1t13tjn",
           "target": {
-            "x": 85.050085,
-            "z": 86.294807
+            "x": 85.095619,
+            "z": 86.244409
           }
         },
         "order": "advance",
@@ -12081,17 +12091,17 @@
         "tactical": false,
         "team": 3,
         "travel": 12,
-        "x": 117.089457,
-        "z": 116.220001
+        "x": 114.957238,
+        "z": 115.47032
       },
       {
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 18,
-        "facing": -2.329923,
+        "facing": -2.339853,
         "goal": {
-          "x": 83.738566,
-          "z": 87.66955
+          "x": 83.780399,
+          "z": 87.615612
         },
         "hp": 145,
         "id": 99,
@@ -12101,14 +12111,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 83.738566,
-              "z": 87.66955
+              "x": 83.780399,
+              "z": 87.615612
             }
           ],
           "signature": "1xgvhgf.1t13tjn",
           "target": {
-            "x": 83.738566,
-            "z": 87.66955
+            "x": 83.780399,
+            "z": 87.615612
           }
         },
         "order": "advance",
@@ -12118,8 +12128,8 @@
         "tactical": false,
         "team": 3,
         "travel": 12,
-        "x": 114.484052,
-        "z": 116.840596
+        "x": 113.939085,
+        "z": 116.804374
       },
       {
         "attackTimer": 0,
@@ -12680,10 +12690,10 @@
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 18,
-        "facing": -2.326159,
+        "facing": -2.330703,
         "goal": {
-          "x": 82.427047,
-          "z": 89.044292
+          "x": 82.465179,
+          "z": 88.986814
         },
         "hp": 145,
         "id": 115,
@@ -12693,14 +12703,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 82.427047,
-              "z": 89.044292
+              "x": 82.465179,
+              "z": 88.986814
             }
           ],
           "signature": "1xgvhgf.1t13tjn",
           "target": {
-            "x": 82.427047,
-            "z": 89.044292
+            "x": 82.465179,
+            "z": 88.986814
           }
         },
         "order": "advance",
@@ -12710,17 +12720,17 @@
         "tactical": false,
         "team": 3,
         "travel": 12,
-        "x": 113.536543,
-        "z": 118.338994
+        "x": 113.525695,
+        "z": 118.502827
       },
       {
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 18,
-        "facing": -2.326105,
+        "facing": -2.326648,
         "goal": {
-          "x": 81.115528,
-          "z": 90.419035
+          "x": 81.149958,
+          "z": 90.358016
         },
         "hp": 145,
         "id": 116,
@@ -12730,14 +12740,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 81.115528,
-              "z": 90.419035
+              "x": 81.149958,
+              "z": 90.358016
             }
           ],
           "signature": "1xgvhgf.1t13tjn",
           "target": {
-            "x": 81.115528,
-            "z": 90.419035
+            "x": 81.149958,
+            "z": 90.358016
           }
         },
         "order": "advance",
@@ -12747,8 +12757,8 @@
         "tactical": false,
         "team": 3,
         "travel": 12,
-        "x": 112.176063,
-        "z": 119.664464
+        "x": 112.321834,
+        "z": 119.740194
       },
       {
         "attackTimer": 0,
@@ -13050,10 +13060,10 @@
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 18,
-        "facing": -2.377461,
+        "facing": -2.38622,
         "goal": {
-          "x": 91.670905,
-          "z": 82.107355
+          "x": 91.727703,
+          "z": 82.074821
         },
         "hp": 145,
         "id": 125,
@@ -13063,14 +13073,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 91.670905,
-              "z": 82.107355
+              "x": 91.727703,
+              "z": 82.074821
             }
           ],
           "signature": "1xgvhgf.1t13tjn",
           "target": {
-            "x": 91.670905,
-            "z": 82.107355
+            "x": 91.727703,
+            "z": 82.074821
           }
         },
         "order": "advance",
@@ -13080,17 +13090,17 @@
         "tactical": false,
         "team": 3,
         "travel": 12,
-        "x": 122.839412,
-        "z": 114.630565
+        "x": 122.959168,
+        "z": 115.240453
       },
       {
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 18,
-        "facing": -2.371924,
+        "facing": -2.366153,
         "goal": {
-          "x": 90.359386,
-          "z": 83.482098
+          "x": 90.412483,
+          "z": 83.446023
         },
         "hp": 145,
         "id": 126,
@@ -13100,14 +13110,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 90.359386,
-              "z": 83.482098
+              "x": 90.412483,
+              "z": 83.446023
             }
           ],
           "signature": "1xgvhgf.1t13tjn",
           "target": {
-            "x": 90.359386,
-            "z": 83.482098
+            "x": 90.412483,
+            "z": 83.446023
           }
         },
         "order": "advance",
@@ -13117,8 +13127,8 @@
         "tactical": false,
         "team": 3,
         "travel": 12,
-        "x": 120.956799,
-        "z": 115.05756
+        "x": 120.761722,
+        "z": 114.405822
       },
       {
         "attackTimer": 0,
@@ -13494,10 +13504,10 @@
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 18,
-        "facing": -2.388773,
+        "facing": -2.389267,
         "goal": {
-          "x": 89.047866,
-          "z": 84.85684
+          "x": 89.097262,
+          "z": 84.817225
         },
         "hp": 145,
         "id": 137,
@@ -13507,14 +13517,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 89.047866,
-              "z": 84.85684
+              "x": 89.097262,
+              "z": 84.817225
             }
           ],
           "signature": "1xgvhgf.1t13tjn",
           "target": {
-            "x": 89.047866,
-            "z": 84.85684
+            "x": 89.097262,
+            "z": 84.817225
           }
         },
         "order": "advance",
@@ -13524,17 +13534,17 @@
         "tactical": false,
         "team": 3,
         "travel": 12,
-        "x": 149.995984,
-        "z": 149.911355
+        "x": 150.009921,
+        "z": 149.898301
       },
       {
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 18,
-        "facing": -2.363195,
+        "facing": -2.363677,
         "goal": {
-          "x": 87.736347,
-          "z": 86.231583
+          "x": 87.782042,
+          "z": 86.188428
         },
         "hp": 145,
         "id": 138,
@@ -13544,14 +13554,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 87.736347,
-              "z": 86.231583
+              "x": 87.782042,
+              "z": 86.188428
             }
           ],
           "signature": "1xgvhgf.1t13tjn",
           "target": {
-            "x": 87.736347,
-            "z": 86.231583
+            "x": 87.782042,
+            "z": 86.188428
           }
         },
         "order": "advance",
@@ -13561,8 +13571,8 @@
         "tactical": false,
         "team": 3,
         "travel": 12,
-        "x": 152.113883,
-        "z": 151.516877
+        "x": 152.127148,
+        "z": 151.503799
       }
     ],
     "winner": null

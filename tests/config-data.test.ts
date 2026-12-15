@@ -60,14 +60,13 @@ const VIEW_UI_ID_ALLOWLIST: Record<string, Record<string, { count: number; reaso
   },
   'src/ui/game-menu.ts': {
     gate: allowed(3, 'Frozen controls and help text describe gate interaction.'),
-    hero: allowed(5, 'Frozen controls and help text describe hero selection.'),
+    hero: allowed(4, 'Frozen controls and help text describe hero selection.'),
     barracks: allowed(2, 'Frozen help text names the Barracks structure.'),
     forest: allowed(1, 'Frozen help text names the Forest structure.'),
     quarry: allowed(1, 'Frozen help text names the Quarry structure.'),
   },
   'src/ui/hero-panels.ts': {
     hero: allowed(9, 'Panel headings and static labels describe hero equipment and progression.'),
-    bow: allowed(1, 'Frozen combat-style label.'),
     armor: allowed(1, 'Equipment slot name from the item catalog.'),
     boots: allowed(1, 'Equipment slot name from the item catalog.'),
   },
@@ -78,7 +77,7 @@ const VIEW_UI_ID_ALLOWLIST: Record<string, Record<string, { count: number; reaso
   },
   'src/ui/structure-display.ts': { gate: allowed(1, 'Names the gate site control in a Structure panel.') },
   'src/ui/territory-panels.ts': {
-    gate: allowed(18, 'Gate panel headings, DOM ids and site actions are UI modes, not unit-kind checks.'),
+    gate: allowed(22, 'Gate panel headings, DOM ids and site actions are UI modes, not unit-kind checks.'),
     hero: allowed(3, 'Frozen panel copy names the hero as an eligible garrison unit.'),
     barracks: allowed(1, 'Frozen panel copy names the Barracks structure.'),
   },

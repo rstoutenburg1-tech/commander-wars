@@ -225,7 +225,7 @@ export class Input {
     if (gate?.tower && this.garrisonAt(gate.site)) return;
     if (point) this.orderSelection('move', point);
   }
-  /** Station selected archers, musketeers or the hero on a gate tower, sending far ones toward it. */
+  /** Station selected archers or musketeers on a gate tower, sending far ones toward it. */
   private garrisonAt(site: number) {
     const units = this.w.units.filter(u => this.selected.has(u.id) && u.team === this.team && u.hp > 0 && canGarrison(u) && u.garrison === undefined);
     if (!units.length) return false;

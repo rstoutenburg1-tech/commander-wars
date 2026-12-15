@@ -170,13 +170,13 @@ hud: {
                      cooldown?: { remaining, total }, tooltip: { title, body? }, needsPoint?, clientOnly? } ] },
   selection: { title, unit?: { id, kind, name, hp, maxHp, mana?, maxMana?, level? },
                counts?: [ { kind, name, count } ], regiments?: [ { index, name, size, cohesion } ],
-               structure?: { id, structure, name, level }, gate?: { site, name, open, tower, hp, maxHp } },
+               structure?: { id, structure, name, level }, gate?: { site, name, mode: "auto"|"locked"|"heldOpen", open, tower, hp, maxHp } },
   resources: { income: { gold, wood, ore } },
   result: "ongoing" | "victory" | "defeat" }
 ```
 
 - Slot text is the browser's own: `label`, `detail` (the cost or state line, e.g. `180g / 40w / 30o`), `reason` (why it cannot run) and `tooltip.body` come from the same Balance-backed functions as the browser command card. `enabled` is false exactly when `reason` is set. The tooltip the browser shows is title + hotkey + `detail` + `tooltip.body` + `reason`.
-- `id` is stable (`move`, `formation:wall`, `ability:rally`, `troop:footman`, `upgradeKeep`, `upgradeStructure:<id>`, `gate:toggle:<site>`, `support:resupply` ...). `engagement` and `priority` cycle on each use, so their id has no value. `icon` is `ability:<id>`, `troop:<kind>` or `command:<type>`. `cooldown` is present for abilities and support operations (seconds, whole numbers).
+- `id` is stable (`move`, `formation:wall`, `ability:rally`, `troop:footman`, `upgradeKeep`, `upgradeStructure:<id>`, `gate:lock:<site>`, `gate:holdOpen:<site>`, `gate:auto:<site>`, `support:resupply` ...). `engagement` and `priority` cycle on each use, so their id has no value. `icon` is `ability:<id>`, `troop:<kind>` or `command:<type>`. `cooldown` is present for abilities and support operations (seconds, whole numbers).
 - `needsPoint` slots (move, attack-move) need `point` in the `card` message (and optionally `target`, an enemy unit id, for attack-move). `clientOnly` slots open a window in the client (hero menu, production panel); `card` does nothing for them.
 - Costs are not a separate field: they are in `detail`. Troop slots are never disabled for price (adding to a wave charges nothing); they are disabled only by `Requires Barracks N` or a full wave.
 - **Resources** are not in `hud`: gold, wood, ore, xp, mana and level are `world.players[seat]` in every snapshot. Only the per-second `income` needs the rules, so it is in `hud.resources`.
@@ -208,7 +208,7 @@ The Map is **never sent over the wire**. `settings.map` is a name (`"default"`);
 | `regiments` | `Regiment[]` |
 | `movementGroups` | `MovementGroup[]` (`points` is always `[]` on the wire) |
 | `structures` | `Structure[]` |
-| `gates` | `Gate[]` |
+| `gates` | `Gate[]`: `{ id, site, owner, mode, open, tower, towerRemaining, garrison }` where `mode` is `auto`, `locked` or `heldOpen`. The `gate` action takes `lock`, `holdOpen`, `auto`, `repair` or `tower` and a `site` (`toggle` was removed in #130; protocol version stays 1) |
 | `territories` | `Territory[]` |
 | `settings` | `MatchSettings` |
 

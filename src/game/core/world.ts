@@ -41,7 +41,7 @@ export function createWorld(settings?: MatchSettings): World {
     spawn(w, team, 'base', { x: base.x, z: base.z });
     createStructures(w, team);
     const gateSite = mapGate(map, team), gate = spawn(w, team, 'gate', gatePosition(team, map)); gate.facing = gateSite.facingDegrees * Math.PI / 180;
-    w.gates.push({ id: gate.id, site: team, owner: team, open: slot.controller === 'human', tower: false, towerRemaining: 0, garrison: [] });
+    w.gates.push({ id: gate.id, site: team, owner: team, mode: 'auto', open: false, tower: false, towerRemaining: 0, garrison: [] });
     spawn(w, team, 'hero', { ...territory.heroSpawn });
     for (let i = 0; i < balance.rules.startingFootmen; i++) {
       spawn(w, team, 'footman', { ...territory.startingTroops[i] });

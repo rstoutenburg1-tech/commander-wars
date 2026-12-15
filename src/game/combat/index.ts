@@ -6,4 +6,5 @@ export * from './target-priorities';
 export * from './projectiles';
 export * from './melee';
 export * from './slots';
-export { narrowSlots } from './march';
+export { narrowSlots, pathLengths } from './march';
+export { CorridorProfile, CORRIDOR_EDGE_MARGIN, corridorPitch } from './corridor';

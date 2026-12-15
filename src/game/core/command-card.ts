@@ -19,7 +19,7 @@ export type Command =
   | { type: 'escort' } | { type: 'engagement'; value: Engagement } | { type: 'priority'; value: Priority } | { type: 'rejoin' }
   | { type: 'ability'; ability: Ability } | { type: 'panel'; panel: PanelId }
   | { type: 'upgradeStructure'; id: number } | { type: 'upgradeKeep' } | { type: 'troop'; kind: string } | { type: 'support'; support: Support }
-  | { type: 'gate'; action: 'toggle' | 'repair' | 'tower'; site: number }
+  | { type: 'gate'; action: 'lock' | 'holdOpen' | 'auto' | 'repair' | 'tower'; site: number }
   | { type: 'territoryRegiment'; site: number; index: number };
 
 export interface CommandSlot {
@@ -177,9 +177,11 @@ export function commandCard(w: World, team: number, ctx: CardContext): CommandSl
     if (!g) return [];
     const standing = w.units.some(u => u.id === g.id && u.hp > 0);
     return [
-      slot('q', { type: 'gate', action: 'toggle', site }, g.open ? 'Close gate' : 'Open gate', { detail: `${w.balance.gates.toggleGold} gold`, reason: !standing ? 'Gate is breached' : p.gold < w.balance.gates.toggleGold ? `Needs ${w.balance.gates.toggleGold} gold` : undefined, description: 'Closed gates stop all ground troops and attacks across the approach.' }),
-      slot('w', { type: 'gate', action: 'repair', site }, 'Rebuild gate', { detail: priceText(w.balance.gates.repair), reason: standing ? 'Gate is standing' : !afford(p, w.balance.gates.repair) ? 'Not enough resources' : undefined, description: 'Rebuild a breached gate to seal the approach again.' }),
-      slot('e', { type: 'gate', action: 'tower', site }, 'Build tower', { detail: priceText(w.balance.gates.tower), reason: towerReason(w, site, team) ?? undefined, description: `${w.balance.gates.capacity} slots for archers, musketeers or the hero: +${w.balance.gates.rangeBonus} range, +${Math.round(w.balance.gates.damageBonus * 100)}% ranged damage and ${Math.round(w.balance.gates.mitigation * 100)}% protection. Takes ${w.balance.gates.towerTime}s.` }),
+      slot('q', { type: 'gate', action: 'lock', site }, 'Lock', { detail: g.mode === 'locked' ? 'Active' : 'Free', reason: !standing ? 'Gate is breached' : g.mode === 'locked' ? 'Already locked' : undefined, description: 'Shut for everyone, your own troops too. Enemies and friends both stay out.' }),
+      slot('w', { type: 'gate', action: 'holdOpen', site }, 'Hold open', { detail: g.mode === 'heldOpen' ? 'Active' : 'Free', reason: !standing ? 'Gate is breached' : g.mode === 'heldOpen' ? 'Already held open' : undefined, description: 'Stays open for anyone, enemies included.' }),
+      slot('e', { type: 'gate', action: 'auto', site }, 'Auto', { detail: g.mode === 'auto' ? 'Active' : 'Free', reason: !standing ? 'Gate is breached' : g.mode === 'auto' ? 'Already on auto' : undefined, description: 'Opens for your troops, hero and allies as they come to it, and shuts when the way is clear of them.' }),
+      slot('a', { type: 'gate', action: 'repair', site }, 'Rebuild gate', { detail: priceText(w.balance.gates.repair), reason: standing ? 'Gate is standing' : !afford(p, w.balance.gates.repair) ? 'Not enough resources' : undefined, description: 'Rebuild a breached gate to seal the approach again.' }),
+      slot('s', { type: 'gate', action: 'tower', site }, 'Build tower', { detail: priceText(w.balance.gates.tower), reason: towerReason(w, site, team) ?? undefined, description: `${w.balance.gates.capacity} slots for archers or musketeers: +${w.balance.gates.rangeBonus} range, +${Math.round(w.balance.gates.damageBonus * 100)}% ranged damage and ${Math.round(w.balance.gates.mitigation * 100)}% protection. Takes ${w.balance.gates.towerTime}s.` }),
       slot('v', { type: 'panel', panel: 'gate' }, 'Garrison', { detail: 'Tower slots', description: "Station or dismount units on this gate's tower. Right-clicking the gate with ranged troops also stations them." }),
     ];
   }

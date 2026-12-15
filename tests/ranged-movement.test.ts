@@ -98,13 +98,13 @@ test('a large movement tick stops a ranged soldier at reach rather than walking 
   stepCombat(w, .05); stepCombat(w, .5); assert.ok(enemy.hp < enemy.maxHp);
 });
 
-test('a hero using a bow also stops at firing reach without changing melee combat behavior', () => {
+test('a hero set to the old ranged style still closes to melee reach: it has no bow', () => {
   const w = setup(), hero = spawn(w, 0, 'hero', { x: 0, z: 0 }), enemy = spawn(w, 1, 'footman', { x: 0, z: 25 });
   w.players[0].combatStyle = 'ranged'; Object.assign(enemy, { hp: 1e6, maxHp: 1e6, speed: 0, attackTimer: 1000 });
   command(w, new Set([hero.id]), 'attack', enemy, enemy.id);
-  for (let i = 0; i < 200; i++) { stepCombat(w, .05); assert.ok(distance(hero, enemy) - w.balance.stats[enemy.kind].radius >= hero.range - 1e-6); }
-  assert.ok(enemy.hp < enemy.maxHp);
-  const stopped = hero.z; w.players[0].combatStyle = 'melee'; stepCombat(w, .05); assert.ok(hero.z > stopped);
+  let closest = Infinity;
+  for (let i = 0; i < 200; i++) { stepCombat(w, .05); closest = Math.min(closest, distance(hero, enemy)); assert.equal(w.projectileHits.length, 0); }
+  assert.ok(closest < 3, `closed to ${closest.toFixed(1)} m`); assert.ok(enemy.hp < enemy.maxHp);
 });
 
 test('plain move interrupts ranged combat and reaches the clicked ground point', () => {
@@ -132,5 +132,5 @@ test('an allied closed gate blocks ranged attacks until the owner opens it', () 
   commandRegiment(w, 0, 0, 'attack', enemy, enemy.id);
   for (let i = 0; i < 20; i++) stepCombat(w, .05);
   assert.equal(enemy.hp, hp); assert.ok(gateSide(0, ranged, MAPS.default) > 0);
-  w.gates[0].open = true; stepCombat(w, .05); stepCombat(w, .3); assert.ok(enemy.hp < hp);
+  w.gates[0].mode = 'heldOpen'; w.gates[0].open = true; stepCombat(w, .05); stepCombat(w, .3); assert.ok(enemy.hp < hp);
 });

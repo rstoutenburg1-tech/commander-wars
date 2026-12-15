@@ -73,7 +73,7 @@ function makeWorld(multiplayer: boolean) {
     // Keep the approach clear so the replay can exercise the keep and captured
     // territory systems instead of spending its full duration breaching a gate.
     const enemyGate = world.gates.find(gate => gate.site === targetSite)!;
-    enemyGate.open = true;
+    enemyGate.mode = 'heldOpen'; enemyGate.open = true;
   }
 
   return { world, humanSeats, targets, duelTargets };
@@ -109,8 +109,8 @@ function makeScript(world: World, seats: number[], targets: Map<number, number>,
 
     // The human gate opens again after a paid close; tower completion and a
     // generated archer make this a real garrison/dismount action sequence.
-    add(0, seat, { type: 'gate', site: ownSite, action: 'toggle' });
-    add(1, seat, { type: 'gate', site: ownSite, action: 'toggle' });
+    add(0, seat, { type: 'gate', site: ownSite, action: 'lock' });
+    add(1, seat, { type: 'gate', site: ownSite, action: 'auto' });
     add(2, seat, { type: 'gate', site: ownSite, action: 'tower' });
 
     for (const structure of ['forest', 'quarry', 'crafting', 'barracks'] as const) {

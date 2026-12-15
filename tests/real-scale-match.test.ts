@@ -31,7 +31,7 @@ function sendArmy(world: World, seat: number, enemySeat: number) {
   // fords, the Gate (which the AI shuts when attacked) and the capture still run through the real rules.
   keep.hp = 300;
   const gate = world.gates.find(entry => entry.site === enemySeat)!;
-  gate.open = true;
+  gate.mode = 'heldOpen'; gate.open = true;
   world.units.find(unit => unit.id === gate.id)!.hp = 300;
   const army = Array.from({ length: 12 }, (_, index) => spawn(world, seat, index < 8 ? 'knight' : 'footman', world.map.territories[seat].productionSpawns[index % world.map.territories[seat].productionSpawns.length]));
   for (const unit of army) unit.maxHp = unit.hp = 1_000_000;

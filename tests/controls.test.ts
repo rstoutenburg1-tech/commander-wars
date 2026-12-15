@@ -134,10 +134,11 @@ test('home Structures, captured Territories and gates expose their actions', () 
   assert.equal(cardKind(w, 0, { ids: new Set([keep.id]) }), 'keep');
   assert.equal(commandCard(w, 0, { ids: new Set([keep.id]) })[0].label, 'Upgrade Keep');
   const gate = commandCard(w, 0, { ids: new Set(), gateSite: 0 });
-  assert.deepEqual(gate.map(s => s.key), ['q', 'w', 'e', 'v']);
-  assert.deepEqual(gate[3].command, { type: 'panel', panel: 'gate' });
-  assert.equal(gate[1].reason, 'Gate is standing');
-  p.gold = 0; assert.match(commandCard(w, 0, { ids: new Set(), gateSite: 0 })[0].reason!, /gold/);
+  assert.deepEqual(gate.map(s => s.key), ['q', 'w', 'e', 'a', 's', 'v']);
+  assert.deepEqual(gate[5].command, { type: 'panel', panel: 'gate' });
+  assert.equal(gate[3].reason, 'Gate is standing');
+  assert.equal(gate[0].reason, undefined); assert.equal(gate[2].reason, 'Already on auto');
+  p.gold = 0; assert.equal(commandCard(w, 0, { ids: new Set(), gateSite: 0 })[0].reason, undefined, 'gate modes cost nothing');
   // Enemy structures never produce a card.
   const enemyKeep = w.units.find(u => u.team === 1 && u.kind === 'base')!;
   assert.equal(cardKind(w, 0, { ids: new Set([enemyKeep.id]) }), 'none');

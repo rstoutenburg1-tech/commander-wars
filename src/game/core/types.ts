@@ -58,6 +58,8 @@ export interface World {
   structures: Structure[]; gates: Gate[]; territories: Territory[];
 }
 export interface Structure extends Point { id: number; team: number; site: number; siteIndex: number; structure: StructureId; level: number; construction?: ConstructionJob; spawnTimer?: number }
-export interface Gate { id: number; site: number; owner: number; open: boolean; tower: boolean; towerRemaining: number; garrison: number[] }
+/** `auto` opens for friendly troops, `locked` is shut for everyone, `heldOpen` stays open (#130). */
+export type GateMode = 'auto' | 'locked' | 'heldOpen';
+export interface Gate { id: number; site: number; owner: number; mode: GateMode; open: boolean; tower: boolean; towerRemaining: number; garrison: number[] }
 export type TerritoryKind = 'home' | 'captured';
 export interface Territory { site: number; owner: number | null; kind: TerritoryKind; regiment: number }
