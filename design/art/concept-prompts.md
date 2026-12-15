@@ -749,3 +749,128 @@ One timber keep at its first level, the stage below the stone tower in the refer
 Sky-blue cloth (#3FA9F5) with a bone-white trim band, plain with no emblem, is the only saturated colour; roofs, walls, doors and timber are never blue. Everything is muted and low in saturation: ash-grey stone, weathered grey-brown timber, dark slate, dull iron. Gritty and worn but sound and orderly: mud splashed up the lower part, soot stains, paler replacement timbers, moss on the shaded side. Painted over realistic materials, true-to-life scale and proportions. Not cartoon, not toy-like, not a diorama on a raised base, not fairy-tale, no saturated fantasy colours. No people, no scale figure, no animals, no trees, no flames, no smoke, no text, no labels, no numbers, no arrows, no captions, no watermark, no logos, and nothing else in the image.
 ```
 
+## 57. Icon sheet A commands (square, 1:1)
+
+```
+Generate an image: one square 1:1 sheet holding a strict grid of 4 columns by 4 rows of equal square cells, separated by a clear gap of plain near-black, for a set of painted command icons for a grounded late-medieval war game. Each cell holds exactly one icon: one bold object, a painted miniature lit from the upper left and seen straight on, on a desaturated near-black vignette background (#16181B) that fills the whole cell. The object has a bold readable silhouette that still reads at 48 pixels and fills about 65 percent of the cell, centred, with safe padding. One consistent painting style in every cell. Muted palette only: ash stone, dull iron, weathered timber, bone-white (#E8E2D4), with one single brass (#C9A24A) or steel highlight per icon and no other saturated colour. No frame, no border, no bevel, no text, no letters, no numbers, no captions, no watermark. Bold arrows are allowed where described.
+
+The sixteen icons in order, left to right, top to bottom:
+1. Move: an iron-shod boot print with a bold bone-white arrow pointing up and to the right.
+2. Stop: a raised steel gauntlet with an open palm facing the viewer.
+3. Hold position: a heavy round shield with a brass boss planted upright in the ground.
+4. Attack-move: one longsword angled forward with a bold bone-white arrow pointing the same way behind it.
+5. Formation: a three by three block of nine small round shields seen from above in neat ranks.
+6. Retreat: a bold bone-white U-turn arrow curling backwards, with a dropped spear beneath it.
+7. Escort the hero: a regal steel helm with a brass crown rim between two upright spears.
+8. Engagement stance: a steel gauntlet gripping a sword hilt, the blade half drawn from a leather scabbard.
+9. Target priority: a round archery target with a single arrow stuck in the centre, brass rings.
+10. Rejoin: three bone-white arrows converging inward on to a small war banner on a pole.
+11. Ability: a four-pointed brass star with a white glowing core.
+12. Panel: a closed leather-bound book with a brass clasp.
+13. Upgrade structure: a smith's hammer with a bold bone-white upward arrow above it.
+14. Upgrade keep: a small stone keep tower with a bold bone-white upward arrow above it.
+15. Troop: an iron kettle helmet crossed with a pike.
+16. Support: a wooden supply cart loaded with sacks and a barrel.
+```
+
+## 58. Icon sheet B card buttons (square, 1:1)
+
+```
+Generate an image: one square 1:1 sheet holding a strict grid of 4 columns by 4 rows of equal square cells, separated by a clear gap of plain near-black, for a set of painted icons for a grounded late-medieval war game. Each cell holds exactly one icon: one bold object, a painted miniature lit from the upper left and seen straight on, on a desaturated near-black vignette background (#16181B) that fills the whole cell. The object has a bold readable silhouette that still reads at 48 pixels and fills about 65 percent of the cell, centred, with safe padding. One consistent painting style in every cell. Muted palette only: ash stone, dull iron, weathered timber, bone-white (#E8E2D4), with one single brass (#C9A24A) or steel highlight per icon and no other saturated colour. No frame, no border, no bevel, no text, no letters, no numbers, no captions, no watermark. Bold arrows are allowed where described.
+
+The sixteen icons in order, left to right, top to bottom:
+1. Open the gate: a raised iron portcullis in a stone arch.
+2. Territory regiment: a war banner on a pole planted on a small hill of earth.
+3. Battle line: five small round shields side by side in one straight horizontal row, seen from the front.
+4. Shield wall: a tight double rank of tall overlapping shields with spear tips poking up behind them.
+5. Cavalry wedge: a V-shaped triangle of lance points and helmets, the apex pointing up.
+6. Hero panel: a steel crown resting on a longsword laid across it.
+7. Production panel: a canvas army tent with a small pennon on top.
+8. Workshop panel: an iron anvil with a hammer lying on it.
+9. Gate panel: a closed double timber gate with iron straps and a heavy bar across it.
+10. Territory panel: a rolled parchment map with a brass flag pin stuck in it.
+11. Upgrade keep: a keep tower with a bold bone-white upward arrow, and a new tier of battlements being added to its top.
+12. Upgrade structure: a stack of cut stone blocks with a bold bone-white upward arrow above it.
+13. Resupply: a leather quiver of arrows beside a sack of grain and a loaf of bread.
+14. Siege: a timber trebuchet.
+15. Neutral fallback: a plain faceted steel diamond with a brass rim.
+16. Leave this cell completely empty, plain near-black.
+```
+
+## 59. Icon sheet C abilities and troops (square, 1:1)
+
+```
+Generate an image: one square 1:1 sheet holding a strict grid of 4 columns by 4 rows of equal square cells, separated by a clear gap of plain near-black, for a set of painted icons for a grounded late-medieval war game. Each cell holds exactly one icon: one bold object, a painted miniature lit from the upper left and seen straight on, on a desaturated near-black vignette background (#16181B) that fills the whole cell. The object has a bold readable silhouette that still reads at 48 pixels and fills about 65 percent of the cell, centred, with safe padding. One consistent painting style in every cell. Muted palette only: ash stone, dull iron, weathered timber, bone-white (#E8E2D4), with one single brass (#C9A24A) or steel highlight per icon and no other saturated colour. No frame, no border, no bevel, no text, no letters, no numbers, no captions, no watermark. The icons for active abilities (1, 4, 6, 7, 9, 10) carry a soft white glowing core; the others carry none.
+
+The sixteen icons in order, left to right, top to bottom:
+1. Rally: a tattered war banner on a pole streaming forward in wind, brass finial.
+2. Discipline: a closed iron helmet with a brass buckled chin strap.
+3. Command aura: a steel helm crowned by a brass laurel wreath with fine rays spreading outward.
+4. Sweeping strike: a longsword with a wide curved bone-white slash arc sweeping around it.
+5. Martial training: a longsword resting on a whetstone with a few small sparks.
+6. War cry: a curved brass war horn with three bone-white chevron shock waves leaving its bell.
+7. Second wind: a bone-white wind swirl curling around a small green herb sprig.
+8. Resilience: a riveted iron breastplate with a brass rim.
+9. Stand fast: a large kite shield planted in the ground with a glowing steel edge.
+10. Commander's resolve: a radiant white starburst behind a crossed sword and steel crown.
+11. Footman: a short sword and a round shield.
+12. Archer: a longbow with one nocked arrow.
+13. Musketeer: a long matchlock musket with a smouldering match cord.
+14. Knight: a steel great helm with a short plume and a couched lance behind it.
+15. Leave this cell completely empty, plain near-black.
+16. Leave this cell completely empty, plain near-black.
+```
+
+## 60. Icon sheet D structures (square, 1:1)
+
+```
+Generate an image: one square 1:1 sheet holding a strict grid of 3 columns by 2 rows of equal square cells, separated by a clear gap of plain near-black, for a set of painted structure emblems for a grounded late-medieval war game. Each cell holds exactly one emblem: one small building or site in three-quarter view from slightly above, a painted miniature lit from the upper left, on a desaturated near-black vignette background (#16181B) that fills the whole cell. A bold readable silhouette that still reads at 48 pixels, filling about 70 percent of the cell, centred, with safe padding. One consistent painting style in every cell. Muted palette only: ash stone, weathered grey-brown timber, dull iron, bone-white (#E8E2D4), with one single brass (#C9A24A) highlight and no other saturated colour. No banners or flags, no people, no frame, no border, no text, no letters, no numbers, no captions, no watermark.
+
+The six cells in order, left to right, top to bottom:
+1. Barracks: a long timber hall with a steep shingle roof and a weapon rack at its door.
+2. Workshop: a timber smithy with a stone chimney, an anvil and a grindstone in front.
+3. Gold mine: a dark rock outcrop with a timber-braced tunnel mouth, a windlass and a few ore baskets, a small glint of brass.
+4. Lumber camp: a plank shelter with a pile of rough logs and a chopping block with an axe.
+5. Quarry: a stepped block of pale grey rock with a sledge, iron levers and rough-cut blocks.
+6. Leave this cell completely empty, plain near-black.
+```
+
+## 61. Icon sheet E resources (square, 1:1)
+
+```
+Generate an image: one square 1:1 sheet holding a strict grid of 4 columns by 2 rows of equal square cells, for a set of simple, clean painted resource icons for a grounded late-medieval war game, each on a perfectly flat solid pure magenta background (#FF00FF) with no gradient, no shadow on the background and no vignette. Each cell holds exactly one object, painted, lit from the upper left, with a bold clear silhouette that reads at 32 pixels, filling about 70 percent of the cell, centred, with a thin dark outline around the object so its edge is crisp against the magenta. Muted palette; the object itself never uses magenta or pink. No frame, no border, no text, no letters, no numbers, no captions, no watermark.
+
+The eight cells in order, left to right, top to bottom:
+1. Gold: a stack of three thick brass-gold coins (#C9A24A), plain with no marking.
+2. Wood: two short rough logs with pale cut ends, bundled.
+3. Ore: a lump of dark grey rock with a few steel-blue metallic veins.
+4. Experience: a single bone-white open-ended scroll with a brass seal.
+5. Mana: a small round glass flask holding a glowing blue liquid (#5A78D6).
+6. Income: a small brass-bound coin purse with one coin falling into it.
+7. Clock: a round brass-framed pocket hourglass, simple, with bone-white sand.
+8. Leave this cell completely empty, plain magenta.
+```
+
+## 62. Portrait sheet A hero footman archer musketeer (square, 1:1)
+
+```
+Generate an image: one square 1:1 sheet of a strict grid of 2 columns by 2 rows of equal square cells, separated by a clear gap of plain near-black, holding four painted head-and-shoulders character portraits for a grounded late-medieval war game. Reference image 1 is the Hero, reference image 2 the Footman, reference image 3 the Musketeer; paint each portrait to match its reference's armour, helmet and face exactly. Each portrait is a bust, the head and shoulders, three-quarter view facing slightly left, lit from the upper left, painted in a realistic painterly style, on a dark desaturated near-black vignette background (#16181B) that fills the whole cell. The face is clearly visible, the figure fills the cell with safe padding. Muted palette: steel, iron, leather, bone-white (#E8E2D4), one brass highlight. Any cloth (cape, sash, surcoat) is painted flat plain mid-grey (#808080) with a bone-white trim, with no emblem, no heraldic beast and no team colour. No frame, no border, no text, no letters, no numbers, no captions, no watermark.
+
+The four portraits in order, left to right, top to bottom:
+1. Hero: the same bearded commander in the same regal crenellated helm and fur-trimmed pauldrons as reference image 1.
+2. Footman: the same infantryman and helmet as reference image 2, with a plain round shield edge visible at one shoulder.
+3. Archer: a lean archer in a kettle hat and a padded jack, a longbow stave rising behind one shoulder and a leather quiver of arrows over the other shoulder, in the same style and armour materials as the Footman.
+4. Musketeer: the same gunner and hat as reference image 3, with the long musket barrel rising behind one shoulder.
+```
+
+## 63. Portrait sheet B knight golem keep gate (square, 1:1)
+
+```
+Generate an image: one square 1:1 sheet of a strict grid of 2 columns by 2 rows of equal square cells, separated by a clear gap of plain near-black, holding four painted portraits for a grounded late-medieval war game. Reference image 1 is the Knight and reference image 2 the Iron Golem; paint those two to match their references' armour and design exactly. Each portrait is lit from the upper left, painted in a realistic painterly style, on a dark desaturated near-black vignette background (#16181B) that fills the whole cell, the subject filling the cell with safe padding. Muted palette: steel, iron, stone, timber, bone-white (#E8E2D4), one brass highlight. Any cloth is painted flat plain mid-grey (#808080) with a bone-white trim, with no emblem, no heraldic beast and no team colour. Reference image 3 shows the style of the timber keep. No frame, no border, no text, no letters, no numbers, no captions, no watermark.
+
+The four portraits in order, left to right, top to bottom:
+1. Knight: a head-and-shoulders bust, three-quarter view facing slightly left, of the armoured knight as reference image 1.
+2. Iron Golem: a head-and-shoulders bust, three-quarter view, of the huge iron golem as reference image 2, with only a faint dull orange glow in the seams between its plates.
+3. Keep: the whole building, a fortified stone tower keep of weathered ash-grey stone with four round corner turrets and a timber gallery, a heavy iron-banded door, in three-quarter view, with plain grey cloth banners.
+4. Gate: the whole building, a stone gatehouse with a raised iron portcullis between two round towers, a timber drawbridge door, in three-quarter view.
+```
