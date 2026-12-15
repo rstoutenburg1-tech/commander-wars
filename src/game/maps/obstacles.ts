@@ -5,9 +5,23 @@ import { gateOpeningHalf } from './gate-walls';
 import type { MapDefinition } from './maps';
 
 /** One solid object of the level, in metres on the ground (Map coordinates). */
-export type Obstacle =
+export type Obstacle = ObstacleShape & ObstacleTier;
+type ObstacleShape =
   | { id: string; shape: 'circle'; x: number; z: number; r: number }
   | { id: string; shape: 'box'; x: number; z: number; hx: number; hz: number; yaw?: number };
+/**
+ * Optional Keep Tier gate (#139). `territory` is the Map's Territory index (the `site` number: `Territory.site` in the
+ * World, `gate.site`, `map.territories[i].site`; on the default Map 0 to 3, one per seat). `minTier` (1, 2 or 3): the
+ * obstacle is solid only while the Keep Tier of that Territory's current owner is at least this. Absent `minTier`
+ * means always solid; `minTier` needs `territory`.
+ */
+export interface ObstacleTier { territory?: number; minTier?: number }
+/** The highest Keep Tier an obstacle can wait for. */
+export const MAX_OBSTACLE_MIN_TIER = 3;
+/** Whether an obstacle is solid when `tierOf(territory)` is the Keep Tier of that Territory's owner (see territoryKeepTier). */
+export function obstacleActive(obstacle: ObstacleTier, tierOf: (territory: number) => number): boolean {
+  return obstacle.minTier === undefined || obstacle.territory === undefined || tierOf(obstacle.territory) >= obstacle.minTier;
+}
 /** `<name>.obstacles.json`: written by the Unreal level build, read by the server and `pnpm map:export`. */
 export interface ObstacleFile { version: 1; map: string; obstacles: Obstacle[] }
 export const OBSTACLE_FILE_VERSION = 1;
@@ -45,13 +59,23 @@ export function parseObstacleFile(value: unknown, mapName: string): { file?: Obs
     if (seen.has(id)) { bad(`Duplicate obstacle id ${id}`, id); return; }
     seen.add(id);
     if (!finite(item.x) || !finite(item.z)) { bad(`Obstacle ${id} needs finite x and z`, id); return; }
+    const gate: ObstacleTier = {};
+    if (item.territory !== undefined) {
+      if (!Number.isInteger(item.territory) || (item.territory as number) < 0) { bad(`Obstacle ${id} has a territory that is not a whole number from 0`, id); return; }
+      gate.territory = item.territory as number;
+    }
+    if (item.minTier !== undefined) {
+      if (!Number.isInteger(item.minTier) || (item.minTier as number) < 1 || (item.minTier as number) > MAX_OBSTACLE_MIN_TIER) { bad(`Obstacle ${id} needs a minTier of 1, 2 or 3`, id); return; }
+      if (gate.territory === undefined) { bad(`Obstacle ${id} has a minTier but no territory`, id); return; }
+      gate.minTier = item.minTier as number;
+    }
     if (item.shape === 'circle') {
       if (!finite(item.r) || item.r <= 0) { bad(`Obstacle ${id} needs a radius r above 0`, id); return; }
-      obstacles.push({ id, shape: 'circle', x: item.x, z: item.z, r: item.r });
+      obstacles.push({ id, shape: 'circle', x: item.x, z: item.z, r: item.r, ...gate });
     } else if (item.shape === 'box') {
       if (!finite(item.hx) || !finite(item.hz) || item.hx <= 0 || item.hz <= 0) { bad(`Obstacle ${id} needs half extents hx and hz above 0`, id); return; }
       if (item.yaw !== undefined && !finite(item.yaw)) { bad(`Obstacle ${id} has a yaw that is not a number`, id); return; }
-      obstacles.push({ id, shape: 'box', x: item.x, z: item.z, hx: item.hx, hz: item.hz, yaw: (item.yaw as number | undefined) ?? 0 });
+      obstacles.push({ id, shape: 'box', x: item.x, z: item.z, hx: item.hx, hz: item.hz, yaw: (item.yaw as number | undefined) ?? 0, ...gate });
     } else bad(`Obstacle ${id} has an unknown shape ${JSON.stringify(item.shape)} (use "circle" or "box")`, id);
   });
   return problems.length ? { problems } : { file: { version: OBSTACLE_FILE_VERSION, map: mapName, obstacles }, problems };
@@ -74,10 +98,15 @@ export function obstaclePolygon(obstacle: Obstacle): Point[] {
   });
 }
 
-/** A copy of the Map with the obstacles added to its blocked ground. The Map itself is not changed. */
-export function mapWithObstacles(map: MapDefinition, file: ObstacleFile | undefined): MapDefinition {
+/**
+ * A copy of the Map with the obstacles added to its blocked ground. The Map itself is not changed. With `tierOf` only
+ * the obstacles active at those Keep Tiers are added; without it every obstacle is (the check, and the export's
+ * `walkableGround`).
+ */
+export function mapWithObstacles(map: MapDefinition, file: ObstacleFile | undefined, tierOf?: (territory: number) => number): MapDefinition {
   if (!file || !file.obstacles.length) return map;
-  return { ...map, obstacles: [...map.obstacles, ...file.obstacles.map(obstaclePolygon)] };
+  const active = tierOf ? file.obstacles.filter(obstacle => obstacleActive(obstacle, tierOf)) : file.obstacles;
+  return { ...map, obstacles: [...map.obstacles, ...active.map(obstaclePolygon)] };
 }
 
 // ---- Validation ----
@@ -158,6 +187,10 @@ export function checkObstacles(map: MapDefinition, file: ObstacleFile): Obstacle
   file.obstacles.forEach((obstacle, index) => {
     const polygon = polygons[index], box = boundsOf(polygon);
     let bad = false;
+    if (obstacle.territory !== undefined && !map.territories.some(t => t.site === obstacle.territory)) {
+      problems.push({ id: obstacle.id, message: `Obstacle ${obstacle.id} names Territory ${obstacle.territory}, which the Map does not have` });
+      bad = true;
+    }
     for (const zone of zones) {
       if (box.r < zone.box.l || box.l > zone.box.r || box.b < zone.box.t || box.t > zone.box.b) continue;
       if (!convexOverlap(polygon, zone.polygon)) continue;

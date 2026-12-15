@@ -5,6 +5,7 @@ import { stepAI } from '../ai';
 import { progressHero } from '../units';
 import { stepObjectives } from './objectives';
 import { stepGates } from '../structures';
+import { syncObstacles } from './world';
 import { beginNavigationTick, endNavigationTick } from './navigation';
 export function step(w: World, dt: number) {
   if (w.paused || w.winner !== null) return;
@@ -12,6 +13,7 @@ export function step(w: World, dt: number) {
   w.time += dt;
   stepEconomy(w, dt);
   stepGates(w, dt);
+  syncObstacles(w);
   stepAI(w, dt);
   beginNavigationTick(w.map, w.structures, w.units);
   try {

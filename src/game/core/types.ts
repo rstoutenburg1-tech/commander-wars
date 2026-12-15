@@ -62,7 +62,11 @@ export interface World {
   nextId: number; nextProjectileId: number; winner: number | null; paused: boolean; regiments: Regiment[]; movementGroups: MovementGroup[];
   aiEnabled: boolean; invulnerable: boolean; bossTimer: number; merchantGold: number;
   structures: Structure[]; gates: Gate[]; territories: Territory[];
+  /** Only when the match has an obstacle file (#139); see syncObstacles. */
+  obstacleRules?: ObstacleRules;
 }
+/** The level's obstacles as polygons with the Keep Tier each waits for, the Map's own blockers, and what is solid now. */
+export interface ObstacleRules { base: Point[][]; entries: { polygon: Point[]; territory?: number; minTier?: number }[]; tiers: number[]; active: boolean[] }
 export interface Structure extends Point { id: number; team: number; site: number; siteIndex: number; structure: StructureId; level: number; construction?: ConstructionJob; spawnTimer?: number }
 /** `auto` opens for friendly troops, `locked` is shut for everyone, `heldOpen` stays open (#130). */
 export type GateMode = 'auto' | 'locked' | 'heldOpen';
