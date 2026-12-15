@@ -1,7 +1,7 @@
 import { gateOpeningHalf, mapGate, mapLane, type MapDefinition } from '../maps';
-import { distance, localPlayer, moveOnMap, moveOnMapSteered, projectWalkable, walkable, notify, spawn, type Gate, type Point, type Unit, type World } from '../core';
+import { allied, distance, localPlayer, moveOnMap, moveOnMapSteered, projectWalkable, walkable, notify, spawn, type Gate, type GateMode, type Point, type Unit, type World } from '../core';
 import { afford, pay } from '../economy';
-import { hasUnitFlag } from '../units';
+import { hasUnitFlag, isTroopDefinition } from '../units';
 export const gatePosition = (site: number, map: MapDefinition): Point => { const gate = mapGate(map, site); return { x: gate.x, z: gate.z }; };
 export function gateSide(site: number, p: Point, map: MapDefinition) {
   const center = gatePosition(site, map), facing = mapGate(map, site).facingDegrees * Math.PI / 180;
@@ -57,11 +57,36 @@ export function moveWithGates(w: World, a: Point, destination: Point, amount: nu
   }
   if (best) { a.x = best.x; a.z = best.z; }
 }
-export function toggleGate(w: World, site: number, team = localPlayer(w)) {
+/**
+ * Lock, Hold open and Auto (#130): the owner picks how the gate behaves. Free, owner only, and the gate must be standing.
+ * A mode takes hold at once; `auto` is decided by the next `stepGates`.
+ */
+export function setGateMode(w: World, site: number, mode: GateMode, team = localPlayer(w)) {
   const g = w.gates.find(g => g.site === site), p = w.players[team];
-  if (!g || g.owner !== team || p.eliminated || !w.units.some(u => u.id === g.id && u.hp > 0) || p.gold < w.balance.gates.toggleGold) return false;
-  p.gold -= w.balance.gates.toggleGold; g.open = !g.open;
-  if (team === 0) notify(w, `Gate ${g.open ? 'opened' : 'closed'} · ${w.balance.gates.toggleGold} gold.`); return true;
+  if (!g || !p || g.owner !== team || p.eliminated || !w.units.some(u => u.id === g.id && u.hp > 0)) return false;
+  g.mode = mode; refreshGate(w, g);
+  if (team === 0) notify(w, `Gate ${mode === 'locked' ? 'locked' : mode === 'heldOpen' ? 'held open' : 'on auto'}.`);
+  return true;
+}
+/** Whether a unit of the gate's owner or an ally is at the passage: standing in it, or close and heading through it. */
+function friendlyAtPassage(w: World, g: Gate, gate: Unit) {
+  const t = w.balance.tuning.gates, half = gateOpeningHalf(w.map, g.site) ?? mapLane(w.map, g.site).width / 2;
+  for (const u of w.units) {
+    if (u.hp <= 0 || u.garrison !== undefined || !(isTroopDefinition(u.kind) || hasUnitFlag(u.kind, 'hero')) || !allied(w, u.team, g.owner)) continue;
+    const d = distance(u, gate);
+    if (d > t.autoOpenReach) continue;
+    const side = gateSide(g.site, u, w.map), lateral = Math.sqrt(Math.max(0, d * d - side * side));
+    if (Math.abs(side) <= t.passageHalfDepth && lateral <= half + t.passageMargin) return true;
+    if (u.order === 'hold' || u.speed <= 0) continue;
+    const aim = w.units.find(o => o.id === (u.target ?? u.autoTarget) && o.hp > 0) ?? u.goal;
+    if (side * gateSide(g.site, aim, w.map) < 0) return true;
+  }
+  return false;
+}
+/** The gate's open state from its mode and, in auto, from the friends at its passage. A destroyed gate stays open. */
+function refreshGate(w: World, g: Gate) {
+  const gate = w.units.find(u => u.id === g.id && u.hp > 0);
+  g.open = !gate || (g.mode === 'heldOpen' ? true : g.mode === 'locked' ? false : friendlyAtPassage(w, g, gate));
 }
 export function towerReason(w: World, site: number, team = localPlayer(w)) {
   const g = w.gates.find(g => g.site === site);
@@ -76,7 +101,7 @@ export function repairGate(w: World, site: number, team = localPlayer(w)) {
   if (!g || g.owner !== team || w.players[team].eliminated || w.units.some(u => u.id === g.id && u.hp > 0) || !afford(w.players[team], w.balance.gates.repair)) return false;
   pay(w.players[team], w.balance.gates.repair);
   const u = spawn(w, team, 'gate', gatePosition(site, w.map)); u.facing = mapGate(w.map, site).facingDegrees * Math.PI / 180;
-  g.id = u.id; g.open = true; g.tower = false; g.towerRemaining = 0; return true;
+  g.id = u.id; g.mode = 'auto'; g.open = true; g.tower = false; g.towerRemaining = 0; return true;
 }
 export const canGarrison = (u: Unit) => hasUnitFlag(u.kind, 'canGarrison');
 export function leaveTower(w: World, u: Unit) {
@@ -105,7 +130,8 @@ export function stepGates(w: World, dt: number) {
       for (const id of [...g.garrison]) { const u = w.units.find(u => u.id === id); if (u) leaveTower(w, u); }
       continue;
     }
-    if (g.towerRemaining > 0 && (g.towerRemaining -= dt) <= 0) { g.tower = true; g.towerRemaining = 0; if (g.owner === 0) { const count = w.balance.gates.capacity, countText = ({ 1: 'one', 2: 'two', 3: 'three', 4: 'four' } as Record<number, string>)[count] ?? `${count}`; notify(w, `Gate tower ready · station up to ${countText} archers, musketeers or heroes.`); } }
+    refreshGate(w, g);
+    if (g.towerRemaining > 0 && (g.towerRemaining -= dt) <= 0) { g.tower = true; g.towerRemaining = 0; if (g.owner === 0) { const count = w.balance.gates.capacity, countText = ({ 1: 'one', 2: 'two', 3: 'three', 4: 'four' } as Record<number, string>)[count] ?? `${count}`; notify(w, `Gate tower ready · station up to ${countText} archers or musketeers.`); } }
     for (const id of g.garrison) { const u = w.units.find(u => u.id === id)!; positionGarrison(w, g, u); }
   }
 }

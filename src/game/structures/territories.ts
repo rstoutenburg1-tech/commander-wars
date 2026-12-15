@@ -9,6 +9,6 @@ export function captureTerritory(w: World, site: number, team: number) {
     if (STRUCTURES[structure.structure].producesTroops) structure.spawnTimer = w.balance.rules.spawnInterval;
   }
   const gate = w.gates.find(g => g.site === site);
-  if (gate) { gate.owner = team; gate.open = true; gate.tower = false; gate.towerRemaining = 0; gate.garrison = []; }
+  if (gate) { gate.owner = team; gate.mode = 'auto'; gate.open = true; gate.tower = false; gate.towerRemaining = 0; gate.garrison = []; }
   if (team === 0) notify(w, 'Enemy territory captured. Select its ruined keep or Captured bases to build an outpost.');
 }

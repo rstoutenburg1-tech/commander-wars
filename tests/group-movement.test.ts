@@ -76,8 +76,8 @@ function gateMarchingWorld(open: boolean, count: number) {
   const gate = world.gates[0], gateUnit = world.units.find(unit => unit.id === gate.id)!;
   world.units = [gateUnit];
   world.structures = [];
-  for (const other of world.gates) other.open = true;
-  gate.open = open;
+  for (const other of world.gates) { other.mode = 'heldOpen'; other.open = true; }
+  gate.mode = open ? 'heldOpen' : 'locked'; gate.open = open;
   const gatePoint = gatePosition(0, world.map), territory = world.map.territories[0];
   const toBase = Math.hypot(territory.base.x - gatePoint.x, territory.base.z - gatePoint.z);
   const outward = { x: (territory.base.x - gatePoint.x) / toBase, z: (territory.base.z - gatePoint.z) / toBase };

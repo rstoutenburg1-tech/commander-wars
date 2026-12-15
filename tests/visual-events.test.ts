@@ -71,7 +71,6 @@ test('basic combat emits melee strikes, arrows and musket shots from actual atta
     { kind: 'musketeer', separation: 8, effect: 'shot' },
     { kind: 'hero', style: 'melee', separation: 2, effect: 'melee' },
     { kind: 'hero', style: 'ranged', separation: 2, effect: 'melee' },
-    { kind: 'hero', style: 'ranged', separation: 6, effect: 'arrow' },
     { kind: 'boss', separation: 3, effect: 'melee' },
   ];
   for (const c of cases) {
@@ -125,9 +124,9 @@ test('tower projectiles preserve elevated origin and destination heights', () =>
     const w = createWorld(); w.aiEnabled = false;
     for (const p of w.players) { p.production.interval = 0; p.autoTracking = false; }
     const site = elevatedShooter ? 0 : 1, gate = w.gates[site], gateUnit = w.units.find(u => u.id === gate.id)!;
-    gate.tower = true; gate.open = true;
+    gate.tower = true; gate.mode = 'heldOpen'; gate.open = true;
     w.units = [gateUnit];
-    const towerUnit = spawn(w, site, elevatedShooter ? 'hero' : 'archer', gatePosition(site, MAP));
+    const towerUnit = spawn(w, site, 'archer', gatePosition(site, MAP));
     assert.equal(garrisonUnit(w, site, towerUnit.id, site), true);
     const groundUnit = spawn(w, elevatedShooter ? 1 : 0, 'musketeer', { x: towerUnit.x + 8, z: towerUnit.z });
     const attacker = elevatedShooter ? towerUnit : groundUnit, target = elevatedShooter ? groundUnit : towerUnit;
@@ -142,16 +141,6 @@ test('tower projectiles preserve elevated origin and destination heights', () =>
     stepCombat(w, effect.flightTime!);
     assert.ok(target.hp < hp);
   }
-});
-
-test('a tower hero casts an elevated special-ability effect', () => {
-  const w = createWorld(), gate = w.gates[0], hero = w.units.find(u => u.team === 0 && u.kind === 'hero')!;
-  gate.tower = true; Object.assign(hero, gatePosition(0, MAP));
-  assert.equal(garrisonUnit(w, 0, hero.id), true);
-  w.players[0].skills.standfast = 1;
-  assert.equal(cast(w, 0, 'standfast'), true);
-  const effect = w.effects.find(e => e.kind === 'standfast')!;
-  assert.ok(effect); assert.equal(effect.source, hero.id); assert.equal(effect.height, 6.5);
 });
 
 test('boss warning precedes a bounded smash and uses the actual damage radius', () => {

@@ -61,3 +61,11 @@ _Avoid_: Selector, cursor, move indicator
 **Selection Ring**:
 The circle drawn under each selected unit.
 _Avoid_: Selector, highlight
+
+## Gates
+
+**Lock**:
+A gate mode set by the gate's owner: the gate is shut for everyone, the owner's own troops included. Free of charge.
+
+**Hold open**:
+A gate mode set by the gate's owner: the gate stays open for anyone, enemies too, until the owner changes it. Free of charge.

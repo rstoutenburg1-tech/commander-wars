@@ -1,6 +1,6 @@
 import { hasUnitFlag, isArmyUnit, isStructureUnit, isTroopDefinition, trainableTroopKinds, unitDefinition } from '../units';
 import { cast, dispatchSkillHooks, skillDefinitions, trainSkill, type SkillId } from '../abilities';
-import { hasTerritoryPanel, homeStructure, homeStructureForRole, playerStructureIncomeLevel, playerStructureLevel, playerStructureRoleLevel, STRUCTURES, structureForIncome, structureIdsForRole, toggleGate, buildTower, gatePosition, garrisonUnit, leaveTower, type StructureId, type StructureRole } from '../structures';
+import { hasTerritoryPanel, homeStructure, homeStructureForRole, playerStructureIncomeLevel, playerStructureLevel, playerStructureRoleLevel, STRUCTURES, structureForIncome, structureIdsForRole, setGateMode, buildTower, gatePosition, garrisonUnit, leaveTower, type StructureId, type StructureRole } from '../structures';
 import { distance, commandRegiment, enemies, type Player, type Unit, type World } from '../core';
 import { cycleCost, resourceIncome, startKeepUpgrade, startStructureUpgrade, structureUpgradeSpec, unlocked, useSupport } from '../economy';
 import { startCraft } from '../items';
@@ -123,8 +123,9 @@ export function stepAI(w: World, dt: number) {
     if (difficulty.tactics && hero && army.filter(u => hasUnitFlag(u.kind, 'rangedTroop')).length >= tuning.siegeRangedMinimum && w.units.some(u => u.hp > 0 && enemies(w, p.id, u.team) && isStructureUnit(u.kind) && (!hasUnitFlag(u.kind, 'gate') || !w.gates.find(g => g.id === u.id)?.open) && distance(u, hero) < tuning.siegeEnemyRadius)) useSupport(w, p.id, 'siege');
     const ready = w.time >= numbers.firstAttack && army.length >= numbers.minAttackArmy;
     const gate = w.gates.find(g => g.site === p.id)!;
-    if (gate.owner === p.id && threat && gate.open && !retreat) toggleGate(w, p.id, p.id);
-    if (gate.owner === p.id && (ready && !threat || retreat) && !gate.open) toggleGate(w, p.id, p.id);
+    // Lock the gate under threat, keep it on auto otherwise: auto opens for the army and shuts behind it (#130).
+    const gateMode = threat && !retreat ? 'locked' : 'auto';
+    if (gate.owner === p.id && gate.mode !== gateMode) setGateMode(w, p.id, gateMode, p.id);
     if (p.tier >= tuning.towerPrerequisiteTier && p.gold > tuning.towerGoldThreshold) buildTower(w, p.id, p.id);
     for (const u of army) {
       if (!threat && u.garrison !== undefined) leaveTower(w, u);

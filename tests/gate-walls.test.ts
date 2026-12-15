@@ -43,8 +43,8 @@ function quietWorld(site: number, gate: 'closed' | 'open' | 'destroyed') {
   const g = world.gates.find(entry => entry.site === site)!, gateUnit = world.units.find(unit => unit.id === g.id)!;
   world.units = gate === 'destroyed' ? [] : [gateUnit];
   world.structures = [];
-  for (const other of world.gates) other.open = true;
-  g.open = gate === 'open';
+  for (const other of world.gates) { other.mode = 'heldOpen'; other.open = true; }
+  g.mode = gate === 'open' ? 'heldOpen' : 'locked'; g.open = gate === 'open';
   return { world, g, gateUnit };
 }
 /** Steps the world, calling `each` after every tick. */
@@ -186,7 +186,7 @@ test('the closed gate still seals the opening, and its line of sight still spans
   assert.equal(blockingGate(world, at(-3, 4.5), at(3, 4.5))?.id, g.id);
   assert.equal(blockingGate(world, at(-3, 11), at(3, 11)), undefined, 'the wall, not the gate, stops a step at 11 m');
   assert.equal(gateInTheWay(world, at(-3, 11), at(3, 11))?.id, g.id, 'but an arrow still cannot cross a closed gate line');
-  g.open = true;
+  g.mode = 'heldOpen'; g.open = true;
   assert.equal(blockingGate(world, at(-3, 0), at(3, 0)), undefined);
   assert.equal(gateInTheWay(world, at(-3, 11), at(3, 11)), undefined);
 });

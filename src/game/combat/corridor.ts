@@ -27,6 +27,14 @@ export function lateralClearance(w: World, point: Point, normal: Point, limit: n
 }
 
 /** Files a formation can have where the corridor has this clearance: unit centres keep one radius from blocked ground. */
+/**
+ * Files in a squeeze (#130): a unit keeps its radius and a hand's width from blocked ground, and neighbours stand a
+ * body's width plus half a metre apart . In the 10 m gate opening that
+ * is six footmen or four knights abreast.
+ */
+export const CORRIDOR_EDGE_MARGIN = 0.2;
+export const CORRIDOR_BODY_GAP = 0.45;
+export const corridorPitch = (radius: number) => 2 * radius + CORRIDOR_BODY_GAP;
 export function filesThatFit(clearance: Clearance, radius: number, spacing: number, natural: number) {
   const usable = clearance.left + clearance.right - 2 * radius;
   if (usable <= 0) return 1;

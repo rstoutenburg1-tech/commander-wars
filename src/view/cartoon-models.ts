@@ -264,7 +264,7 @@ function createPipelineTroop(
   }
 
   const definition = unitDefinition(u.kind);
-  const canMelee = definition.attack.style === 'melee' || definition.attack.style === 'variable';
+  const canMelee = definition.attack.style === 'melee';
   const meleeTiming = canMelee ? meleeAnimationTiming(u.kind) : undefined;
   const entityTimings = assets?.pipelineClipTimings?.[asset.entity];
   const mixer = new THREE.AnimationMixer(root);

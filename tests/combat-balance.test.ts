@@ -39,19 +39,19 @@ test('ranged siege penalties and paid ammunition change actual keep and gate dam
   }
 });
 
-test('siege ammunition does not improve a ranged hero attack against a gate', () => {
-  const w = createWorld(), hero = spawn(w, 0, 'hero', { x: 40, z: 0 }), gate = spawn(w, 1, 'gate', { x: 45, z: 0 });
+test('siege ammunition does not improve the melee hero attack against a gate', () => {
+  const w = createWorld(), hero = spawn(w, 0, 'hero', { x: 43.5, z: 0 }), gate = spawn(w, 1, 'gate', { x: 45, z: 0 });
   w.units = [hero, gate]; w.gates = [];
   w.balance.stats.gate.radius = 0;
-  w.players[0].combatStyle = 'ranged'; w.players[0].autoTracking = false;
+  w.players[0].autoTracking = false;
   w.players[0].siegeUntil = 35;
   hero.target = gate.id; hero.order = 'attack'; gate.attackTimer = 100;
   const before = gate.hp;
   stepCombat(w, .05);
-  stepCombat(w, w.projectileHits.find(hit => hit.target === gate.id)!.remaining);
-  assert.equal(before - gate.hp, hero.damage * w.balance.attackModifiers.normal.hero.gate);
-  assert.notEqual(before - gate.hp, hero.damage * w.balance.attackModifiers.siege);
-  assert.equal(ordinaryAttackModifier(w, hero, gate, false), w.balance.attackModifiers.normal.hero.gate);
+  stepCombat(w, meleeHitDelay('hero'));
+  assert.equal(before - gate.hp, hero.meleeDamage * w.balance.attackModifiers.melee.hero.gate);
+  assert.notEqual(before - gate.hp, hero.meleeDamage * w.balance.attackModifiers.siege);
+  assert.equal(ordinaryAttackModifier(w, hero, gate, true), w.balance.attackModifiers.melee.hero.gate);
 });
 
 test('the boss can target a garrisoned archer because its attack range exceeds melee reach', () => {

@@ -5,7 +5,7 @@ import { SUPPORT, type Support, startKeepUpgrade, startStructureUpgrade, unlocke
 import { hasUnitFlag, isTroopDefinition, type TroopKind } from '../units';
 import type { Engagement, Order, Point, World } from './types';
 import { command, commandRegiment, rejoinRegiment } from './commands';
-import { buildTower, garrisonUnit, leaveTower, repairGate, toggleGate, hasTerritoryPanel } from '../structures';
+import { buildTower, garrisonUnit, leaveTower, repairGate, setGateMode, hasTerritoryPanel } from '../structures';
 import { enemies } from './match';
 import { clamp } from './math';
 export type GameAction =
@@ -31,7 +31,7 @@ export type GameAction =
   | { type: 'sell'; item: ItemId }
   | { type: 'consumable'; item: ConsumableId | ShopTomeId }
   | { type: 'support'; support: Support }
-  | { type: 'gate'; action: 'toggle' | 'repair' | 'tower'; site: number }
+  | { type: 'gate'; action: 'lock' | 'holdOpen' | 'auto' | 'repair' | 'tower'; site: number }
   | { type: 'garrison'; unit: number; site: number }
   | { type: 'dismount'; unit: number }
   | { type: 'territoryRegiment'; site: number; index: number }
@@ -139,7 +139,7 @@ export function applyAction(w: World, seat: number, input: unknown): boolean {
     case 'support': return ownKey(SUPPORT, a.support) && useSupport(w, seat, a.support);
     case 'gate': {
       if (!index(a.site, 4)) return false;
-      return a.action === 'toggle' ? toggleGate(w, a.site, seat) : a.action === 'repair' ? repairGate(w, a.site, seat) : a.action === 'tower' && buildTower(w, a.site, seat);
+      return a.action === 'lock' ? setGateMode(w, a.site, 'locked', seat) : a.action === 'holdOpen' ? setGateMode(w, a.site, 'heldOpen', seat) : a.action === 'auto' ? setGateMode(w, a.site, 'auto', seat) : a.action === 'repair' ? repairGate(w, a.site, seat) : a.action === 'tower' && buildTower(w, a.site, seat);
     }
     case 'garrison': return index(a.site, 4) && Number.isSafeInteger(a.unit) && garrisonUnit(w, a.site, a.unit, seat);
     case 'dismount': { const u = w.units.find(u => u.id === a.unit && u.team === seat && u.hp > 0); if (!u) return false; leaveTower(w, u); return true; }
