@@ -13,6 +13,8 @@ export const NAVIGATION_CELL_SIZE = CELL_SIZE;
 const PATH_CACHE_LIMIT = 512;
 const DIAGONAL = Math.SQRT2;
 const PROJECTION_CLEARANCE = 0.4;
+// How much farther than the nearest open cell centre the exact geometry projection may be and still win (it sits a hair inside an edge, a cell centre half a cell in).
+const PROJECTION_SLACK = CELL_SIZE * 1.5;
 // A weighted octile heuristic keeps cross-map search cost down; line-of-sight
 // smoothing removes grid turns from the resulting route.
 const HEURISTIC_WEIGHT = 2;
@@ -515,17 +517,23 @@ function nearestGeometryPoint(p: Point, map: MapDefinition, grid: NavGrid, compo
   }
   return undefined;
 }
+/**
+ * The nearest walkable point to p: the exact geometry projection (a hair inside an edge) or the centre of the nearest
+ * walkable cell. The geometry one wins unless it is more than PROJECTION_SLACK farther. Its candidates only know the arena, bases, lanes, ravines, blockers and
+ * placements, not Terrain or gate walls, so on its own it can name a point on the far side of a cliff, river or wall
+ * (#117: a unit pushed onto a cliff edge was moved 67 m across the lane).
+ */
+function nearestProjection(p: Point, map: MapDefinition, grid: NavGrid, component?: number): Point {
+  const cell = cellPoint(grid, nearestWalkableCell(p, grid, component)), projected = nearestGeometryPoint(p, map, grid, component);
+  return projected && distance(projected, p) <= distance(cell, p) + PROJECTION_SLACK ? projected : cell;
+}
 function projectOnComponent(p: Point, map: MapDefinition, grid: NavGrid, component: number): Point {
   if (walkableOnGrid(p, map, grid) && componentAt(p, grid) === component) return { x: p.x, z: p.z };
-  const projected = nearestGeometryPoint(p, map, grid, component);
-  if (projected) return projected;
-  return cellPoint(grid, nearestWalkableCell(p, grid, component));
+  return nearestProjection(p, map, grid, component);
 }
 function projectStartingPoint(p: Point, map: MapDefinition, grid: NavGrid): Point {
   if (walkableOnGrid(p, map, grid) && componentAt(p, grid) >= 0) return { x: p.x, z: p.z };
-  const projected = nearestGeometryPoint(p, map, grid);
-  if (projected) return projected;
-  return cellPoint(grid, nearestWalkableCell(p, grid));
+  return nearestProjection(p, map, grid);
 }
 export function walkableOnMap(p: Point, map: MapDefinition) {
   return walkableOnGrid(p, map, staticGrid(map));

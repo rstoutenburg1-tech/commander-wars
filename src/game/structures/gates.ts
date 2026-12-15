@@ -22,7 +22,8 @@ function closedGateAcross(w: World, a: Point, b: Point, ignore: number | number[
     if (g.open || (Array.isArray(ignore) ? ignore.includes(g.id) : g.id === ignore)) continue;
     // Test the cheap side-of-gate geometry before scanning units for the gate.
     const from = gateSide(g.site, a, w.map), to = gateSide(g.site, b, w.map);
-    if (from * to > 0 || Math.abs(from - to) < 0.0001) continue;
+    // A step crosses the plane when its ends lie on different sides (a point exactly on the plane counts as the far side). No size floor: a tolerance here lets a unit creep across in hops smaller than it (#117).
+    if (from >= 0 === to >= 0) continue;
     const unit = w.units.find(u => u.id === g.id && u.hp > 0); if (!unit) continue;
     const t = from / (from - to), cross = { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t };
     if (distance(cross, unit) > reach(w, g.site)) continue;
