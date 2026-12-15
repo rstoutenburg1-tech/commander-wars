@@ -60,17 +60,24 @@ test('the default Map passes Map validation and has symmetric layout for all fou
   mirrored(t0, t1, 1, -1); mirrored(t0, t3, -1, 1); mirrored(t0, t2, -1, -1);
 });
 
-test('Terrain has the full symmetry of the square: rotations by 90 degrees and diagonal mirrors', () => {
+test('Terrain has the symmetry of the square: rotations everywhere, diagonal mirrors wherever the Map is playable', () => {
   const grid = terrainGrid(map)!, n = grid.columns, heights = map.terrain!.heights!, s = n + 1;
   assert.equal(heights.length, s * s);
+  // The far reaches of the feeder streams (beyond 150 m on an axis) meander with rotational symmetry alone; they lie outside every lane, base and arena.
+  const playable = (c: number, r: number, offset: number) => { const x = Math.abs(grid.min + (c + offset) * grid.cell), z = Math.abs(grid.min + (r + offset) * grid.cell); return !(Math.max(x, z) > 150 && Math.min(x, z) < 60); };
   for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
     const kind = grid.kinds[r * n + c];
+    // A quarter turn: (x, z) -> (-z, x) takes cell (c, r) to (n - 1 - r, c).
+    assert.equal(grid.kinds[c * n + (n - 1 - r)], kind, `quarter turn of cell ${c},${r}`);
+    if (!playable(c, r, 0.5)) continue;
     assert.equal(grid.kinds[c * n + r], kind, `diagonal mirror of cell ${c},${r}`);
     assert.equal(grid.kinds[(n - 1 - r) * n + c], kind, `z mirror of cell ${c},${r}`);
     assert.equal(grid.kinds[r * n + (n - 1 - c)], kind, `x mirror of cell ${c},${r}`);
   }
   for (let r = 0; r < s; r++) for (let c = 0; c < s; c++) {
     const h = heights[r * s + c];
+    assert.equal(heights[c * s + (s - 1 - r)], h, `quarter turn of sample ${c},${r}`);
+    if (!playable(c, r, 0)) continue;
     assert.equal(heights[c * s + r], h);
     assert.equal(heights[(s - 1 - r) * s + c], h);
     assert.equal(heights[r * s + (s - 1 - c)], h);
@@ -123,12 +130,14 @@ test('every base must cross the river by a ford or bridge to reach the arena or 
   const walled = cloneMap(map);
   walled.terrain = { ...walled.terrain!, fords: [], bridges: [] };
   const problems = validateMap(walled);
-  assert.ok(problems.length > 0 && problems.every(problem => problem.includes('blocked by Terrain')), problems.join('; '));
-  // Cliffs narrow every lane before its crossing, yet the road stays at least 30 m wide there.
+  const unreachable = problems.filter(problem => problem.includes('cannot reach'));
+  assert.ok(unreachable.length > 0 && unreachable.every(problem => problem.includes('blocked by Terrain')), problems.join('; '));
+  assert.ok(problems.some(problem => problem.includes('meets deep water')), 'the water rule names the lanes that lost their crossing');
+  // Cliffs narrow every lane between its crossing and its Gate, yet the road stays at least 30 m wide there.
   for (const lane of map.lanes) {
     const length = Math.hypot(lane.from.x, lane.from.z), ux = -lane.from.x / length, uz = -lane.from.z / length, nx = -uz, nz = ux;
     const at = (u: number, v: number) => ({ x: lane.from.x + ux * (length - u) + nx * v, z: lane.from.z + uz * (length - u) + nz * v });
-    for (const u of [158, 165]) {
+    for (const u of [172, 182]) {
       let open = 0;
       for (let v = -lane.width / 2; v <= lane.width / 2; v += 0.5) if (walkableOnMap(at(u, v), map)) open += 0.5;
       assert.ok(open >= 30 && open < lane.width - 8, `lane ${lane.territory} is ${open} m wide at ${u} m from the centre`);

@@ -13,6 +13,20 @@ export type TerrainShape = { polygon: Point[] } | { path: Point[]; width: number
  * on both axes, in `cell`-sized cells (columns = ceil(2 * half / cell)). The rules read only the four
  * feature lists, and only to block movement; height is data for clients and for export.
  */
+/** A point of a river's centreline with the water's full width there, in metres. */
+export interface MapRiverPoint extends Point { width: number }
+/**
+ * Presentation data: one river reach as a centreline in flow order (downstream last) with the width at each point. Clients
+ * draw flowing water from it; the rules never read it (the water that blocks movement is `deepWater`).
+ */
+export interface MapRiver { name: string; points: MapRiverPoint[] }
+/**
+ * Presentation and validation data: one ford or bridge as a span. `start` is the end nearer a base and `end` the end nearer
+ * the centre, the middle of the span's short edges; `width` is across the span. The deck or bed covers the whole span, so a
+ * client can draw one continuous bridge model. The rules read only the `fords` and `bridges` shapes, which the span matches.
+ */
+export interface MapCrossing { kind: 'ford' | 'bridge'; territory: number; start: Point; end: Point; width: number }
+
 export interface MapTerrain {
   /** Cell edge length in world units (metres at real scale). */
   cell: number;
@@ -29,6 +43,10 @@ export interface MapTerrain {
   fords?: TerrainShape[];
   /** Bridges: walkable even over deep water or cliffs. */
   bridges?: TerrainShape[];
+  /** Optional river centrelines for clients (additive; see MapRiver). */
+  rivers?: MapRiver[];
+  /** Optional ford and bridge spans for clients (additive; see MapCrossing). */
+  crossings?: MapCrossing[];
 }
 
 export type TerrainKind = 'open' | 'cliff' | 'deepWater' | 'ford' | 'bridge';
