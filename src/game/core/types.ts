@@ -56,6 +56,13 @@ export interface Regiment {
   engagedSince?: number; engagedUntil?: number;
   /** The hero fighting in this Regiment's formation (#143): its unit id while it is joined, absent otherwise. */
   hero?: number;
+  /**
+   * Routing (#150, ADR 0010): present (true) from the moment its cohesion reached zero until it rallies. A routing Regiment
+   * runs toward its Keep on a Retreat order, refuses orders and fights no one; absent when it is not routing.
+   */
+  routing?: boolean;
+  /** While routing: since when no enemy has been within Balance `routing.quietRadius` of any of its soldiers; absent while one is. */
+  routingQuietSince?: number;
 }
 export interface MovementGroup {
   id: number; team: number; memberIds: number[]; anchor: Point; goal: Point; facing: number;

@@ -4,6 +4,7 @@ import { hasTerritoryPanel, homeStructure, homeStructureForRole, playerStructure
 import { distance, commandRegiment, enemies, type Player, type Unit, type World } from '../core';
 import { cycleCost, resourceIncome, startKeepUpgrade, startStructureUpgrade, structureUpgradeSpec, unlocked, useSupport } from '../economy';
 import { startCraft } from '../items';
+import { inRoutingRegiment, isRouting } from '../combat';
 
 const AI_SKILL_TRAINING_PROFILES = {
   rallyOpening: ['rally', 'wind', 'discipline', 'resilience', 'cleave', 'inspiration', 'martial', 'ultimate'],
@@ -150,8 +151,9 @@ export function stepAI(w: World, dt: number) {
     if (!goal) continue;
     if (hero) { hero.order = retreat ? 'retreat' : 'advance'; hero.target = undefined; hero.goal = { x: goal.x, z: goal.z }; }
     const origin = hero ?? b, heading = Math.atan2(goal.x - origin.x, goal.z - origin.z);
-    for (const u of army) if (isTroopDefinition(u.kind)) u.regiment = hasUnitFlag(u.kind, 'cavalry') ? 2 : hasUnitFlag(u.kind, 'frontline') ? 0 : 1;
-    for (const r of w.regiments.filter(r => r.team === p.id)) {
+    // A routing Regiment ignores orders until it rallies (#150): the AI leaves it and its soldiers alone.
+    for (const u of army) if (isTroopDefinition(u.kind) && !inRoutingRegiment(w, u)) u.regiment = hasUnitFlag(u.kind, 'cavalry') ? 2 : hasUnitFlag(u.kind, 'frontline') ? 0 : 1;
+    for (const r of w.regiments.filter(r => r.team === p.id && !isRouting(r))) {
       // A long march goes in column (fastest, narrow); it shakes out into line when the target is near.
       const farAway = distance(origin, goal) > (r.formation === 'column' ? tuning.columnReleaseDistance : tuning.columnMarchDistance);
       r.formation = r.index === 2 ? 'wedge' : threat && r.index === 0 ? 'wall' : !threat && !retreat && farAway ? 'column' : 'line';

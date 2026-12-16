@@ -74,14 +74,23 @@ const fights = Promise.all(LAYOUTS.map(alliance => new Promise<{ alliance: numbe
   worker.once('message', resolve); worker.once('error', reject);
 })));
 
+// A fight in which a Regiment of either side is ordered to Retreat or routs (#150) while it is measured is a pursuit, not a
+// standing fight: one side runs and the other chases without landing blows, so its share is not scored (ai-fights.ts). Its
+// idle limit still holds. So that the test cannot pass with nothing scored, at least STANDING_FIGHTS standing fights must be
+// scored across the three layouts.
+const STANDING_FIGHTS = 3;
+
 test('in a seeded four-seat AI match the large fights are fought: half of the smaller side strikes within 10 s of first blow and nobody idles for 5 s', async () => {
   const found = (await fights).flatMap(entry => entry.fights.map(fight => ({ ...fight, layout: entry.alliance.join('') })));
   assert.ok(found.length >= 1, 'no large fight happened in any layout');
-  for (const fight of found) {
+  const list = found.map(fight => `${fight.layout} at ${fight.start.toFixed(0)} s: ${(Math.max(...fight.shares) * 100).toFixed(0)}%${fight.pursuit ? ' (pursuit)' : ''}`).join(', ');
+  const standing = found.filter(fight => !fight.pursuit);
+  assert.ok(standing.length >= STANDING_FIGHTS, `only ${standing.length} standing fights were scored (${list})`);
+  for (const fight of standing) {
     // Measured (peak of the smaller side's share in 10 s, default Map without bridges): 100, 100, 100, 57, 100, 100 percent; the 57 is soldiers walking past a nearby footman to reach ranged priority targets or archers that step back. Real fights are messier than 20 against 20 (reinforcements
     // arrive from 20 m, ranged soldiers kite), so the floor here is half, not the 70% of the controlled cases above.
     const best = Math.max(...fight.shares);
-    assert.ok(best >= 0.5, `layout ${fight.layout}, fight at ${fight.start.toFixed(0)} s (${fight.soldiers} soldiers): best share in 10 s was ${(best * 100).toFixed(0)}%`);
-    assert.ok(fight.worstIdle <= 5, `layout ${fight.layout}, fight at ${fight.start.toFixed(0)} s: a soldier idled ${fight.worstIdle.toFixed(1)} s`);
+    assert.ok(best >= 0.5, `layout ${fight.layout}, fight at ${fight.start.toFixed(0)} s (${fight.soldiers} soldiers): best share in 10 s was ${(best * 100).toFixed(0)}% (${list})`);
   }
+  for (const fight of found) assert.ok(fight.worstIdle <= 5, `layout ${fight.layout}, fight at ${fight.start.toFixed(0)} s${fight.pursuit ? ' (pursuit)' : ''}: a soldier idled ${fight.worstIdle.toFixed(1)} s`);
 });

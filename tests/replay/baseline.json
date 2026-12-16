@@ -550,7 +550,7 @@
             "x": -20.008313,
             "z": 55.036577
           },
-          "cohesion": 100,
+          "cohesion": 50,
           "engagedSince": 0.05,
           "engagedUntil": 63,
           "engagement": "aggressive",
@@ -590,7 +590,7 @@
             "x": 10,
             "z": 49
           },
-          "cohesion": 0,
+          "cohesion": 40,
           "engagedSince": 0.05,
           "engagedUntil": 36,
           "engagement": "aggressive",
@@ -610,7 +610,7 @@
             "x": 10.03823,
             "z": 62.012422
           },
-          "cohesion": 100,
+          "cohesion": 65,
           "engagedSince": 0.95,
           "engagedUntil": 63,
           "engagement": "charge",
@@ -650,7 +650,7 @@
             "x": 0,
             "z": 48.5
           },
-          "cohesion": 65,
+          "cohesion": 48.5,
           "engagedSince": 0.05,
           "engagedUntil": 63,
           "engagement": "aggressive",
@@ -670,7 +670,7 @@
             "x": 92,
             "z": 70
           },
-          "cohesion": 0,
+          "cohesion": 2,
           "engagedSince": 0.05,
           "engagedUntil": 63,
           "engagement": "aggressive",
@@ -766,7 +766,7 @@
             "x": 0,
             "z": 40
           },
-          "cohesion": 20,
+          "cohesion": 5,
           "engagedSince": 0.05,
           "engagedUntil": 63,
           "engagement": "aggressive",
@@ -786,7 +786,7 @@
             "x": -18.53946,
             "z": 54.073624
           },
-          "cohesion": 92,
+          "cohesion": 75.5,
           "engagedSince": 0.05,
           "engagedUntil": 41.5,
           "engagement": "defensive",
@@ -827,7 +827,7 @@
             "x": 12.516514,
             "z": 45.805129
           },
-          "cohesion": 100,
+          "cohesion": 67,
           "engagedSince": 2.5,
           "engagedUntil": 63,
           "engagement": "charge",
@@ -867,7 +867,7 @@
             "x": 10,
             "z": 62
           },
-          "cohesion": 74,
+          "cohesion": 70,
           "engagedSince": 0.05,
           "engagedUntil": 24.8,
           "engagement": "charge",
@@ -908,7 +908,7 @@
             "x": 0,
             "z": 50.5
           },
-          "cohesion": 62,
+          "cohesion": 56.5,
           "engagedSince": 0.05,
           "engagedUntil": 41.5,
           "engagement": "aggressive",
@@ -984,7 +984,7 @@
             "x": 100,
             "z": 100
           },
-          "cohesion": 70,
+          "cohesion": 72,
           "engagedSince": 21.35,
           "engagedUntil": 32.65,
           "engagement": "aggressive",
@@ -1004,7 +1004,7 @@
             "x": 40,
             "z": -20
           },
-          "cohesion": 76,
+          "cohesion": 52,
           "engagedSince": 0.05,
           "engagedUntil": 63,
           "engagement": "aggressive",
@@ -1944,7 +1944,7 @@
             "x": 0,
             "z": 36
           },
-          "hp": 239.048064,
+          "hp": 239.870592,
           "id": 39,
           "kind": "footman",
           "maxHp": 259.2,
@@ -2974,7 +2974,7 @@
           "x": 0.750888,
           "z": 1.049397
         },
-        "cohesion": 61.318333,
+        "cohesion": 100,
         "engagement": "charge",
         "facing": 2.358486,
         "facingOrdered": false,
@@ -3012,7 +3012,7 @@
           "x": -7.573305,
           "z": 6.540156
         },
-        "cohesion": 14.468571,
+        "cohesion": 100,
         "engagement": "charge",
         "facing": -0.758806,
         "formation": "wedge",
@@ -3175,7 +3175,7 @@
           "x": -0.417348,
           "z": -0.424925
         },
-        "cohesion": 6.2,
+        "cohesion": 100,
         "engagement": "charge",
         "facing": 0.783106,
         "facingOrdered": false,
@@ -3376,7 +3376,7 @@
           "x": 198.139257,
           "z": -198.477011
         },
-        "cohesion": 89.78,
+        "cohesion": 92,
         "engagedSince": 0.05,
         "engagedUntil": 3.2,
         "engagement": "defensive",
@@ -3568,7 +3568,7 @@
           "x": 170.30207,
           "z": 175.837808
         },
-        "cohesion": 65.76,
+        "cohesion": 100,
         "engagedSince": 0.05,
         "engagedUntil": 3.2,
         "engagement": "aggressive",
@@ -3608,7 +3608,7 @@
           "x": 147.978396,
           "z": 151.827923
         },
-        "cohesion": 86.665,
+        "cohesion": 100,
         "engagement": "aggressive",
         "facing": -2.383428,
         "facingOrdered": false,
@@ -9275,7 +9275,7 @@
           "x": -0.399925,
           "z": 0.21076
         },
-        "cohesion": 50.238333,
+        "cohesion": 100,
         "engagement": "charge",
         "facing": 2.358486,
         "facingOrdered": false,
@@ -9313,7 +9313,7 @@
           "x": -9.035118,
           "z": 5.912624
         },
-        "cohesion": 12.049286,
+        "cohesion": 100,
         "engagement": "charge",
         "facing": 0.813412,
         "formation": "wedge",
@@ -9476,7 +9476,7 @@
           "x": -197.738634,
           "z": -198.4926
         },
-        "cohesion": 89.94,
+        "cohesion": 92,
         "engagedSince": 0.05,
         "engagedUntil": 3.2,
         "engagement": "defensive",
@@ -9877,7 +9877,7 @@
           "x": 140.959458,
           "z": 140.205706
         },
-        "cohesion": 69.61,
+        "cohesion": 100,
         "engagement": "aggressive",
         "facing": -2.353605,
         "facingOrdered": false,
@@ -9915,7 +9915,7 @@
           "x": 127.507109,
           "z": 125.718852
         },
-        "cohesion": 81.68,
+        "cohesion": 100,
         "engagement": "aggressive",
         "facing": -2.34857,
         "facingOrdered": false,

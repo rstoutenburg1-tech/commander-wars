@@ -16,11 +16,13 @@ export function regimentMembers(w: World, team: number, index: number): Unit[] {
 
 /**
  * The Regiment a hero ordered together with `indices` joins (#143): the one with the most living soldiers; a tie goes to the
- * one whose soldiers' middle is nearest the hero, then to the lower number. None when no Regiment there has a soldier.
+ * one whose soldiers' middle is nearest the hero, then to the lower number. None when no Regiment there has a soldier. A routing
+ * Regiment (#150, ADR 0010) ignores orders, so the hero never joins one.
  */
 export function heroJoinIndex(w: World, team: number, hero: Point, indices: Iterable<number>): number | undefined {
   let best: number | undefined, size = 0, gap = Infinity;
   for (const index of [...new Set(indices)].sort((a, b) => a - b)) {
+    if (w.regiments.some(r => r.team === team && r.index === index && r.routing === true)) continue;
     const members = regimentMembers(w, team, index);
     if (!members.length) continue;
     const middle = mean(members), d = Math.hypot(middle.x - hero.x, middle.z - hero.z);

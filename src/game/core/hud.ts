@@ -39,7 +39,8 @@ export interface HudSelection {
   title: string;
   unit?: { id: number; kind: Kind; name: string; hp: number; maxHp: number; mana?: number; maxMana?: number; level?: number };
   counts?: { kind: Kind; name: string; count: number }[];
-  regiments?: { index: number; name: string; size: number; cohesion: number }[];
+  /** `routing` (#150) is present, and true, only while that Regiment is routing: it ignores orders until it rallies. */
+  regiments?: { index: number; name: string; size: number; cohesion: number; routing?: true }[];
   structure?: { id: number; structure: string; name: string; level: number; hp?: number; maxHp?: number };
   gate?: { site: number; name: string; mode: GateMode; open: boolean; tower: boolean; hp: number; maxHp: number };
 }
@@ -111,7 +112,7 @@ function summarise(w: World, team: number, ctx: CardContext, kind: CardKind): Hu
     if (s) return { title: structureName(s.structure), structure: { id: s.id, structure: s.structure, name: STRUCTURES[s.structure].name, level: s.level } };
   }
   const regiments = [...new Set([...ctx.regiments ?? [], ...units.filter(u => u.garrison === undefined && !hasUnitFlag(u.kind, 'hero') && u.regiment !== undefined && unitDefinition(u.kind).category === 'troop').map(u => u.regiment)])].sort((a, b) => a - b)
-    .flatMap(index => { const r = w.regiments.find(r => r.team === team && r.index === index); return r ? [{ index, name: `Regiment ${index + 1}`, size: regimentMembers(w, team, index).length, cohesion: Math.round(r.cohesion) }] : []; });
+    .flatMap(index => { const r = w.regiments.find(r => r.team === team && r.index === index); return r ? [{ index, name: `Regiment ${index + 1}`, size: regimentMembers(w, team, index).length, cohesion: Math.round(r.cohesion), ...r.routing ? { routing: true as const } : {} }] : []; });
   if (units.length === 1) {
     const u = units[0], definition = unitDefinition(u.kind), hero = hasUnitFlag(u.kind, 'hero'), keep = hasUnitFlag(u.kind, 'keep');
     const unit: NonNullable<HudSelection['unit']> = { id: u.id, kind: u.kind, name: definition.hud.name, hp: hp(u.hp), maxHp: hp(u.maxHp) };

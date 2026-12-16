@@ -193,7 +193,12 @@ export class RoomManager {
       for (const action of actions) if (applyAction(room.world, member.seat, action)) accepted = true;
       this.send(socket, { type: 'actionResult', sequence: member.lastSequence, accepted });
       this.urgentSnapshots.add(room);
-      if (!accepted) fail('Command unavailable');
+      if (!accepted) {
+        // A coded reason when there is one (#150: an order to a routing Regiment), as for a plain `action`.
+        const world = room.world, refusal = actions.map(action => actionRefusal(world, member.seat, action)).find(entry => entry !== null);
+        if (refusal) throw new CodedError(refusal.message, { code: 'action-refused', reason: refusal.reason });
+        fail('Command unavailable');
+      }
       return;
     }
     if (message.type === 'action') {

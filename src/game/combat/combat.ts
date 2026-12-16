@@ -11,6 +11,7 @@ import { SlotBook, ringZeroCapacity, type Slot, type SlotTuning } from './slots'
 import { hasRoom, separateUnits } from './separation';
 import { marchTroops } from './march';
 import { ENGAGEMENT_RANGE, inChargeWindow, isEngaged, updateEngagement } from './engagement';
+import { formationBlow, inRoutingRegiment, isRouting } from './routing';
 
 function activeAura(w: World, unit: Unit, modifier: 'movement' | 'attackSpeed' | 'attackDamage'): AuraTickResult | undefined {
   const active: AuraTickResult[] = [];
@@ -31,7 +32,7 @@ export function ordinaryAttackModifier(w: World, attacker: Unit, victim: Unit, m
 }
 export function bracedAgainst(w: World, victim: Unit, attacker: Unit) {
   const r = w.regiments.find(r => r.team === victim.team && r.index === victim.regiment);
-  return hasUnitFlag(victim.kind, 'frontline') && victim.garrison === undefined && r?.formation === 'wall' && r.cohesion >= w.balance.tuning.combat.shieldWallMinCohesion &&
+  return hasUnitFlag(victim.kind, 'frontline') && victim.garrison === undefined && r?.formation === 'wall' && !isRouting(r) && r.cohesion >= w.balance.tuning.combat.shieldWallMinCohesion &&
     Math.cos(Math.atan2(attacker.x - victim.x, attacker.z - victim.z) - r.facing) > w.balance.tuning.combat.frontalCosThreshold;
 }
 export function clampBoss(w: World, boss: Unit) {
@@ -45,11 +46,13 @@ export function damageUnit(w: World, victim: Unit, attacker: Unit, amount: numbe
   const r = w.regiments.find(r => r.team === victim.team && r.index === victim.regiment);
   const frontal = r && Math.cos(Math.atan2(attacker.x - victim.x, attacker.z - victim.z) - r.facing) > w.balance.tuning.combat.frontalCosThreshold;
   // A hero standing in a formation (#143) takes its protection and its exposure like the soldiers round it.
-  const inFormation = isTroopDefinition(victim.kind) || r?.hero === victim.id;
-  if (r && inFormation && victim.garrison === undefined && frontal) {
+  // Routing (#150): no formation, so no frontal cover and no flank penalty, but more damage from behind; a formed Regiment loses cohesion to blows on its flank and rear.
+  const formed = r && (isTroopDefinition(victim.kind) || r.hero === victim.id) && victim.garrison === undefined;
+  if (formed) amount *= formationBlow(w, r, victim, attacker);
+  if (formed && !isRouting(r) && frontal) {
     const reduction = hasUnitFlag(victim.kind, 'frontline') ? w.balance.formations[r.formation].frontalReduction : w.balance.formations[r.formation].frontalReduction * w.balance.tuning.combat.nonFootmanFrontalFactor;
     amount *= 1 - reduction * r.cohesion / 100;
-  } else if (r && inFormation && victim.garrison === undefined) amount *= 1 + w.balance.formations[r.formation].flankIncrease;
+  } else if (formed && !isRouting(r)) amount *= 1 + w.balance.formations[r.formation].flankIncrease;
   if (victimDefinition.flags.hero) amount *= 1 - equipmentBonuses(w.players[victim.team], w.balance).mitigation;
   if (victim.garrison !== undefined) amount *= 1 - w.balance.gates.mitigation;
   dispatchSkillHooks('damageModifier', (id, hook) => {
@@ -159,8 +162,8 @@ function overlapsNeighbourAt(w: World, hash: UnitSpatialHash, unit: Unit, at: Po
 }
 /** True when a unit stands closer to any neighbour than the overlap floor allows. */
 const overlapsNeighbour = (w: World, hash: UnitSpatialHash, unit: Unit) => overlapsNeighbourAt(w, hash, unit, unit);
-/** A step that ends closer to a neighbour than their radii allow (and closer than it started) is a step into someone: the unit waits instead. */
-function stepsIntoCrowd(w: World, hash: UnitSpatialHash, unit: Unit, before: Point) {
+/** A step that ends closer to a neighbour than their radii allow (and closer than it started) is a step into someone: the unit waits instead. With `enemiesOnly`, only an enemy counts as someone. */
+function stepsIntoCrowd(w: World, hash: UnitSpatialHash, unit: Unit, before: Point, enemiesOnly = false) {
   const radius = hash.radii.get(unit.id);
   if (radius === undefined) return false;
   const floor = w.balance.tuning.steering.overlapFloor, cx = Math.floor(unit.x / hash.cellSize), cz = Math.floor(unit.z / hash.cellSize);
@@ -168,7 +171,7 @@ function stepsIntoCrowd(w: World, hash: UnitSpatialHash, unit: Unit, before: Poi
     const cell = hash.cells.get((cx + ox + 8192) * 16384 + cz + oz + 8192);
     if (!cell) continue;
     for (const other of cell) {
-      if (other.id === unit.id) continue;
+      if (other.id === unit.id || enemiesOnly && !enemies(w, unit.team, other.team)) continue;
       const min = (radius + hash.radii.get(other.id)!) * floor, d = Math.hypot(unit.x - other.x, unit.z - other.z);
       if (d < min && d < Math.hypot(before.x - other.x, before.z - other.z) - 1e-9) return true;
     }
@@ -304,7 +307,8 @@ const naturalFiles = (w: World, formation: Regiment['formation'], count: number,
 function regimentMarchGoals(w: World, navSignature: string, caps: Map<number, number>) {
   const goals = new Map<number, Point>();
   for (const regiment of w.regiments) {
-    if (regiment.movement === 'hold') { regiment.march = undefined; continue; }
+    // A routing Regiment has dropped its formation (#150): each soldier runs on its own path.
+    if (regiment.movement === 'hold' || isRouting(regiment)) { regiment.march = undefined; continue; }
     // The joined hero (#143) marches in the block with the soldiers.
     const troops = formationMembers(w, regiment).filter(troop => troop.movementGroup === undefined);
     if (!troops.some(troop => isTroopDefinition(troop.kind))) continue;
@@ -675,8 +679,9 @@ export function stepCombat(w: World, dt: number) {
     // A soldier in a fight is not held to the march pace of a slow formation (the wall): it moves as fast as it can (#140).
     // A hero in a formation (#143) moves at its soldiers' pace, faster or slower than its own: it rides a cavalry charge at the tip
     // and keeps a shield wall's step. Catching up with its place on the march (the march caps it at the block's pace once there) it may use its own speed.
+    // A routing soldier (#150) has no formation pace: it runs at its own speed.
     const base = p.pace === undefined ? u.speed : enemy ? p.pace : Math.max(p.pace, u.speed);
-    let speed = base * (r && !u.tactical ? p.fighting && enemy ? Math.max(1, w.balance.formations[r.formation].speed) : w.balance.formations[r.formation].speed : 1) * (rally?.movement ?? 1) * (u.order === 'retreat' ? w.balance.tuning.combat.retreatSpeedMultiplier : 1);
+    let speed = base * (r && !u.tactical && !isRouting(r) ? p.fighting && enemy ? Math.max(1, w.balance.formations[r.formation].speed) : w.balance.formations[r.formation].speed : 1) * (rally?.movement ?? 1) * (u.order === 'retreat' ? w.balance.tuning.combat.retreatSpeedMultiplier : 1);
     if (definition.flags.hero && !r && w.players[u.team].marchWithArmy && !inMerchantZone(u, w.map)) {
       const escorts = w.units.filter(t => t.hp > 0 && t.team === u.team && isTroopDefinition(t.kind) && t.garrison === undefined && distance(t, u) < w.balance.tuning.combat.heroEscortRadius && !t.tactical && w.regiments.some(group => group.team === u.team && group.index === t.regiment && group.movement === 'follow'));
       if (escorts.length) speed = Math.min(speed, Math.min(...escorts.map(t => t.speed * w.balance.formations[w.regiments.find(group => group.team === t.team && group.index === t.regiment)!.formation].speed)));
@@ -699,13 +704,17 @@ export function stepCombat(w: World, dt: number) {
     const unitRadius = steeringHash.radii.get(u.id) === undefined ? undefined : siegeRoom(enemy, steeringHash.radii.get(u.id)!);
     moveWithGates(w, u, movementGoal, amount, separationVector(w, u, steeringHash), unitRadius);
     // A fighter does not walk into another unit: a step that would overlap a neighbour is not taken, so a crowd in a fight queues instead of piling up (marching troops flow through one another and separation sorts them out).
-    if (enemy && d < attackRange + 8 && stepsIntoCrowd(w, steeringHash, u, before)) {
+    // Since #150 it also holds at any distance for a soldier chasing a routing enemy, and for a routing soldier against enemies: a pursuit or a rout at full speed
+    // would run through the other side. A routing soldier still flows through its own side, as on any march, or a friend standing in its way would hold it for good.
+    const pursuit = enemy && (d < attackRange + 8 || inRoutingRegiment(w, enemy));
+    if ((pursuit || isRouting(r)) && stepsIntoCrowd(w, steeringHash, u, before, !pursuit)) {
       moveUnit(w, u, before);
       // An engaged soldier boxed in by its own men tries a step to either side of the way it was going rather than stand (#140), as soon as it is
-      // half a metre out of reach: with bodies kept off walls (#142) a second rank could otherwise stand pinned behind the first.
+      // half a metre out of reach: with bodies kept off walls (#142) a second rank could otherwise stand pinned behind the first. So does a
+      // routing one, or it would stand behind the body in its way for good (#150).
       // The step is a moveUnit like any other (#142): only to ground its whole body fits on, never through a closed Gate.
       const bodyRadius = steeringHash.radii.get(u.id);
-      if (p.fighting && amount > 0 && d > attackRange + 0.5 && bodyRadius !== undefined) {
+      if (amount > 0 && bodyRadius !== undefined && (isRouting(r) || p.fighting && d > attackRange + 0.5)) {
         const heading = Math.atan2(target.x - before.x, target.z - before.z), room = siegeRoom(enemy, bodyRadius);
         for (const turn of [Math.PI / 4, -Math.PI / 4, Math.PI / 2, -Math.PI / 2]) {
           const candidate = { x: before.x + Math.sin(heading + turn) * amount, z: before.z + Math.cos(heading + turn) * amount };
@@ -745,7 +754,8 @@ export function stepCombat(w: World, dt: number) {
         const damage = (definition.flags.hero ? u.meleeDamage : u.damage) * ordinaryAttackModifier(w, u, enemy, meleeAttack) * (charge ? r?.formation === 'wedge' ? w.balance.tuning.combat.chargeWedgeMultiplier : w.balance.tuning.combat.chargeOtherMultiplier : 1) * (warcry?.attackDamage ?? 1) * aura * (u.garrison !== undefined ? w.balance.gates.damageBonus : 1);
         const kind = meleeAttack ? 'melee' : definition.attack.projectile ?? 'arrow';
         if (kind === 'melee') w.meleeHits.push({ attacker: u.id, target: enemy.id, remaining: meleeHitDelay(u.kind), damage, reach: attackRange,
-          chargeCohesionLoss: charge ? w.balance.cohesion.chargeLoss : undefined });
+          // A charge shakes its target by chargeLoss in all, shared over the charging Regiment's riders (#150: 22 a blow broke a whole Regiment at first contact).
+          chargeCohesionLoss: charge ? w.balance.cohesion.chargeLoss / Math.max(1, troopsByRegiment.get(`${u.team}:${u.regiment}`)?.length ?? 1) : undefined });
         if (charge) {
           w.effects.push({ x: enemy.x, z: enemy.z, radius: 3, life: 0.5, duration: 0.5, color: '#ffd676', kind: 'charge', source: u.id, target: enemy.id });
         }
