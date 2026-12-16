@@ -1,0 +1,87 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { isEngaged, ENGAGEMENT_LINGER } from '../src/game/combat';
+import { distance, spawn, step } from '../src/game/core';
+import { Worker } from 'node:worker_threads';
+import { engagementWorld, measureEngagement } from './fixtures/engagement-scenario';
+import type { FightReport } from './fixtures/ai-fights';
+
+// #140: when Regiments meet, every soldier who can reach an enemy fights. 20 against 20 on open ground, one case per
+// formation. "Striking" is an enemy in weapon reach and a blow landed within the last cooldown.
+
+const SHARE = 0.7;
+const peak = (windows: ReturnType<typeof measureEngagement>['windows'], team: number, within: number) => Math.max(0, ...windows.filter(window => window.second <= within).map(window => window.share[team]));
+
+for (const [formation, kind, within, gap] of [['line', 'footman', 6, 40], ['wall', 'footman', 6, 40], ['column', 'footman', 6, 40], ['wedge', 'knight', 4, 60]] as const) {
+  test(`${formation}: at least 70% of the living melee soldiers on each side strike within ${within} s of first contact, and nobody idles for 5 s`, () => {
+    const { world, sides } = engagementWorld(formation, kind, 20, gap);
+    if (formation === 'wedge') for (const regiment of world.regiments.filter(entry => entry.index === 0 && entry.team < 2)) regiment.engagement = 'charge';
+    const { contact, windows, worstIdle } = measureEngagement(world, sides, 10);
+    assert.ok(contact !== undefined, 'the regiments never met');
+    for (const team of [0, 1]) assert.ok(peak(windows, team, within) >= SHARE, `team ${team}: best share in ${within} s was ${(peak(windows, team, within) * 100).toFixed(0)}%`);
+    assert.ok(worstIdle.value <= 5, `soldier ${worstIdle.unit} stood idle for ${worstIdle.value.toFixed(1)} s at ${worstIdle.at.toFixed(1)} s`);
+  });
+}
+
+test('a charging wedge strikes with the charge bonus in every rank during the first seconds', () => {
+  const { world, sides } = engagementWorld('wedge', 'knight', 20, 60);
+  for (const regiment of world.regiments.filter(entry => entry.index === 0 && entry.team < 2)) regiment.engagement = 'charge';
+  const chargers = new Set<number>();
+  let contact: number | undefined;
+  for (let tick = 0; tick < 20 * 60 && (contact === undefined || world.time - contact < 4); tick++) {
+    step(world, 0.05);
+    const regiment = world.regiments.find(entry => entry.team === 0 && entry.index === 0)!;
+    if (contact === undefined && regiment.engagedSince !== undefined) contact = regiment.engagedSince;
+    for (const effect of world.effects) if (effect.kind === 'charge' && effect.source !== undefined && sides[0].some(unit => unit.id === effect.source)) chargers.add(effect.source);
+  }
+  assert.ok(contact !== undefined, 'the wedges never met');
+  // Slots are counted from the front: the first rows hold the first few riders, the rest are the ranks behind.
+  const rear = sides[0].filter(unit => (unit.slotIndex ?? 0) >= 6);
+  assert.ok(rear.filter(unit => chargers.has(unit.id)).length >= rear.length * 0.6, `only ${rear.filter(unit => chargers.has(unit.id)).length} of ${rear.length} rear riders struck with the charge bonus`);
+});
+
+test('archers in range stay put and shoot, archers out of range close to range', () => {
+  const { world, sides } = engagementWorld('line', 'archer', 8, 70);
+  const start = new Map(sides[0].map(unit => [unit.id, { x: unit.x, z: unit.z }]));
+  let shots = 0;
+  for (let tick = 0; tick < 20 * 30; tick++) {
+    step(world, 0.05);
+    for (const effect of world.effects) if (effect.kind === 'arrow' && effect.life === effect.duration) shots++;
+  }
+  assert.ok(shots > 0, 'no arrow was loosed');
+  assert.ok(sides[0].some(unit => distance(unit, start.get(unit.id)!) > 5), 'out of range archers did not close');
+});
+
+test('the regiment stays engaged until no enemy has been within 25 m for 3 s, then is free to dress', () => {
+  const { world, sides } = engagementWorld('line', 'footman', 10, 20);
+  const regiment = world.regiments.find(entry => entry.team === 0 && entry.index === 0)!;
+  for (let tick = 0; tick < 20 * 20 && !isEngaged(regiment, world.time); tick++) step(world, 0.05);
+  assert.ok(isEngaged(regiment, world.time), 'never engaged');
+  for (const unit of sides[1]) unit.hp = 0;
+  for (let tick = 0; tick < 20 * (ENGAGEMENT_LINGER - 1); tick++) step(world, 0.05);
+  assert.ok(isEngaged(regiment, world.time), 'engagement ended before the linger time');
+  for (let tick = 0; tick < 20 * 2; tick++) step(world, 0.05);
+  assert.equal(isEngaged(regiment, world.time), false);
+});
+
+// The same rule in a seeded four-seat AI match. "Seeds" are alliance layouts, as in match-pacing: the rules are deterministic,
+// so a layout fixes the match. A large fight is three or more engaged melee soldiers on each of two hostile sides within 25 m;
+// the first three found in each layout are watched from the first blow. The share is that of the smaller side among the soldiers
+// within 12 m of an enemy (a side that outnumbers the other cannot all reach it); soldiers on a Move or Retreat order are not counted.
+const LAYOUTS: number[][] = [[0, 1, 2, 3], [0, 0, 1, 1], [0, 1, 1, 0]];
+const fights = Promise.all(LAYOUTS.map(alliance => new Promise<{ alliance: number[]; fights: FightReport[] }>((resolve, reject) => {
+  const worker = new Worker(new URL('./fixtures/ai-fights-worker.ts', import.meta.url), { workerData: { alliance, limitSeconds: 900 } });
+  worker.once('message', resolve); worker.once('error', reject);
+})));
+
+test('in a seeded four-seat AI match the large fights are fought: half of the smaller side strikes within 10 s of first blow and nobody idles for 5 s', async () => {
+  const found = (await fights).flatMap(entry => entry.fights.map(fight => ({ ...fight, layout: entry.alliance.join('') })));
+  assert.ok(found.length >= 1, 'no large fight happened in any layout');
+  for (const fight of found) {
+    // Measured (peak of the smaller side's share in 10 s): 57, 100, 100, 50, 80, 100 percent. Real fights are messier than 20 against 20 (reinforcements
+    // arrive from 20 m, ranged soldiers kite), so the floor here is half, not the 70% of the controlled cases above.
+    const best = Math.max(...fight.shares);
+    assert.ok(best >= 0.5, `layout ${fight.layout}, fight at ${fight.start.toFixed(0)} s (${fight.soldiers} soldiers): best share in 10 s was ${(best * 100).toFixed(0)}%`);
+    assert.ok(fight.worstIdle <= 5, `layout ${fight.layout}, fight at ${fight.start.toFixed(0)} s: a soldier idled ${fight.worstIdle.toFixed(1)} s`);
+  }
+});

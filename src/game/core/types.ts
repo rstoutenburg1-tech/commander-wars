@@ -50,6 +50,8 @@ export interface Regiment {
   /** True when the order carried its own facing; the block then arrives facing that way. */
   facingOrdered?: boolean;
   march?: { goal: Point; points: Point[]; signature: string; navigationSignature: string; formationSignature: string; reformSlots?: Record<number, Point> };
+  /** Engagement (#140, ADR 0007): when the current fight began and until when the regiment stays engaged (refreshed while an enemy is within 25 m). */
+  engagedSince?: number; engagedUntil?: number;
 }
 export interface MovementGroup {
   id: number; team: number; memberIds: number[]; anchor: Point; goal: Point; facing: number;

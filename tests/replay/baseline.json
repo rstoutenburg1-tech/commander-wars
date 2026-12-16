@@ -551,6 +551,8 @@
             "z": 55.036577
           },
           "cohesion": 100,
+          "engagedSince": 0.05,
+          "engagedUntil": 63,
           "engagement": "aggressive",
           "facing": -1.794273,
           "facingOrdered": false,
@@ -589,6 +591,8 @@
             "z": 49
           },
           "cohesion": 0,
+          "engagedSince": 0.05,
+          "engagedUntil": 36,
           "engagement": "aggressive",
           "facing": 2.356194,
           "formation": "wall",
@@ -607,6 +611,8 @@
             "z": 62.012422
           },
           "cohesion": 100,
+          "engagedSince": 0.95,
+          "engagedUntil": 63,
           "engagement": "charge",
           "facing": -1.570796,
           "facingOrdered": false,
@@ -645,6 +651,8 @@
             "z": 48.5
           },
           "cohesion": 65,
+          "engagedSince": 0.05,
+          "engagedUntil": 63,
           "engagement": "aggressive",
           "facing": 2.356194,
           "formation": "line",
@@ -663,6 +671,8 @@
             "z": 70
           },
           "cohesion": 0,
+          "engagedSince": 0.05,
+          "engagedUntil": 63,
           "engagement": "aggressive",
           "facing": 2.356194,
           "formation": "line",
@@ -737,6 +747,8 @@
             "z": 36
           },
           "cohesion": 65,
+          "engagedSince": 1.1,
+          "engagedUntil": 63,
           "engagement": "charge",
           "facing": 2.356194,
           "formation": "line",
@@ -755,6 +767,8 @@
             "z": 40
           },
           "cohesion": 20,
+          "engagedSince": 0.05,
+          "engagedUntil": 63,
           "engagement": "aggressive",
           "facing": 2.356194,
           "formation": "line",
@@ -773,6 +787,8 @@
             "z": 54.073624
           },
           "cohesion": 92,
+          "engagedSince": 0.05,
+          "engagedUntil": 41.5,
           "engagement": "defensive",
           "facing": 1.551322,
           "facingOrdered": false,
@@ -812,6 +828,8 @@
             "z": 45.805129
           },
           "cohesion": 100,
+          "engagedSince": 2.5,
+          "engagedUntil": 63,
           "engagement": "charge",
           "facing": -1.871882,
           "facingOrdered": false,
@@ -850,6 +868,8 @@
             "z": 62
           },
           "cohesion": 74,
+          "engagedSince": 0.05,
+          "engagedUntil": 24.8,
           "engagement": "charge",
           "facing": 1.570796,
           "facingOrdered": false,
@@ -889,6 +909,8 @@
             "z": 50.5
           },
           "cohesion": 62,
+          "engagedSince": 0.05,
+          "engagedUntil": 41.5,
           "engagement": "aggressive",
           "facing": 0.785398,
           "formation": "line",
@@ -907,6 +929,8 @@
             "z": 153.6
           },
           "cohesion": 100,
+          "engagedSince": 0.05,
+          "engagedUntil": 63,
           "engagement": "charge",
           "facing": 0.785398,
           "formation": "line",
@@ -961,6 +985,8 @@
             "z": 100
           },
           "cohesion": 70,
+          "engagedSince": 21.35,
+          "engagedUntil": 32.65,
           "engagement": "aggressive",
           "facing": 0.785398,
           "formation": "line",
@@ -979,6 +1005,8 @@
             "z": -20
           },
           "cohesion": 76,
+          "engagedSince": 0.05,
+          "engagedUntil": 63,
           "engagement": "aggressive",
           "facing": 0.785398,
           "formation": "line",
@@ -1612,7 +1640,7 @@
             "x": 10,
             "z": 45
           },
-          "hp": 335.664,
+          "hp": 21.168,
           "id": 28,
           "kind": "knight",
           "maxHp": 453.6,
@@ -1638,9 +1666,9 @@
           "tactical": true,
           "target": 26,
           "team": 1,
-          "travel": 2.712317,
-          "x": 10.018865,
-          "z": 45.000302
+          "travel": 1.565799,
+          "x": 10,
+          "z": 45
         },
         {
           "attackTimer": 0,
@@ -1664,8 +1692,8 @@
           "tactical": true,
           "team": 1,
           "travel": 11.24065,
-          "x": 12.30274,
-          "z": 46.555011
+          "x": 12.303195,
+          "z": 46.550395
         },
         {
           "attackTimer": 0,
@@ -1993,10 +2021,10 @@
           "z": 35.901541
         },
         {
-          "attackTimer": 0,
+          "attackTimer": 1.05,
           "cooldown": 1.7,
           "damage": 14.04,
-          "facing": -2.219218,
+          "facing": -1.732913,
           "goal": {
             "x": 21,
             "z": 47.5
@@ -2009,14 +2037,14 @@
           "navigationRoute": {
             "points": [
               {
-                "x": 11.622986,
-                "z": 45.481359
+                "x": 11.527205,
+                "z": 45.424007
               }
             ],
             "signature": "7qrt4k.pvtzg0",
             "target": {
-              "x": 11.622986,
-              "z": 45.481359
+              "x": 11.527205,
+              "z": 45.424007
             }
           },
           "order": "attack",
@@ -2028,8 +2056,8 @@
           "target": 28,
           "team": 0,
           "travel": 0,
-          "x": 13.272268,
-          "z": 47.465459
+          "x": 11.695243,
+          "z": 45.27726
         },
         {
           "attackTimer": 0,
@@ -3361,6 +3389,8 @@
           "z": -198.379388
         },
         "cohesion": 89.88,
+        "engagedSince": 0.05,
+        "engagedUntil": 3.25,
         "engagement": "defensive",
         "facing": 2.534215,
         "facingOrdered": false,
@@ -3551,6 +3581,8 @@
           "z": 175.263247
         },
         "cohesion": 67.915,
+        "engagedSince": 0.05,
+        "engagedUntil": 3.25,
         "engagement": "aggressive",
         "facing": -2.385671,
         "facingOrdered": false,
@@ -9395,6 +9427,8 @@
           "z": -198.4926
         },
         "cohesion": 89.94,
+        "engagedSince": 0.05,
+        "engagedUntil": 3.2,
         "engagement": "defensive",
         "facing": -2.51725,
         "facingOrdered": false,
@@ -9413,8 +9447,8 @@
           "navigationSignature": "1lq3cpo.n7jkbc",
           "points": [
             {
-              "x": -202.782333,
-              "z": -205.659299
+              "x": -202.783883,
+              "z": -205.665324
             },
             {
               "x": -227.6,
