@@ -1,10 +1,11 @@
 import { hasAbilityDefinition, hasSkillDefinition, isShopTomeId, trainSkill, cast, type Ability, type ShopTomeId, type SkillId } from '../abilities';
-import { FORMATIONS, targetPriorities, gatherArmy, selectedRegiments, updateRegimentGoals, type Formation, type Priority } from '../combat';
+import { FORMATIONS, targetPriorities, gatherArmy, heroRegiment, joinRegiment, selectedRegiments, updateRegimentGoals, type Formation, type Priority } from '../combat';
 import { ITEMS, buyConsumable, buyItem, equipItem, sellItem, startCraft, trainHero, unequipItem, type ConsumableId, type ItemId, type ItemSlot, type Training } from '../items';
 import { SUPPORT, type Support, startKeepUpgrade, startStructureUpgrade, unlocked, useSupport } from '../economy';
 import { hasUnitFlag, isTroopDefinition, type TroopKind } from '../units';
 import type { Engagement, Order, Point, World } from './types';
 import { command, commandRegiment, rejoinRegiment } from './commands';
+import { heroJoinIndex } from './selection';
 import { buildTower, garrisonUnit, leaveTower, repairGate, setGateMode, hasTerritoryPanel } from '../structures';
 import { enemies } from './match';
 import { clamp } from './math';
@@ -88,6 +89,10 @@ export function applyAction(w: World, seat: number, input: unknown): boolean {
     case 'formation': {
       if (!selection(a.ids) || !groups(a.regiments) || !ownKey(FORMATIONS, a.formation)) return false;
       const indices = new Set([...(a.regiments ?? []), ...selectedRegiments(w, new Set(a.ids), null, seat).map(r => r.index)]);
+      // A hero given a formation with Regiments takes its place in one (#143), unless that one is escorting it.
+      const hero = w.units.find(u => a.ids.includes(u.id) && u.team === seat && u.hp > 0 && hasUnitFlag(u.kind, 'hero'));
+      const join = hero && heroJoinIndex(w, seat, hero, indices), joined = w.regiments.find(r => r.team === seat && r.index === join);
+      if (hero && joined && joined.movement !== 'follow' && joined.movement !== 'retreat') joinRegiment(w, hero, joined);
       for (const r of w.regiments.filter(r => r.team === seat && indices.has(r.index))) { r.formation = a.formation; updateRegimentGoals(w, r, { reform: true }); }
       return true;
     }
@@ -111,7 +116,10 @@ export function applyAction(w: World, seat: number, input: unknown): boolean {
     }
     case 'stopEscorts': {
       const hero = w.units.find(u => u.team === seat && hasUnitFlag(u.kind, 'hero') && u.hp > 0);
-      if (hero) command(w, new Set([hero.id]), 'hold', undefined, undefined, [], seat);
+      // A hero in a formation (#143) halts with its Regiment rather than being ordered alone, which would take it out.
+      const led = hero && heroRegiment(w, hero);
+      if (led) commandRegiment(w, seat, led.index, 'hold');
+      else if (hero) command(w, new Set([hero.id]), 'hold', undefined, undefined, [], seat);
       for (const r of w.regiments.filter(r => r.team === seat && r.movement === 'follow')) commandRegiment(w, seat, r.index, 'hold'); return true;
     }
     case 'rejoin': return selection(a.ids) && rejoinRegiment(w, seat, new Set(a.ids));
