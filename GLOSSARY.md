@@ -28,6 +28,10 @@ _Avoid_: Marching column, file
 A Regiment from first contact until no enemy has been within 25 m of any of its soldiers for 3 s. While engaged its soldiers fight on their own: every soldier who can reach an enemy strikes, the rest go to the nearest enemy they can reach (lapping round the flanks), and the doctrine's aggro and leash are ignored. When it ends, the Regiment dresses back into its formation.
 _Avoid_: In combat, aggroed
 
+**Joined**:
+The hero standing in a Regiment's formation. Ordered to move, advance or attack (or given a formation) together with one or more Regiments, the hero joins the largest of them (a tie goes to the nearest): it takes the tip of a wedge, the middle of the front rank of a line or wall, or the head of a column, marches at the soldiers' pace, gets the formation's protection and charge, and fights with them when they are engaged. It leaves when ordered without a Regiment, on Retreat, when its Regiment escorts the hero or is destroyed, or when it falls. Its abilities work as usual.
+_Avoid_: Attached, embedded, leading (for the state)
+
 **Structure**:
 A building on a territory site: Barracks, Workshop, Gold Mine, Forest or Quarry. The Keep is a unit, not a structure.
 _Avoid_: Building (in general speech), outpost

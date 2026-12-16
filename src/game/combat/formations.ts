@@ -40,7 +40,8 @@ export function stepRegiments(w: World, dt: number) {
     // A soldier firing from its weapon reach is in position, not a straggler.
     const moving = troops.some(u => !firing.has(u.id) && distance(u, u.goal) > w.balance.tuning.formations.movingDestinationThreshold);
     const separated = troops.filter(u => !firing.has(u.id) && distance(u, u.goal) > w.balance.cohesion.separationDistance).length;
-    const nearHero = !!hero && distance(hero, r.anchor) < w.balance.tuning.formations.heroCohesionRadius;
+    // A hero standing in the Regiment's formation (#143) is near it wherever the block stretches.
+    const nearHero = !!hero && (r.hero === hero.id || distance(hero, r.anchor) < w.balance.tuning.formations.heroCohesionRadius);
     let skillRecovery = 0;
     dispatchSkillHooks('cohesionRecovery', (_id, hook) => {
       const contribution = hook({ world: w, player: w.players[r.team], moving, nearHero });
