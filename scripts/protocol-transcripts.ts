@@ -241,6 +241,17 @@ function hudScenario() {
     s.tick();
     s.send('host', { type: 'card', id: 'troop:footman', sequence: 2, shift: true }); // shift removes one
     s.tick();
+    // Rally Point (#152): set on the Barracks (hud.rallyPoints appears), refused on unreachable ground (error with a reason), cleared on the Barracks itself.
+    const rallyBarracks = world.structures.find(x => x.team === 0 && x.structure === 'barracks')!, enemyKeep = world.units.find(u => u.team === 1 && u.kind === 'base')!;
+    s.send('host', { type: 'action', sequence: 3, action: { type: 'rallyPoint', source: rallyBarracks.id, point: { ...world.map.territories[0].rally } } });
+    s.tick();
+    s.send('host', { type: 'action', sequence: 4, action: { type: 'rallyPoint', source: rallyBarracks.id, point: { x: enemyKeep.x, z: enemyKeep.z } } });
+    s.tick();
+    s.send('host', { type: 'action', sequence: 5, action: { type: 'rallyPoint', source: rallyBarracks.id, point: { x: rallyBarracks.x, z: rallyBarracks.z } } });
+    s.tick();
+    // Game Speed (#152): one human seat, so double speed is accepted; each room tick then runs two simulation steps.
+    s.send('host', { type: 'action', sequence: 6, action: { type: 'gameSpeed', speed: 2 } });
+    s.tick();
     return { entries: s.entries };
   } finally { s.close(); }
 }
@@ -303,7 +314,7 @@ export function generate(): Generated {
   const checkpoints = checkpointsFor(match.entries, match.marks, 'host');
   files['match.expected.json'] = expectedFile('match', checkpoints);
   const hud = hudScenario();
-  files['hud.json'] = transcriptFile('hud', 'Server-built HUD: selection context (with foreign and unknown ids dropped), a troop card, a Keep card with the upgrade disabled for cost then enabled, a production Structure card with train-troop slots, and card commands that train and untrain a troop.', hud.entries);
+  files['hud.json'] = transcriptFile('hud', 'Server-built HUD: selection context (with foreign and unknown ids dropped), a troop card, a Keep card with the upgrade disabled for cost then enabled, a production Structure card with train-troop slots, card commands that train and untrain a troop, a Rally Point set, refused and cleared, and Game Speed set to 2.', hud.entries);
   const mapJson = JSON.stringify(exportMap(MAP_NAME)) + '\n';
   files['index.json'] = JSON.stringify({
     format: FORMAT, protocolVersion: PROTOCOL_VERSION,

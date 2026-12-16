@@ -141,7 +141,12 @@ test('the hud transcript shows a selection context, a troop card, Keep cards (di
   const train = c2s.filter(m => m.type === 'card' && m.id === 'troop:footman');
   assert.equal(train.length, 2);
   const results = messages.filter(m => m.dir === 's2c' && (m.message as { type: string }).type === 'actionResult').map(m => (m.message as unknown as { accepted: boolean }).accepted);
-  assert.deepEqual(results, [true, true]);
+  // Two card commands, then (#152) a Rally Point set, refused, cleared, and Game Speed 2.
+  assert.deepEqual(results, [true, true, true, false, true, true]);
+  assert.ok(huds.some(h => h.rallyPoints?.length === 1 && !h.rallyPoints[0].keep), 'hud.rallyPoints after the Barracks rally point');
+  const refusal = messages.find(m => m.dir === 's2c' && (m.message as { code?: string }).code === 'action-refused')?.message as { reason?: string } | undefined;
+  assert.equal(refusal?.reason, 'unreachable');
+  assert.ok(messages.some(m => m.dir === 's2c' && (m.message as { type: string; patch?: { s?: Record<string, unknown> } }).patch?.s?.gameSpeed === 2), 'gameSpeed in a delta');
   const selected = messages.find(m => m.dir === 'c2s' && (m.message as { type: string }).type === 'selection')!.message as { ids: number[] };
   assert.ok(selected.ids.includes(999_999), 'the transcript sends an unknown id on purpose');
 });

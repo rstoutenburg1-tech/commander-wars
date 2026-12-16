@@ -8,6 +8,8 @@ import { command, commandRegiment, rejoinRegiment } from './commands';
 import { buildTower, garrisonUnit, leaveTower, repairGate, setGateMode, hasTerritoryPanel } from '../structures';
 import { enemies } from './match';
 import { clamp } from './math';
+import { rallyPointRefusal, setRallyPoint, type ActionRefusal } from './rally';
+import { gameSpeedRefusal, setGameSpeed } from './speed';
 export type GameAction =
   | { type: 'order'; ids: number[]; regiments?: number[]; order: Order; point?: Point; target?: number; facing?: number; width?: number }
   | { type: 'formation'; ids: number[]; regiments?: number[]; formation: Formation }
@@ -35,7 +37,23 @@ export type GameAction =
   | { type: 'garrison'; unit: number; site: number }
   | { type: 'dismount'; unit: number }
   | { type: 'territoryRegiment'; site: number; index: number }
-  | { type: 'pause' };
+  | { type: 'pause' }
+  /** #152: `source` is a production Structure id or the Keep's unit id; a point on the source itself clears its Rally Point. */
+  | { type: 'rallyPoint'; source: number; point: Point }
+  /** #152: 0, 0.5, 1 or 2; only in a match with exactly one human seat. */
+  | { type: 'gameSpeed'; speed: number };
+
+/**
+ * The machine-readable reason a `rallyPoint` or `gameSpeed` action is refused, or null (accepted, or another action
+ * type: those have no specific reason). The server sends it as `error.code: "action-refused"` with `reason`.
+ */
+export function actionRefusal(w: World, seat: number, input: unknown): ActionRefusal | null {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+  const a = input as { type?: unknown; source?: unknown; point?: unknown; speed?: unknown };
+  if (a.type === 'rallyPoint') return rallyPointRefusal(w, seat, a.source, a.point);
+  if (a.type === 'gameSpeed') return gameSpeedRefusal(w, a.speed);
+  return null;
+}
 
 // All UI and network commands enter through this player-scoped dispatcher.
 // The server derives the seat from the connection rather than trusting a client.
@@ -150,6 +168,8 @@ export function applyAction(w: World, seat: number, input: unknown): boolean {
       if (!hasTerritoryPanel(w, a.site) || t.owner !== seat) return false; t.regiment = a.index; return true;
     }
     case 'pause': if (w.networked) return false; w.paused = !w.paused; return true;
+    case 'rallyPoint': return setRallyPoint(w, seat, a.source, a.point);
+    case 'gameSpeed': return setGameSpeed(w, a.speed);
     default: return false;
   }
 }

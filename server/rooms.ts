@@ -1,13 +1,15 @@
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { WebSocket } from 'ws';
 import { obstaclesForMatch, REPO_OBSTACLES_DIR } from './obstacles';
-import { applyAction, buildHud, cardActions, cleanSelection, ownSelection, defaultSettings, validateSettings, createWorld, notify, step, type MatchSettings, type StoredSelection, type World } from '../src/game/core';
+import { actionRefusal, applyAction, buildHud, gameSpeed, cardActions, cleanSelection, ownSelection, defaultSettings, validateSettings, createWorld, notify, step, type MatchSettings, type StoredSelection, type World } from '../src/game/core';
 import { PROTOCOL_VERSION, type LobbyMember, type LobbyState, type ServerMessage } from '../src/network/protocol';
 import { SnapshotEncoder, worldSnapshot } from '../src/network/delta';
 
 /** baseSeq: the last snapshot this member's socket was sent; undefined means the next one must be full. */
 interface Member extends LobbyMember { token: string; socket?: WebSocket; lastSequence: number; disconnectedAt?: number; baseSeq?: number; selection?: StoredSelection; hudJson?: string }
-export interface Room { code: string; hostId: string; phase: LobbyState['phase']; settings: MatchSettings; members: Member[]; revision: number; world?: World; offlineSince?: number; encoder?: SnapshotEncoder; tickTimer?: ReturnType<typeof setInterval> }
+export interface Room { code: string; hostId: string; phase: LobbyState['phase']; settings: MatchSettings; members: Member[]; revision: number; world?: World; offlineSince?: number; encoder?: SnapshotEncoder; tickTimer?: ReturnType<typeof setInterval>;
+  /** Game Speed (#152): simulation steps owed to the clock; each room tick adds world.gameSpeed and runs one step per whole unit. */
+  stepCredit?: number }
 interface Connection { room?: Room; member?: Member; rateStart: number; rateCount: number }
 /** Replaceable sources of randomness (lobby codes, member ids, reconnect tokens). Production uses node:crypto; the protocol transcript generator injects fixed sequences. */
 export interface RoomRandom { int(max: number): number; uuid(): string; token(): string }
@@ -201,7 +203,11 @@ export class RoomManager {
       const accepted = applyAction(room.world, member.seat, message.action);
       this.send(socket, { type: 'actionResult', sequence: member.lastSequence, accepted });
       this.urgentSnapshots.add(room);
-      if (!accepted) fail('Action unavailable or not owned by your section');
+      if (!accepted) {
+        const refusal = actionRefusal(room.world, member.seat, message.action);
+        if (refusal) throw new CodedError(refusal.message, { code: 'action-refused', reason: refusal.reason });
+        fail('Action unavailable or not owned by your section');
+      }
       return;
     }
     if (room.phase !== 'lobby') fail('Game setup is locked after the match starts');
@@ -272,7 +278,9 @@ export class RoomManager {
     // simulate or serialize invisible armies while everyone is offline.
     if (room.offlineSince === undefined && room.members.some(member => member.connected) && room.phase === 'playing' && room.world) {
       for (const member of room.members) if (!member.connected && member.disconnectedAt !== undefined && now - member.disconnectedAt >= this.reconnectGraceMs) this.takeover(room, member);
-      step(room.world, room.world.balance.rules.tick);
+      // Game Speed (#152): the same fixed-length steps, more or fewer per tick of the clock; 0 runs none.
+      room.stepCredit = (room.stepCredit ?? 0) + gameSpeed(room.world);
+      for (; room.stepCredit >= 1 && room.world.winner === null; room.stepCredit--) step(room.world, room.world.balance.rules.tick);
       if (room.world.winner !== null) {
         room.phase = 'finished'; clearInterval(room.tickTimer); room.tickTimer = undefined;
         this.lobby(room); this.urgentSnapshots.add(room);
