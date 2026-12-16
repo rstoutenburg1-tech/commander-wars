@@ -417,7 +417,8 @@ export function runCombatReplay() {
   for (let tick = 0; tick < actionTime(60); tick++) {
     if (tick === actionTime(20)) {
       world.regiments.find(regiment => regiment.team === 0 && regiment.index === 1)!.cohesion = 50;
-      world.regiments.find(regiment => regiment.team === 0 && regiment.index === 4)!.cohesion = 20;
+      // #150: at 20 its duels broke it (a Regiment at zero cohesion routs) and its knights ran from the fights this replay pins.
+      world.regiments.find(regiment => regiment.team === 0 && regiment.index === 4)!.cohesion = 60;
       world.regiments.find(regiment => regiment.team === 0 && regiment.index === 8)!.cohesion = 20;
     }
     while (next < actions.length && actionTime(actions[next].at) === tick) {

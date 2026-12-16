@@ -1,8 +1,8 @@
 import { hasAbilityDefinition, hasSkillDefinition, isShopTomeId, trainSkill, cast, type Ability, type ShopTomeId, type SkillId } from '../abilities';
-import { FORMATIONS, targetPriorities, gatherArmy, selectedRegiments, updateRegimentGoals, type Formation, type Priority } from '../combat';
+import { FORMATIONS, targetPriorities, gatherArmy, inRoutingRegiment, isRouting, selectedRegiments, updateRegimentGoals, type Formation, type Priority } from '../combat';
 import { ITEMS, buyConsumable, buyItem, equipItem, sellItem, startCraft, trainHero, unequipItem, type ConsumableId, type ItemId, type ItemSlot, type Training } from '../items';
 import { SUPPORT, type Support, startKeepUpgrade, startStructureUpgrade, unlocked, useSupport } from '../economy';
-import { hasUnitFlag, isTroopDefinition, type TroopKind } from '../units';
+import { hasUnitFlag, isArmyUnit, isTroopDefinition, type TroopKind } from '../units';
 import type { Engagement, Order, Point, World } from './types';
 import { command, commandRegiment, rejoinRegiment } from './commands';
 import { buildTower, garrisonUnit, leaveTower, repairGate, setGateMode, hasTerritoryPanel } from '../structures';
@@ -52,7 +52,28 @@ export function actionRefusal(w: World, seat: number, input: unknown): ActionRef
   const a = input as { type?: unknown; source?: unknown; point?: unknown; speed?: unknown };
   if (a.type === 'rallyPoint') return rallyPointRefusal(w, seat, a.source, a.point);
   if (a.type === 'gameSpeed') return gameSpeedRefusal(w, a.speed);
+  if (routingOnly(w, seat, input as GameAction)) return ROUTING_REFUSAL;
   return null;
+}
+
+/** #150: the reason an order, formation, escort or assign action is refused when it reaches only routing Regiments. */
+const ROUTING_REFUSAL: ActionRefusal = { reason: 'routing', message: 'Routing troops ignore orders until they rally' };
+/**
+ * True when the action is an order, formation change, escort or assign that would reach only soldiers of routing Regiments
+ * (#150). An action that also reaches the hero or a steady Regiment is accepted: those obey and the routing ones keep running.
+ */
+function routingOnly(w: World, seat: number, a: GameAction): boolean {
+  if (a.type !== 'order' && a.type !== 'formation' && a.type !== 'escort' && a.type !== 'assign') return false;
+  const routing = (index: unknown) => isRouting(w.regiments.find(r => r.team === seat && r.index === index));
+  const ids = Array.isArray(a.ids) ? a.ids : [], regiments = 'regiments' in a && Array.isArray(a.regiments) ? a.regiments : [];
+  const units = w.units.filter(u => ids.includes(u.id) && u.team === seat && u.hp > 0 && isArmyUnit(u.kind));
+  const troops = units.filter(u => isTroopDefinition(u.kind));
+  if (a.type === 'assign') return routing(a.index) || troops.length > 0 && troops.every(u => routing(u.regiment));
+  if (a.type === 'escort' && a.all) return false;
+  // The hero takes move orders; a formation or escort is for Regiments only.
+  const heroObeys = a.type === 'order' && units.some(u => !isTroopDefinition(u.kind));
+  const reached = [...regiments, ...troops.map(u => u.regiment)];
+  return reached.length > 0 && reached.every(routing) && !heroObeys;
 }
 
 // All UI and network commands enter through this player-scoped dispatcher.
@@ -69,6 +90,8 @@ export function applyAction(w: World, seat: number, input: unknown): boolean {
   const selection = (ids: unknown) => list(ids, w.balance.rules.armyCap + 1, id => Number.isSafeInteger(id) && (id as number) > 0) &&
     !(ids as number[]).some(id => w.units.some(u => u.id === id && u.team !== seat));
   const groups = (ids: unknown) => ids === undefined || list(ids, w.balance.rules.regimentCount, value => index(value));
+  // A routing Regiment ignores orders until it rallies (#150); see actionRefusal for the reason sent back.
+  if (routingOnly(w, seat, a)) return false;
   switch (a.type) {
     case 'order': {
       if (!selection(a.ids) || !groups(a.regiments) || !['move', 'advance', 'hold', 'attack', 'follow', 'retreat'].includes(a.order)) return false;
@@ -88,12 +111,12 @@ export function applyAction(w: World, seat: number, input: unknown): boolean {
     case 'formation': {
       if (!selection(a.ids) || !groups(a.regiments) || !ownKey(FORMATIONS, a.formation)) return false;
       const indices = new Set([...(a.regiments ?? []), ...selectedRegiments(w, new Set(a.ids), null, seat).map(r => r.index)]);
-      for (const r of w.regiments.filter(r => r.team === seat && indices.has(r.index))) { r.formation = a.formation; updateRegimentGoals(w, r, { reform: true }); }
+      for (const r of w.regiments.filter(r => r.team === seat && indices.has(r.index) && !isRouting(r))) { r.formation = a.formation; updateRegimentGoals(w, r, { reform: true }); }
       return true;
     }
     case 'assign': {
       if (!selection(a.ids) || !index(a.index)) return false;
-      const troops = w.units.filter(u => a.ids.includes(u.id) && u.team === seat && u.hp > 0 && isTroopDefinition(u.kind) && u.garrison === undefined);
+      const troops = w.units.filter(u => a.ids.includes(u.id) && u.team === seat && u.hp > 0 && isTroopDefinition(u.kind) && u.garrison === undefined && !inRoutingRegiment(w, u));
       if (!troops.length) return false;
       const occupied = w.units.some(u => u.team === seat && u.regiment === a.index && u.hp > 0 && isTroopDefinition(u.kind) && !troops.includes(u));
       const r = w.regiments.find(r => r.team === seat && r.index === a.index)!;

@@ -1,7 +1,7 @@
 import type { Order, Point, Unit, World } from './types';
 import { hasUnitFlag, isArmyUnit, isTroopDefinition } from '../units';
 import { leaveTower } from '../structures';
-import { centroid, troopFormationSlots, updateRegimentGoals } from '../combat';
+import { centroid, inRoutingRegiment, isRouting, troopFormationSlots, updateRegimentGoals } from '../combat';
 import { copyPoint } from './math';
 import { clearRoute, projectWalkable } from './navigation';
 import { enemies, localPlayer } from './match';
@@ -38,7 +38,13 @@ function createMovementGroup(w: World, troops: readonly Unit[], goal: Point) {
 
 /** Optional shape of a move or advance order (#132): the heading the block ends up facing (radians, 0 along +z, as `Regiment.facing`) and its width in metres. */
 export interface OrderShape { facing?: number; width?: number }
+/** An order to a whole Regiment. A routing Regiment ignores it (#150): it runs until it rallies. */
 export function commandRegiment(w: World, team: number, index: number, order: Order, point?: Point, target?: number, shape: OrderShape = {}) {
+  if (isRouting(w.regiments.find(r => r.team === team && r.index === index))) return;
+  orderRegiment(w, team, index, order, point, target, shape);
+}
+/** commandRegiment without the routing check: only the routing rule itself (combat/routing.ts) sends a rout and a rally this way. */
+export function orderRegiment(w: World, team: number, index: number, order: Order, point?: Point, target?: number, shape: OrderShape = {}) {
   const r = w.regiments.find(r => r.team === team && r.index === index);
   if (!r) return;
   if (target !== undefined && !w.units.some(u => u.id === target && u.hp > 0 && enemies(w, team, u.team))) return;
@@ -67,7 +73,8 @@ export function commandRegiment(w: World, team: number, index: number, order: Or
 }
 export function command(w: World, ids: Set<number>, order: Order, point?: Point, target?: number, regimentIndices: readonly number[] = [], team = localPlayer(w), shape: OrderShape = {}) {
   if (target !== undefined && !w.units.some(u => u.id === target && u.hp > 0 && enemies(w, team, u.team))) return;
-  const units = w.units.filter(u => ids.has(u.id) && u.team === team && u.hp > 0 && isArmyUnit(u.kind));
+  // Soldiers of a routing Regiment ignore orders (#150), even picked out one by one.
+  const units = w.units.filter(u => ids.has(u.id) && u.team === team && u.hp > 0 && isArmyUnit(u.kind) && !inRoutingRegiment(w, u));
   for (const u of units) leaveTower(w, u);
   clearMovementGroups(w, new Set(units.map(unit => unit.id)));
   const fullRegiments = new Set<number>();
@@ -107,7 +114,7 @@ export function command(w: World, ids: Set<number>, order: Order, point?: Point,
 }
 /** Return detached soldiers to their regiment's current order and formation. */
 export function rejoinRegiment(w: World, team: number, ids: ReadonlySet<number>) {
-  const troops = w.units.filter(u => ids.has(u.id) && u.team === team && u.hp > 0 && isTroopDefinition(u.kind) && u.garrison === undefined && u.tactical);
+  const troops = w.units.filter(u => ids.has(u.id) && u.team === team && u.hp > 0 && isTroopDefinition(u.kind) && u.garrison === undefined && u.tactical && !inRoutingRegiment(w, u));
   clearMovementGroups(w, new Set(troops.map(unit => unit.id)));
   for (const u of troops) {
     const r = w.regiments.find(r => r.team === team && r.index === u.regiment);

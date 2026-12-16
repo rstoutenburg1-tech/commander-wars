@@ -91,7 +91,8 @@ test('cohesive frontal shield walls stop charge bonuses and charge cohesion loss
 });
 
 test('flanking, broken walls and ordinary lines remain vulnerable to cavalry charges', () => {
-  const flank = charge(-1, 100); assert.ok(Math.abs(flank.damage - BALANCES.default.stats.knight.damage * 2.4) < .001); assert.equal(flank.cohesion, 78); assert.ok(flank.effects.includes('charge'));
+  // From behind: the charge's 22 and, since #150, the rear blow's own 1.5.
+  const flank = charge(-1, 100); assert.ok(Math.abs(flank.damage - BALANCES.default.stats.knight.damage * 2.4) < .001); assert.equal(flank.cohesion, 100 - 22 - 1.5); assert.ok(flank.effects.includes('charge'));
   const broken = charge(1, 49); assert.ok(Math.abs(broken.damage - BALANCES.default.stats.knight.damage * 2.4 * (1 - .48 * .49)) < .001, `expected broken-wall charge damage, got ${broken.damage}`); assert.equal(broken.cohesion, 27);
   const line = charge(1, 100, 'line'); assert.ok(Math.abs(line.damage - BALANCES.default.stats.knight.damage * 2.4 * .9) < .001);
 });

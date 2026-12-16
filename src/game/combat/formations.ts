@@ -5,6 +5,8 @@ import { updateRegimentGoals } from './regiment-movement';
 import { gateInTheWay } from '../structures';
 import { inMerchantZone } from '../items';
 import { dispatchSkillHooks } from '../abilities';
+import { isEngaged } from './engagement';
+import { isRouting, updateRouting } from './routing';
 export function gatherArmy(w: World, team = localPlayer(w)) {
   for (const r of w.regiments.filter(r => r.team === team)) {
     commandRegiment(w, team, r.index, 'follow');
@@ -18,13 +20,14 @@ export function selectedRegiments(w: World, ids: Set<number>, activeIndex: numbe
 }
 export function setSelectionFormation(w: World, ids: Set<number>, formation: Formation, activeIndex: number | null = null, team = localPlayer(w)) {
   if (w.winner !== null || w.players[team].eliminated) return;
-  for (const r of selectedRegiments(w, ids, activeIndex, team)) { r.formation = formation; updateRegimentGoals(w, r, { reform: true }); }
+  for (const r of selectedRegiments(w, ids, activeIndex, team)) if (!isRouting(r)) { r.formation = formation; updateRegimentGoals(w, r, { reform: true }); }
 }
 export function stepRegiments(w: World, dt: number) {
   const byId = new Map(w.units.map(u => [u.id, u]));
   for (const r of w.regiments) {
     const troops = updateRegimentGoals(w, r);
-    if (!troops.length) continue;
+    // Cohesion at zero breaks the Regiment before any recovery; a routing Regiment's cohesion stays at zero until it rallies (#150, routing.ts).
+    if (updateRouting(w, r) || !troops.length) continue;
     const hero = w.units.find(u => u.team === r.team && hasUnitFlag(u.kind, 'hero') && u.hp > 0);
     const firing = new Set(troops.filter(u => {
       if (!isRangedTroopDefinition(u.kind) || u.order === 'move' || u.order === 'retreat' || inMerchantZone(u, w.map)) return false;
@@ -39,14 +42,16 @@ export function stepRegiments(w: World, dt: number) {
     }).map(u => u.id));
     // A soldier firing from its weapon reach is in position, not a straggler.
     const moving = troops.some(u => !firing.has(u.id) && distance(u, u.goal) > w.balance.tuning.formations.movingDestinationThreshold);
-    const separated = troops.filter(u => !firing.has(u.id) && distance(u, u.goal) > w.balance.cohesion.separationDistance).length;
     const nearHero = !!hero && distance(hero, r.anchor) < w.balance.tuning.formations.heroCohesionRadius;
     let skillRecovery = 0;
     dispatchSkillHooks('cohesionRecovery', (_id, hook) => {
       const contribution = hook({ world: w, player: w.players[r.team], moving, nearHero });
       if (contribution !== undefined) skillRecovery += contribution;
     });
-    const recovery = (!moving || nearHero ? w.balance.cohesion.recovery : w.balance.tuning.formations.disciplineRecoveryPerRank) + skillRecovery;
-    r.cohesion = clamp(r.cohesion + dt * (recovery - separated / troops.length * w.balance.cohesion.separationLoss), 0, 100);
+    // Cohesion falls only with losses and blows (casualties, the hero's death, charges, blows to the flank and rear) and
+    // recovers only out of combat (#150, ADR 0008). Soldiers away from their slots no longer cost any: every march more than
+    // 7 m counted as straggling, so a long march drained a Regiment to zero and, with routing, broke it with no enemy in sight.
+    const recovery = isEngaged(r, w.time) ? 0 : (!moving || nearHero ? w.balance.cohesion.recovery : w.balance.tuning.formations.disciplineRecoveryPerRank) + skillRecovery;
+    r.cohesion = clamp(r.cohesion + dt * recovery, 0, 100);
   }
 }

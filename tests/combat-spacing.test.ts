@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { commandRegiment, createWorld, distance, spawn, step, type Unit, type World } from '../src/game/core';
-import { ringCount, ringRadius, ringZeroCapacity } from '../src/game/combat';
+import { isRouting, ringCount, ringRadius, ringZeroCapacity } from '../src/game/combat';
 import { statsFor } from '../src/game/units';
 import { meleeWorld } from './fixtures/melee-scenario';
 
@@ -11,15 +11,21 @@ import { meleeWorld } from './fixtures/melee-scenario';
 
 const TOLERANCE = 0.9;
 const fighters = (world: World) => world.units.filter(unit => unit.hp > 0 && unit.kind !== 'base' && unit.kind !== 'gate');
-function worstOverlap(world: World) {
+/** The closest pair of fighters, as a share of their radii; with `counts`, only the pairs it counts. */
+function worstOverlap(world: World, counts: (a: Unit, b: Unit) => boolean = () => true) {
   const units = fighters(world);
   let worst = Infinity, pair = '';
   for (let a = 0; a < units.length; a++) for (let b = a + 1; b < units.length; b++) {
+    if (!counts(units[a], units[b])) continue;
     const ratio = distance(units[a], units[b]) / (statsFor(world, units[a].kind).radius + statsFor(world, units[b].kind).radius);
     if (ratio < worst) { worst = ratio; pair = `${units[a].id}/${units[b].id}`; }
   }
   return { ratio: worst, pair };
 }
+const routing = (world: World, unit: Unit) => isRouting(world.regiments.find(regiment => regiment.team === unit.team && regiment.index === unit.regiment));
+const inFight = (world: World, unit: Unit) => routing(world, unit) || world.units.some(other => other.hp > 0 && other.id === (unit.target ?? unit.autoTarget));
+/** A pair in the fight: one of the two has an enemy or is routing, and it is not a routing soldier passing through its own side (ADR 0008). */
+const fightPair = (world: World, a: Unit, b: Unit) => (inFight(world, a) || inFight(world, b)) && !(a.team === b.team && (routing(world, a) || routing(world, b)));
 const edge = (world: World, a: Unit, b: Unit) => distance(a, b) - statsFor(world, b.kind).radius;
 
 for (const kind of ['footman', 'knight'] as const) {
@@ -28,7 +34,10 @@ for (const kind of ['footman', 'knight'] as const) {
     let fought = false;
     for (let tick = 0; tick < 20 * 75; tick++) {
       step(world, 0.05);
-      const { ratio, pair } = worstOverlap(world);
+      // Soldiers in the fight keep their spacing: those with an enemy to strike or chase and, since #150, those routing. Once one
+      // side breaks, soldiers with no enemy left dress back into formation and marching soldiers flow through one another by
+      // design (ADR 0005), and a routing soldier flows through its own side (ADR 0008); such pairs are not counted.
+      const { ratio, pair } = worstOverlap(world, (a, b) => fightPair(world, a, b));
       assert.ok(ratio >= TOLERANCE, `units ${pair} overlap to ${(ratio * 100).toFixed(0)} percent of their radii at t=${world.time.toFixed(2)}`);
       fought ||= fighters(world).some(unit => unit.hp < unit.maxHp);
     }

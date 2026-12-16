@@ -74,12 +74,13 @@ for (const kind of ['archer', 'musketeer'] as const) {
       assert.ok(distance(ranged, enemy) - w.balance.stats[enemy.kind].radius >= ranged.range - 1e-6, 'movement must never overshoot weapon reach');
     }
     assert.ok(enemy.hp < enemy.maxHp); assert.ok(Math.abs(distance(ranged, enemy) - w.balance.stats[enemy.kind].radius - ranged.range) < 1e-6);
-    const stopped = { x: ranged.x, z: ranged.z }; ranged.attackTimer = 100;
+    // Engaged, a Regiment's cohesion does not recover (#150); what matters is that firing costs none.
+    const stopped = { x: ranged.x, z: ranged.z }, cohesion = w.regiments[0].cohesion; ranged.attackTimer = 100;
     for (let i = 0; i < 20; i++) { stepRegiments(w, .05); stepCombat(w, .05); }
     assert.deepEqual({ x: ranged.x, z: ranged.z }, stopped);
     enemy.z += 6; enemy.goal = { ...enemy }; stepRegiments(w, .05); stepCombat(w, .05);
     assert.ok(ranged.z > stopped.z, 'a moving target outside reach should be pursued');
-    assert.ok(w.regiments[0].cohesion >= 99.9, 'firing from range is not a formation separation penalty');
+    assert.ok(w.regiments[0].cohesion >= cohesion - 1e-9, 'firing from range is not a formation separation penalty');
   });
   test(`${kind} under defensive doctrine engages an in-range enemy before reaching an attack-move destination`, () => {
     const { w, ranged, enemy } = firingSetup(kind); enemy.z = ranged.range + w.balance.stats[enemy.kind].radius - .1; enemy.goal = { ...enemy };
@@ -109,7 +110,8 @@ test('a hero set to the old ranged style still closes to melee reach: it has no 
 
 test('plain move interrupts ranged combat and reaches the clicked ground point', () => {
   const { w, ranged, enemy } = firingSetup('archer'); ranged.z = 16;
-  w.regiments.find(regiment => regiment.team === enemy.team && regiment.index === enemy.regiment)!.cohesion = 0;
+  // A wedge has no frontal cover and no flank penalty, so a hit does its plain damage (zero cohesion would now rout the target, #150).
+  w.regiments.find(regiment => regiment.team === enemy.team && regiment.index === enemy.regiment)!.formation = 'wedge';
   commandRegiment(w, 0, 0, 'attack', enemy, enemy.id); stepCombat(w, .05);
   const health = enemy.hp;
   const fired = w.effects.filter(effect => effect.source === ranged.id && effect.kind === 'arrow');

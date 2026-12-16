@@ -54,6 +54,13 @@ export interface Regiment {
   march?: { goal: Point; points: Point[]; signature: string; navigationSignature: string; formationSignature: string; reformSlots?: Record<number, Point> };
   /** Engagement (#140, ADR 0007): when the current fight began and until when the regiment stays engaged (refreshed while an enemy is within 25 m). */
   engagedSince?: number; engagedUntil?: number;
+  /**
+   * Routing (#150, ADR 0008): present (true) from the moment its cohesion reached zero until it rallies. A routing Regiment
+   * runs toward its Keep on a Retreat order, refuses orders and fights no one; absent when it is not routing.
+   */
+  routing?: boolean;
+  /** While routing: since when no enemy has been within Balance `routing.quietRadius` of any of its soldiers; absent while one is. */
+  routingQuietSince?: number;
 }
 export interface MovementGroup {
   id: number; team: number; memberIds: number[]; anchor: Point; goal: Point; facing: number;

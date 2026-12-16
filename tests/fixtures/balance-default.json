@@ -257,8 +257,17 @@
     "heroDeathLoss": 35,
     "chargeLoss": 22,
     "recovery": 2.5,
-    "separationLoss": 2,
-    "separationDistance": 7
+    "separationDistance": 7,
+    "flankHitLoss": 0.5,
+    "rearHitLoss": 1.5
+  },
+  "routing": {
+    "quietRadius": 25,
+    "rallySeconds": 6,
+    "heroRallySeconds": 3,
+    "heroRadius": 20,
+    "ralliedCohesion": 40,
+    "rearDamageMultiplier": 1.5
   },
   "abilities": {
     "rally": {

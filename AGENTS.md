@@ -26,7 +26,7 @@ Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/ag
 - `items/`: item catalog, consumables, crafting, equipment and trading.
 - `maps/`: named Map definitions, Map registry and layout lookups.
 - `balance/`: Balance registry/defaults and Balance-backed text.
-- `combat/`: damage, targeting, formations, regiment movement and priority data; attack slots and hard separation (`slots.ts`, `separation.ts`, ADR 0005) and formation marches that follow the corridor (`corridor.ts`, `march.ts`).
+- `combat/`: damage, targeting, formations, regiment movement and priority data; attack slots and hard separation (`slots.ts`, `separation.ts`, ADR 0005) and formation marches that follow the corridor (`corridor.ts`, `march.ts`); engagement and routing (`engagement.ts`, `routing.ts`, ADR 0007 and 0008).
 - `economy/`: income, recruitment, upgrades and support operations.
 - `ai/`: AI decisions and tactics.
 - `core/`: World, Match, actions, commands, objectives, command-card, teams, definition-data, simulation, shared types, math, selection and navigation.
