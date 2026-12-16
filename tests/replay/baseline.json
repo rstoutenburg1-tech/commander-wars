@@ -475,7 +475,7 @@
                   "z": -11.811519
                 }
               ],
-              "signature": "7qrt4k.pvtzg0",
+              "signature": "1ol9aw0.b2ajbw",
               "target": {
                 "x": -33.83718,
                 "z": -11.811519
@@ -520,7 +520,7 @@
                   "z": -153.6
                 }
               ],
-              "signature": "7qrt4k.pvtzg0",
+              "signature": "1ol9aw0.b2ajbw",
               "target": {
                 "x": -153.6,
                 "z": -153.6
@@ -566,7 +566,7 @@
               "x": -20,
               "z": 55
             },
-            "navigationSignature": "7qrt4k.pvtzg0",
+            "navigationSignature": "1ol9aw0.b2ajbw",
             "points": [
               {
                 "x": -20.165557,
@@ -577,7 +577,7 @@
                 "z": 55
               }
             ],
-            "signature": "7qrt4k.pvtzg0.1n4v0vy.lmu50i"
+            "signature": "1ol9aw0.b2ajbw.1n4v0vy.lmu50i"
           },
           "movement": "move",
           "priority": "closest",
@@ -622,7 +622,7 @@
               "x": 10,
               "z": 62
             },
-            "navigationSignature": "7qrt4k.pvtzg0",
+            "navigationSignature": "1ol9aw0.b2ajbw",
             "points": [
               {
                 "x": 11.5,
@@ -633,7 +633,7 @@
                 "z": 62
               }
             ],
-            "signature": "7qrt4k.pvtzg0.1kfbuwd.ky4avd"
+            "signature": "1ol9aw0.b2ajbw.1kfbuwd.ky4avd"
           },
           "movement": "attack",
           "priority": "closest",
@@ -696,7 +696,7 @@
               "x": 20,
               "z": 80
             },
-            "navigationSignature": "7qrt4k.pvtzg0",
+            "navigationSignature": "1ol9aw0.b2ajbw",
             "points": [
               {
                 "x": 32,
@@ -707,7 +707,7 @@
                 "z": 80
               }
             ],
-            "signature": "7qrt4k.pvtzg0.1uuth1j.9wruz7"
+            "signature": "1ol9aw0.b2ajbw.1uuth1j.9wruz7"
           },
           "movement": "move",
           "priority": "closest",
@@ -788,7 +788,7 @@
               "x": -19.78946,
               "z": 54.073624
             },
-            "navigationSignature": "7qrt4k.pvtzg0",
+            "navigationSignature": "1ol9aw0.b2ajbw",
             "points": [
               {
                 "x": -11.992548,
@@ -799,7 +799,7 @@
                 "z": 54.073624
               }
             ],
-            "signature": "7qrt4k.pvtzg0.1p79xeu.juuoze"
+            "signature": "1ol9aw0.b2ajbw.1p79xeu.juuoze"
           },
           "movement": "attack",
           "priority": "closest",
@@ -827,7 +827,7 @@
               "x": 12.5,
               "z": 45.8
             },
-            "navigationSignature": "7qrt4k.pvtzg0",
+            "navigationSignature": "1ol9aw0.b2ajbw",
             "points": [
               {
                 "x": 22,
@@ -838,7 +838,7 @@
                 "z": 45.8
               }
             ],
-            "signature": "7qrt4k.pvtzg0.1xhlbe6.u3qtgq"
+            "signature": "1ol9aw0.b2ajbw.1xhlbe6.u3qtgq"
           },
           "movement": "move",
           "priority": "closest",
@@ -865,7 +865,7 @@
               "x": 11.5,
               "z": 62
             },
-            "navigationSignature": "7qrt4k.pvtzg0",
+            "navigationSignature": "1ol9aw0.b2ajbw",
             "points": [
               {
                 "x": 10,
@@ -876,7 +876,7 @@
                 "z": 62
               }
             ],
-            "signature": "7qrt4k.pvtzg0.10q1h1q.1jte1yq"
+            "signature": "1ol9aw0.b2ajbw.10q1h1q.1jte1yq"
           },
           "movement": "attack",
           "priority": "closest",
@@ -1586,7 +1586,7 @@
                 "z": -12
               }
             ],
-            "signature": "7qrt4k.pvtzg0",
+            "signature": "1ol9aw0.b2ajbw",
             "target": {
               "x": -34,
               "z": -12
@@ -1624,7 +1624,7 @@
                 "z": 45
               }
             ],
-            "signature": "7qrt4k.pvtzg0",
+            "signature": "1ol9aw0.b2ajbw",
             "target": {
               "x": 10,
               "z": 45
@@ -1688,7 +1688,7 @@
                 "z": 49
               }
             ],
-            "signature": "7qrt4k.pvtzg0",
+            "signature": "1ol9aw0.b2ajbw",
             "target": {
               "x": 10,
               "z": 49
@@ -1720,7 +1720,7 @@
           "kind": "knight",
           "marchProgress": {
             "offset": 0,
-            "signature": "7qrt4k.pvtzg0.1kfbuwd.ky4avd"
+            "signature": "1ol9aw0.b2ajbw.1kfbuwd.ky4avd"
           },
           "maxHp": 453.6,
           "meleeDamage": 39.96,
@@ -1731,7 +1731,7 @@
                 "z": 62
               }
             ],
-            "signature": "7qrt4k.pvtzg0",
+            "signature": "1ol9aw0.b2ajbw",
             "target": {
               "x": 10,
               "z": 62
@@ -1769,7 +1769,7 @@
                 "z": 100
               }
             ],
-            "signature": "7qrt4k.pvtzg0",
+            "signature": "1ol9aw0.b2ajbw",
             "target": {
               "x": 100,
               "z": 100
@@ -1808,7 +1808,7 @@
                 "z": 55
               }
             ],
-            "signature": "7qrt4k.pvtzg0",
+            "signature": "1ol9aw0.b2ajbw",
             "target": {
               "x": -12,
               "z": 55
@@ -1840,7 +1840,7 @@
           "kind": "archer",
           "marchProgress": {
             "offset": 0,
-            "signature": "7qrt4k.pvtzg0.1n4v0vy.lmu50i"
+            "signature": "1ol9aw0.b2ajbw.1n4v0vy.lmu50i"
           },
           "maxHp": 156.6,
           "meleeDamage": 19.44,
@@ -1851,7 +1851,7 @@
                 "z": 55
               }
             ],
-            "signature": "7qrt4k.pvtzg0",
+            "signature": "1ol9aw0.b2ajbw",
             "target": {
               "x": -20,
               "z": 55
@@ -1889,7 +1889,7 @@
                 "z": -11.811519
               }
             ],
-            "signature": "7qrt4k.pvtzg0",
+            "signature": "1ol9aw0.b2ajbw",
             "target": {
               "x": -33.83718,
               "z": -11.811519
@@ -1928,7 +1928,7 @@
                 "z": 36
               }
             ],
-            "signature": "7qrt4k.pvtzg0",
+            "signature": "1ol9aw0.b2ajbw",
             "target": {
               "x": 0,
               "z": 36
@@ -1974,7 +1974,7 @@
                 "z": 36
               }
             ],
-            "signature": "7qrt4k.pvtzg0",
+            "signature": "1ol9aw0.b2ajbw",
             "target": {
               "x": 0,
               "z": 36
@@ -2013,7 +2013,7 @@
                 "z": 45.481359
               }
             ],
-            "signature": "7qrt4k.pvtzg0",
+            "signature": "1ol9aw0.b2ajbw",
             "target": {
               "x": 11.622986,
               "z": 45.481359
@@ -2052,7 +2052,7 @@
                 "z": 46.95
               }
             ],
-            "signature": "7qrt4k.pvtzg0",
+            "signature": "1ol9aw0.b2ajbw",
             "target": {
               "x": 0,
               "z": 46.95
@@ -2084,7 +2084,7 @@
           "kind": "archer",
           "marchProgress": {
             "offset": 1.05,
-            "signature": "7qrt4k.pvtzg0.1uuth1j.9wruz7"
+            "signature": "1ol9aw0.b2ajbw.1uuth1j.9wruz7"
           },
           "maxHp": 156.6,
           "meleeDamage": 19.44,
@@ -2095,7 +2095,7 @@
                 "z": 80
               }
             ],
-            "signature": "7qrt4k.pvtzg0",
+            "signature": "1ol9aw0.b2ajbw",
             "target": {
               "x": 20,
               "z": 80
@@ -2126,7 +2126,7 @@
           "kind": "archer",
           "marchProgress": {
             "offset": -1.05,
-            "signature": "7qrt4k.pvtzg0.1uuth1j.9wruz7"
+            "signature": "1ol9aw0.b2ajbw.1uuth1j.9wruz7"
           },
           "maxHp": 156.6,
           "meleeDamage": 19.44,
@@ -2137,7 +2137,7 @@
                 "z": 78.95
               }
             ],
-            "signature": "7qrt4k.pvtzg0",
+            "signature": "1ol9aw0.b2ajbw",
             "target": {
               "x": 22.1,
               "z": 78.95
@@ -2175,7 +2175,7 @@
                 "z": 70
               }
             ],
-            "signature": "7qrt4k.pvtzg0",
+            "signature": "1ol9aw0.b2ajbw",
             "target": {
               "x": 52,
               "z": 70
@@ -2214,7 +2214,7 @@
                 "z": 70
               }
             ],
-            "signature": "7qrt4k.pvtzg0",
+            "signature": "1ol9aw0.b2ajbw",
             "target": {
               "x": 72,
               "z": 70
@@ -2253,7 +2253,7 @@
                 "z": 70
               }
             ],
-            "signature": "7qrt4k.pvtzg0",
+            "signature": "1ol9aw0.b2ajbw",
             "target": {
               "x": 92,
               "z": 70
@@ -2292,7 +2292,7 @@
                 "z": 30
               }
             ],
-            "signature": "7qrt4k.pvtzg0",
+            "signature": "1ol9aw0.b2ajbw",
             "target": {
               "x": -30,
               "z": 30
@@ -2313,7 +2313,7 @@
           "attackTimer": 0,
           "cooldown": 1.7,
           "damage": 14.04,
-          "facing": -2.216283,
+          "facing": -2.237525,
           "goal": {
             "x": -204,
             "z": -204
@@ -2326,27 +2326,15 @@
           "navigationRoute": {
             "points": [
               {
-                "x": -76,
-                "z": -108
-              },
-              {
-                "x": -109,
-                "z": -136
-              },
-              {
-                "x": -112,
-                "z": -136
-              },
-              {
-                "x": -151,
-                "z": -157
+                "x": -85,
+                "z": -97
               },
               {
                 "x": -204,
                 "z": -204
               }
             ],
-            "signature": "7qrt4k.pvtzg0",
+            "signature": "1ol9aw0.b2ajbw",
             "target": {
               "x": -204,
               "z": -204
@@ -2360,8 +2348,8 @@
           "tactical": true,
           "team": 1,
           "travel": 12,
-          "x": -3.977358,
-          "z": -53.362134
+          "x": -6.998625,
+          "z": -48.951153
         },
         {
           "attackTimer": 0,
@@ -2384,7 +2372,7 @@
                 "z": 50.5
               }
             ],
-            "signature": "7qrt4k.pvtzg0",
+            "signature": "1ol9aw0.b2ajbw",
             "target": {
               "x": 0,
               "z": 50.5
@@ -2423,7 +2411,7 @@
                 "z": 153.6
               }
             ],
-            "signature": "7qrt4k.pvtzg0",
+            "signature": "1ol9aw0.b2ajbw",
             "target": {
               "x": -153.6,
               "z": 153.6
@@ -2462,7 +2450,7 @@
                 "z": -153.6
               }
             ],
-            "signature": "7qrt4k.pvtzg0",
+            "signature": "1ol9aw0.b2ajbw",
             "target": {
               "x": -153.6,
               "z": -153.6
@@ -2974,7 +2962,7 @@
             "x": 0,
             "z": 0
           },
-          "navigationSignature": "1bt4akf.5h3wu3",
+          "navigationSignature": "ep6l2b.oyn1j3",
           "points": [
             {
               "x": -194.864949,
@@ -2985,7 +2973,7 @@
               "z": 0
             }
           ],
-          "signature": "1bt4akf.5h3wu3.1c0rd60.xkvxek"
+          "signature": "ep6l2b.oyn1j3.1c0rd60.xkvxek"
         },
         "movement": "advance",
         "priority": "closest",
@@ -3011,7 +2999,7 @@
             "x": -4.682502,
             "z": 5.934229
           },
-          "navigationSignature": "1bt4akf.5h3wu3",
+          "navigationSignature": "ep6l2b.oyn1j3",
           "points": [
             {
               "x": -9.44054,
@@ -3022,7 +3010,7 @@
               "z": 5.934229
             }
           ],
-          "signature": "1bt4akf.5h3wu3.bw6ek.1rk96q8"
+          "signature": "ep6l2b.oyn1j3.bw6ek.1rk96q8"
         },
         "movement": "follow",
         "priority": "closest",
@@ -3175,7 +3163,7 @@
             "x": 0,
             "z": 0
           },
-          "navigationSignature": "1bt4akf.5h3wu3",
+          "navigationSignature": "ep6l2b.oyn1j3",
           "points": [
             {
               "x": -194.970069,
@@ -3186,7 +3174,7 @@
               "z": 0
             }
           ],
-          "signature": "1bt4akf.5h3wu3.unmukn.1b3cbqz"
+          "signature": "ep6l2b.oyn1j3.unmukn.1b3cbqz"
         },
         "movement": "advance",
         "priority": "closest",
@@ -3212,7 +3200,7 @@
             "x": -220.790384,
             "z": -211.845625
           },
-          "navigationSignature": "1bt4akf.5h3wu3",
+          "navigationSignature": "ep6l2b.oyn1j3",
           "points": [
             {
               "x": -219.123307,
@@ -3223,7 +3211,7 @@
               "z": -211.845625
             }
           ],
-          "signature": "1bt4akf.5h3wu3.1rvkpgf.244emj"
+          "signature": "ep6l2b.oyn1j3.1rvkpgf.244emj"
         },
         "movement": "follow",
         "priority": "closest",
@@ -3376,7 +3364,7 @@
             "x": 227.6,
             "z": -240
           },
-          "navigationSignature": "1lq3cpo.n7jkbc",
+          "navigationSignature": "twulwg.xaetho",
           "points": [
             {
               "x": 203.271864,
@@ -3387,7 +3375,7 @@
               "z": -240
             }
           ],
-          "signature": "1lq3cpo.n7jkbc.wasri9.eey3vh"
+          "signature": "twulwg.xaetho.wasri9.eey3vh"
         },
         "movement": "advance",
         "priority": "closest",
@@ -3566,7 +3554,7 @@
             "x": 80,
             "z": 80
           },
-          "navigationSignature": "1bt4akf.5h3wu3",
+          "navigationSignature": "ep6l2b.oyn1j3",
           "points": [
             {
               "x": 171.326117,
@@ -3577,7 +3565,7 @@
               "z": 80
             }
           ],
-          "signature": "1bt4akf.5h3wu3.2c30t8.arb340"
+          "signature": "ep6l2b.oyn1j3.2c30t8.arb340"
         },
         "movement": "advance",
         "priority": "closest",
@@ -3604,7 +3592,7 @@
             "x": 85.455814,
             "z": 85.850991
           },
-          "navigationSignature": "1bt4akf.5h3wu3",
+          "navigationSignature": "ep6l2b.oyn1j3",
           "points": [
             {
               "x": 149.750913,
@@ -3615,7 +3603,7 @@
               "z": 85.850991
             }
           ],
-          "signature": "1bt4akf.5h3wu3.15y88t6.1la6k2m"
+          "signature": "ep6l2b.oyn1j3.15y88t6.1la6k2m"
         },
         "movement": "advance",
         "priority": "closest",
@@ -4068,7 +4056,7 @@
               "z": 0
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 0,
             "z": 0
@@ -4113,7 +4101,7 @@
               "z": 0
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 0,
             "z": 0
@@ -4151,7 +4139,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 0,
-          "signature": "1bt4akf.5h3wu3.1c0rd60.xkvxek"
+          "signature": "ep6l2b.oyn1j3.1c0rd60.xkvxek"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
@@ -4162,7 +4150,7 @@
               "z": 0
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 0,
             "z": 0
@@ -4200,7 +4188,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 0,
-          "signature": "1bt4akf.5h3wu3.1c0rd60.xkvxek"
+          "signature": "ep6l2b.oyn1j3.1c0rd60.xkvxek"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
@@ -4211,7 +4199,7 @@
               "z": -1.093501
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": -1.098525,
             "z": -1.093501
@@ -4242,7 +4230,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 0,
-          "signature": "1bt4akf.5h3wu3.1c0rd60.xkvxek"
+          "signature": "ep6l2b.oyn1j3.1c0rd60.xkvxek"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
@@ -4253,7 +4241,7 @@
               "z": 1.093501
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 1.098525,
             "z": 1.093501
@@ -4339,7 +4327,7 @@
               "z": 0
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 0,
             "z": 0
@@ -4370,7 +4358,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 0,
-          "signature": "1bt4akf.5h3wu3.unmukn.1b3cbqz"
+          "signature": "ep6l2b.oyn1j3.unmukn.1b3cbqz"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
@@ -4381,7 +4369,7 @@
               "z": 0
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 0,
             "z": 0
@@ -4419,7 +4407,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 0,
-          "signature": "1bt4akf.5h3wu3.unmukn.1b3cbqz"
+          "signature": "ep6l2b.oyn1j3.unmukn.1b3cbqz"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
@@ -4430,7 +4418,7 @@
               "z": -1.093501
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 1.098525,
             "z": -1.093501
@@ -4468,7 +4456,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 0,
-          "signature": "1bt4akf.5h3wu3.unmukn.1b3cbqz"
+          "signature": "ep6l2b.oyn1j3.unmukn.1b3cbqz"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
@@ -4479,7 +4467,7 @@
               "z": 1.093501
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": -1.098525,
             "z": 1.093501
@@ -4565,7 +4553,7 @@
               "z": 80
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 80,
             "z": 80
@@ -4595,7 +4583,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 3.71875,
-          "signature": "1bt4akf.5h3wu3.2c30t8.arb340"
+          "signature": "ep6l2b.oyn1j3.2c30t8.arb340"
         },
         "maxHp": 240,
         "meleeDamage": 13,
@@ -4606,7 +4594,7 @@
               "z": 169.717548
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 166.914666,
             "z": 169.717548
@@ -4637,7 +4625,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 3.71875,
-          "signature": "1bt4akf.5h3wu3.2c30t8.arb340"
+          "signature": "ep6l2b.oyn1j3.2c30t8.arb340"
         },
         "maxHp": 240,
         "meleeDamage": 13,
@@ -4648,7 +4636,7 @@
               "z": 170.883678
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 165.677678,
             "z": 170.883678
@@ -4679,7 +4667,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 3.71875,
-          "signature": "1bt4akf.5h3wu3.2c30t8.arb340"
+          "signature": "ep6l2b.oyn1j3.2c30t8.arb340"
         },
         "maxHp": 240,
         "meleeDamage": 13,
@@ -4690,7 +4678,7 @@
               "z": 172.049809
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 164.44069,
             "z": 172.049809
@@ -4721,7 +4709,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 2.01875,
-          "signature": "1bt4akf.5h3wu3.2c30t8.arb340"
+          "signature": "ep6l2b.oyn1j3.2c30t8.arb340"
         },
         "maxHp": 240,
         "meleeDamage": 13,
@@ -4732,7 +4720,7 @@
               "z": 170.954535
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 168.080797,
             "z": 170.954535
@@ -4770,7 +4758,7 @@
               "z": 155.72132
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": -155.72132,
             "z": 155.72132
@@ -4826,7 +4814,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 7.98,
-          "signature": "1bt4akf.5h3wu3.bw6ek.1rk96q8"
+          "signature": "ep6l2b.oyn1j3.bw6ek.1rk96q8"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
@@ -4837,7 +4825,7 @@
               "z": 3.502592
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": -3.456983,
             "z": 3.502592
@@ -4868,7 +4856,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 7.98,
-          "signature": "1bt4akf.5h3wu3.bw6ek.1rk96q8"
+          "signature": "ep6l2b.oyn1j3.bw6ek.1rk96q8"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
@@ -4879,7 +4867,7 @@
               "z": 4.924843
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": -1.963401,
             "z": 4.924843
@@ -4910,7 +4898,7 @@
         "kind": "archer",
         "marchProgress": {
           "offset": -4.62,
-          "signature": "1bt4akf.5h3wu3.bw6ek.1rk96q8"
+          "signature": "ep6l2b.oyn1j3.bw6ek.1rk96q8"
         },
         "maxHp": 164.43,
         "meleeDamage": 19.44,
@@ -4921,7 +4909,7 @@
               "z": -9.997759
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 0.612635,
             "z": -9.997759
@@ -4952,7 +4940,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 7.98,
-          "signature": "1bt4akf.5h3wu3.1rvkpgf.244emj"
+          "signature": "ep6l2b.oyn1j3.1rvkpgf.244emj"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
@@ -4963,7 +4951,7 @@
               "z": -213.9
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": -221.85,
             "z": -213.9
@@ -4994,7 +4982,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 7.98,
-          "signature": "1bt4akf.5h3wu3.1rvkpgf.244emj"
+          "signature": "ep6l2b.oyn1j3.1rvkpgf.244emj"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
@@ -5005,7 +4993,7 @@
               "z": -213.9
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": -219.75,
             "z": -213.9
@@ -5036,7 +5024,7 @@
         "kind": "archer",
         "marchProgress": {
           "offset": -4.62,
-          "signature": "1bt4akf.5h3wu3.1rvkpgf.244emj"
+          "signature": "ep6l2b.oyn1j3.1rvkpgf.244emj"
         },
         "maxHp": 164.43,
         "meleeDamage": 19.44,
@@ -5047,7 +5035,7 @@
               "z": -226.70359
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": -228.05794,
             "z": -226.70359
@@ -5078,7 +5066,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 5.88,
-          "signature": "1bt4akf.5h3wu3.bw6ek.1rk96q8"
+          "signature": "ep6l2b.oyn1j3.bw6ek.1rk96q8"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
@@ -5089,7 +5077,7 @@
               "z": 1.284023
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": -2.744894,
             "z": 1.284023
@@ -5120,7 +5108,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 5.88,
-          "signature": "1bt4akf.5h3wu3.bw6ek.1rk96q8"
+          "signature": "ep6l2b.oyn1j3.bw6ek.1rk96q8"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
@@ -5131,7 +5119,7 @@
               "z": 2.737501
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": -1.206959,
             "z": 2.737501
@@ -5162,7 +5150,7 @@
         "kind": "archer",
         "marchProgress": {
           "offset": -4.62,
-          "signature": "1bt4akf.5h3wu3.bw6ek.1rk96q8"
+          "signature": "ep6l2b.oyn1j3.bw6ek.1rk96q8"
         },
         "maxHp": 164.43,
         "meleeDamage": 19.44,
@@ -5173,7 +5161,7 @@
               "z": -8.508095
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 2.188311,
             "z": -8.508095
@@ -5204,7 +5192,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 5.88,
-          "signature": "1bt4akf.5h3wu3.1rvkpgf.244emj"
+          "signature": "ep6l2b.oyn1j3.1rvkpgf.244emj"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
@@ -5215,7 +5203,7 @@
               "z": -216
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": -222.9,
             "z": -216
@@ -5246,7 +5234,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 5.88,
-          "signature": "1bt4akf.5h3wu3.1rvkpgf.244emj"
+          "signature": "ep6l2b.oyn1j3.1rvkpgf.244emj"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
@@ -5257,7 +5245,7 @@
               "z": -216
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": -220.8,
             "z": -216
@@ -5288,7 +5276,7 @@
         "kind": "archer",
         "marchProgress": {
           "offset": -4.62,
-          "signature": "1bt4akf.5h3wu3.1rvkpgf.244emj"
+          "signature": "ep6l2b.oyn1j3.1rvkpgf.244emj"
         },
         "maxHp": 164.43,
         "meleeDamage": 19.44,
@@ -5299,7 +5287,7 @@
               "z": -226.70359
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": -225.95794,
             "z": -226.70359
@@ -5330,7 +5318,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 2.01875,
-          "signature": "1bt4akf.5h3wu3.2c30t8.arb340"
+          "signature": "ep6l2b.oyn1j3.2c30t8.arb340"
         },
         "maxHp": 240,
         "meleeDamage": 13,
@@ -5341,7 +5329,7 @@
               "z": 172.120666
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 166.843809,
             "z": 172.120666
@@ -5372,7 +5360,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 2.01875,
-          "signature": "1bt4akf.5h3wu3.2c30t8.arb340"
+          "signature": "ep6l2b.oyn1j3.2c30t8.arb340"
         },
         "maxHp": 240,
         "meleeDamage": 13,
@@ -5383,7 +5371,7 @@
               "z": 173.286797
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 165.606821,
             "z": 173.286797
@@ -5414,7 +5402,7 @@
         "kind": "archer",
         "marchProgress": {
           "offset": 2.55,
-          "signature": "1bt4akf.5h3wu3.15y88t6.1la6k2m"
+          "signature": "ep6l2b.oyn1j3.15y88t6.1la6k2m"
         },
         "maxHp": 145,
         "meleeDamage": 18,
@@ -5425,7 +5413,7 @@
               "z": 147.147925
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 146.147699,
             "z": 147.147925
@@ -5456,7 +5444,7 @@
         "kind": "archer",
         "marchProgress": {
           "offset": 2.55,
-          "signature": "1bt4akf.5h3wu3.15y88t6.1la6k2m"
+          "signature": "ep6l2b.oyn1j3.15y88t6.1la6k2m"
         },
         "maxHp": 145,
         "meleeDamage": 18,
@@ -5467,7 +5455,7 @@
               "z": 148.31999
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 144.916333,
             "z": 148.31999
@@ -5498,7 +5486,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 5.88,
-          "signature": "1bt4akf.5h3wu3.bw6ek.1rk96q8"
+          "signature": "ep6l2b.oyn1j3.bw6ek.1rk96q8"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
@@ -5509,7 +5497,7 @@
               "z": 4.106444
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 0.045926,
             "z": 4.106444
@@ -5540,7 +5528,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 10.08,
-          "signature": "1bt4akf.5h3wu3.bw6ek.1rk96q8"
+          "signature": "ep6l2b.oyn1j3.bw6ek.1rk96q8"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
@@ -5551,7 +5539,7 @@
               "z": 5.776514
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": -4.111467,
             "z": 5.776514
@@ -5582,7 +5570,7 @@
         "kind": "archer",
         "marchProgress": {
           "offset": -4.62,
-          "signature": "1bt4akf.5h3wu3.bw6ek.1rk96q8"
+          "signature": "ep6l2b.oyn1j3.bw6ek.1rk96q8"
         },
         "maxHp": 164.43,
         "meleeDamage": 19.44,
@@ -5593,7 +5581,7 @@
               "z": -7.052456
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 3.725926,
             "z": -7.052456
@@ -5624,7 +5612,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 5.88,
-          "signature": "1bt4akf.5h3wu3.1rvkpgf.244emj"
+          "signature": "ep6l2b.oyn1j3.1rvkpgf.244emj"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
@@ -5635,7 +5623,7 @@
               "z": -216
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": -218.7,
             "z": -216
@@ -5666,7 +5654,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 10.08,
-          "signature": "1bt4akf.5h3wu3.1rvkpgf.244emj"
+          "signature": "ep6l2b.oyn1j3.1rvkpgf.244emj"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
@@ -5677,7 +5665,7 @@
               "z": -211.8
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": -220.8,
             "z": -211.8
@@ -5708,7 +5696,7 @@
         "kind": "archer",
         "marchProgress": {
           "offset": -4.62,
-          "signature": "1bt4akf.5h3wu3.1rvkpgf.244emj"
+          "signature": "ep6l2b.oyn1j3.1rvkpgf.244emj"
         },
         "maxHp": 164.43,
         "meleeDamage": 19.44,
@@ -5719,7 +5707,7 @@
               "z": -226.70359
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": -223.85794,
             "z": -226.70359
@@ -5757,7 +5745,7 @@
               "z": -220.8
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": -220.8,
             "z": -220.8
@@ -5787,7 +5775,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 3.78,
-          "signature": "1bt4akf.5h3wu3.bw6ek.1rk96q8"
+          "signature": "ep6l2b.oyn1j3.bw6ek.1rk96q8"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
@@ -5798,7 +5786,7 @@
               "z": -1.260359
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": -1.845961,
             "z": -1.260359
@@ -5829,7 +5817,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 3.78,
-          "signature": "1bt4akf.5h3wu3.bw6ek.1rk96q8"
+          "signature": "ep6l2b.oyn1j3.bw6ek.1rk96q8"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
@@ -5858,7 +5846,7 @@
         "kind": "archer",
         "marchProgress": {
           "offset": -4.62,
-          "signature": "1bt4akf.5h3wu3.bw6ek.1rk96q8"
+          "signature": "ep6l2b.oyn1j3.bw6ek.1rk96q8"
         },
         "maxHp": 164.43,
         "meleeDamage": 19.44,
@@ -5869,7 +5857,7 @@
               "z": -5.61784
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 5.235675,
             "z": -5.61784
@@ -5900,7 +5888,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 3.78,
-          "signature": "1bt4akf.5h3wu3.1rvkpgf.244emj"
+          "signature": "ep6l2b.oyn1j3.1rvkpgf.244emj"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
@@ -5911,7 +5899,7 @@
               "z": -218.1
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": -223.95,
             "z": -218.1
@@ -5942,7 +5930,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 3.78,
-          "signature": "1bt4akf.5h3wu3.1rvkpgf.244emj"
+          "signature": "ep6l2b.oyn1j3.1rvkpgf.244emj"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
@@ -5953,7 +5941,7 @@
               "z": -218.1
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": -221.85,
             "z": -218.1
@@ -5984,7 +5972,7 @@
         "kind": "archer",
         "marchProgress": {
           "offset": -4.62,
-          "signature": "1bt4akf.5h3wu3.1rvkpgf.244emj"
+          "signature": "ep6l2b.oyn1j3.1rvkpgf.244emj"
         },
         "maxHp": 164.43,
         "meleeDamage": 19.44,
@@ -5995,7 +5983,7 @@
               "z": -226.70359
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": -221.75794,
             "z": -226.70359
@@ -6026,7 +6014,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 3.78,
-          "signature": "1bt4akf.5h3wu3.bw6ek.1rk96q8"
+          "signature": "ep6l2b.oyn1j3.bw6ek.1rk96q8"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
@@ -6037,7 +6025,7 @@
               "z": 1.659469
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 1.223145,
             "z": 1.659469
@@ -6068,7 +6056,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 3.78,
-          "signature": "1bt4akf.5h3wu3.bw6ek.1rk96q8"
+          "signature": "ep6l2b.oyn1j3.bw6ek.1rk96q8"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
@@ -6079,7 +6067,7 @@
               "z": 3.353422
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 2.488157,
             "z": 3.353422
@@ -6110,7 +6098,7 @@
         "kind": "archer",
         "marchProgress": {
           "offset": -4.62,
-          "signature": "1bt4akf.5h3wu3.bw6ek.1rk96q8"
+          "signature": "ep6l2b.oyn1j3.bw6ek.1rk96q8"
         },
         "maxHp": 164.43,
         "meleeDamage": 19.44,
@@ -6121,7 +6109,7 @@
               "z": -4.172713
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 6.759357,
             "z": -4.172713
@@ -6152,7 +6140,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 3.78,
-          "signature": "1bt4akf.5h3wu3.1rvkpgf.244emj"
+          "signature": "ep6l2b.oyn1j3.1rvkpgf.244emj"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
@@ -6163,7 +6151,7 @@
               "z": -218.1
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": -219.75,
             "z": -218.1
@@ -6194,7 +6182,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 3.78,
-          "signature": "1bt4akf.5h3wu3.1rvkpgf.244emj"
+          "signature": "ep6l2b.oyn1j3.1rvkpgf.244emj"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
@@ -6205,7 +6193,7 @@
               "z": -218.1
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": -217.65,
             "z": -218.1
@@ -6236,7 +6224,7 @@
         "kind": "archer",
         "marchProgress": {
           "offset": -4.62,
-          "signature": "1bt4akf.5h3wu3.1rvkpgf.244emj"
+          "signature": "ep6l2b.oyn1j3.1rvkpgf.244emj"
         },
         "maxHp": 164.43,
         "meleeDamage": 19.44,
@@ -6247,7 +6235,7 @@
               "z": -226.70359
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": -219.65794,
             "z": -226.70359
@@ -6278,7 +6266,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 0.31875,
-          "signature": "1bt4akf.5h3wu3.2c30t8.arb340"
+          "signature": "ep6l2b.oyn1j3.2c30t8.arb340"
         },
         "maxHp": 240,
         "meleeDamage": 13,
@@ -6289,7 +6277,7 @@
               "z": 172.191523
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 169.246928,
             "z": 172.191523
@@ -6320,7 +6308,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 0.31875,
-          "signature": "1bt4akf.5h3wu3.2c30t8.arb340"
+          "signature": "ep6l2b.oyn1j3.2c30t8.arb340"
         },
         "maxHp": 240,
         "meleeDamage": 13,
@@ -6331,7 +6319,7 @@
               "z": 173.357654
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 168.00994,
             "z": 173.357654
@@ -6362,7 +6350,7 @@
         "kind": "archer",
         "marchProgress": {
           "offset": 2.55,
-          "signature": "1bt4akf.5h3wu3.15y88t6.1la6k2m"
+          "signature": "ep6l2b.oyn1j3.15y88t6.1la6k2m"
         },
         "maxHp": 145,
         "meleeDamage": 18,
@@ -6373,7 +6361,7 @@
               "z": 149.492055
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 143.684966,
             "z": 149.492055
@@ -6404,7 +6392,7 @@
         "kind": "archer",
         "marchProgress": {
           "offset": 0.85,
-          "signature": "1bt4akf.5h3wu3.15y88t6.1la6k2m"
+          "signature": "ep6l2b.oyn1j3.15y88t6.1la6k2m"
         },
         "maxHp": 145,
         "meleeDamage": 18,
@@ -6415,7 +6403,7 @@
               "z": 148.379292
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 147.319764,
             "z": 148.379292
@@ -6446,7 +6434,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 1.68,
-          "signature": "1bt4akf.5h3wu3.bw6ek.1rk96q8"
+          "signature": "ep6l2b.oyn1j3.bw6ek.1rk96q8"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
@@ -6457,7 +6445,7 @@
               "z": -3.228206
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": -1.399603,
             "z": -3.228206
@@ -6488,7 +6476,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 1.68,
-          "signature": "1bt4akf.5h3wu3.bw6ek.1rk96q8"
+          "signature": "ep6l2b.oyn1j3.bw6ek.1rk96q8"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
@@ -6499,7 +6487,7 @@
               "z": -1.794831
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 0.346481,
             "z": -1.794831
@@ -6537,7 +6525,7 @@
         "kind": "archer",
         "marchProgress": {
           "offset": -4.62,
-          "signature": "1bt4akf.5h3wu3.bw6ek.1rk96q8"
+          "signature": "ep6l2b.oyn1j3.bw6ek.1rk96q8"
         },
         "maxHp": 164.43,
         "meleeDamage": 19.44,
@@ -6548,7 +6536,7 @@
               "z": -2.727585
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 8.283039,
             "z": -2.727585
@@ -6579,7 +6567,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 1.68,
-          "signature": "1bt4akf.5h3wu3.1rvkpgf.244emj"
+          "signature": "ep6l2b.oyn1j3.1rvkpgf.244emj"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
@@ -6590,7 +6578,7 @@
               "z": -220.217893
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": -224.969081,
             "z": -220.217893
@@ -6621,7 +6609,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 1.68,
-          "signature": "1bt4akf.5h3wu3.1rvkpgf.244emj"
+          "signature": "ep6l2b.oyn1j3.1rvkpgf.244emj"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
@@ -6632,7 +6620,7 @@
               "z": -220.217893
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": -222.869081,
             "z": -220.217893
@@ -6663,7 +6651,7 @@
         "kind": "archer",
         "marchProgress": {
           "offset": -4.62,
-          "signature": "1bt4akf.5h3wu3.1rvkpgf.244emj"
+          "signature": "ep6l2b.oyn1j3.1rvkpgf.244emj"
         },
         "maxHp": 164.43,
         "meleeDamage": 19.44,
@@ -6674,7 +6662,7 @@
               "z": -226.70359
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": -217.55794,
             "z": -226.70359
@@ -6705,7 +6693,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 1.68,
-          "signature": "1bt4akf.5h3wu3.bw6ek.1rk96q8"
+          "signature": "ep6l2b.oyn1j3.bw6ek.1rk96q8"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
@@ -6716,7 +6704,7 @@
               "z": -0.563761
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 1.925878,
             "z": -0.563761
@@ -6754,7 +6742,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 1.68,
-          "signature": "1bt4akf.5h3wu3.bw6ek.1rk96q8"
+          "signature": "ep6l2b.oyn1j3.bw6ek.1rk96q8"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
@@ -6765,7 +6753,7 @@
               "z": 1.143189
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 3.227556,
             "z": 1.143189
@@ -6796,7 +6784,7 @@
         "kind": "archer",
         "marchProgress": {
           "offset": -4.62,
-          "signature": "1bt4akf.5h3wu3.bw6ek.1rk96q8"
+          "signature": "ep6l2b.oyn1j3.bw6ek.1rk96q8"
         },
         "maxHp": 164.43,
         "meleeDamage": 19.44,
@@ -6807,7 +6795,7 @@
               "z": -1.304119
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 9.784827,
             "z": -1.304119
@@ -6838,7 +6826,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 1.68,
-          "signature": "1bt4akf.5h3wu3.1rvkpgf.244emj"
+          "signature": "ep6l2b.oyn1j3.1rvkpgf.244emj"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
@@ -6849,7 +6837,7 @@
               "z": -220.209437
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": -220.853217,
             "z": -220.209437
@@ -6887,7 +6875,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 1.68,
-          "signature": "1bt4akf.5h3wu3.1rvkpgf.244emj"
+          "signature": "ep6l2b.oyn1j3.1rvkpgf.244emj"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
@@ -6898,7 +6886,7 @@
               "z": -220.217893
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": -218.669081,
             "z": -220.217893
@@ -6929,7 +6917,7 @@
         "kind": "archer",
         "marchProgress": {
           "offset": -4.62,
-          "signature": "1bt4akf.5h3wu3.1rvkpgf.244emj"
+          "signature": "ep6l2b.oyn1j3.1rvkpgf.244emj"
         },
         "maxHp": 164.43,
         "meleeDamage": 19.44,
@@ -6940,7 +6928,7 @@
               "z": -226.70359
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": -215.45794,
             "z": -226.70359
@@ -6971,7 +6959,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 1.68,
-          "signature": "1bt4akf.5h3wu3.bw6ek.1rk96q8"
+          "signature": "ep6l2b.oyn1j3.bw6ek.1rk96q8"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
@@ -6982,7 +6970,7 @@
               "z": 2.28906
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 4.943478,
             "z": 2.28906
@@ -7013,7 +7001,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": -0.42,
-          "signature": "1bt4akf.5h3wu3.bw6ek.1rk96q8"
+          "signature": "ep6l2b.oyn1j3.bw6ek.1rk96q8"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
@@ -7024,7 +7012,7 @@
               "z": -5.536054
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": -0.912854,
             "z": -5.536054
@@ -7055,7 +7043,7 @@
         "kind": "archer",
         "marchProgress": {
           "offset": -4.62,
-          "signature": "1bt4akf.5h3wu3.bw6ek.1rk96q8"
+          "signature": "ep6l2b.oyn1j3.bw6ek.1rk96q8"
         },
         "maxHp": 164.43,
         "meleeDamage": 19.44,
@@ -7066,7 +7054,7 @@
               "z": 0.090421
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 11.177361,
             "z": 0.090421
@@ -7097,7 +7085,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 1.68,
-          "signature": "1bt4akf.5h3wu3.1rvkpgf.244emj"
+          "signature": "ep6l2b.oyn1j3.1rvkpgf.244emj"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
@@ -7108,7 +7096,7 @@
               "z": -220.195785
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": -216.53565,
             "z": -220.195785
@@ -7139,7 +7127,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": -0.42,
-          "signature": "1bt4akf.5h3wu3.1rvkpgf.244emj"
+          "signature": "ep6l2b.oyn1j3.1rvkpgf.244emj"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
@@ -7150,7 +7138,7 @@
               "z": -222.493268
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": -225.942461,
             "z": -222.493268
@@ -7181,7 +7169,7 @@
         "kind": "archer",
         "marchProgress": {
           "offset": -4.62,
-          "signature": "1bt4akf.5h3wu3.1rvkpgf.244emj"
+          "signature": "ep6l2b.oyn1j3.1rvkpgf.244emj"
         },
         "maxHp": 164.43,
         "meleeDamage": 19.44,
@@ -7192,7 +7180,7 @@
               "z": -226.70359
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": -213.35794,
             "z": -226.70359
@@ -7223,7 +7211,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 0.31875,
-          "signature": "1bt4akf.5h3wu3.2c30t8.arb340"
+          "signature": "ep6l2b.oyn1j3.2c30t8.arb340"
         },
         "maxHp": 240,
         "meleeDamage": 13,
@@ -7234,7 +7222,7 @@
               "z": 174.523785
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 166.772952,
             "z": 174.523785
@@ -7265,7 +7253,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": -1.38125,
-          "signature": "1bt4akf.5h3wu3.2c30t8.arb340"
+          "signature": "ep6l2b.oyn1j3.2c30t8.arb340"
         },
         "maxHp": 240,
         "meleeDamage": 13,
@@ -7276,7 +7264,7 @@
               "z": 174.25392
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 171.191186,
             "z": 174.25392
@@ -7307,7 +7295,7 @@
         "kind": "archer",
         "marchProgress": {
           "offset": 0.85,
-          "signature": "1bt4akf.5h3wu3.15y88t6.1la6k2m"
+          "signature": "ep6l2b.oyn1j3.15y88t6.1la6k2m"
         },
         "maxHp": 145,
         "meleeDamage": 18,
@@ -7318,7 +7306,7 @@
               "z": 149.551357
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 146.088397,
             "z": 149.551357
@@ -7349,7 +7337,7 @@
         "kind": "archer",
         "marchProgress": {
           "offset": 0.85,
-          "signature": "1bt4akf.5h3wu3.15y88t6.1la6k2m"
+          "signature": "ep6l2b.oyn1j3.15y88t6.1la6k2m"
         },
         "maxHp": 145,
         "meleeDamage": 18,
@@ -7360,7 +7348,7 @@
               "z": 150.723421
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 144.85703,
             "z": 150.723421
@@ -7391,7 +7379,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": -0.42,
-          "signature": "1bt4akf.5h3wu3.bw6ek.1rk96q8"
+          "signature": "ep6l2b.oyn1j3.bw6ek.1rk96q8"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
@@ -7402,7 +7390,7 @@
               "z": -4.128151
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 1.09088,
             "z": -4.128151
@@ -7433,7 +7421,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": -0.42,
-          "signature": "1bt4akf.5h3wu3.bw6ek.1rk96q8"
+          "signature": "ep6l2b.oyn1j3.bw6ek.1rk96q8"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
@@ -7444,7 +7432,7 @@
               "z": -2.683024
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 2.614562,
             "z": -2.683024
@@ -7475,7 +7463,7 @@
         "kind": "archer",
         "marchProgress": {
           "offset": -6.72,
-          "signature": "1bt4akf.5h3wu3.bw6ek.1rk96q8"
+          "signature": "ep6l2b.oyn1j3.bw6ek.1rk96q8"
         },
         "maxHp": 164.43,
         "meleeDamage": 19.44,
@@ -7486,7 +7474,7 @@
               "z": -7.864086
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 5.918961,
             "z": -7.864086
@@ -7517,7 +7505,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": -0.42,
-          "signature": "1bt4akf.5h3wu3.1rvkpgf.244emj"
+          "signature": "ep6l2b.oyn1j3.1rvkpgf.244emj"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
@@ -7528,7 +7516,7 @@
               "z": -222.387838
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": -223.832185,
             "z": -222.387838
@@ -7559,7 +7547,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": -0.42,
-          "signature": "1bt4akf.5h3wu3.1rvkpgf.244emj"
+          "signature": "ep6l2b.oyn1j3.1rvkpgf.244emj"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
@@ -7570,7 +7558,7 @@
               "z": -222.493268
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": -221.742461,
             "z": -222.493268
@@ -7601,7 +7589,7 @@
         "kind": "archer",
         "marchProgress": {
           "offset": -6.72,
-          "signature": "1bt4akf.5h3wu3.1rvkpgf.244emj"
+          "signature": "ep6l2b.oyn1j3.1rvkpgf.244emj"
         },
         "maxHp": 164.43,
         "meleeDamage": 19.44,
@@ -7612,7 +7600,7 @@
               "z": -228.80359
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": -222.80794,
             "z": -228.80359
@@ -7643,7 +7631,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": -0.42,
-          "signature": "1bt4akf.5h3wu3.bw6ek.1rk96q8"
+          "signature": "ep6l2b.oyn1j3.bw6ek.1rk96q8"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
@@ -7654,7 +7642,7 @@
               "z": -1.237897
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 4.138245,
             "z": -1.237897
@@ -7685,7 +7673,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": -0.42,
-          "signature": "1bt4akf.5h3wu3.bw6ek.1rk96q8"
+          "signature": "ep6l2b.oyn1j3.bw6ek.1rk96q8"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
@@ -7696,7 +7684,7 @@
               "z": 0.207231
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 5.661927,
             "z": 0.207231
@@ -7727,7 +7715,7 @@
         "kind": "archer",
         "marchProgress": {
           "offset": -6.72,
-          "signature": "1bt4akf.5h3wu3.bw6ek.1rk96q8"
+          "signature": "ep6l2b.oyn1j3.bw6ek.1rk96q8"
         },
         "maxHp": 164.43,
         "meleeDamage": 19.44,
@@ -7738,7 +7726,7 @@
               "z": -6.480776
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 7.193007,
             "z": -6.480776
@@ -7769,7 +7757,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": -0.42,
-          "signature": "1bt4akf.5h3wu3.1rvkpgf.244emj"
+          "signature": "ep6l2b.oyn1j3.1rvkpgf.244emj"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
@@ -7780,7 +7768,7 @@
               "z": -222.297683
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": -219.667257,
             "z": -222.297683
@@ -7811,7 +7799,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": -0.42,
-          "signature": "1bt4akf.5h3wu3.1rvkpgf.244emj"
+          "signature": "ep6l2b.oyn1j3.1rvkpgf.244emj"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
@@ -7822,7 +7810,7 @@
               "z": -222.289417
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": -217.606462,
             "z": -222.289417
@@ -7853,7 +7841,7 @@
         "kind": "archer",
         "marchProgress": {
           "offset": -6.72,
-          "signature": "1bt4akf.5h3wu3.1rvkpgf.244emj"
+          "signature": "ep6l2b.oyn1j3.1rvkpgf.244emj"
         },
         "maxHp": 164.43,
         "meleeDamage": 19.44,
@@ -7864,7 +7852,7 @@
               "z": -228.80359
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": -220.70794,
             "z": -228.80359
@@ -7895,7 +7883,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": -0.42,
-          "signature": "1bt4akf.5h3wu3.bw6ek.1rk96q8"
+          "signature": "ep6l2b.oyn1j3.bw6ek.1rk96q8"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
@@ -7906,7 +7894,7 @@
               "z": 1.652358
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 7.185609,
             "z": 1.652358
@@ -7937,7 +7925,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": -2.52,
-          "signature": "1bt4akf.5h3wu3.bw6ek.1rk96q8"
+          "signature": "ep6l2b.oyn1j3.bw6ek.1rk96q8"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
@@ -7948,7 +7936,7 @@
               "z": -4.92927
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 3.297849,
             "z": -4.92927
@@ -7979,7 +7967,7 @@
         "kind": "archer",
         "marchProgress": {
           "offset": -6.72,
-          "signature": "1bt4akf.5h3wu3.bw6ek.1rk96q8"
+          "signature": "ep6l2b.oyn1j3.bw6ek.1rk96q8"
         },
         "maxHp": 164.43,
         "meleeDamage": 19.44,
@@ -7990,7 +7978,7 @@
               "z": -5.086379
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 9.235467,
             "z": -5.086379
@@ -8021,7 +8009,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": -0.42,
-          "signature": "1bt4akf.5h3wu3.1rvkpgf.244emj"
+          "signature": "ep6l2b.oyn1j3.1rvkpgf.244emj"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
@@ -8032,7 +8020,7 @@
               "z": -222.50359
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": -215.45794,
             "z": -222.50359
@@ -8063,7 +8051,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": -2.52,
-          "signature": "1bt4akf.5h3wu3.1rvkpgf.244emj"
+          "signature": "ep6l2b.oyn1j3.1rvkpgf.244emj"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
@@ -8074,7 +8062,7 @@
               "z": -224.445625
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": -222.890384,
             "z": -224.445625
@@ -8105,7 +8093,7 @@
         "kind": "archer",
         "marchProgress": {
           "offset": -6.72,
-          "signature": "1bt4akf.5h3wu3.1rvkpgf.244emj"
+          "signature": "ep6l2b.oyn1j3.1rvkpgf.244emj"
         },
         "maxHp": 164.43,
         "meleeDamage": 19.44,
@@ -8116,7 +8104,7 @@
               "z": -228.80359
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": -218.60794,
             "z": -228.80359
@@ -8147,7 +8135,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": -1.38125,
-          "signature": "1bt4akf.5h3wu3.2c30t8.arb340"
+          "signature": "ep6l2b.oyn1j3.2c30t8.arb340"
         },
         "maxHp": 240,
         "meleeDamage": 13,
@@ -8158,7 +8146,7 @@
               "z": 175.420051
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 169.954199,
             "z": 175.420051
@@ -8189,7 +8177,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": -1.38125,
-          "signature": "1bt4akf.5h3wu3.2c30t8.arb340"
+          "signature": "ep6l2b.oyn1j3.2c30t8.arb340"
         },
         "maxHp": 240,
         "meleeDamage": 13,
@@ -8200,7 +8188,7 @@
               "z": 176.586182
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 168.717211,
             "z": 176.586182
@@ -8231,7 +8219,7 @@
         "kind": "archer",
         "marchProgress": {
           "offset": -0.85,
-          "signature": "1bt4akf.5h3wu3.15y88t6.1la6k2m"
+          "signature": "ep6l2b.oyn1j3.15y88t6.1la6k2m"
         },
         "maxHp": 145,
         "meleeDamage": 18,
@@ -8242,7 +8230,7 @@
               "z": 149.610659
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 148.491829,
             "z": 149.610659
@@ -8273,7 +8261,7 @@
         "kind": "archer",
         "marchProgress": {
           "offset": -0.85,
-          "signature": "1bt4akf.5h3wu3.15y88t6.1la6k2m"
+          "signature": "ep6l2b.oyn1j3.15y88t6.1la6k2m"
         },
         "maxHp": 145,
         "meleeDamage": 18,
@@ -8284,7 +8272,7 @@
               "z": 150.782723
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 147.260462,
             "z": 150.782723
@@ -8315,7 +8303,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": -2.52,
-          "signature": "1bt4akf.5h3wu3.bw6ek.1rk96q8"
+          "signature": "ep6l2b.oyn1j3.bw6ek.1rk96q8"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
@@ -8326,7 +8314,7 @@
               "z": -3.484142
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 4.821531,
             "z": -3.484142
@@ -8357,7 +8345,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": -2.52,
-          "signature": "1bt4akf.5h3wu3.bw6ek.1rk96q8"
+          "signature": "ep6l2b.oyn1j3.bw6ek.1rk96q8"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
@@ -8368,7 +8356,7 @@
               "z": -2.039015
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 6.345213,
             "z": -2.039015
@@ -8399,7 +8387,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": -2.52,
-          "signature": "1bt4akf.5h3wu3.1rvkpgf.244emj"
+          "signature": "ep6l2b.oyn1j3.1rvkpgf.244emj"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
@@ -8410,7 +8398,7 @@
               "z": -224.445625
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": -220.790384,
             "z": -224.445625
@@ -8441,7 +8429,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": -2.52,
-          "signature": "1bt4akf.5h3wu3.1rvkpgf.244emj"
+          "signature": "ep6l2b.oyn1j3.1rvkpgf.244emj"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
@@ -8452,7 +8440,7 @@
               "z": -224.445625
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": -218.690384,
             "z": -224.445625
@@ -8483,7 +8471,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": -3.08125,
-          "signature": "1bt4akf.5h3wu3.2c30t8.arb340"
+          "signature": "ep6l2b.oyn1j3.2c30t8.arb340"
         },
         "maxHp": 240,
         "meleeDamage": 13,
@@ -8494,7 +8482,7 @@
               "z": 174.25392
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 171.191186,
             "z": 174.25392
@@ -8525,7 +8513,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": -3.08125,
-          "signature": "1bt4akf.5h3wu3.2c30t8.arb340"
+          "signature": "ep6l2b.oyn1j3.2c30t8.arb340"
         },
         "maxHp": 240,
         "meleeDamage": 13,
@@ -8536,7 +8524,7 @@
               "z": 175.420051
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 169.954199,
             "z": 175.420051
@@ -8567,7 +8555,7 @@
         "kind": "archer",
         "marchProgress": {
           "offset": -0.85,
-          "signature": "1bt4akf.5h3wu3.15y88t6.1la6k2m"
+          "signature": "ep6l2b.oyn1j3.15y88t6.1la6k2m"
         },
         "maxHp": 145,
         "meleeDamage": 18,
@@ -8578,7 +8566,7 @@
               "z": 151.954788
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 146.029095,
             "z": 151.954788
@@ -8609,7 +8597,7 @@
         "kind": "archer",
         "marchProgress": {
           "offset": -2.55,
-          "signature": "1bt4akf.5h3wu3.15y88t6.1la6k2m"
+          "signature": "ep6l2b.oyn1j3.15y88t6.1la6k2m"
         },
         "maxHp": 145,
         "meleeDamage": 18,
@@ -8620,7 +8608,7 @@
               "z": 150.77845
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 149.60338,
             "z": 150.77845
@@ -8651,7 +8639,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": -3.08125,
-          "signature": "1bt4akf.5h3wu3.2c30t8.arb340"
+          "signature": "ep6l2b.oyn1j3.2c30t8.arb340"
         },
         "maxHp": 240,
         "meleeDamage": 13,
@@ -8662,7 +8650,7 @@
               "z": 176.586182
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 168.717211,
             "z": 176.586182
@@ -8693,7 +8681,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": -4.78125,
-          "signature": "1bt4akf.5h3wu3.2c30t8.arb340"
+          "signature": "ep6l2b.oyn1j3.2c30t8.arb340"
         },
         "maxHp": 240,
         "meleeDamage": 13,
@@ -8704,7 +8692,7 @@
               "z": 174.25392
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 171.191186,
             "z": 174.25392
@@ -8735,7 +8723,7 @@
         "kind": "archer",
         "marchProgress": {
           "offset": -2.55,
-          "signature": "1bt4akf.5h3wu3.15y88t6.1la6k2m"
+          "signature": "ep6l2b.oyn1j3.15y88t6.1la6k2m"
         },
         "maxHp": 145,
         "meleeDamage": 18,
@@ -8746,7 +8734,7 @@
               "z": 153.12258
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 147.140647,
             "z": 153.12258
@@ -8777,7 +8765,7 @@
         "kind": "archer",
         "marchProgress": {
           "offset": -2.55,
-          "signature": "1bt4akf.5h3wu3.15y88t6.1la6k2m"
+          "signature": "ep6l2b.oyn1j3.15y88t6.1la6k2m"
         },
         "maxHp": 145,
         "meleeDamage": 18,
@@ -8788,7 +8776,7 @@
               "z": 151.950515
             }
           ],
-          "signature": "1bt4akf.5h3wu3",
+          "signature": "ep6l2b.oyn1j3",
           "target": {
             "x": 148.372013,
             "z": 151.950515
@@ -9190,10 +9178,10 @@
     "regiments": [
       {
         "anchor": {
-          "x": 0.181685,
-          "z": 0.767032
+          "x": -0.353508,
+          "z": 0.249416
         },
-        "cohesion": 49.828333,
+        "cohesion": 49.395,
         "engagement": "charge",
         "facing": 2.358486,
         "facingOrdered": false,
@@ -9209,7 +9197,7 @@
             "x": 0,
             "z": 0
           },
-          "navigationSignature": "1xgvhgf.1t13tjn",
+          "navigationSignature": "17g2nvf.1x0d3fj",
           "points": [
             {
               "x": -194.9116,
@@ -9220,7 +9208,7 @@
               "z": 0
             }
           ],
-          "signature": "1xgvhgf.1t13tjn.1c0rd60.xkvxek"
+          "signature": "17g2nvf.1x0d3fj.1c0rd60.xkvxek"
         },
         "movement": "advance",
         "priority": "closest",
@@ -9228,36 +9216,36 @@
       },
       {
         "anchor": {
-          "x": -7.656997,
-          "z": 7.80754
+          "x": -9.100418,
+          "z": 7.714089
         },
-        "cohesion": 12.432857,
+        "cohesion": 13.742143,
         "engagement": "charge",
         "facing": 0.810576,
         "formation": "wedge",
         "goal": {
-          "x": 7.51265,
-          "z": 6.239521
+          "x": 5.833845,
+          "z": 5.714802
         },
         "index": 1,
         "march": {
           "formationSignature": "wedge||67:footman:0,52:footman:1,53:footman:2,55:footman:3,56:footman:4,66:footman:5,69:footman:6,70:footman:7,76:footman:8,77:footman:9,83:footman:10,84:footman:11,90:footman:12,91:footman:13,93:footman:14,94:footman:15,100:footman:16,101:footman:17,103:footman:18,104:footman:19,106:footman:20,107:footman:21,117:footman:22,118:footman:23,54:archer:0,57:archer:1,68:archer:2,71:archer:3,78:archer:4,85:archer:5,92:archer:6,95:archer:7,102:archer:8,105:archer:9,108:archer:10",
           "goal": {
-            "x": 7.677823,
-            "z": 6.43017
+            "x": 5.841204,
+            "z": 5.725181
           },
-          "navigationSignature": "1xgvhgf.1t13tjn",
+          "navigationSignature": "17g2nvf.1x0d3fj",
           "points": [
             {
-              "x": -7.730411,
-              "z": 7.695711
+              "x": -9.088642,
+              "z": 7.76944
             },
             {
-              "x": 7.677823,
-              "z": 6.43017
+              "x": 5.841204,
+              "z": 5.725181
             }
           ],
-          "signature": "1xgvhgf.1t13tjn.2krtxa.atxsa2"
+          "signature": "17g2nvf.1x0d3fj.fxquou.pilqy"
         },
         "movement": "follow",
         "priority": "closest",
@@ -9410,7 +9398,7 @@
             "x": -227.6,
             "z": -240
           },
-          "navigationSignature": "1lq3cpo.n7jkbc",
+          "navigationSignature": "twulwg.xaetho",
           "points": [
             {
               "x": -202.782333,
@@ -9421,7 +9409,7 @@
               "z": -240
             }
           ],
-          "signature": "1lq3cpo.n7jkbc.48rnq8.lom3sc"
+          "signature": "twulwg.xaetho.48rnq8.lom3sc"
         },
         "movement": "advance",
         "priority": "closest",
@@ -9600,7 +9588,7 @@
             "x": 80,
             "z": -80
           },
-          "navigationSignature": "1xgvhgf.1t13tjn",
+          "navigationSignature": "17g2nvf.1x0d3fj",
           "points": [
             {
               "x": 141.154944,
@@ -9611,7 +9599,7 @@
               "z": -80
             }
           ],
-          "signature": "1xgvhgf.1t13tjn.1onlsu2.dn9i1y"
+          "signature": "17g2nvf.1x0d3fj.1onlsu2.dn9i1y"
         },
         "movement": "advance",
         "priority": "closest",
@@ -9638,7 +9626,7 @@
             "x": 85.714588,
             "z": -85.598526
           },
-          "navigationSignature": "1xgvhgf.1t13tjn",
+          "navigationSignature": "17g2nvf.1x0d3fj",
           "points": [
             {
               "x": 143.661345,
@@ -9649,7 +9637,7 @@
               "z": -85.598526
             }
           ],
-          "signature": "1xgvhgf.1t13tjn.1rurt6r.1geatjr"
+          "signature": "17g2nvf.1x0d3fj.1rurt6r.1geatjr"
         },
         "movement": "advance",
         "priority": "knight",
@@ -9809,7 +9797,7 @@
             "x": 80,
             "z": 80
           },
-          "navigationSignature": "1xgvhgf.1t13tjn",
+          "navigationSignature": "17g2nvf.1x0d3fj",
           "points": [
             {
               "x": 142.454938,
@@ -9820,7 +9808,7 @@
               "z": 80
             }
           ],
-          "signature": "1xgvhgf.1t13tjn.41tbba.1cykx6a"
+          "signature": "17g2nvf.1x0d3fj.41tbba.1cykx6a"
         },
         "movement": "advance",
         "priority": "closest",
@@ -9847,7 +9835,7 @@
             "x": 85.794864,
             "z": 85.515392
           },
-          "navigationSignature": "1xgvhgf.1t13tjn",
+          "navigationSignature": "17g2nvf.1x0d3fj",
           "points": [
             {
               "x": 127.082101,
@@ -9858,7 +9846,7 @@
               "z": 85.515392
             }
           ],
-          "signature": "1xgvhgf.1t13tjn.p7oeky.e6fj7i"
+          "signature": "17g2nvf.1x0d3fj.p7oeky.e6fj7i"
         },
         "movement": "advance",
         "priority": "closest",
@@ -10294,7 +10282,7 @@
         "attackTimer": 0,
         "cooldown": 1.047619,
         "damage": 77.085,
-        "facing": -1.608929,
+        "facing": 0.955102,
         "goal": {
           "x": 0,
           "z": 0
@@ -10311,7 +10299,7 @@
               "z": 0
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 0,
             "z": 0
@@ -10322,7 +10310,7 @@
             "x": 0,
             "z": 0
           },
-          "ticks": 10
+          "ticks": 7
         },
         "order": "attack",
         "range": 7,
@@ -10332,14 +10320,14 @@
         "target": 49,
         "team": 0,
         "travel": 12,
-        "x": 0.973973,
-        "z": 0.014186
+        "x": -0.695201,
+        "z": -0.493558
       },
       {
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 0.810576,
+        "facing": -1.106528,
         "goal": {
           "x": 0,
           "z": 0
@@ -10356,11 +10344,18 @@
               "z": 0
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 0,
             "z": 0
           }
+        },
+        "navigationStuck": {
+          "goal": {
+            "x": 0,
+            "z": 0
+          },
+          "ticks": 6
         },
         "order": "advance",
         "range": 1.8,
@@ -10370,14 +10365,14 @@
         "tactical": true,
         "team": 0,
         "travel": 12,
-        "x": -0.535241,
-        "z": -0.163609
+        "x": 0.855566,
+        "z": -0.429988
       },
       {
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": -2.985072,
+        "facing": 2.559686,
         "goal": {
           "x": 0,
           "z": 0
@@ -10387,10 +10382,30 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 0,
-          "signature": "1xgvhgf.1t13tjn.1c0rd60.xkvxek"
+          "signature": "17g2nvf.1x0d3fj.1c0rd60.xkvxek"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
+        "navigationRoute": {
+          "points": [
+            {
+              "x": 0,
+              "z": 0
+            }
+          ],
+          "signature": "17g2nvf.1x0d3fj",
+          "target": {
+            "x": 0,
+            "z": 0
+          }
+        },
+        "navigationStuck": {
+          "goal": {
+            "x": 0,
+            "z": 0
+          },
+          "ticks": 2
+        },
         "order": "advance",
         "range": 1.8,
         "regiment": 0,
@@ -10399,14 +10414,14 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": 0.316569,
-        "z": 1.923344
+        "x": -0.675864,
+        "z": 1.03111
       },
       {
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 2.358486,
+        "facing": 1.158486,
         "goal": {
           "x": -1.098525,
           "z": -1.093501
@@ -10416,7 +10431,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 0,
-          "signature": "1xgvhgf.1t13tjn.1c0rd60.xkvxek"
+          "signature": "17g2nvf.1x0d3fj.1c0rd60.xkvxek"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
@@ -10427,11 +10442,18 @@
               "z": -1.093501
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": -1.098525,
             "z": -1.093501
           }
+        },
+        "navigationStuck": {
+          "goal": {
+            "x": -1.098525,
+            "z": -1.093501
+          },
+          "ticks": 4
         },
         "order": "advance",
         "range": 1.8,
@@ -10441,8 +10463,8 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -1.128291,
-        "z": -1.137206
+        "x": -1.553566,
+        "z": -1.747994
       },
       {
         "attackTimer": 0,
@@ -10458,7 +10480,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 0,
-          "signature": "1xgvhgf.1t13tjn.1c0rd60.xkvxek"
+          "signature": "17g2nvf.1x0d3fj.1c0rd60.xkvxek"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
@@ -10469,7 +10491,7 @@
               "z": 1.093501
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 1.098525,
             "z": 1.093501
@@ -10483,8 +10505,8 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": 1.370513,
-        "z": 1.488958
+        "x": 1.183093,
+        "z": 1.425781
       },
       {
         "attackTimer": 0,
@@ -10555,7 +10577,7 @@
               "z": -80
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 80,
             "z": -80
@@ -10585,7 +10607,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 5.409091,
-          "signature": "1xgvhgf.1t13tjn.1onlsu2.dn9i1y"
+          "signature": "17g2nvf.1x0d3fj.1onlsu2.dn9i1y"
         },
         "maxHp": 240,
         "meleeDamage": 13,
@@ -10596,7 +10618,7 @@
               "z": -134.573162
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 132.186616,
             "z": -134.573162
@@ -10627,7 +10649,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 5.409091,
-          "signature": "1xgvhgf.1t13tjn.1onlsu2.dn9i1y"
+          "signature": "17g2nvf.1x0d3fj.1onlsu2.dn9i1y"
         },
         "maxHp": 240,
         "meleeDamage": 13,
@@ -10638,7 +10660,7 @@
               "z": -133.370882
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 133.388499,
             "z": -133.370882
@@ -10669,7 +10691,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 5.409091,
-          "signature": "1xgvhgf.1t13tjn.1onlsu2.dn9i1y"
+          "signature": "17g2nvf.1x0d3fj.1onlsu2.dn9i1y"
         },
         "maxHp": 240,
         "meleeDamage": 13,
@@ -10680,7 +10702,7 @@
               "z": -132.168603
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 134.590382,
             "z": -132.168603
@@ -10711,7 +10733,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 3.709091,
-          "signature": "1xgvhgf.1t13tjn.1onlsu2.dn9i1y"
+          "signature": "17g2nvf.1x0d3fj.1onlsu2.dn9i1y"
         },
         "maxHp": 240,
         "meleeDamage": 13,
@@ -10722,7 +10744,7 @@
               "z": -135.775045
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 133.388896,
             "z": -135.775045
@@ -10808,7 +10830,7 @@
               "z": 80
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 80,
             "z": 80
@@ -10838,7 +10860,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 0.95,
-          "signature": "1xgvhgf.1t13tjn.41tbba.1cykx6a"
+          "signature": "17g2nvf.1x0d3fj.41tbba.1cykx6a"
         },
         "maxHp": 240,
         "meleeDamage": 13,
@@ -10849,7 +10871,7 @@
               "z": 131.96528
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 141.602831,
             "z": 131.96528
@@ -10880,7 +10902,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 0.95,
-          "signature": "1xgvhgf.1t13tjn.41tbba.1cykx6a"
+          "signature": "17g2nvf.1x0d3fj.41tbba.1cykx6a"
         },
         "maxHp": 240,
         "meleeDamage": 13,
@@ -10891,7 +10913,7 @@
               "z": 133.311537
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 140.262088,
             "z": 133.311537
@@ -10922,7 +10944,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 0.95,
-          "signature": "1xgvhgf.1t13tjn.41tbba.1cykx6a"
+          "signature": "17g2nvf.1x0d3fj.41tbba.1cykx6a"
         },
         "maxHp": 240,
         "meleeDamage": 13,
@@ -10933,7 +10955,7 @@
               "z": 134.657793
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 138.921344,
             "z": 134.657793
@@ -10964,7 +10986,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 0.95,
-          "signature": "1xgvhgf.1t13tjn.41tbba.1cykx6a"
+          "signature": "17g2nvf.1x0d3fj.41tbba.1cykx6a"
         },
         "maxHp": 240,
         "meleeDamage": 13,
@@ -10975,7 +10997,7 @@
               "z": 136.00405
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 137.580601,
             "z": 136.00405
@@ -11013,7 +11035,7 @@
               "z": 155.72132
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": -155.72132,
             "z": 155.72132
@@ -11026,39 +11048,39 @@
         "speed": 3.3,
         "tactical": true,
         "team": 0,
-        "travel": 3.819007,
-        "x": -155.738887,
-        "z": 155.694593
+        "travel": 4.988807,
+        "x": -155.738421,
+        "z": 155.695643
       },
       {
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 0.810576,
+        "facing": -4.373012,
         "goal": {
-          "x": 5.267278,
-          "z": 5.553368
+          "x": 3.588473,
+          "z": 5.028649
         },
         "hp": 272.16,
         "id": 52,
         "kind": "footman",
         "marchProgress": {
           "offset": 7.98,
-          "signature": "1xgvhgf.1t13tjn.2krtxa.atxsa2"
+          "signature": "17g2nvf.1x0d3fj.fxquou.pilqy"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
         "navigationRoute": {
           "points": [
             {
-              "x": 5.788983,
-              "z": 5.709903
+              "x": 3.756326,
+              "z": 5.211219
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": 5.788983,
-            "z": 5.709903
+            "x": 3.756326,
+            "z": 5.211219
           }
         },
         "order": "follow",
@@ -11069,38 +11091,38 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": 5.788983,
-        "z": 5.709903
+        "x": 3.922918,
+        "z": 5.37778
       },
       {
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 0.810576,
+        "facing": -4.373012,
         "goal": {
-          "x": 6.714349,
-          "z": 4.031532
+          "x": 5.035544,
+          "z": 3.506813
         },
         "hp": 272.16,
         "id": 53,
         "kind": "footman",
         "marchProgress": {
           "offset": 7.98,
-          "signature": "1xgvhgf.1t13tjn.2krtxa.atxsa2"
+          "signature": "17g2nvf.1x0d3fj.fxquou.pilqy"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
         "navigationRoute": {
           "points": [
             {
-              "x": 7.236053,
-              "z": 4.188067
+              "x": 5.203397,
+              "z": 3.689383
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": 7.236053,
-            "z": 4.188067
+            "x": 5.203397,
+            "z": 3.689383
           }
         },
         "order": "follow",
@@ -11111,8 +11133,8 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": 7.236053,
-        "z": 4.188067
+        "x": 5.369989,
+        "z": 3.855943
       },
       {
         "attackTimer": 0,
@@ -11120,29 +11142,29 @@
         "damage": 19.44,
         "facing": 0.810576,
         "goal": {
-          "x": -8.204952,
-          "z": 1.436451
+          "x": -9.883757,
+          "z": 0.911732
         },
         "hp": 164.43,
         "id": 54,
         "kind": "archer",
         "marchProgress": {
           "offset": -4.62,
-          "signature": "1xgvhgf.1t13tjn.2krtxa.atxsa2"
+          "signature": "17g2nvf.1x0d3fj.fxquou.pilqy"
         },
         "maxHp": 164.43,
         "meleeDamage": 19.44,
         "navigationRoute": {
           "points": [
             {
-              "x": -7.605586,
-              "z": 1.580276
+              "x": -9.715905,
+              "z": 1.094302
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": -7.605586,
-            "z": 1.580276
+            "x": -9.715905,
+            "z": 1.094302
           }
         },
         "order": "follow",
@@ -11153,38 +11175,38 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -7.605586,
-        "z": 1.580276
+        "x": -9.711379,
+        "z": 1.098827
       },
       {
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 0.810576,
+        "facing": -4.373012,
         "goal": {
-          "x": 3.021907,
-          "z": 4.867215
+          "x": 1.343101,
+          "z": 4.342496
         },
         "hp": 272.16,
         "id": 55,
         "kind": "footman",
         "marchProgress": {
           "offset": 5.88,
-          "signature": "1xgvhgf.1t13tjn.2krtxa.atxsa2"
+          "signature": "17g2nvf.1x0d3fj.fxquou.pilqy"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
         "navigationRoute": {
           "points": [
             {
-              "x": 3.543611,
-              "z": 5.02375
+              "x": 1.510954,
+              "z": 4.525066
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": 3.543611,
-            "z": 5.02375
+            "x": 1.510954,
+            "z": 4.525066
           }
         },
         "order": "follow",
@@ -11195,38 +11217,38 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": 3.543611,
-        "z": 5.02375
+        "x": 1.677547,
+        "z": 4.691627
       },
       {
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 0.810576,
+        "facing": -4.373012,
         "goal": {
-          "x": 4.468978,
-          "z": 3.345379
+          "x": 2.790172,
+          "z": 2.82066
         },
         "hp": 272.16,
         "id": 56,
         "kind": "footman",
         "marchProgress": {
           "offset": 5.88,
-          "signature": "1xgvhgf.1t13tjn.2krtxa.atxsa2"
+          "signature": "17g2nvf.1x0d3fj.fxquou.pilqy"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
         "navigationRoute": {
           "points": [
             {
-              "x": 4.990682,
-              "z": 3.501914
+              "x": 2.958025,
+              "z": 3.00323
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": 4.990682,
-            "z": 3.501914
+            "x": 2.958025,
+            "z": 3.00323
           }
         },
         "order": "follow",
@@ -11237,8 +11259,8 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": 4.990682,
-        "z": 3.501914
+        "x": 3.124618,
+        "z": 3.169791
       },
       {
         "attackTimer": 0,
@@ -11246,29 +11268,29 @@
         "damage": 19.44,
         "facing": 0.810576,
         "goal": {
-          "x": -6.757881,
-          "z": -0.085385
+          "x": -8.436686,
+          "z": -0.610104
         },
         "hp": 164.43,
         "id": 57,
         "kind": "archer",
         "marchProgress": {
           "offset": -4.62,
-          "signature": "1xgvhgf.1t13tjn.2krtxa.atxsa2"
+          "signature": "17g2nvf.1x0d3fj.fxquou.pilqy"
         },
         "maxHp": 164.43,
         "meleeDamage": 19.44,
         "navigationRoute": {
           "points": [
             {
-              "x": -6.158515,
-              "z": 0.05844
+              "x": -8.268834,
+              "z": -0.427534
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": -6.158515,
-            "z": 0.05844
+            "x": -8.268834,
+            "z": -0.427534
           }
         },
         "order": "follow",
@@ -11279,8 +11301,8 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -6.158515,
-        "z": 0.05844
+        "x": -8.264308,
+        "z": -0.423009
       },
       {
         "attackTimer": 0,
@@ -11296,7 +11318,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 3.709091,
-          "signature": "1xgvhgf.1t13tjn.1onlsu2.dn9i1y"
+          "signature": "17g2nvf.1x0d3fj.1onlsu2.dn9i1y"
         },
         "maxHp": 240,
         "meleeDamage": 13,
@@ -11307,7 +11329,7 @@
               "z": -134.572766
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 134.590779,
             "z": -134.572766
@@ -11338,7 +11360,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 3.709091,
-          "signature": "1xgvhgf.1t13tjn.1onlsu2.dn9i1y"
+          "signature": "17g2nvf.1x0d3fj.1onlsu2.dn9i1y"
         },
         "maxHp": 240,
         "meleeDamage": 13,
@@ -11349,7 +11371,7 @@
               "z": -133.370486
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 135.792662,
             "z": -133.370486
@@ -11380,7 +11402,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 2.009091,
-          "signature": "1xgvhgf.1t13tjn.1onlsu2.dn9i1y"
+          "signature": "17g2nvf.1x0d3fj.1onlsu2.dn9i1y"
         },
         "maxHp": 240,
         "meleeDamage": 13,
@@ -11391,7 +11413,7 @@
               "z": -136.976929
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 134.591175,
             "z": -136.976929
@@ -11422,7 +11444,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 2.009091,
-          "signature": "1xgvhgf.1t13tjn.1onlsu2.dn9i1y"
+          "signature": "17g2nvf.1x0d3fj.1onlsu2.dn9i1y"
         },
         "maxHp": 240,
         "meleeDamage": 13,
@@ -11433,7 +11455,7 @@
               "z": -135.774649
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 135.793059,
             "z": -135.774649
@@ -11464,7 +11486,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 0.95,
-          "signature": "1xgvhgf.1t13tjn.41tbba.1cykx6a"
+          "signature": "17g2nvf.1x0d3fj.41tbba.1cykx6a"
         },
         "maxHp": 240,
         "meleeDamage": 13,
@@ -11475,7 +11497,7 @@
               "z": 137.350306
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 136.239857,
             "z": 137.350306
@@ -11506,7 +11528,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 0.95,
-          "signature": "1xgvhgf.1t13tjn.41tbba.1cykx6a"
+          "signature": "17g2nvf.1x0d3fj.41tbba.1cykx6a"
         },
         "maxHp": 240,
         "meleeDamage": 13,
@@ -11517,7 +11539,7 @@
               "z": 138.696563
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 134.899113,
             "z": 138.696563
@@ -11548,7 +11570,7 @@
         "kind": "archer",
         "marchProgress": {
           "offset": 0.633333,
-          "signature": "1xgvhgf.1t13tjn.p7oeky.e6fj7i"
+          "signature": "17g2nvf.1x0d3fj.p7oeky.e6fj7i"
         },
         "maxHp": 145,
         "meleeDamage": 18,
@@ -11559,7 +11581,7 @@
               "z": 114.897116
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 125.136368,
             "z": 114.897116
@@ -11590,7 +11612,7 @@
         "kind": "archer",
         "marchProgress": {
           "offset": 0.633333,
-          "signature": "1xgvhgf.1t13tjn.p7oeky.e6fj7i"
+          "signature": "17g2nvf.1x0d3fj.p7oeky.e6fj7i"
         },
         "maxHp": 145,
         "meleeDamage": 18,
@@ -11601,7 +11623,7 @@
               "z": 116.251423
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 123.803758,
             "z": 116.251423
@@ -11622,31 +11644,31 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 0.810576,
+        "facing": -4.373012,
         "goal": {
-          "x": 5.916048,
-          "z": 1.823543
+          "x": 4.237243,
+          "z": 1.298824
         },
         "hp": 272.16,
         "id": 66,
         "kind": "footman",
         "marchProgress": {
           "offset": 5.88,
-          "signature": "1xgvhgf.1t13tjn.2krtxa.atxsa2"
+          "signature": "17g2nvf.1x0d3fj.fxquou.pilqy"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
         "navigationRoute": {
           "points": [
             {
-              "x": 6.437753,
-              "z": 1.980078
+              "x": 4.405096,
+              "z": 1.481394
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": 6.437753,
-            "z": 1.980078
+            "x": 4.405096,
+            "z": 1.481394
           }
         },
         "order": "follow",
@@ -11657,38 +11679,38 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": 6.437753,
-        "z": 1.980078
+        "x": 4.571689,
+        "z": 1.647954
       },
       {
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 0.810576,
+        "facing": -4.373012,
         "goal": {
-          "x": 7.51265,
-          "z": 6.239521
+          "x": 5.833845,
+          "z": 5.714802
         },
         "hp": 272.16,
         "id": 67,
         "kind": "footman",
         "marchProgress": {
           "offset": 10.08,
-          "signature": "1xgvhgf.1t13tjn.2krtxa.atxsa2"
+          "signature": "17g2nvf.1x0d3fj.fxquou.pilqy"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
         "navigationRoute": {
           "points": [
             {
-              "x": 8.034354,
-              "z": 6.396056
+              "x": 6.001697,
+              "z": 5.897372
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": 8.034354,
-            "z": 6.396056
+            "x": 6.001697,
+            "z": 5.897372
           }
         },
         "order": "follow",
@@ -11699,38 +11721,38 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": 8.034354,
-        "z": 6.396056
+        "x": 6.16829,
+        "z": 6.063932
       },
       {
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 19.44,
-        "facing": -1.391364,
+        "facing": 0.810576,
         "goal": {
-          "x": -5.31081,
-          "z": -1.607221
+          "x": -6.989615,
+          "z": -2.13194
         },
         "hp": 164.43,
         "id": 68,
         "kind": "archer",
         "marchProgress": {
           "offset": -4.62,
-          "signature": "1xgvhgf.1t13tjn.2krtxa.atxsa2"
+          "signature": "17g2nvf.1x0d3fj.fxquou.pilqy"
         },
         "maxHp": 164.43,
         "meleeDamage": 19.44,
         "navigationRoute": {
           "points": [
             {
-              "x": -5.274661,
-              "z": -1.538366
+              "x": -6.821763,
+              "z": -1.94937
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": -5.274661,
-            "z": -1.538366
+            "x": -6.821763,
+            "z": -1.94937
           }
         },
         "order": "follow",
@@ -11741,38 +11763,38 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -4.644074,
-        "z": -1.718622
+        "x": -6.817237,
+        "z": -1.944845
       },
       {
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 0.810576,
+        "facing": -4.373012,
         "goal": {
-          "x": 0.776535,
-          "z": 4.181063
+          "x": -0.90227,
+          "z": 3.656344
         },
         "hp": 272.16,
         "id": 69,
         "kind": "footman",
         "marchProgress": {
           "offset": 3.78,
-          "signature": "1xgvhgf.1t13tjn.2krtxa.atxsa2"
+          "signature": "17g2nvf.1x0d3fj.fxquou.pilqy"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
         "navigationRoute": {
           "points": [
             {
-              "x": 1.298239,
-              "z": 4.337597
+              "x": -0.734418,
+              "z": 3.838913
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": 1.298239,
-            "z": 4.337597
+            "x": -0.734418,
+            "z": 3.838913
           }
         },
         "order": "follow",
@@ -11783,46 +11805,39 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": 1.298239,
-        "z": 4.337597
+        "x": -0.567825,
+        "z": 4.005474
       },
       {
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 0.410576,
+        "facing": -3.160869,
         "goal": {
-          "x": 2.223606,
-          "z": 2.659226
+          "x": 0.544801,
+          "z": 2.134507
         },
         "hp": 272.16,
         "id": 70,
         "kind": "footman",
         "marchProgress": {
           "offset": 3.78,
-          "signature": "1xgvhgf.1t13tjn.2krtxa.atxsa2"
+          "signature": "17g2nvf.1x0d3fj.fxquou.pilqy"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
         "navigationRoute": {
           "points": [
             {
-              "x": 2.965524,
-              "z": 2.771247
+              "x": 0.640303,
+              "z": 2.222471
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": 2.965524,
-            "z": 2.771247
+            "x": 0.640303,
+            "z": 2.222471
           }
-        },
-        "navigationStuck": {
-          "goal": {
-            "x": 2.223606,
-            "z": 2.659226
-          },
-          "ticks": 1
         },
         "order": "follow",
         "range": 1.8,
@@ -11832,8 +11847,8 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": 2.965524,
-        "z": 2.771247
+        "x": 0.973401,
+        "z": 2.567637
       },
       {
         "attackTimer": 0,
@@ -11841,29 +11856,29 @@
         "damage": 19.44,
         "facing": 0.810576,
         "goal": {
-          "x": -3.863739,
-          "z": -3.129057
+          "x": -5.542544,
+          "z": -3.653777
         },
         "hp": 164.43,
         "id": 71,
         "kind": "archer",
         "marchProgress": {
           "offset": -4.62,
-          "signature": "1xgvhgf.1t13tjn.2krtxa.atxsa2"
+          "signature": "17g2nvf.1x0d3fj.fxquou.pilqy"
         },
         "maxHp": 164.43,
         "meleeDamage": 19.44,
         "navigationRoute": {
           "points": [
             {
-              "x": -3.732166,
-              "z": -2.943057
+              "x": -5.374692,
+              "z": -3.471207
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": -3.732166,
-            "z": -2.943057
+            "x": -5.374692,
+            "z": -3.471207
           }
         },
         "order": "follow",
@@ -11874,8 +11889,8 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -3.572186,
-        "z": -3.093754
+        "x": -5.370166,
+        "z": -3.466682
       },
       {
         "attackTimer": 0,
@@ -11891,7 +11906,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 2.009091,
-          "signature": "1xgvhgf.1t13tjn.1onlsu2.dn9i1y"
+          "signature": "17g2nvf.1x0d3fj.1onlsu2.dn9i1y"
         },
         "maxHp": 240,
         "meleeDamage": 13,
@@ -11902,7 +11917,7 @@
               "z": -134.572369
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 136.994942,
             "z": -134.572369
@@ -11933,7 +11948,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 0.309091,
-          "signature": "1xgvhgf.1t13tjn.1onlsu2.dn9i1y"
+          "signature": "17g2nvf.1x0d3fj.1onlsu2.dn9i1y"
         },
         "maxHp": 240,
         "meleeDamage": 13,
@@ -11944,7 +11959,7 @@
               "z": -138.178812
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 135.793455,
             "z": -138.178812
@@ -11975,7 +11990,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 0.309091,
-          "signature": "1xgvhgf.1t13tjn.1onlsu2.dn9i1y"
+          "signature": "17g2nvf.1x0d3fj.1onlsu2.dn9i1y"
         },
         "maxHp": 240,
         "meleeDamage": 13,
@@ -11986,7 +12001,7 @@
               "z": -136.976532
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 136.995338,
             "z": -136.976532
@@ -12017,7 +12032,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 0.309091,
-          "signature": "1xgvhgf.1t13tjn.1onlsu2.dn9i1y"
+          "signature": "17g2nvf.1x0d3fj.1onlsu2.dn9i1y"
         },
         "maxHp": 240,
         "meleeDamage": 13,
@@ -12028,7 +12043,7 @@
               "z": -135.774252
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 138.197222,
             "z": -135.774252
@@ -12049,31 +12064,31 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 0.810576,
+        "facing": -4.373012,
         "goal": {
-          "x": 3.670677,
-          "z": 1.13739
+          "x": 1.991872,
+          "z": 0.612671
         },
         "hp": 272.16,
         "id": 76,
         "kind": "footman",
         "marchProgress": {
           "offset": 3.78,
-          "signature": "1xgvhgf.1t13tjn.2krtxa.atxsa2"
+          "signature": "17g2nvf.1x0d3fj.fxquou.pilqy"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
         "navigationRoute": {
           "points": [
             {
-              "x": 4.192381,
-              "z": 1.293925
+              "x": 2.159724,
+              "z": 0.795241
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": 4.192381,
-            "z": 1.293925
+            "x": 2.159724,
+            "z": 0.795241
           }
         },
         "order": "follow",
@@ -12084,38 +12099,38 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": 4.192381,
-        "z": 1.293925
+        "x": 2.326317,
+        "z": 0.961801
       },
       {
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 0.810576,
+        "facing": -4.373012,
         "goal": {
-          "x": 5.117748,
-          "z": -0.384446
+          "x": 3.438943,
+          "z": -0.909165
         },
         "hp": 272.16,
         "id": 77,
         "kind": "footman",
         "marchProgress": {
           "offset": 3.78,
-          "signature": "1xgvhgf.1t13tjn.2krtxa.atxsa2"
+          "signature": "17g2nvf.1x0d3fj.fxquou.pilqy"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
         "navigationRoute": {
           "points": [
             {
-              "x": 5.639452,
-              "z": -0.227912
+              "x": 3.606795,
+              "z": -0.726596
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": 5.639452,
-            "z": -0.227912
+            "x": 3.606795,
+            "z": -0.726596
           }
         },
         "order": "follow",
@@ -12126,8 +12141,8 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": 5.639452,
-        "z": -0.227912
+        "x": 3.773388,
+        "z": -0.560035
       },
       {
         "attackTimer": 0,
@@ -12135,29 +12150,29 @@
         "damage": 19.44,
         "facing": 0.810576,
         "goal": {
-          "x": -2.416668,
-          "z": -4.650894
+          "x": -4.095474,
+          "z": -5.175613
         },
         "hp": 164.43,
         "id": 78,
         "kind": "archer",
         "marchProgress": {
           "offset": -4.62,
-          "signature": "1xgvhgf.1t13tjn.2krtxa.atxsa2"
+          "signature": "17g2nvf.1x0d3fj.fxquou.pilqy"
         },
         "maxHp": 164.43,
         "meleeDamage": 19.44,
         "navigationRoute": {
           "points": [
             {
-              "x": -2.285095,
-              "z": -4.464894
+              "x": -3.927621,
+              "z": -4.993043
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": -2.285095,
-            "z": -4.464894
+            "x": -3.927621,
+            "z": -4.993043
           }
         },
         "order": "follow",
@@ -12168,8 +12183,8 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -2.131539,
-        "z": -4.609627
+        "x": -3.923095,
+        "z": -4.988518
       },
       {
         "attackTimer": 0,
@@ -12185,7 +12200,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 0.95,
-          "signature": "1xgvhgf.1t13tjn.41tbba.1cykx6a"
+          "signature": "17g2nvf.1x0d3fj.41tbba.1cykx6a"
         },
         "maxHp": 240,
         "meleeDamage": 13,
@@ -12196,7 +12211,7 @@
               "z": 140.042819
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 133.55837,
             "z": 140.042819
@@ -12227,7 +12242,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": 0.95,
-          "signature": "1xgvhgf.1t13tjn.41tbba.1cykx6a"
+          "signature": "17g2nvf.1x0d3fj.41tbba.1cykx6a"
         },
         "maxHp": 240,
         "meleeDamage": 13,
@@ -12238,7 +12253,7 @@
               "z": 141.389076
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 132.217626,
             "z": 141.389076
@@ -12269,7 +12284,7 @@
         "kind": "archer",
         "marchProgress": {
           "offset": 0.633333,
-          "signature": "1xgvhgf.1t13tjn.p7oeky.e6fj7i"
+          "signature": "17g2nvf.1x0d3fj.p7oeky.e6fj7i"
         },
         "maxHp": 145,
         "meleeDamage": 18,
@@ -12280,7 +12295,7 @@
               "z": 117.605731
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 122.471147,
             "z": 117.605731
@@ -12311,7 +12326,7 @@
         "kind": "archer",
         "marchProgress": {
           "offset": 0.633333,
-          "signature": "1xgvhgf.1t13tjn.p7oeky.e6fj7i"
+          "signature": "17g2nvf.1x0d3fj.p7oeky.e6fj7i"
         },
         "maxHp": 145,
         "meleeDamage": 18,
@@ -12322,7 +12337,7 @@
               "z": 118.960039
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 121.138537,
             "z": 118.960039
@@ -12343,31 +12358,31 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": -1.455686,
+        "facing": -3.558759,
         "goal": {
-          "x": -1.468837,
-          "z": 3.49491
+          "x": -3.147642,
+          "z": 2.970191
         },
         "hp": 272.16,
         "id": 83,
         "kind": "footman",
         "marchProgress": {
           "offset": 1.68,
-          "signature": "1xgvhgf.1t13tjn.2krtxa.atxsa2"
+          "signature": "17g2nvf.1x0d3fj.fxquou.pilqy"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
         "navigationRoute": {
           "points": [
             {
-              "x": -1.443289,
-              "z": 3.540741
+              "x": -3.029345,
+              "z": 3.077379
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": -1.443289,
-            "z": 3.540741
+            "x": -3.029345,
+            "z": 3.077379
           }
         },
         "order": "follow",
@@ -12378,46 +12393,39 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -0.653845,
-        "z": 3.405143
+        "x": -2.736436,
+        "z": 3.380743
       },
       {
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 0.23929,
+        "facing": -2.384077,
         "goal": {
-          "x": -0.021766,
-          "z": 1.973074
+          "x": -1.700571,
+          "z": 1.448354
         },
         "hp": 272.16,
         "id": 84,
         "kind": "footman",
         "marchProgress": {
           "offset": 1.68,
-          "signature": "1xgvhgf.1t13tjn.2krtxa.atxsa2"
+          "signature": "17g2nvf.1x0d3fj.fxquou.pilqy"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
         "navigationRoute": {
           "points": [
             {
-              "x": 0.959305,
-              "z": 1.970225
+              "x": -1.693212,
+              "z": 1.458733
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": 0.959305,
-            "z": 1.970225
+            "x": -1.693212,
+            "z": 1.458733
           }
-        },
-        "navigationStuck": {
-          "goal": {
-            "x": -0.021766,
-            "z": 1.973074
-          },
-          "ticks": 7
         },
         "order": "follow",
         "range": 1.8,
@@ -12427,8 +12435,8 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -0.265149,
-        "z": 0.94294
+        "x": -1.127094,
+        "z": 2.078006
       },
       {
         "attackTimer": 0,
@@ -12436,29 +12444,29 @@
         "damage": 19.44,
         "facing": 0.810576,
         "goal": {
-          "x": -0.969597,
-          "z": -6.17273
+          "x": -2.648403,
+          "z": -6.697449
         },
         "hp": 164.43,
         "id": 85,
         "kind": "archer",
         "marchProgress": {
           "offset": -4.62,
-          "signature": "1xgvhgf.1t13tjn.2krtxa.atxsa2"
+          "signature": "17g2nvf.1x0d3fj.fxquou.pilqy"
         },
         "maxHp": 164.43,
         "meleeDamage": 19.44,
         "navigationRoute": {
           "points": [
             {
-              "x": -0.370231,
-              "z": -6.028905
+              "x": -2.48055,
+              "z": -6.514879
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": -0.370231,
-            "z": -6.028905
+            "x": -2.48055,
+            "z": -6.514879
           }
         },
         "order": "follow",
@@ -12469,8 +12477,8 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -0.370231,
-        "z": -6.028905
+        "x": -2.476024,
+        "z": -6.510354
       },
       {
         "attackTimer": 0,
@@ -12486,7 +12494,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": -1.390909,
-          "signature": "1xgvhgf.1t13tjn.1onlsu2.dn9i1y"
+          "signature": "17g2nvf.1x0d3fj.1onlsu2.dn9i1y"
         },
         "maxHp": 240,
         "meleeDamage": 13,
@@ -12497,7 +12505,7 @@
               "z": -139.380695
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 136.995735,
             "z": -139.380695
@@ -12528,7 +12536,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": -1.390909,
-          "signature": "1xgvhgf.1t13tjn.1onlsu2.dn9i1y"
+          "signature": "17g2nvf.1x0d3fj.1onlsu2.dn9i1y"
         },
         "maxHp": 240,
         "meleeDamage": 13,
@@ -12539,7 +12547,7 @@
               "z": -138.178415
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 138.197618,
             "z": -138.178415
@@ -12570,7 +12578,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": -1.390909,
-          "signature": "1xgvhgf.1t13tjn.1onlsu2.dn9i1y"
+          "signature": "17g2nvf.1x0d3fj.1onlsu2.dn9i1y"
         },
         "maxHp": 240,
         "meleeDamage": 13,
@@ -12581,7 +12589,7 @@
               "z": -136.976135
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 139.399501,
             "z": -136.976135
@@ -12612,7 +12620,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": -3.090909,
-          "signature": "1xgvhgf.1t13tjn.1onlsu2.dn9i1y"
+          "signature": "17g2nvf.1x0d3fj.1onlsu2.dn9i1y"
         },
         "maxHp": 240,
         "meleeDamage": 13,
@@ -12623,7 +12631,7 @@
               "z": -140.923065
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 138.538614,
             "z": -140.923065
@@ -12644,32 +12652,39 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": -1.481788,
+        "facing": -2.404119,
         "goal": {
-          "x": 1.425305,
-          "z": 0.451237
+          "x": -0.2535,
+          "z": -0.073482
         },
         "hp": 272.16,
         "id": 90,
         "kind": "footman",
         "marchProgress": {
           "offset": 1.68,
-          "signature": "1xgvhgf.1t13tjn.2krtxa.atxsa2"
+          "signature": "17g2nvf.1x0d3fj.fxquou.pilqy"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
         "navigationRoute": {
           "points": [
             {
-              "x": 2.406376,
-              "z": 0.448389
+              "x": 0.286922,
+              "z": 0.452817
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": 2.406376,
-            "z": 0.448389
+            "x": 0.286922,
+            "z": 0.452817
           }
+        },
+        "navigationStuck": {
+          "goal": {
+            "x": -0.2535,
+            "z": -0.073482
+          },
+          "ticks": 6
         },
         "order": "follow",
         "range": 1.8,
@@ -12679,38 +12694,38 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": 2.435686,
-        "z": 0.437129
+        "x": 0.38304,
+        "z": 0.613676
       },
       {
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": -1.481624,
+        "facing": -1.049325,
         "goal": {
-          "x": 2.872376,
-          "z": -1.070599
+          "x": 1.193571,
+          "z": -1.595318
         },
         "hp": 272.16,
         "id": 91,
         "kind": "footman",
         "marchProgress": {
           "offset": 1.68,
-          "signature": "1xgvhgf.1t13tjn.2krtxa.atxsa2"
+          "signature": "17g2nvf.1x0d3fj.fxquou.pilqy"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
         "navigationRoute": {
           "points": [
             {
-              "x": 2.897924,
-              "z": -1.024767
+              "x": 1.334686,
+              "z": -1.46645
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": 2.897924,
-            "z": -1.024767
+            "x": 1.334686,
+            "z": -1.46645
           }
         },
         "order": "follow",
@@ -12721,8 +12736,8 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": 3.677176,
-        "z": -1.138145
+        "x": 1.649228,
+        "z": -1.248341
       },
       {
         "attackTimer": 0,
@@ -12730,29 +12745,29 @@
         "damage": 19.44,
         "facing": 0.810576,
         "goal": {
-          "x": 0.477474,
-          "z": -7.694566
+          "x": -1.201332,
+          "z": -8.219285
         },
         "hp": 164.43,
         "id": 92,
         "kind": "archer",
         "marchProgress": {
           "offset": -4.62,
-          "signature": "1xgvhgf.1t13tjn.2krtxa.atxsa2"
+          "signature": "17g2nvf.1x0d3fj.fxquou.pilqy"
         },
         "maxHp": 164.43,
         "meleeDamage": 19.44,
         "navigationRoute": {
           "points": [
             {
-              "x": 1.07684,
-              "z": -7.550741
+              "x": -1.033479,
+              "z": -8.036716
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": 1.07684,
-            "z": -7.550741
+            "x": -1.033479,
+            "z": -8.036716
           }
         },
         "order": "follow",
@@ -12763,8 +12778,8 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": 1.07684,
-        "z": -7.550741
+        "x": -1.028953,
+        "z": -8.03219
       },
       {
         "attackTimer": 0,
@@ -12772,29 +12787,29 @@
         "damage": 14.04,
         "facing": 0.810576,
         "goal": {
-          "x": 4.319447,
-          "z": -2.592435
+          "x": 2.640642,
+          "z": -3.117154
         },
         "hp": 272.16,
         "id": 93,
         "kind": "footman",
         "marchProgress": {
           "offset": 1.68,
-          "signature": "1xgvhgf.1t13tjn.2krtxa.atxsa2"
+          "signature": "17g2nvf.1x0d3fj.fxquou.pilqy"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
         "navigationRoute": {
           "points": [
             {
-              "x": 4.48462,
-              "z": -2.401786
+              "x": 2.900085,
+              "z": -2.772981
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": 4.48462,
-            "z": -2.401786
+            "x": 2.900085,
+            "z": -2.772981
           }
         },
         "order": "follow",
@@ -12805,38 +12820,38 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": 4.670638,
-        "z": -2.867686
+        "x": 2.900085,
+        "z": -2.772981
       },
       {
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": -1.455686,
+        "facing": -3.555675,
         "goal": {
-          "x": -3.714209,
-          "z": 2.808757
+          "x": -5.393014,
+          "z": 2.284038
         },
         "hp": 272.16,
         "id": 94,
         "kind": "footman",
         "marchProgress": {
           "offset": -0.42,
-          "signature": "1xgvhgf.1t13tjn.2krtxa.atxsa2"
+          "signature": "17g2nvf.1x0d3fj.fxquou.pilqy"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
         "navigationRoute": {
           "points": [
             {
-              "x": -3.688661,
-              "z": 2.854589
+              "x": -5.251899,
+              "z": 2.412907
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": -3.688661,
-            "z": 2.854589
+            "x": -5.251899,
+            "z": 2.412907
           }
         },
         "order": "follow",
@@ -12847,8 +12862,8 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -2.899217,
-        "z": 2.718991
+        "x": -5.000145,
+        "z": 2.673336
       },
       {
         "attackTimer": 0,
@@ -12856,29 +12871,29 @@
         "damage": 19.44,
         "facing": 0.810576,
         "goal": {
-          "x": 1.924544,
-          "z": -9.216403
+          "x": 0.245739,
+          "z": -9.741122
         },
         "hp": 164.43,
         "id": 95,
         "kind": "archer",
         "marchProgress": {
           "offset": -4.62,
-          "signature": "1xgvhgf.1t13tjn.2krtxa.atxsa2"
+          "signature": "17g2nvf.1x0d3fj.fxquou.pilqy"
         },
         "maxHp": 164.43,
         "meleeDamage": 19.44,
         "navigationRoute": {
           "points": [
             {
-              "x": 2.523911,
-              "z": -9.072578
+              "x": 0.413592,
+              "z": -9.558552
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": 2.523911,
-            "z": -9.072578
+            "x": 0.413592,
+            "z": -9.558552
           }
         },
         "order": "follow",
@@ -12889,8 +12904,8 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": 2.523911,
-        "z": -9.072578
+        "x": 0.418118,
+        "z": -9.554027
       },
       {
         "attackTimer": 0,
@@ -12906,7 +12921,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": -0.95,
-          "signature": "1xgvhgf.1t13tjn.41tbba.1cykx6a"
+          "signature": "17g2nvf.1x0d3fj.41tbba.1cykx6a"
         },
         "maxHp": 240,
         "meleeDamage": 13,
@@ -12917,7 +12932,7 @@
               "z": 133.306024
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 142.949088,
             "z": 133.306024
@@ -12948,7 +12963,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": -0.95,
-          "signature": "1xgvhgf.1t13tjn.41tbba.1cykx6a"
+          "signature": "17g2nvf.1x0d3fj.41tbba.1cykx6a"
         },
         "maxHp": 240,
         "meleeDamage": 13,
@@ -12959,7 +12974,7 @@
               "z": 134.65228
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 141.608344,
             "z": 134.65228
@@ -12990,7 +13005,7 @@
         "kind": "archer",
         "marchProgress": {
           "offset": 0.633333,
-          "signature": "1xgvhgf.1t13tjn.p7oeky.e6fj7i"
+          "signature": "17g2nvf.1x0d3fj.p7oeky.e6fj7i"
         },
         "maxHp": 145,
         "meleeDamage": 18,
@@ -13001,7 +13016,7 @@
               "z": 120.314347
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 119.805926,
             "z": 120.314347
@@ -13032,7 +13047,7 @@
         "kind": "archer",
         "marchProgress": {
           "offset": 0.633333,
-          "signature": "1xgvhgf.1t13tjn.p7oeky.e6fj7i"
+          "signature": "17g2nvf.1x0d3fj.p7oeky.e6fj7i"
         },
         "maxHp": 145,
         "meleeDamage": 18,
@@ -13043,7 +13058,7 @@
               "z": 121.668655
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 118.473316,
             "z": 121.668655
@@ -13064,31 +13079,31 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 2.355146,
+        "facing": 2.65789,
         "goal": {
-          "x": -2.267138,
-          "z": 1.286921
+          "x": -3.945943,
+          "z": 0.762202
         },
         "hp": 272.16,
         "id": 100,
         "kind": "footman",
         "marchProgress": {
           "offset": -0.42,
-          "signature": "1xgvhgf.1t13tjn.2krtxa.atxsa2"
+          "signature": "17g2nvf.1x0d3fj.fxquou.pilqy"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
         "navigationRoute": {
           "points": [
             {
-              "x": -2.101965,
-              "z": 1.47757
+              "x": -3.929308,
+              "z": 0.783117
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": -2.101965,
-            "z": 1.47757
+            "x": -3.929308,
+            "z": 0.783117
           }
         },
         "order": "follow",
@@ -13099,38 +13114,38 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -7.115166,
-        "z": 6.131647
+        "x": -6.899254,
+        "z": 6.385162
       },
       {
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 2.344557,
+        "facing": 2.537408,
         "goal": {
-          "x": -0.820067,
-          "z": -0.234916
+          "x": -2.498872,
+          "z": -0.759635
         },
         "hp": 272.16,
         "id": 101,
         "kind": "footman",
         "marchProgress": {
           "offset": -0.42,
-          "signature": "1xgvhgf.1t13tjn.2krtxa.atxsa2"
+          "signature": "17g2nvf.1x0d3fj.fxquou.pilqy"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
         "navigationRoute": {
           "points": [
             {
-              "x": -0.654894,
-              "z": -0.044267
+              "x": -2.482237,
+              "z": -0.738719
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": -0.654894,
-            "z": -0.044267
+            "x": -2.482237,
+            "z": -0.738719
           }
         },
         "order": "follow",
@@ -13141,27 +13156,40 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -8.657939,
-        "z": 7.426884
+        "x": -8.339256,
+        "z": 7.701628
       },
       {
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 19.44,
-        "facing": -1.625593,
+        "facing": 0.810576,
         "goal": {
-          "x": -6.109111,
-          "z": -3.81521
+          "x": -7.787916,
+          "z": -4.339929
         },
         "hp": 164.43,
         "id": 102,
         "kind": "archer",
         "marchProgress": {
           "offset": -6.72,
-          "signature": "1xgvhgf.1t13tjn.2krtxa.atxsa2"
+          "signature": "17g2nvf.1x0d3fj.fxquou.pilqy"
         },
         "maxHp": 164.43,
         "meleeDamage": 19.44,
+        "navigationRoute": {
+          "points": [
+            {
+              "x": -7.620064,
+              "z": -4.15736
+            }
+          ],
+          "signature": "17g2nvf.1x0d3fj",
+          "target": {
+            "x": -7.620064,
+            "z": -4.15736
+          }
+        },
         "order": "follow",
         "range": 9,
         "regiment": 1,
@@ -13170,38 +13198,38 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -5.196763,
-        "z": -3.765166
+        "x": -7.615538,
+        "z": -4.152834
       },
       {
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 2.352708,
+        "facing": 2.405246,
         "goal": {
-          "x": 0.627004,
-          "z": -1.756752
+          "x": -1.051801,
+          "z": -2.281471
         },
         "hp": 272.16,
         "id": 103,
         "kind": "footman",
         "marchProgress": {
           "offset": -0.42,
-          "signature": "1xgvhgf.1t13tjn.2krtxa.atxsa2"
+          "signature": "17g2nvf.1x0d3fj.fxquou.pilqy"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
         "navigationRoute": {
           "points": [
             {
-              "x": 0.792177,
-              "z": -1.566103
+              "x": -1.035166,
+              "z": -2.260556
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": 0.792177,
-            "z": -1.566103
+            "x": -1.035166,
+            "z": -2.260556
           }
         },
         "order": "follow",
@@ -13212,38 +13240,38 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -25.69714,
-        "z": 24.385755
+        "x": -25.391582,
+        "z": 24.571558
       },
       {
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 2.341188,
+        "facing": 2.392039,
         "goal": {
-          "x": 2.074075,
-          "z": -3.278588
+          "x": 0.39527,
+          "z": -3.803307
         },
         "hp": 272.16,
         "id": 104,
         "kind": "footman",
         "marchProgress": {
           "offset": -0.42,
-          "signature": "1xgvhgf.1t13tjn.2krtxa.atxsa2"
+          "signature": "17g2nvf.1x0d3fj.fxquou.pilqy"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
         "navigationRoute": {
           "points": [
             {
-              "x": 2.239248,
-              "z": -3.087939
+              "x": 0.411905,
+              "z": -3.782392
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": 2.239248,
-            "z": -3.087939
+            "x": 0.411905,
+            "z": -3.782392
           }
         },
         "order": "follow",
@@ -13254,27 +13282,40 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -25.215739,
-        "z": 23.205437
+        "x": -24.923667,
+        "z": 23.399186
       },
       {
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 19.44,
-        "facing": -1.625593,
+        "facing": -4.362302,
         "goal": {
-          "x": -4.66204,
-          "z": -5.337047
+          "x": -6.340845,
+          "z": -5.861766
         },
         "hp": 164.43,
         "id": 105,
         "kind": "archer",
         "marchProgress": {
           "offset": -6.72,
-          "signature": "1xgvhgf.1t13tjn.2krtxa.atxsa2"
+          "signature": "17g2nvf.1x0d3fj.fxquou.pilqy"
         },
         "maxHp": 164.43,
         "meleeDamage": 19.44,
+        "navigationRoute": {
+          "points": [
+            {
+              "x": -6.199731,
+              "z": -5.732897
+            }
+          ],
+          "signature": "17g2nvf.1x0d3fj",
+          "target": {
+            "x": -6.199731,
+            "z": -5.732897
+          }
+        },
         "order": "follow",
         "range": 9,
         "regiment": 1,
@@ -13283,38 +13324,38 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -3.749693,
-        "z": -5.287003
+        "x": -6.08241,
+        "z": -5.611534
       },
       {
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 2.337507,
+        "facing": 2.362222,
         "goal": {
-          "x": 3.521146,
-          "z": -4.800424
+          "x": 1.842341,
+          "z": -5.325144
         },
         "hp": 272.16,
         "id": 106,
         "kind": "footman",
         "marchProgress": {
           "offset": -0.42,
-          "signature": "1xgvhgf.1t13tjn.2krtxa.atxsa2"
+          "signature": "17g2nvf.1x0d3fj.fxquou.pilqy"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
         "navigationRoute": {
           "points": [
             {
-              "x": 3.686319,
-              "z": -4.609776
+              "x": 1.858976,
+              "z": -5.304228
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": 3.686319,
-            "z": -4.609776
+            "x": 1.858976,
+            "z": -5.304228
           }
         },
         "order": "follow",
@@ -13325,38 +13366,38 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -48.990762,
-        "z": 45.785264
+        "x": -48.823186,
+        "z": 45.954934
       },
       {
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 2.397705,
+        "facing": 2.42662,
         "goal": {
-          "x": -3.065439,
-          "z": -0.921068
+          "x": -4.744244,
+          "z": -1.445787
         },
         "hp": 272.16,
         "id": 107,
         "kind": "footman",
         "marchProgress": {
           "offset": -2.52,
-          "signature": "1xgvhgf.1t13tjn.2krtxa.atxsa2"
+          "signature": "17g2nvf.1x0d3fj.fxquou.pilqy"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
         "navigationRoute": {
           "points": [
             {
-              "x": -2.900265,
-              "z": -0.73042
+              "x": -4.727608,
+              "z": -1.424872
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": -2.900265,
-            "z": -0.73042
+            "x": -4.727608,
+            "z": -1.424872
           }
         },
         "order": "follow",
@@ -13367,27 +13408,40 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -46.268061,
-        "z": 46.026606
+        "x": -46.088232,
+        "z": 46.17395
       },
       {
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 19.44,
-        "facing": -1.625593,
+        "facing": 0.810576,
         "goal": {
-          "x": -3.214969,
-          "z": -6.858883
+          "x": -4.893774,
+          "z": -7.383602
         },
         "hp": 164.43,
         "id": 108,
         "kind": "archer",
         "marchProgress": {
           "offset": -6.72,
-          "signature": "1xgvhgf.1t13tjn.2krtxa.atxsa2"
+          "signature": "17g2nvf.1x0d3fj.fxquou.pilqy"
         },
         "maxHp": 164.43,
         "meleeDamage": 19.44,
+        "navigationRoute": {
+          "points": [
+            {
+              "x": -4.527784,
+              "z": -6.951239
+            }
+          ],
+          "signature": "17g2nvf.1x0d3fj",
+          "target": {
+            "x": -4.527784,
+            "z": -6.951239
+          }
+        },
         "order": "follow",
         "range": 9,
         "regiment": 1,
@@ -13396,8 +13450,8 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -2.302622,
-        "z": -6.808839
+        "x": -4.527784,
+        "z": -6.951239
       },
       {
         "attackTimer": 0,
@@ -13413,7 +13467,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": -3.090909,
-          "signature": "1xgvhgf.1t13tjn.1onlsu2.dn9i1y"
+          "signature": "17g2nvf.1x0d3fj.1onlsu2.dn9i1y"
         },
         "maxHp": 240,
         "meleeDamage": 13,
@@ -13424,7 +13478,7 @@
               "z": -139.720785
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 139.740497,
             "z": -139.720785
@@ -13455,7 +13509,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": -3.090909,
-          "signature": "1xgvhgf.1t13tjn.1onlsu2.dn9i1y"
+          "signature": "17g2nvf.1x0d3fj.1onlsu2.dn9i1y"
         },
         "maxHp": 240,
         "meleeDamage": 13,
@@ -13466,7 +13520,7 @@
               "z": -138.518505
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 140.942381,
             "z": -138.518505
@@ -13497,7 +13551,7 @@
         "kind": "musketeer",
         "marchProgress": {
           "offset": 0.85,
-          "signature": "1xgvhgf.1t13tjn.1rurt6r.1geatjr"
+          "signature": "17g2nvf.1x0d3fj.1rurt6r.1geatjr"
         },
         "maxHp": 110,
         "meleeDamage": 32,
@@ -13508,7 +13562,7 @@
               "z": -138.472583
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 135.912408,
             "z": -138.472583
@@ -13539,7 +13593,7 @@
         "kind": "musketeer",
         "marchProgress": {
           "offset": 0.85,
-          "signature": "1xgvhgf.1t13tjn.1rurt6r.1geatjr"
+          "signature": "17g2nvf.1x0d3fj.1rurt6r.1geatjr"
         },
         "maxHp": 110,
         "meleeDamage": 32,
@@ -13550,7 +13604,7 @@
               "z": -137.273678
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 137.117658,
             "z": -137.273678
@@ -13581,7 +13635,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": -0.95,
-          "signature": "1xgvhgf.1t13tjn.41tbba.1cykx6a"
+          "signature": "17g2nvf.1x0d3fj.41tbba.1cykx6a"
         },
         "maxHp": 240,
         "meleeDamage": 13,
@@ -13592,7 +13646,7 @@
               "z": 135.998537
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 140.267601,
             "z": 135.998537
@@ -13623,7 +13677,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": -0.95,
-          "signature": "1xgvhgf.1t13tjn.41tbba.1cykx6a"
+          "signature": "17g2nvf.1x0d3fj.41tbba.1cykx6a"
         },
         "maxHp": 240,
         "meleeDamage": 13,
@@ -13634,7 +13688,7 @@
               "z": 137.344793
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 138.926857,
             "z": 137.344793
@@ -13665,7 +13719,7 @@
         "kind": "archer",
         "marchProgress": {
           "offset": 0.633333,
-          "signature": "1xgvhgf.1t13tjn.p7oeky.e6fj7i"
+          "signature": "17g2nvf.1x0d3fj.p7oeky.e6fj7i"
         },
         "maxHp": 145,
         "meleeDamage": 18,
@@ -13676,7 +13730,7 @@
               "z": 123.022962
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 117.140706,
             "z": 123.022962
@@ -13707,7 +13761,7 @@
         "kind": "archer",
         "marchProgress": {
           "offset": 0.633333,
-          "signature": "1xgvhgf.1t13tjn.p7oeky.e6fj7i"
+          "signature": "17g2nvf.1x0d3fj.p7oeky.e6fj7i"
         },
         "maxHp": 145,
         "meleeDamage": 18,
@@ -13718,7 +13772,7 @@
               "z": 124.37727
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 115.808095,
             "z": 124.37727
@@ -13739,31 +13793,31 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 2.386999,
+        "facing": 2.406666,
         "goal": {
-          "x": -1.618368,
-          "z": -2.442905
+          "x": -3.297173,
+          "z": -2.967624
         },
         "hp": 272.16,
         "id": 117,
         "kind": "footman",
         "marchProgress": {
           "offset": -2.52,
-          "signature": "1xgvhgf.1t13tjn.2krtxa.atxsa2"
+          "signature": "17g2nvf.1x0d3fj.fxquou.pilqy"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
         "navigationRoute": {
           "points": [
             {
-              "x": -1.453194,
-              "z": -2.252256
+              "x": -3.280537,
+              "z": -2.946708
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": -1.453194,
-            "z": -2.252256
+            "x": -3.280537,
+            "z": -2.946708
           }
         },
         "order": "follow",
@@ -13774,38 +13828,38 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -63.770375,
-        "z": 63.661749
+        "x": -63.632654,
+        "z": 63.787785
       },
       {
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 2.364966,
+        "facing": 2.383562,
         "goal": {
-          "x": -0.171297,
-          "z": -3.964741
+          "x": -1.850102,
+          "z": -4.48946
         },
         "hp": 272.16,
         "id": 118,
         "kind": "footman",
         "marchProgress": {
           "offset": -2.52,
-          "signature": "1xgvhgf.1t13tjn.2krtxa.atxsa2"
+          "signature": "17g2nvf.1x0d3fj.fxquou.pilqy"
         },
         "maxHp": 272.16,
         "meleeDamage": 14.04,
         "navigationRoute": {
           "points": [
             {
-              "x": -0.006123,
-              "z": -3.774092
+              "x": -1.833466,
+              "z": -4.468545
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": -0.006123,
-            "z": -3.774092
+            "x": -1.833466,
+            "z": -4.468545
           }
         },
         "order": "follow",
@@ -13816,8 +13870,8 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -66.964379,
-        "z": 64.011025
+        "x": -66.8261,
+        "z": 64.144131
       },
       {
         "attackTimer": 0,
@@ -13833,7 +13887,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": -4.790909,
-          "signature": "1xgvhgf.1t13tjn.1onlsu2.dn9i1y"
+          "signature": "17g2nvf.1x0d3fj.1onlsu2.dn9i1y"
         },
         "maxHp": 240,
         "meleeDamage": 13,
@@ -13844,7 +13898,7 @@
               "z": -140.923065
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 138.538614,
             "z": -140.923065
@@ -13875,7 +13929,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": -4.790909,
-          "signature": "1xgvhgf.1t13tjn.1onlsu2.dn9i1y"
+          "signature": "17g2nvf.1x0d3fj.1onlsu2.dn9i1y"
         },
         "maxHp": 240,
         "meleeDamage": 13,
@@ -13886,7 +13940,7 @@
               "z": -139.720785
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 139.740497,
             "z": -139.720785
@@ -13917,7 +13971,7 @@
         "kind": "musketeer",
         "marchProgress": {
           "offset": 0.85,
-          "signature": "1xgvhgf.1t13tjn.1rurt6r.1geatjr"
+          "signature": "17g2nvf.1x0d3fj.1rurt6r.1geatjr"
         },
         "maxHp": 110,
         "meleeDamage": 32,
@@ -13928,7 +13982,7 @@
               "z": -136.074774
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 138.322909,
             "z": -136.074774
@@ -13959,7 +14013,7 @@
         "kind": "musketeer",
         "marchProgress": {
           "offset": -0.85,
-          "signature": "1xgvhgf.1t13tjn.1rurt6r.1geatjr"
+          "signature": "17g2nvf.1x0d3fj.1rurt6r.1geatjr"
         },
         "maxHp": 110,
         "meleeDamage": 32,
@@ -13970,7 +14024,7 @@
               "z": -139.677833
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 137.111312,
             "z": -139.677833
@@ -14001,7 +14055,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": -0.95,
-          "signature": "1xgvhgf.1t13tjn.41tbba.1cykx6a"
+          "signature": "17g2nvf.1x0d3fj.41tbba.1cykx6a"
         },
         "maxHp": 240,
         "meleeDamage": 13,
@@ -14012,7 +14066,7 @@
               "z": 138.69105
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 137.586114,
             "z": 138.69105
@@ -14043,7 +14097,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": -0.95,
-          "signature": "1xgvhgf.1t13tjn.41tbba.1cykx6a"
+          "signature": "17g2nvf.1x0d3fj.41tbba.1cykx6a"
         },
         "maxHp": 240,
         "meleeDamage": 13,
@@ -14054,7 +14108,7 @@
               "z": 140.037306
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 136.24537,
             "z": 140.037306
@@ -14085,7 +14139,7 @@
         "kind": "archer",
         "marchProgress": {
           "offset": -1.266667,
-          "signature": "1xgvhgf.1t13tjn.p7oeky.e6fj7i"
+          "signature": "17g2nvf.1x0d3fj.p7oeky.e6fj7i"
         },
         "maxHp": 145,
         "meleeDamage": 18,
@@ -14096,7 +14150,7 @@
               "z": 116.229726
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 126.490676,
             "z": 116.229726
@@ -14127,7 +14181,7 @@
         "kind": "archer",
         "marchProgress": {
           "offset": -1.266667,
-          "signature": "1xgvhgf.1t13tjn.p7oeky.e6fj7i"
+          "signature": "17g2nvf.1x0d3fj.p7oeky.e6fj7i"
         },
         "maxHp": 145,
         "meleeDamage": 18,
@@ -14138,7 +14192,7 @@
               "z": 117.584034
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 125.158065,
             "z": 117.584034
@@ -14169,7 +14223,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": -4.790909,
-          "signature": "1xgvhgf.1t13tjn.1onlsu2.dn9i1y"
+          "signature": "17g2nvf.1x0d3fj.1onlsu2.dn9i1y"
         },
         "maxHp": 240,
         "meleeDamage": 13,
@@ -14180,7 +14234,7 @@
               "z": -138.518505
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 140.942381,
             "z": -138.518505
@@ -14211,7 +14265,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": -6.490909,
-          "signature": "1xgvhgf.1t13tjn.1onlsu2.dn9i1y"
+          "signature": "17g2nvf.1x0d3fj.1onlsu2.dn9i1y"
         },
         "maxHp": 240,
         "meleeDamage": 13,
@@ -14222,7 +14276,7 @@
               "z": -140.923065
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 138.538614,
             "z": -140.923065
@@ -14253,7 +14307,7 @@
         "kind": "musketeer",
         "marchProgress": {
           "offset": -0.85,
-          "signature": "1xgvhgf.1t13tjn.1rurt6r.1geatjr"
+          "signature": "17g2nvf.1x0d3fj.1rurt6r.1geatjr"
         },
         "maxHp": 110,
         "meleeDamage": 32,
@@ -14264,7 +14318,7 @@
               "z": -137.280024
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 139.521813,
             "z": -137.280024
@@ -14295,7 +14349,7 @@
         "kind": "musketeer",
         "marchProgress": {
           "offset": -0.85,
-          "signature": "1xgvhgf.1t13tjn.1rurt6r.1geatjr"
+          "signature": "17g2nvf.1x0d3fj.1rurt6r.1geatjr"
         },
         "maxHp": 110,
         "meleeDamage": 32,
@@ -14306,7 +14360,7 @@
               "z": -138.478929
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 138.316563,
             "z": -138.478929
@@ -14337,7 +14391,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": -0.95,
-          "signature": "1xgvhgf.1t13tjn.41tbba.1cykx6a"
+          "signature": "17g2nvf.1x0d3fj.41tbba.1cykx6a"
         },
         "maxHp": 240,
         "meleeDamage": 13,
@@ -14348,7 +14402,7 @@
               "z": 141.383563
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 134.904626,
             "z": 141.383563
@@ -14379,7 +14433,7 @@
         "kind": "footman",
         "marchProgress": {
           "offset": -0.95,
-          "signature": "1xgvhgf.1t13tjn.41tbba.1cykx6a"
+          "signature": "17g2nvf.1x0d3fj.41tbba.1cykx6a"
         },
         "maxHp": 240,
         "meleeDamage": 13,
@@ -14390,7 +14444,7 @@
               "z": 142.72982
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 133.563883,
             "z": 142.72982
@@ -14421,7 +14475,7 @@
         "kind": "archer",
         "marchProgress": {
           "offset": -1.266667,
-          "signature": "1xgvhgf.1t13tjn.p7oeky.e6fj7i"
+          "signature": "17g2nvf.1x0d3fj.p7oeky.e6fj7i"
         },
         "maxHp": 145,
         "meleeDamage": 18,
@@ -14432,7 +14486,7 @@
               "z": 120.292649
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 122.492845,
             "z": 120.292649
@@ -14463,7 +14517,7 @@
         "kind": "archer",
         "marchProgress": {
           "offset": -1.266667,
-          "signature": "1xgvhgf.1t13tjn.p7oeky.e6fj7i"
+          "signature": "17g2nvf.1x0d3fj.p7oeky.e6fj7i"
         },
         "maxHp": 145,
         "meleeDamage": 18,
@@ -14474,7 +14528,7 @@
               "z": 118.938342
             }
           ],
-          "signature": "1xgvhgf.1t13tjn",
+          "signature": "17g2nvf.1x0d3fj",
           "target": {
             "x": 123.825455,
             "z": 118.938342

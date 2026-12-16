@@ -299,28 +299,4 @@ test('through the default Map gate the regiment narrows and is back in shape wit
   assert.ok(result.reformedAt !== undefined && result.reformedAt <= REFORM_SECONDS, `re-formed ${result.reformedAt?.toFixed(1)} s after passing`);
 });
 
-test('over the 8 m bridge the regiment narrows and is back in shape within 25 s of the last soldier crossing', () => {
-  const { world, start, end, heading, lane } = laneWorld(22);
-  const regiment = world.regiments.find(entry => entry.team === SEAT && entry.index === 0)!;
-  regiment.formation = 'line';
-  const troops = Array.from({ length: 24 }, () => spawn(world, SEAT, 'footman', { ...start }, 0));
-  const slots = troopFormationSlots('line', troops, Math.atan2(heading.x, heading.z), world.balance);
-  troops.forEach(unit => { unit.x = start.x + slots.get(unit.id)!.x; unit.z = start.z + slots.get(unit.id)!.z; unit.goal = { x: unit.x, z: unit.z }; });
-  regiment.anchor = { x: troops.reduce((s, u) => s + u.x, 0) / 24, z: troops.reduce((s, u) => s + u.z, 0) / 24 };
-  assert.equal(applyAction(world, SEAT, { type: 'order', ids: troops.map(u => u.id), regiments: [0], order: 'move', point: end }), true);
-  let passedAt: number | undefined, reformedAt: number | undefined, widest = 0, narrowed = 0;
-  const bridgeMiddle = lane(133, 22);
-  for (let tick = 0; tick < 20 * 200 && reformedAt === undefined; tick++) {
-    step(world, TICK);
-    const onBridge = troops.filter(unit => distance(unit, bridgeMiddle) < 6);
-    if (onBridge.length > 1) widest = Math.max(widest, Math.max(...onBridge.map(u => (u.x - u.z) / Math.SQRT2)) - Math.min(...onBridge.map(u => (u.x - u.z) / Math.SQRT2)));
-    if (passedAt === undefined && onBridge.length > 1) narrowed = Math.max(narrowed, shapeErrorTurned(world, regiment));
-    if (passedAt === undefined && troops.every(unit => (unit.x + unit.z) / Math.SQRT2 < 133 - 14)) passedAt = world.time;
-    if (passedAt !== undefined && shapeErrorTurned(world, regiment) <= 0.75) reformedAt = world.time - passedAt;
-  }
-  console.log(`bridge: last soldier across at ${passedAt?.toFixed(1)} s, back in shape ${reformedAt?.toFixed(1)} s later, ${widest.toFixed(1)} m abreast on the bridge`);
-  assert.ok(narrowed > 3, 'the regiment narrowed on the bridge (otherwise this test proves nothing)');
-  assert.notEqual(passedAt, undefined, 'never got over the bridge');
-  assert.ok(widest <= 8, `${widest.toFixed(1)} m abreast on an 8 m bridge`);
-  assert.ok(reformedAt !== undefined && reformedAt <= REFORM_SECONDS, `re-formed ${reformedAt?.toFixed(1)} s after crossing`);
-});
+// The default Map has no bridges (#141); narrowing and re-forming through a narrow place is covered by the gate test above.

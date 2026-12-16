@@ -124,18 +124,7 @@ for (const site of [0, 2]) {
   });
 }
 
-test('a regiment crossing an 8 m bridge passes as a column and re-forms on the far bank', () => {
-  const { world, troops, crossing } = laneCrossing(22, 'bridge', 8);
-  assert.equal(terrainKindAt(MAP, lane3(133, 22).x, lane3(133, 22).z), 'bridge');
-  const trace = march(world, troops, 3, crossing);
-  assert.notEqual(trace.passedAt, undefined, 'the regiment never got over the bridge');
-  assert.ok(trace.maxExtentInside <= crossing.width + 0.5, `${trace.maxExtentInside.toFixed(1)} m abreast on an 8 m bridge`);
-  assert.ok(trace.minExtentAfter >= NATURAL_WIDTH * 0.85, `only ${trace.minExtentAfter.toFixed(1)} m wide after the bridge`);
-  assert.equal(trace.blockedGoals, 0);
-  assert.equal(trace.overlaps, 0);
-  assert.notEqual(trace.arrivedAt, undefined, 'the regiment did not re-form at its destination');
-  assert.ok(trace.maxPath <= routeLength(crossing.start, crossing.end) * 1.3 + 25, `a soldier walked ${trace.maxPath.toFixed(0)} m`);
-});
+// The default Map has no bridges (#141), so there is no 8 m bridge case here; narrowing to a column is covered by the gate openings.
 
 test('a regiment crossing the 24 m ford keeps its formation and gets over without detours', () => {
   const { world, troops, crossing } = laneCrossing(0, 'ford', 24);

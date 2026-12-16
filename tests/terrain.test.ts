@@ -116,14 +116,13 @@ test('terrainHeightAt interpolates the height field and is 0 without Terrain', (
   assert.equal(terrainHeightAt(riverMap({}), 5, 5), 0);
 });
 
-test('the default Map carries Terrain: a river loop with feeder streams, a ford and two bridges on each lane, and cliffs beside the lane', () => {
+test('the default Map carries Terrain: a river loop with feeder streams, a ford on each lane and no bridges, and cliffs beside the lane', () => {
   const map = MAPS.default;
   assert.ok(map.terrain);
   // Lane 3 runs along the diagonal of the (+, +) corner; the river loop crosses it 133 m from the centre, far from the Gate (217 m).
   assert.equal(terrainKindAt(map, 94.05, 94.05), 'ford');
-  assert.equal(terrainKindAt(map, 103.9, 84.1), 'deepWater', 'water between the ford and the bridge');
-  const bridge = map.terrain.crossings!.find(c => c.kind === 'bridge' && c.territory === 3)!;
-  assert.equal(terrainKindAt(map, (bridge.start.x + bridge.end.x) / 2, (bridge.start.z + bridge.end.z) / 2), 'bridge');
+  assert.equal(terrainKindAt(map, 103.9, 84.1), 'deepWater', 'water beside the ford');
+  assert.equal(map.terrain.crossings!.some(c => c.kind === 'bridge'), false);
   assert.equal(terrainKindAt(map, 147.1, 107.5), 'cliff');
   assert.equal(terrainBlocksAt(map, 103.9, 84.1), true);
   assert.equal(walkableOnMap({ x: 94.05, z: 94.05 }, map), true, 'the ford is walkable');

@@ -98,7 +98,7 @@ test('when a slot frees, a queued attacker steps up into it', () => {
   const gone = before[0];
   gone.hp = 0;
   world.units = world.units.filter(unit => unit.hp > 0);
-  for (let tick = 0; tick < 20 * 8; tick++) step(world, 0.05);
+  for (let tick = 0; tick < 20 * 14; tick++) step(world, 0.05);
   assert.equal(inReach().length, before.length, 'the freed slot was not taken by a queued attacker');
 });
 

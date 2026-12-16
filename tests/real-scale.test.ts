@@ -84,12 +84,13 @@ test('Terrain has the symmetry of the square: rotations everywhere, diagonal mir
   }
 });
 
-test('the default Map has hills up to about 14 m, gentle on walkable ground, a river, fords, bridges and cliffs', () => {
+test('the default Map has hills up to about 14 m, gentle on walkable ground, a river, fords and cliffs', () => {
   const grid = terrainGrid(map)!, heights = map.terrain!.heights!, s = grid.columns + 1;
   const counts: Record<TerrainKind, number> = { open: 0, cliff: 0, deepWater: 0, ford: 0, bridge: 0 };
   const kinds: TerrainKind[] = ['open', 'cliff', 'deepWater', 'ford', 'bridge'];
   for (const code of grid.kinds) counts[kinds[code]]++;
-  for (const kind of ['cliff', 'deepWater', 'ford', 'bridge'] as const) assert.ok(counts[kind] > 100, `${kind} cells: ${counts[kind]}`);
+  for (const kind of ['cliff', 'deepWater', 'ford'] as const) assert.ok(counts[kind] > 100, `${kind} cells: ${counts[kind]}`);
+  assert.equal(counts.bridge, 0, 'the default Map has no bridge cells (#141)');
   const peak = Math.max(...heights);
   assert.ok(peak >= 10 && peak <= 15, `highest hill ${peak} m`);
   // Where soldiers walk, the ground never climbs more than about 8 degrees between samples.

@@ -9,7 +9,7 @@ import type { MapCrossing, MapRiver, MapRiverPoint, MapTerrain, TerrainShape } f
  * mirror through each diagonal, so the four Teams are treated alike; only the far reaches of the feeder streams, which
  * lie outside any walkable ground, meander with rotational symmetry alone):
  * - Water is a mid-map feature. No water touches a base or its outer Gate (a Map validation rule keeps it 30 m clear;
- *   here the nearest water or bridge ramp is about 56 m from a Gate).
+ *   here the nearest water is about 56 m from a Gate).
  * - Two rivers enter the Map from the north and the south edge, run down the gaps between the bases, divide round the
  *   central hill (the arena, the boss and the merchant) in a loop about 270 m across, and leave by the east and the west
  *   edge. The loop is a meandering ring: it bulges outwards towards the gaps and is pinched in where each lane meets it,
@@ -17,8 +17,8 @@ import type { MapCrossing, MapRiver, MapRiverPoint, MapTerrain, TerrainShape } f
  * - The river lies in a shallow valley: the ground falls 2.2 m from the top of the bank to the bed over about 28 m, so the
  *   banks slope down to the water, and a broad swale 1 m deep lies about it.
  * - Each lane meets the loop once, 133 m from the centre, square to the bank. There it crosses by a 24 m ford (a raised
- *   gravel bed, 0.4 m deep) in the middle of the lane, and by two 8 m bridges 22 m to either side, each with 16 m ramps up the bank and laid square to
- *   the bank where it stands. The arena corner outside the loop is cut off from every other corner, so a base cannot
+ *   gravel bed, 0.4 m deep) in the middle of the lane. There are no bridges (#141); the ford is the only
+ *   way over. The arena corner outside the loop is cut off from every other corner, so a base cannot
  *   reach the arena or a neighbour without crossing its own loop crossing and then the neighbour's.
  * - Cliff outcrops flank each lane between the crossing and the Gate and narrow the road from 60 m to 40 m.
  * - Four standing stones (cliff) sit on the arena axes, outside the merchant's safe zone, on the central hill.
@@ -40,7 +40,7 @@ export const RIVER_LANE_RADIUS = 133;
 /** How far the loop bulges outwards at the axes, where the feeder streams join. */
 const BULGE = 8;
 const BANK_RUN = 28, BED_DEPTH = 2.2, FORD_BED = 0.82;
-const FORD_WIDTH = 24, BRIDGE_WIDTH = 8, BRIDGE_OFFSET = 22, FORD_OVERHANG = 3.5, BRIDGE_APPROACH = 16;
+const FORD_WIDTH = 24, FORD_OVERHANG = 3.5;
 const ARM_LENGTH = 195, ARM_STEP = 6.5, ARM_MEANDER_START = 60;
 const round2 = (value: number) => Math.round(value * 100) / 100;
 const smooth = (x: number) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
@@ -114,29 +114,12 @@ function riverShapes(rivers: MapRiver[]): TerrainShape[] {
   return shapes;
 }
 
-/** The ford and the two bridges of the (+,+) lane (Territory 3), each laid square to the bank, as polygons with their spans. */
+/** The ford of the (+,+) lane (Territory 3), laid square to the bank, as a polygon with its span. The default Map has no bridges (#141). */
 function crossingsOfLane() {
   const halfDepth = ringWidth(0) / 2 + FORD_OVERHANG, lane = (u: number, v: number) => lanePoint(u, v);
   const ford: MapCrossing = { kind: 'ford', territory: 3, start: lane(RIVER_LANE_RADIUS + halfDepth, 0), end: lane(RIVER_LANE_RADIUS - halfDepth, 0), width: FORD_WIDTH };
   const fordShape: Point[] = [lane(RIVER_LANE_RADIUS + halfDepth, FORD_WIDTH / 2), lane(RIVER_LANE_RADIUS - halfDepth, FORD_WIDTH / 2), lane(RIVER_LANE_RADIUS - halfDepth, -FORD_WIDTH / 2), lane(RIVER_LANE_RADIUS + halfDepth, -FORD_WIDTH / 2)];
-  // The bridge on the +v side: the point of the centre line that lies BRIDGE_OFFSET across the lane, and its normal.
-  let lo = 0, hi = 40;
-  for (let k = 0; k < 60; k++) {
-    const mid = (lo + hi) / 2, p = ringAt(45 - mid);
-    if ((p.x - p.z) / Math.SQRT2 < BRIDGE_OFFSET) lo = mid; else hi = mid;
-  }
-  const phi = 45 - (lo + hi) / 2, centre = ringAt(phi), before = ringAt(phi - 0.1), after = ringAt(phi + 0.1);
-  const tx = after.x - before.x, tz = after.z - before.z, length = Math.hypot(tx, tz);
-  let nx = -tz / length, nz = tx / length;
-  if (nx * centre.x + nz * centre.z < 0) { nx = -nx; nz = -nz; }
-  const tangent = { x: tx / length, z: tz / length }, reach = centre.width / 2 + BRIDGE_APPROACH, half = BRIDGE_WIDTH / 2;
-  const at = (n: number, t: number): Point => ({ x: round2(centre.x + nx * n + tangent.x * t), z: round2(centre.z + nz * n + tangent.z * t) });
-  const bridge: MapCrossing = { kind: 'bridge', territory: 3, start: at(reach, 0), end: at(-reach, 0), width: BRIDGE_WIDTH };
-  // The shape is a path whose round caps (radius half the width) reach the span's ends; the view reads the deck from the path, so the ends
-  // stand 12 m up the bank, where the ground has risen, and the deck climbs from there over the water.
-  const bridgePath: Point[] = [at(reach - half, 0), at(-(reach - half), 0)];
-  const mirror = (c: MapCrossing): MapCrossing => ({ ...c, start: swap(c.start), end: swap(c.end) });
-  return { ford, fordShape, bridges: [bridge, mirror(bridge)], bridgePaths: [bridgePath, bridgePath.map(swap)] };
+  return { ford, fordShape };
 }
 
 function crossings() {
@@ -149,10 +132,9 @@ function crossings() {
     return { ...c, territory: territories[k], start, end };
   };
   const fords = turns(lane.fordShape).map(polygon => ({ polygon }));
-  const bridges = [...turns(lane.bridgePaths[0]), ...turns(lane.bridgePaths[1])].map(path => ({ path, width: BRIDGE_WIDTH }));
   const spans: MapCrossing[] = [];
-  for (let k = 0; k < 4; k++) spans.push(turnCrossing(lane.ford, k), turnCrossing(lane.bridges[0], k), turnCrossing(lane.bridges[1], k));
-  return { fords, bridges, spans };
+  for (let k = 0; k < 4; k++) spans.push(turnCrossing(lane.ford, k));
+  return { fords, bridges: [] as { path: Point[]; width: number }[], spans };
 }
 
 function cliffShapes(): TerrainShape[] {

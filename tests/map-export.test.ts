@@ -63,7 +63,8 @@ test('default Map export agrees with the game walkability query', () => {
   assert.equal(data.terrain.grid.walkColumns, 625);
   assert.equal(data.terrain.heights.values.length, (data.terrain.grid.terrainColumns + 1) * (data.terrain.grid.terrainRows + 1));
   const used = new Set(data.terrain.kinds.join(''));
-  for (const k of ['0', '1', '2', '3', '4']) assert.ok(used.has(k), `kind ${k} present`);
+  for (const k of ['0', '1', '2', '3']) assert.ok(used.has(k), `kind ${k} present`);
+  assert.equal(used.has('4'), false, 'the default Map has no bridge cells (#141)');
   assert.equal(data.atmosphere.biome, 'temperate');
 });
 

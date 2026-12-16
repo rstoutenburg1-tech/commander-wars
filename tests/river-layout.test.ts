@@ -25,7 +25,9 @@ test('the default Map passes validation and lists its river reaches and crossing
   const terrain = map.terrain!;
   assert.equal(terrain.rivers!.length, 8, 'two feeders in, two out and four branches round the hill');
   for (const river of terrain.rivers!) assert.ok(river.points.length > 10 && river.points.every(p => p.width >= 8 && p.width <= 25), river.name);
-  assert.equal(terrain.crossings!.length, 12, 'a ford and two bridges on each of the four lanes');
+  assert.equal(terrain.crossings!.length, 4, 'one ford on each of the four lanes');
+  assert.deepEqual(terrain.bridges, [], 'the default Map has no bridges (#141)');
+  assert.equal(terrain.crossings!.some(c => c.kind === 'bridge'), false);
 });
 
 test('no water touches a base or an outer Gate: it stays well clear of every wall and Gate', () => {
@@ -42,11 +44,11 @@ test('no water touches a base or an outer Gate: it stays well clear of every wal
   assert.ok(nearest >= WATER_CLEARANCE + 20, `nearest water is ${nearest.toFixed(1)} m from a wall or Gate`);
 });
 
-test('every lane meets the water once and crosses it by one ford and two bridges, each at least 8 m wide and square to the bank', () => {
+test('every lane meets the water once and crosses it by one ford, at least at least 8 m wide and square to the bank', () => {
   const terrain = map.terrain!, rivers = terrain.rivers!;
   for (const lane of map.lanes) {
     const spans = terrain.crossings!.filter(c => c.territory === lane.territory);
-    assert.deepEqual(spans.map(c => c.kind).sort(), ['bridge', 'bridge', 'ford']);
+    assert.deepEqual(spans.map(c => c.kind).sort(), ['ford']);
     for (const span of spans) {
       assert.ok(span.width >= MIN_CROSSING_WIDTH, `${span.kind} is ${span.width} m wide`);
       const middle = { x: (span.start.x + span.end.x) / 2, z: (span.start.z + span.end.z) / 2 };
