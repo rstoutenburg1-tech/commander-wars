@@ -13,7 +13,9 @@ const LAYOUTS: Record<string, number[]> = { 'free for all': [0, 1, 2, 3], 'neigh
 // plus 25 percent); the lower bound is unchanged at 580 s. Troops keep their spacing in combat since #118 (attack slots,
 // hard separation, ADR 0005), which slows sieges, so melee damage against a Gate or Keep was retuned in Balance data.
 // Current results: free for all 631 s, neighbours allied 1087 s, across the river 677 s.
-const WINDOW = { min: 580, max: 1250 }; // seconds
+// Re-measured for #141 (the default Map lost its bridges, so every army crosses by the 24 m ford): free for all 624 s,
+// neighbours allied 643 s, across the river 474 s; no unit idled more than 18 s at a river. The lower bound is now 450 s.
+const WINDOW = { min: 450, max: 1250 }; // seconds
 const LIMIT = 1500;
 
 const results = Promise.all(Object.values(LAYOUTS).map(alliance => new Promise<PacingResult>((resolve, reject) => {

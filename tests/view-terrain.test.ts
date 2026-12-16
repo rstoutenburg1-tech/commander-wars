@@ -124,7 +124,7 @@ test('the cached minimap layer paints just the four feature masks at world coord
   const context = { drawImage(image: unknown) { assert.equal(image, layer); draws++; } } as unknown as CanvasRenderingContext2D;
   Object.defineProperty(globalThis, 'document', { configurable: true, value: { createElement: () => layer } });
   drawMinimapTerrain(context, map, 160);
-  assert.equal(new Set(colors.values()).size, 4);
+  assert.equal(new Set(colors.values()).size, 3, 'cliff, deep water and ford (the default Map has no bridges)');
   const count = fills;
   drawMinimapTerrain(context, map, 160);
   drawMinimapTerrain(context, { ...map, terrain: undefined }, 160);
