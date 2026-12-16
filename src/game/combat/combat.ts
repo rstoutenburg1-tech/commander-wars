@@ -143,6 +143,16 @@ function moveInUnitHash(hash: UnitSpatialHash, unit: Unit) {
   if (cell) cell.push(unit); else hash.cells.set(next, [unit]);
   hash.keys.set(unit.id, next);
 }
+/** True when a unit stands closer to any neighbour than the overlap floor allows. */
+function overlapsNeighbour(w: World, hash: UnitSpatialHash, unit: Unit) {
+  const radius = hash.radii.get(unit.id);
+  if (radius === undefined) return false;
+  const floor = w.balance.tuning.steering.overlapFloor, cx = Math.floor(unit.x / hash.cellSize), cz = Math.floor(unit.z / hash.cellSize);
+  for (let oz = -1; oz <= 1; oz++) for (let ox = -1; ox <= 1; ox++) for (const other of hash.cells.get((cx + ox + 8192) * 16384 + cz + oz + 8192) ?? []) {
+    if (other.id !== unit.id && Math.hypot(unit.x - other.x, unit.z - other.z) < (radius + hash.radii.get(other.id)!) * floor) return true;
+  }
+  return false;
+}
 /** A step that ends closer to a neighbour than their radii allow (and closer than it started) is a step into someone: the unit waits instead. */
 function stepsIntoCrowd(w: World, hash: UnitSpatialHash, unit: Unit, before: Point) {
   const radius = hash.radii.get(unit.id);
@@ -620,7 +630,11 @@ export function stepCombat(w: World, dt: number) {
     const centre = centroids.get(`${u.team}:${u.regiment}`) ?? u;
     const lateral = (u.x - centre.x) * perp.x + (u.z - centre.z) * perp.z;
     const side = Math.abs(lateral) > 0.3 ? Math.sign(lateral) : u.id % 2 ? 1 : -1;
-    p.via = { x: u.x + perp.x * side * 6, z: u.z + perp.z * side * 6 };
+    // The sidestep must be open ground (a cliff, river or wall there would pin the soldier); try the other side, else head straight on.
+    for (const way of [side, -side]) {
+      const via = { x: u.x + perp.x * way * 6, z: u.z + perp.z * way * 6 };
+      if (walkable(via, w.map, w.structures, w.units) && !blockingGate(w, u, via) && hasRoom(w, via, radius)) { p.via = via; break; }
+    }
   }
   const holding = new Set<number>();
   const tickStart = new Map<number, Point>();
@@ -661,7 +675,20 @@ export function stepCombat(w: World, dt: number) {
       u.x = slide?.x ?? before.x; u.z = slide?.z ?? before.z;
     }
     // A fighter does not walk into another unit: a step that would overlap a neighbour is not taken, so a crowd in a fight queues instead of piling up (marching troops flow through one another and separation sorts them out).
-    if (enemy && d < attackRange + 8 && stepsIntoCrowd(w, steeringHash, u, before)) { u.x = before.x; u.z = before.z; }
+    if (enemy && d < attackRange + 8 && stepsIntoCrowd(w, steeringHash, u, before)) {
+      u.x = before.x; u.z = before.z;
+      // An engaged soldier boxed in by its own men tries a step to either side of the way it was going rather than stand (#140).
+      if (p.fighting && amount > 0 && d > attackRange + 2.5) {
+        const heading = Math.atan2(target.x - before.x, target.z - before.z);
+        for (const turn of [Math.PI / 4, -Math.PI / 4, Math.PI / 2, -Math.PI / 2]) {
+          const candidate = { x: before.x + Math.sin(heading + turn) * amount, z: before.z + Math.cos(heading + turn) * amount };
+          if (!walkable(candidate, w.map, w.structures, w.units) || !hasRoom(w, candidate, siegeRoom(enemy, steeringHash.radii.get(u.id) ?? 0)) || blockingGate(w, before, candidate)) continue;
+          u.x = candidate.x; u.z = candidate.z;
+          if (overlapsNeighbour(w, steeringHash, u)) { u.x = before.x; u.z = before.z; continue; }
+          break;
+        }
+      }
+    }
     else movementIntents.set(u.id, { goal: copyPoint(target), beforeDistance });
     u.travel = Math.min(w.balance.tuning.combat.maxTravelDistance, u.travel + Math.min(distance(u, before), amount));
     if (!definition.flags.hero && distance(u, w.map.merchant) < w.map.merchant.radius + statsFor(w, u.kind).radius && distance(u, movementGoal) < 1.5) {
@@ -728,7 +755,8 @@ export function stepCombat(w: World, dt: number) {
     const current = distance(u, intent.goal);
     const progressed = intent.beforeDistance - current > steering.stuckProgressEpsilon;
     if (progressed) { u.navigationStuck = undefined; continue; }
-    const sameGoal = !!state && distance(state.goal, intent.goal) <= 0.1;
+    // A chased enemy keeps moving, so "the same goal" is within a few metres of the old one (#140: a soldier chasing a moving target never reached the reroute count and stood still).
+    const sameGoal = !!state && distance(state.goal, intent.goal) <= 3;
     const ticks = sameGoal ? state.ticks + 1 : 1;
     if (ticks >= steering.stuckTicksBeforeReroute) {
       clearRoute(u);

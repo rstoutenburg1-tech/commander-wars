@@ -78,7 +78,7 @@ test('in a seeded four-seat AI match the large fights are fought: half of the sm
   const found = (await fights).flatMap(entry => entry.fights.map(fight => ({ ...fight, layout: entry.alliance.join('') })));
   assert.ok(found.length >= 1, 'no large fight happened in any layout');
   for (const fight of found) {
-    // Measured (peak of the smaller side's share in 10 s): 57, 100, 100, 50, 80, 100 percent. Real fights are messier than 20 against 20 (reinforcements
+    // Measured (peak of the smaller side's share in 10 s, default Map without bridges): 100, 100, 100, 57, 100, 100 percent; the 57 is soldiers walking past a nearby footman to reach ranged priority targets or archers that step back. Real fights are messier than 20 against 20 (reinforcements
     // arrive from 20 m, ranged soldiers kite), so the floor here is half, not the 70% of the controlled cases above.
     const best = Math.max(...fight.shares);
     assert.ok(best >= 0.5, `layout ${fight.layout}, fight at ${fight.start.toFixed(0)} s (${fight.soldiers} soldiers): best share in 10 s was ${(best * 100).toFixed(0)}%`);

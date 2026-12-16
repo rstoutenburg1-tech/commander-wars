@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { commandRegiment, createWorld, distance, spawn, step, type Unit, type World } from '../src/game/core';
-import { ringZeroCapacity } from '../src/game/combat';
+import { ringCount, ringRadius, ringZeroCapacity } from '../src/game/combat';
 import { statsFor } from '../src/game/units';
 import { meleeWorld } from './fixtures/melee-scenario';
 
@@ -45,10 +45,11 @@ test('two regiments meeting form opposing lines: attackers pick distinct nearby 
   const targets = new Set(engaged.map(unit => unit.autoTarget));
   assert.ok(engaged.length >= 6, `only ${engaged.length} soldiers were fighting`);
   assert.ok(targets.size >= engaged.length * 0.6, `${engaged.length} attackers share only ${targets.size} targets`);
-  // No target has more attackers in reach than there is room around it.
-  const capacity = ringZeroCapacity(statsFor(world, 'footman').radius, statsFor(world, 'footman').radius, {
-    gap: world.balance.tuning.combat.slotGap, pitch: world.balance.tuning.combat.slotPitch, ringSpacing: world.balance.tuning.combat.slotRingSpacing,
-    maxRings: world.balance.tuning.combat.slotMaxRings, structureArc: world.balance.tuning.combat.slotStructureArc });
+  // No target has more attackers in reach than there is room around it. Engaged soldiers strike from ring 1 too (ADR 0007: a spear reaches over the shoulder), so the room is rings 0 and 1.
+  const tune = { gap: world.balance.tuning.combat.slotGap, pitch: world.balance.tuning.combat.slotPitch, ringSpacing: world.balance.tuning.combat.slotRingSpacing,
+    maxRings: world.balance.tuning.combat.slotMaxRings, structureArc: world.balance.tuning.combat.slotStructureArc };
+  const footmanRadius = statsFor(world, 'footman').radius;
+  const capacity = ringZeroCapacity(footmanRadius, footmanRadius, tune) + ringCount(ringRadius(footmanRadius, footmanRadius, 1, tune), tune);
   const counts = new Map<number, number>();
   for (const unit of fighters(world)) {
     const target = world.units.find(other => other.id === unit.autoTarget);
