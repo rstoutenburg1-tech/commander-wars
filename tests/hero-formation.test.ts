@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { cast } from '../src/game/abilities';
-import { applyAction, command, commandRegiment, createWorld, distance, orderGroups, planOrderRequest, spawn, step, type Point, type Unit, type World } from '../src/game/core';
+import { applyAction, command, commandRegiment, createWorld, distance, orderGroups, planOrderRequest, regimentMembers, spawn, step, type Point, type Unit, type World } from '../src/game/core';
 import { cachedRegimentSlots, damageUnit, formationMembers, troopFormationSlots, type Formation } from '../src/game/combat';
 import { statsFor } from '../src/game/units';
 
@@ -265,4 +265,100 @@ test('hero abilities still work while joined', () => {
   assert.equal(cast(world, SEAT, 'rally'), true);
   step(world, TICK);
   assert.equal(regiment.hero, hero.id);
+});
+
+// #158: the player's path in a real solo match (the default Map, production, waves every 20 s, Rally Points). The Unreal live
+// script failed here because it selected the Regiment by its soldiers at 19.5 s and ordered at 22.8 s: the first wave (two
+// footmen, ids 50 and 51) joined Regiment 0 at 20 s, so the selection no longer held the whole Regiment and the hero stayed
+// loose. That is the rule (ADR 0008: whole by number or by every living soldier); a selection by number keeps it whole.
+const SOLO = 0;
+function soloMatch() {
+  const world = createWorld();
+  const hero = world.units.find(unit => unit.team === SOLO && unit.kind === 'hero')!;
+  const regiment = (index: number) => world.regiments.find(entry => entry.team === SOLO && entry.index === index)!;
+  const members = (index: number) => regimentMembers(world, SOLO, index);
+  const until = (time: number) => { while (world.time < time - 1e-9) step(world, TICK); };
+  return { world, hero, regiment, members, until };
+}
+/** The hero stands in its place: the middle of the front rank (the tip of a wedge, the head of a column). */
+function assertHeroInPlace(world: World, regiment: World['regiments'][number], hero: Unit, label: string) {
+  const members = formationMembers(world, regiment), offsets = cachedRegimentSlots(regiment, members, world.balance), { forward, side } = axes(regiment.facing);
+  const place = offsets.get(hero.id)!, front = Math.max(...[...offsets.values()].map(forward));
+  assert.ok(Math.abs(forward(place) - front) < 1e-9, `${label}: the hero's place is not in the front rank`);
+  const frontRank = [...offsets.values()].filter(slot => Math.abs(forward(slot) - front) < 1e-9);
+  assert.ok(Math.abs(side(place)) <= Math.min(...frontRank.map(slot => Math.abs(side(slot)))) + 1e-9, `${label}: the hero's place is not the middle of the front rank`);
+  if (regiment.formation === 'wedge') assert.equal(frontRank.length, 1, `${label}: the hero is alone at the tip`);
+  assert.ok(distance(hero, { x: regiment.goal.x + place.x, z: regiment.goal.z + place.z }) < 0.6, `${label}: the hero stands ${distance(hero, { x: regiment.goal.x + place.x, z: regiment.goal.z + place.z }).toFixed(2)} m from its place`);
+}
+
+test('#158 solo match: a wave that lands between selecting the Regiment by its soldiers and the order leaves the hero loose; selected by number it joins', () => {
+  const { world, hero, regiment, members, until } = soloMatch();
+  const keep = world.units.find(unit => unit.team === SOLO && unit.kind === 'base')!;
+  assert.equal(applyAction(world, SOLO, { type: 'rallyPoint', source: keep.id, point: { x: hero.x + 6, z: hero.z - 6 } }), true, 'the Keep\'s Rally Point, as the live script sets it');
+  until(19.5);
+  const before = members(0).map(unit => unit.id);
+  const selected = new Set([...before, hero.id]);
+  assert.ok(orderGroups(world, SOLO, selected).some(group => group.regiment === 0 && group.ids.includes(hero.id)), 'at 19.5 s the selection holds the whole Regiment and the hero');
+  until(22.8);
+  const recruits = members(0).filter(unit => !before.includes(unit.id));
+  assert.equal(recruits.length, 2, 'the 20 s wave added two footmen to Regiment 0');
+  assert.ok(recruits.every(unit => unit.tactical), 'they march to the Keep\'s Rally Point');
+  const stale = orderGroups(world, SOLO, selected);
+  assert.ok(!stale.some(group => group.regiment !== undefined), 'the old selection no longer holds a whole Regiment');
+  for (const action of planOrderRequest({ order: 'move', clickPoint: { x: -194.6, z: 201.1 }, groups: stale, ids: [...selected], regiments: [] }).actions) assert.ok(applyAction(world, SOLO, action));
+  assert.equal(regiment(0).hero, undefined, 'the hero stays loose: the rule, not a fault');
+  // The same moment, the Regiment selected by number (1, then the hero): it joins, and the recruits leave the Rally Point for their places.
+  const ids = [...members(0).map(unit => unit.id), hero.id];
+  const groups = orderGroups(world, SOLO, new Set(ids), [0]);
+  for (const action of planOrderRequest({ order: 'move', clickPoint: { x: -194.6, z: 201.1 }, groups, ids, regiments: [0] }).actions) assert.ok(applyAction(world, SOLO, action));
+  assert.equal(regiment(0).hero, hero.id, 'selected by number the Regiment is whole and the hero joins');
+  assert.ok(recruits.every(unit => !unit.tactical), 'the reinforcements walk in to their places');
+  assert.notEqual(settle(world, regiment(0)), undefined, 'the Regiment never formed round the hero');
+  assertHeroInPlace(world, regiment(0), hero, 'line with reinforcements');
+});
+
+test('#158 solo match: reinforcements walking in from the Barracks, a Regiment one soldier short, two Regiments, and every formation', () => {
+  const { world, hero, regiment, members, until } = soloMatch();
+  // No Rally Point: the 20 s wave spawns at the Barracks and walks to its places in Regiment 0.
+  until(20.2);
+  const walking = members(0).filter(unit => distance(unit, regiment(0).goal) > 8);
+  assert.equal(walking.length, 2, 'two reinforcements are walking in from the Barracks');
+  assert.ok(walking.every(unit => !unit.tactical), 'as members of the formation');
+  // Box-selected (every living soldier and the hero) while they walk: whole, so the hero joins.
+  const ids = [...members(0), hero].map(unit => unit.id);
+  const point = { x: -190, z: 196 };
+  for (const action of planOrderRequest({ order: 'move', clickPoint: point, groups: orderGroups(world, SOLO, new Set(ids)), ids, regiments: [] }).actions) assert.ok(applyAction(world, SOLO, action));
+  assert.equal(regiment(0).hero, hero.id, 'joined while the reinforcements walk in');
+  assert.notEqual(settle(world, regiment(0)), undefined);
+  assertHeroInPlace(world, regiment(0), hero, 'line');
+  // One soldier short of its size: a soldier falls. The hero is ordered away alone, then back with the Regiment.
+  const size = members(0).length;
+  members(0)[0].hp = 0;
+  step(world, TICK);
+  assert.equal(members(0).length, size - 1);
+  assert.ok(applyAction(world, SOLO, { type: 'order', ids: [hero.id], regiments: [], order: 'move', point: { x: -185, z: 205 } }));
+  assert.equal(regiment(0).hero, undefined, 'ordered alone, the hero left');
+  const short = [...members(0), hero].map(unit => unit.id);
+  for (const action of planOrderRequest({ order: 'move', clickPoint: point, groups: orderGroups(world, SOLO, new Set(short)), ids: short, regiments: [] }).actions) assert.ok(applyAction(world, SOLO, action));
+  assert.equal(regiment(0).hero, hero.id, 'a Regiment one soldier short is still whole');
+  assert.notEqual(settle(world, regiment(0)), undefined);
+  assertHeroInPlace(world, regiment(0), hero, 'line one short');
+  // Two Regiments: one soldier assigned to Regiment 2 (Ctrl+2). Both selected with the hero: it joins the larger.
+  assert.ok(applyAction(world, SOLO, { type: 'assign', ids: [members(0)[0].id], index: 1 }));
+  assert.ok(applyAction(world, SOLO, { type: 'order', ids: [hero.id], regiments: [], order: 'move', point: { x: -185, z: 205 } }));
+  const both = [...members(0), ...members(1), hero].map(unit => unit.id);
+  const groups = orderGroups(world, SOLO, new Set(both));
+  assert.deepEqual(groups.map(group => group.regiment), [0, 1], 'two whole Regiments, no loose group');
+  for (const action of planOrderRequest({ order: 'move', clickPoint: point, groups, ids: both, regiments: [] }).actions) assert.ok(applyAction(world, SOLO, action));
+  assert.equal(regiment(0).hero, hero.id, 'the hero joins the larger Regiment');
+  assert.equal(regiment(1).hero, undefined);
+  assert.notEqual(settle(world, regiment(0)), undefined);
+  assertHeroInPlace(world, regiment(0), hero, 'line, two Regiments');
+  // Every formation: wedge tip, column head, shield wall and line front-rank middle.
+  for (const formation of ['wedge', 'column', 'wall', 'line'] as const) {
+    assert.ok(applyAction(world, SOLO, { type: 'formation', ids: [...members(0), hero].map(unit => unit.id), regiments: [0], formation }));
+    assert.equal(regiment(0).hero, hero.id);
+    assert.notEqual(settle(world, regiment(0)), undefined, `${formation} never formed`);
+    assertHeroInPlace(world, regiment(0), hero, formation);
+  }
 });
