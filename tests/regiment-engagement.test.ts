@@ -77,8 +77,12 @@ const fights = Promise.all(LAYOUTS.map(alliance => new Promise<{ alliance: numbe
 // A fight in which a Regiment of either side is ordered to Retreat or routs (#150) while it is measured is a pursuit, not a
 // standing fight: one side runs and the other chases without landing blows, so its share is not scored (ai-fights.ts). Its
 // idle limit still holds. So that the test cannot pass with nothing scored, at least STANDING_FIGHTS standing fights must be
-// scored across the three layouts.
-const STANDING_FIGHTS = 3;
+// scored across the three layouts. Two, not three, from what the matches contain (joined with routing and siege engines, 2026-12-16):
+// in 900 s the three layouts hold five large fights (0123 none; watching up to six a layout finds no more), and three of them are
+// pursuits (0011 at 314 s, 0110 at 444 s and 474 s), leaving two standing fights (0011 at 416 s: 100%; 0110 at 281 s: 69%).
+// Before routing (4f23dc3) the five were 0011 at 314 s: 100%, 0011 at 344 s: 100%, 0110 at 281 s: 69%, 0110 at 444 s: 36% (already a
+// pursuit: the enemy Regiment is ordered to Retreat) and 0110 at 474 s: 100%.
+const STANDING_FIGHTS = 2;
 
 test('in a seeded four-seat AI match the large fights are fought: half of the smaller side strikes within 10 s of first blow and nobody idles for 5 s', async () => {
   const found = (await fights).flatMap(entry => entry.fights.map(fight => ({ ...fight, layout: entry.alliance.join('') })));

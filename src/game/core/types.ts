@@ -22,10 +22,18 @@ export interface Unit extends Point {
 export interface ConstructionJob { to: number; remaining: number; total: number }
 export interface Effect extends Point {
   to?: Point; color: string; life: number; radius: number; duration?: number;
-  kind?: 'melee' | 'arrow' | 'shot' | 'impact' | 'charge' | 'boss-warning' | 'boss-smash' | Ability;
+  kind?: 'melee' | 'arrow' | 'shot' | 'stone' | 'impact' | 'charge' | 'boss-warning' | 'boss-smash' | Ability;
   source?: number; target?: number; height?: number; toHeight?: number; flightTime?: number; projectileId?: number;
+  /** An arcing shot (#151, kind `stone`): the apex of its flight above the straight line from launch to impact, in metres. */
+  arc?: number;
+  /** Radius in metres of the ground a siege shot hits (#151): on the `stone` in flight and on its `impact`. */
+  area?: number;
 }
-export interface PendingProjectileHit { projectileId: number; attacker: Unit; target: number; remaining: number; damage: number }
+/**
+ * A shot in flight. With `area` (an artillery shot, #151) it lands on that fixed point, not on its target, and hits every enemy whose body
+ * reaches into the area; `damage` is then the shot's strength before each victim's attack modifier.
+ */
+export interface PendingProjectileHit { projectileId: number; attacker: Unit; target: number; remaining: number; damage: number; area?: { x: number; z: number; radius: number } }
 export interface PendingMeleeHit { attacker: number; target: number; remaining: number; damage: number; reach: number; chargeCohesionLoss?: number }
 export interface Player {
   controller: MatchController; alliance: number; difficulty: AIDifficulty; name: string;

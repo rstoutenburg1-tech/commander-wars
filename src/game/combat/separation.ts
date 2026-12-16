@@ -1,5 +1,5 @@
 import { moveUnit, touchesFootprint, type Point, type Unit, type World } from '../core';
-import { isRangedTroopDefinition, isStructureUnit, statsFor } from '../units';
+import { isRangedTroopDefinition, isSiegeEngine, isStructureUnit, statsFor } from '../units';
 
 interface Body { unit: Unit; radius: number; ranged: boolean; inertia: number; dx: number; dz: number; moved: number }
 
@@ -19,6 +19,8 @@ const cellKey = (cx: number, cz: number) => (cx + 8192) * 16384 + (cz + 8192);
  * square of the army. Each unit moves at most `separationMaxStep` per tick, a push never enters ground that is not
  * walkable and never crosses a closed gate, and every loop runs in unit order, so replays and prediction agree.
  * Ranged troops keep a looser spacing among themselves, so archers and musketeers stand in loose ranks.
+ * A siege engine (#151) is heavy: it gives way `holdInertia` times less than a soldier in the same state, so a soldier
+ * walking head-on into a ram (pushes along the line between them have no sideways part) cannot shove it along for metres.
  */
 export function separateUnits(w: World, units: readonly Unit[], holding: ReadonlySet<number>) {
   const tune = w.balance.tuning.steering;
@@ -28,7 +30,7 @@ export function separateUnits(w: World, units: readonly Unit[], holding: Readonl
     if (unit.hp <= 0 || unit.garrison !== undefined || isStructureUnit(unit.kind)) continue;
     const radius = statsFor(w, unit.kind).radius;
     largest = Math.max(largest, radius);
-    bodies.push({ unit, radius, ranged: isRangedTroopDefinition(unit.kind), inertia: holding.has(unit.id) || unit.order === 'hold' ? tune.holdInertia : 1, dx: 0, dz: 0, moved: 0 });
+    bodies.push({ unit, radius, ranged: isRangedTroopDefinition(unit.kind), inertia: (holding.has(unit.id) || unit.order === 'hold' ? tune.holdInertia : 1) * (isSiegeEngine(unit.kind) ? tune.holdInertia : 1), dx: 0, dz: 0, moved: 0 });
   }
   if (bodies.length < 2) return;
   const cell = Math.max(0.5, largest * 2 * Math.max(1, tune.rangedSpacingFactor));

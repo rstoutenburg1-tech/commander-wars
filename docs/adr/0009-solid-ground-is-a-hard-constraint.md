@@ -34,3 +34,8 @@ Mirror `bodyOverlapsBlockedGround(w, p, radius)` and `segmentCrossesBlockedGroun
 - The hero joined to a Regiment (#143) moves through the same code as the soldiers; soldiers give way to it in hard separation, whose pushes are `moveUnit` steps.
 - A Rally Point (#152) is refused where the widest troop's body does not fit (`bodyFits`), not only where the centre is blocked.
 - Any branch that moves units adds no direct write of `x` or `z`: the guard test in `tests/solid-ground.test.ts` fails on one.
+
+## Joined with routing (ADR 0010) and siege engines (ADR 0011)
+
+- A rout is an ordinary Retreat order: its run, the crowd rule's revert and a routing soldier's side-steps are `moveUnit` steps, the side-steps only to ground the body fits on.
+- Bodies wider than 1 m (the ram, 1.8 m, and the catapult, 1.4 m) aim for the turns of their route on ground they fit on and step sideways round a spur their route grazes (ADR 0011): a route keeps only 0.75 m from blocking shapes. Everything narrower moves as before.

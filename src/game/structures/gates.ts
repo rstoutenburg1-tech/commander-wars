@@ -1,7 +1,7 @@
 import { gateOpeningHalf, mapGate, mapLane, type MapDefinition } from '../maps';
-import { allied, distance, localPlayer, moveOnMap, moveOnMapSteered, moveUnit, placeUnit, walkable, notify, spawn, type Gate, type GateMode, type Point, type Unit, type World } from '../core';
+import { allied, bodyFits, distance, freeGroundNear, localPlayer, moveOnMap, moveOnMapSteered, moveUnit, placeUnit, walkable, notify, spawn, type Gate, type GateMode, type Point, type Unit, type World } from '../core';
 import { afford, pay } from '../economy';
-import { hasUnitFlag, isTroopDefinition } from '../units';
+import { hasUnitFlag, isTroopDefinition, statsFor } from '../units';
 export const gatePosition = (site: number, map: MapDefinition): Point => { const gate = mapGate(map, site); return { x: gate.x, z: gate.z }; };
 export function gateSide(site: number, p: Point, map: MapDefinition) {
   const center = gatePosition(site, map), facing = mapGate(map, site).facingDegrees * Math.PI / 180;
@@ -39,13 +39,40 @@ export const gateInTheWay = (w: World, a: Point, b: Point, ignore?: number | num
  * One walking step of `amount` towards `destination`: the route is planned on a stand-in so navigation never writes the unit's position, then the step goes through
  * `moveUnit`, which stops it at walls and closed Gates. A step the closed Gate stops slides sideways along it, as before.
  */
+/**
+ * Bodies wider than this (metres of radius: the siege engines, #151) follow their route with care (#142 joined with #151). A route
+ * keeps only PLAN_CLEARANCE (0.75 m) from walls, rock and obstacles, so a 1.8 m ram would press for good against a corner its
+ * route turns at or a spur its route grazes: it aims for each turn on ground its whole body fits on, and when the step along the
+ * route is shut it steps sideways along the obstacle, towards the nearer side (within WIDE_SEARCH metres) from which the way to
+ * the route's next turn is open, on ground its whole body fits on.
+ */
+const WIDE_BODY = 1;
+const WIDE_SEARCH = 4;
 export function moveWithGates(w: World, a: Point & Partial<Unit>, destination: Point, amount: number, steering?: Point, structureRoom?: number) {
   const before = { x: a.x, z: a.z }, probe = { ...a };
-  if (steering) moveOnMapSteered(probe, destination, amount, w.map, w.structures, w.units, steering, w.balance.tuning.steering.lateralGain);
-  else moveOnMap(probe, destination, amount, w.map, w.structures, w.units);
+  const radius = a.kind === undefined ? 0 : statsFor(w, a.kind).radius, room = Math.min(radius, structureRoom ?? radius);
+  const fit = radius > WIDE_BODY ? (turn: Point) => freeGroundNear(w, turn, radius, before, room) ?? turn : undefined;
+  if (steering) moveOnMapSteered(probe, destination, amount, w.map, w.structures, w.units, steering, w.balance.tuning.steering.lateralGain, fit);
+  else moveOnMap(probe, destination, amount, w.map, w.structures, w.units, fit);
   if ('navigationRoute' in a || 'id' in a) a.navigationRoute = probe.navigationRoute;
   const end = { x: probe.x, z: probe.z }, options = { structureRoom };
-  if (!blockingGate(w, before, end)) { moveUnit(w, a, end, options); return; }
+  if (!blockingGate(w, before, end)) {
+    const reached = moveUnit(w, a, end, options);
+    if (!fit || amount <= 0 || distance(reached, before) >= amount * 0.25) return;
+    const aim = probe.navigationRoute?.points[0] ?? destination, heading = Math.atan2(aim.x - before.x, aim.z - before.z);
+    const ahead = { x: Math.sin(heading) * amount, z: Math.cos(heading) * amount }, across = { x: Math.cos(heading), z: -Math.sin(heading) };
+    const fits = (p: Point) => bodyFits(p, radius, w.map, w.structures, w.units, room);
+    let side = 0, nearest = Infinity;
+    for (const sign of [1, -1]) for (let offset = Math.min(amount, 0.25); offset <= WIDE_SEARCH; offset += 0.25) {
+      const p = { x: before.x + across.x * offset * sign, z: before.z + across.z * offset * sign };
+      if (!fits(p)) break;
+      if (fits({ x: p.x + ahead.x, z: p.z + ahead.z })) { if (offset < nearest) { nearest = offset; side = sign; } break; }
+    }
+    if (!side) return;
+    const step = Math.min(amount, nearest), candidate = { x: before.x + across.x * step * side, z: before.z + across.z * step * side };
+    if (!blockingGate(w, before, candidate)) moveUnit(w, a, candidate, options);
+    return;
+  }
   const dx = destination.x - before.x, dz = destination.z - before.z, length = Math.hypot(dx, dz);
   if (length < 1e-6 || amount <= 0) return;
   const forward = 1 - w.balance.tuning.steering.gateSlideFraction;

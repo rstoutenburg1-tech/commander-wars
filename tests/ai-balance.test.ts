@@ -20,9 +20,9 @@ test('bots choose distinct affordable openings without granting hero levels', ()
   const w = createWorld(); w.time = 100;
   for (const team of [1, 2, 3]) developed(w, team);
   stepAI(w, .05);
-  assert.deepEqual(w.players[1].production.counts, { footman: 3, archer: 1, musketeer: 0, knight: 0 });
-  assert.deepEqual(w.players[2].production.counts, { footman: 2, archer: 0, musketeer: 2, knight: 0 });
-  assert.deepEqual(w.players[3].production.counts, { footman: 2, archer: 2, musketeer: 0, knight: 0 });
+  assert.deepEqual(w.players[1].production.counts, { footman: 3, archer: 1, musketeer: 0, knight: 0, ram: 0, catapult: 0 });
+  assert.deepEqual(w.players[2].production.counts, { footman: 2, archer: 0, musketeer: 2, knight: 0, ram: 0, catapult: 0 });
+  assert.deepEqual(w.players[3].production.counts, { footman: 2, archer: 2, musketeer: 0, knight: 0, ram: 0, catapult: 0 });
   assert.equal(w.players[1].production.interval, 20);
   assert.equal(w.players[2].production.interval, 30);
   assert.ok(w.players.slice(1).every(p => p.level === 1 && p.highestLevel === 1));
@@ -32,12 +32,12 @@ test('nearby cavalry changes reinforcements but distant enemy composition does n
   const w = createWorld(), p = developed(w, 3, 2); w.time = 250;
   const enemies = [spawn(w, 0, 'knight', { x: 250, z: 237.5 }), spawn(w, 0, 'knight', { x: 252, z: 237.5 })];
   stepAI(w, .05);
-  assert.deepEqual(p.production.counts, { footman: 2, archer: 0, musketeer: 2, knight: 0 });
+  assert.deepEqual(p.production.counts, { footman: 2, archer: 0, musketeer: 2, knight: 0, ram: 0, catapult: 0 });
   assert.equal(w.regiments.find(r => r.team === 3 && r.index === 0)!.formation, 'wall');
   assert.equal(w.regiments.find(r => r.team === 3 && r.index === 1)!.formation, 'line');
   for (const u of enemies) Object.assign(u, MAP.territories[0].base);
   p.aiTimer = 0; stepAI(w, .05);
-  assert.deepEqual(p.production.counts, { footman: 1, archer: 2, musketeer: 0, knight: 1 });
+  assert.deepEqual(p.production.counts, { footman: 1, archer: 2, musketeer: 0, knight: 1, ram: 0, catapult: 0 });
 });
 
 test('bots save upgrade materials while retaining gold-only reinforcements', () => {
@@ -45,7 +45,7 @@ test('bots save upgrade materials while retaining gold-only reinforcements', () 
   Object.assign(p, { gold: 100, wood: 75, ore: 55 });
   stepAI(w, .05);
   assert.equal(p.production.reserve, 240);
-  assert.deepEqual(p.production.counts, { footman: 4, archer: 0, musketeer: 0, knight: 0 });
+  assert.deepEqual(p.production.counts, { footman: 4, archer: 0, musketeer: 0, knight: 0, ram: 0, catapult: 0 });
   assert.equal(p.keepUpgrade, undefined);
   w.time += 30; stepEconomy(w, 30); stepAI(w, 30);
   w.time += 8; stepEconomy(w, 8); stepAI(w, 8);
@@ -68,8 +68,8 @@ test('AI does not station the hero in a tower under threat', () => {
 test('default material fallback lists match the pre-registry AI lists', () => {
   const w = createWorld();
   const troopKinds = Object.keys(w.balance.troopCosts);
-  assert.deepEqual(troopKinds.filter(kind => w.balance.troopCosts[kind].wood > 0), ['archer', 'knight']);
-  assert.deepEqual(troopKinds.filter(kind => w.balance.troopCosts[kind].ore > 0), ['musketeer', 'knight']);
+  assert.deepEqual(troopKinds.filter(kind => w.balance.troopCosts[kind].wood > 0), ['archer', 'knight', 'ram', 'catapult']);
+  assert.deepEqual(troopKinds.filter(kind => w.balance.troopCosts[kind].ore > 0), ['musketeer', 'knight', 'ram', 'catapult']);
 });
 
 test('attacking bots place ranged regiments behind infantry and cavalry on a flank', () => {

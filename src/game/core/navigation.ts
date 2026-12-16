@@ -943,12 +943,19 @@ export function clearRoute(a: Point) {
   if (isUnitPoint(a)) a.navigationRoute = undefined;
   else transientRoutes.delete(a);
 }
-function moveOnGrid(a: Point, destination: Point, amount: number, map: MapDefinition, grid: NavGrid, steering: Point = { x: 0, z: 0 }, steeringGain = 0) {
+/**
+ * Where a body wider than the route's planning clearance aims for a turn of its route (#151 joined with #142): routes keep only
+ * PLAN_CLEARANCE from blocking shapes, so a turn can hug a corner closer than a siege engine's body may come, and the engine
+ * would press against the corner for good. The caller moves each turn to ground the whole body fits on.
+ */
+export type RouteTurnFit = (turn: Point) => Point;
+function moveOnGrid(a: Point, destination: Point, amount: number, map: MapDefinition, grid: NavGrid, steering: Point = { x: 0, z: 0 }, steeringGain = 0, fit?: RouteTurnFit) {
   if (!walkableOnGrid(a, map, grid)) Object.assign(a, projectStartingPoint(a, map, grid));
   if (distance(a, destination) < 0.05) return;
   let cached = isUnitPoint(a) ? a.navigationRoute : transientRoutes.get(a);
   if (!cached || cached.signature !== grid.signature || distance(cached.target, destination) > 1.5) {
-    cached = { target: copyPoint(destination), points: routeOnGrid(a, destination, map, grid).map(copyPoint), signature: grid.signature };
+    const points = routeOnGrid(a, destination, map, grid);
+    cached = { target: copyPoint(destination), points: points.map((p, index) => fit && index < points.length - 1 ? copyPoint(fit(p)) : copyPoint(p)), signature: grid.signature };
     if (isUnitPoint(a)) a.navigationRoute = cached;
     else transientRoutes.set(a, cached);
   }
@@ -1005,11 +1012,11 @@ function moveOnGrid(a: Point, destination: Point, amount: number, map: MapDefini
     if (!walkableOnGrid(a, map, grid)) Object.assign(a, projectStartingPoint(a, map, grid));
   }
 }
-export function moveOnMap(a: Point, destination: Point, amount: number, map: MapDefinition, structures: readonly Structure[], units: readonly Unit[]) {
-  moveOnGrid(a, destination, amount, map, runtimeGrid(map, structures, units));
+export function moveOnMap(a: Point, destination: Point, amount: number, map: MapDefinition, structures: readonly Structure[], units: readonly Unit[], fit?: RouteTurnFit) {
+  moveOnGrid(a, destination, amount, map, runtimeGrid(map, structures, units), undefined, 0, fit);
 }
-export function moveOnMapSteered(a: Point, destination: Point, amount: number, map: MapDefinition, structures: readonly Structure[], units: readonly Unit[], steering: Point, steeringGain: number) {
-  moveOnGrid(a, destination, amount, map, runtimeGrid(map, structures, units), steering, steeringGain);
+export function moveOnMapSteered(a: Point, destination: Point, amount: number, map: MapDefinition, structures: readonly Structure[], units: readonly Unit[], steering: Point, steeringGain: number, fit?: RouteTurnFit) {
+  moveOnGrid(a, destination, amount, map, runtimeGrid(map, structures, units), steering, steeringGain, fit);
 }
 export function moveOnMapStatic(a: Point, destination: Point, amount: number, map: MapDefinition) {
   moveOnGrid(a, destination, amount, map, staticGrid(map));

@@ -13,8 +13,20 @@ One of the four sides in a match, named Azure, Crimson, Amber and Violet, each w
 _Avoid_: Seat colour, faction, Blue/Red/Green/Purple
 
 **Troop**:
-A trainable soldier: footman, archer, musketeer or knight.
+A trainable soldier: footman, archer, musketeer or knight, or a Siege engine.
 _Avoid_: Soldier, minion
+
+**Siege engine**:
+A large crewed machine trained like a Troop once the Keep reaches the Tier it needs: the ram (Tier 2) or the catapult (Tier 3). It stands only at the rear of its Regiment's formation and does not fight as an individual when the Regiment is Engaged.
+_Avoid_: Siege weapon, artillery unit (for both)
+
+**Ram**:
+The Siege engine that strikes Structures from reach: hardest against gates, less against the Keep, almost nothing against soldiers. It strikes a gate only while no defender stands at the gate's passage on its side; soldiers wreck it unless it is escorted.
+_Avoid_: Battering ram, siege ram
+
+**Catapult**:
+The Siege engine that throws a stone in an arc over long range: it lands after a flight on where its target stood and hits everyone in a small area there, hardest the Keep and gate towers. It cannot fire inside its minimum range.
+_Avoid_: Trebuchet, artillery (for the unit)
 
 **Regiment**:
 A numbered group of troops that takes orders together, with a formation and a facing.

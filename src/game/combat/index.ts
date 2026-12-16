@@ -11,3 +11,4 @@ export { CorridorProfile, CORRIDOR_EDGE_MARGIN, corridorPitch } from './corridor
 export { separateUnits } from './separation';
 export * from './engagement';
 export * from './routing';
+export * from './siege';

@@ -1,10 +1,11 @@
 import { TEAMS, bodyFits, clamp, clearRoute, compactSignature, copyPoint, distance, navigationSignature, moveUnit, notify, route, settleUnit, slotGround, spawn, walkable, allied, enemies, localPlayer, updateVictory, type Point, type Regiment, type World, type Unit } from '../core';
 import type { Priority } from './target-priorities';
-import { isTroopDefinition, refreshStats, hasUnitFlag, isRangedTroopDefinition, isStructureUnit, statsFor, unitDefinition } from '../units';
+import { isTroopDefinition, refreshStats, hasUnitFlag, isRangedTroopDefinition, isSiegeEngine, isStructureUnit, statsFor, unitDefinition } from '../units';
 import { inMerchantZone, equipmentBonuses } from '../items';
 import { blockingGate, gateInTheWay, moveWithGates, leaveTower, captureTerritory } from '../structures';
 import { skillDefinition, dispatchSkillHooks, type AuraTickResult } from '../abilities';
-import { formationFiles, formationMembers, troopFormationSlots } from './regiment-movement';
+import { formationFiles, formationMembers, formationRole, troopFormationSlots } from './regiment-movement';
+import { launchSiegeShot, ramBlockers, resolveSiegeImpact, siegeMayStrike, siegeTargetable } from './siege';
 import { PROJECTILE_IMPACT_DURATION, projectileTiming } from './projectiles';
 import { meleeHitDelay } from './melee';
 import { SlotBook, ringZeroCapacity, type Slot, type SlotTuning } from './slots';
@@ -103,7 +104,7 @@ interface TargetSpatialHash { cellSize: number; cells: Map<string, Unit[]>; maxR
 function cellKey(x: number, z: number, size: number) { return `${Math.floor(x / size)},${Math.floor(z / size)}`; }
 /** A ground fighter that closes with its enemy: troops with a melee weapon, and the hero, which has no ranged attack (#130). */
 function isGroundMelee(w: World, u: Unit) {
-  return u.garrison === undefined && (hasUnitFlag(u.kind, 'hero') || u.range < w.balance.tuning.combat.meleeReach);
+  return u.garrison === undefined && (hasUnitFlag(u.kind, 'hero') || hasUnitFlag(u.kind, 'ram') || u.range < w.balance.tuning.combat.meleeReach);
 }
 function slotTuning(w: World): SlotTuning {
   const t = w.balance.tuning.combat;
@@ -275,8 +276,8 @@ function reformSlotAssignment(troops: readonly Unit[], facing: number, travel: n
   // The places lie in ranks across `facing`; the soldiers arrive in ranks across the direction they marched, which can differ a little.
   const axes = (angle: number) => { const forward = { x: Math.sin(angle), z: Math.cos(angle) }, side = { x: Math.cos(angle), z: -Math.sin(angle) }; return { along: (p: Point) => p.x * forward.x + p.z * forward.z, across: (p: Point) => p.x * side.x + p.z * side.z }; };
   const place = axes(facing), unitAxes = axes(travel);
-  for (const ranged of [false, true]) {
-    const members = troops.filter(unit => isRangedTroopDefinition(unit.kind) === ranged);
+  for (const role of [0, 1, 2]) {
+    const members = troops.filter(unit => formationRole(unit.kind) === role);
     if (!members.length) continue;
     const places = members.map(slot => destinations?.get(slot.id) ?? slot.goal);
     const sortedPlaces = places.map((point, index) => ({ point, index })).sort((x, y) => place.along(y.point) - place.along(x.point) || place.across(x.point) - place.across(y.point) || x.index - y.index);
@@ -390,6 +391,8 @@ export function stepCombat(w: World, dt: number) {
   }
   w.projectileHits = pendingHits;
   for (const hit of dueHits) {
+    // An artillery shot (#151) lands on its fixed point and hits everyone there.
+    if (hit.area) { resolveSiegeImpact(w, hit); continue; }
     const effect = w.effects.find(candidate => candidate.projectileId === hit.projectileId);
     const source = hit.attacker, target = unitById.get(hit.target);
     const point = target?.hp && target.hp > 0 ? target : effect?.to ?? { x: 0, z: 0 };
@@ -437,6 +440,8 @@ export function stepCombat(w: World, dt: number) {
     if (!troops) continue;
     let contact = false, near = false;
     for (const troop of troops) {
+      // A siege engine (#151) does not open or keep an engagement: its reach is not a soldier's.
+      if (isSiegeEngine(troop.kind)) continue;
       const reach = isRangedTroopDefinition(troop.kind) ? troop.range : w.balance.tuning.combat.meleeReach;
       visitTargetCandidates(targetingHash, troop, ENGAGEMENT_RANGE, other => {
         if (near && contact) return;
@@ -475,6 +480,8 @@ export function stepCombat(w: World, dt: number) {
     if (t && t.hp > 0 && enemies(w, u.team, t.team)) setClaim(u, t.id);
   }
   const plans: Plan[] = [];
+  // Defenders holding a gate's passage against a ram (#151): the ram's side seeks them first.
+  const blockers = ramBlockers(w);
   for (const u of living) {
     const definition = unitDefinition(u.kind);
     if (u.hp <= 0 || definition.flags.gate || definition.attack.style === 'none') continue;
@@ -488,11 +495,13 @@ export function stepCombat(w: World, dt: number) {
     const melee = !!definition.flags.hero;
     const attackRange = melee ? w.balance.tuning.combat.meleeReach : u.range + (u.garrison !== undefined ? w.balance.gates.rangeBonus : 0);
     const movingAnchor = r && u.order !== 'hold' && distance(u, u.goal) > w.balance.cohesion.separationDistance ? { x: u.x, z: u.z } : u.goal;
-    const fighting = isEngaged(r, w.time);
+    // A siege engine (#151) keeps its own targets and its place when its Regiment is engaged.
+    const siege = isSiegeEngine(u.kind);
+    const fighting = isEngaged(r, w.time) && !siege;
     // An engaged regiment fights on its own: no leash, and enemies are looked for out to the fight's range (#140).
     const withinLeash = (t: Unit) => fighting || !r || distance(u, t) - statsFor(w, t.kind).radius <= attackRange || distance(t, t.id === u.autoTarget ? u.autoTargetAnchor ?? movingAnchor : movingAnchor) <= w.balance.doctrine[r.engagement].leash;
-    const ranged = isRangedTroopDefinition(u.kind);
-    const targetValid = (t: Unit) => t.hp > 0 && enemies(w, u.team, t.team) && !inMerchantZone(t, w.map) && !(groundMelee && t.garrison !== undefined) && (!definition.flags.boss || !isStructureUnit(t.kind) && distance(t, w.map.boss) <= w.map.boss.radius);
+    const ranged = isRangedTroopDefinition(u.kind) || definition.flags.artillery === true;
+    const targetValid = (t: Unit) => t.hp > 0 && enemies(w, u.team, t.team) && !inMerchantZone(t, w.map) && !(groundMelee && t.garrison !== undefined) && (!definition.flags.boss || !isStructureUnit(t.kind) && distance(t, w.map.boss) <= w.map.boss.radius) && (!siege || siegeTargetable(w, u, t));
     if (definition.flags.boss) {
       clampBoss(w, u);
       updateTargetSpatialHash(targetingHash, u);
@@ -530,7 +539,7 @@ export function stepCombat(w: World, dt: number) {
         if (hasUnitFlag(t.kind, 'boss') && !definition.flags.keep) return;
         if (!withinLeash(t)) return;
         if (hasUnitFlag(t.kind, 'gate') && w.gates.find(g => g.id === t.id)?.open || gateInTheWay(w, u, t, [u.garrison ?? -1, t.garrison ?? -1, hasUnitFlag(t.kind, 'gate') ? t.id : -1])) return;
-        const preferred = matchesPriority(t, priority);
+        const preferred = matchesPriority(t, priority) || !!blockers.get(t.id)?.some(team => allied(w, team, u.team));
         const crowd = groundMelee ? tuneCombat.crowdPenalty * Math.max(0, (claims.get(t.id) ?? 0) - (claimed.get(u.id) === t.id ? 1 : 0) - ringZeroCapacity(statsFor(w, t.kind).radius, statsFor(w, u.kind).radius, slotTune)) : 0;
         const score = d + crowd - (preferred ? w.balance.tuning.combat.targetPriorityBias : 0);
         if ((!retained || preferred && !matchesPriority(retained, priority)) && (score < best || score === best && t.id < (enemy?.id ?? Infinity))) { enemy = t; best = score; }
@@ -587,7 +596,8 @@ export function stepCombat(w: World, dt: number) {
     entry.list.push(p);
   }
   for (const { book, list } of books.values()) {
-    list.sort((a, b) => a.d - b.d || a.u.id - b.u.id);
+    // A ram (#151) claims its place at a Structure before the soldiers crowding it.
+    list.sort((a, b) => Number(!!b.definition.flags.ram) - Number(!!a.definition.flags.ram) || a.d - b.d || a.u.id - b.u.id);
     for (const p of list) {
       const radius = statsFor(w, p.u.kind).radius, targetRadius = statsFor(w, p.enemy!.kind).radius;
       const slot = book.claim(p.u, radius, (point, ring) => {
@@ -706,7 +716,8 @@ export function stepCombat(w: World, dt: number) {
     // A fighter does not walk into another unit: a step that would overlap a neighbour is not taken, so a crowd in a fight queues instead of piling up (marching troops flow through one another and separation sorts them out).
     // Since #150 it also holds at any distance for a soldier chasing a routing enemy, and for a routing soldier against enemies: a pursuit or a rout at full speed
     // would run through the other side. A routing soldier still flows through its own side, as on any march, or a friend standing in its way would hold it for good.
-    const pursuit = enemy && (d < attackRange + 8 || inRoutingRegiment(w, enemy));
+    // A ram going for its Structure (#151) rolls on into the crowd at a gate: the men round it are pushed aside (separation), not the other way round. A routing ram has no enemy and keeps the routing rule.
+    const pursuit = enemy && !definition.flags.ram && (d < attackRange + 8 || inRoutingRegiment(w, enemy));
     if ((pursuit || isRouting(r)) && stepsIntoCrowd(w, steeringHash, u, before, !pursuit)) {
       moveUnit(w, u, before);
       // An engaged soldier boxed in by its own men tries a step to either side of the way it was going rather than stand (#140), as soon as it is
@@ -744,7 +755,7 @@ export function stepCombat(w: World, dt: number) {
     if (enemy && d <= attackRange + 1e-6 && (!slot || slot.ring === 0 || p.fighting)) {
       holding.add(u.id);
       u.facing = turnToward(u.facing, Math.atan2(enemy.x - u.x, enemy.z - u.z), turnLimit);
-      if (u.attackTimer === 0) {
+      if (u.attackTimer === 0 && (!isSiegeEngine(u.kind) || siegeMayStrike(w, u, enemy))) {
         // A charging wedge carries its charge through contact: every rank strikes with the bonus for the first seconds of the fight, not only the rider that had run up (#140).
         // A hero leading cavalry (#143) charges with its riders.
         const charge = (definition.flags.cavalry || p.cavalry) && r?.engagement === 'charge' && (u.travel > w.balance.tuning.combat.chargeTravelMinimum || r.formation === 'wedge' && inChargeWindow(r, w.time)) && !bracedAgainst(w, enemy, u);
@@ -761,7 +772,9 @@ export function stepCombat(w: World, dt: number) {
         }
         u.travel = 0;
         u.attackTimer = u.cooldown / (rally?.attackSpeed ?? 1);
-        if (kind !== 'melee') {
+        // An artillery shot (#151) carries its strength before the modifier: it is worked out for each victim where it lands.
+        if (definition.flags.artillery) launchSiegeShot(w, u, enemy, u.damage * (warcry?.attackDamage ?? 1) * aura);
+        else if (kind !== 'melee') {
           const { flightTime, duration } = projectileTiming(kind);
           const projectileId = w.nextProjectileId++;
           w.projectileHits.push({ projectileId, attacker: structuredClone(u), target: enemy.id, remaining: flightTime, damage });
@@ -777,6 +790,8 @@ export function stepCombat(w: World, dt: number) {
   }
   // Soldiers make way for a hero walking to its place in their formation (#143): it gives way last, as a unit holding its ground does.
   for (const id of ledBy.keys()) holding.add(id);
+  // A ram on its way to a Structure is heavy: it gives way like a unit holding its ground (#151).
+  for (const p of plans) if (p.definition.flags.ram && p.enemy && isStructureUnit(p.enemy.kind)) holding.add(p.u.id);
   separateUnits(w, living, holding);
   // Anything still overlapping solid ground (a Gate rebuilt on it, an obstacle that just turned solid) glides out a short step at a time.
   for (const u of living) if (u.hp > 0) settleUnit(w, u);
