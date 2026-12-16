@@ -1,5 +1,5 @@
 import type { Balance } from '../balance';
-import { isTroopDefinition, isRangedTroopDefinition, hasUnitFlag, statsFor } from '../units';
+import { isTroopDefinition, isRangedTroopDefinition, isSiegeEngine, hasUnitFlag, statsFor } from '../units';
 import { clearRoute, copyPoint, projectWalkable, type Point, type Regiment, type Unit, type World } from '../core';
 import type { Formation } from './formation-definitions';
 
@@ -55,9 +55,11 @@ export function formationSlot(formation: Formation, i: number, n: number, facing
  * soldier, not everyone behind it. A recruit takes a hole first, then the next place at the rear. Melee and ranged soldiers
  * are counted separately, as the ranks are.
  */
+/** A soldier's place group in a formation: melee ranks first, then ranged ranks, then the siege engines at the rear (#151). */
+export const formationRole = (kind: string) => isSiegeEngine(kind) ? 2 : isRangedTroopDefinition(kind) ? 1 : 0;
 export function assignSlotIndices(troops: readonly Unit[]) {
-  for (const ranged of [false, true]) {
-    const group = troops.filter(unit => isRangedTroopDefinition(unit.kind) === ranged), count = group.length, taken = new Set<number>(), movers: Unit[] = [];
+  for (const role of [0, 1, 2]) {
+    const group = troops.filter(unit => formationRole(unit.kind) === role), count = group.length, taken = new Set<number>(), movers: Unit[] = [];
     for (const unit of [...group].sort((a, b) => (a.slotIndex ?? Infinity) - (b.slotIndex ?? Infinity) || a.id - b.id)) {
       if (unit.slotIndex !== undefined && unit.slotIndex < count && !taken.has(unit.slotIndex)) taken.add(unit.slotIndex); else movers.push(unit);
     }
@@ -68,7 +70,7 @@ export function assignSlotIndices(troops: readonly Unit[]) {
     movers.forEach((unit, order) => { unit.slotIndex = free[order]; });
   }
 }
-const bySlot = (a: Unit, b: Unit) => Number(isRangedTroopDefinition(a.kind)) - Number(isRangedTroopDefinition(b.kind)) || (a.slotIndex ?? Infinity) - (b.slotIndex ?? Infinity) || a.id - b.id;
+const bySlot = (a: Unit, b: Unit) => formationRole(a.kind) - formationRole(b.kind) || (a.slotIndex ?? Infinity) - (b.slotIndex ?? Infinity) || a.id - b.id;
 
 export function regimentTroops(w: World, r: Regiment) {
   return w.units.filter(u => u.hp > 0 && u.team === r.team && u.regiment === r.index && isTroopDefinition(u.kind) && u.garrison === undefined && !u.tactical)
@@ -120,7 +122,28 @@ export function leaveRegiment(w: World, hero: Unit, stop = false) {
  */
 export function troopFormationSlots(formation: Formation, troops: readonly Unit[], facing: number, balance: Balance, orderedWidth?: number): Map<number, Point> {
   const leader = troops.find(u => hasUnitFlag(u.kind, 'hero'));
-  const ordered = troops.filter(u => u !== leader).sort(bySlot);
+  const engines = troops.filter(u => u !== leader && isSiegeEngine(u.kind)).sort(bySlot);
+  const ordered = troops.filter(u => u !== leader && !isSiegeEngine(u.kind)).sort(bySlot);
+  const slots = soldierSlots(formation, ordered, leader, facing, balance, orderedWidth);
+  if (engines.length) placeEngines(slots, engines, facing, balance);
+  return slots;
+}
+/**
+ * Siege engines (#151) never stand in the ranks: they take a rear place, in rows of `tuning.siege.rankFiles` engines
+ * `tuning.siege.rankSpacing` metres apart, the first row that far behind the last rank of soldiers.
+ */
+function placeEngines(slots: Map<number, Point>, engines: readonly Unit[], facing: number, balance: Balance) {
+  const { rankSpacing: spacing, rankFiles } = balance.tuning.siege, files = Math.max(1, rankFiles);
+  let rear = Infinity;
+  for (const slot of slots.values()) rear = Math.min(rear, slot.x * Math.sin(facing) + slot.z * Math.cos(facing));
+  const first = rear === Infinity ? 0 : rear - spacing;
+  engines.forEach((engine, index) => {
+    const row = Math.floor(index / files), count = Math.min(files, engines.length - row * files);
+    const side = (index % files - (count - 1) / 2) * spacing, back = first - row * spacing;
+    slots.set(engine.id, { x: side * Math.cos(facing) + back * Math.sin(facing), z: -side * Math.sin(facing) + back * Math.cos(facing) });
+  });
+}
+function soldierSlots(formation: Formation, ordered: Unit[], leader: Unit | undefined, facing: number, balance: Balance, orderedWidth?: number): Map<number, Point> {
   if (leader) {
     const melee = ordered.filter(u => !isRangedTroopDefinition(u.kind)).length + 1;
     const front = formation === 'wedge' ? 1 : Math.min(melee, formationFiles(formation, ordered.length + 1, balance, orderedWidth));

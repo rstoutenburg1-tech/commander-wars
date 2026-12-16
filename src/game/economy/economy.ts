@@ -72,9 +72,16 @@ export function startKeepUpgrade(w: World, team: number) {
 export const unlocked = (w: World, team: number, kind: string) => {
   const definition = unitDefinition(kind);
   if (definition.category !== 'troop' || !definition.trainable) return false;
-  const requiredBarracks = definition.unlock ? w.balance.tuning.economy[definition.unlock] : undefined;
-  return requiredBarracks === undefined || playerStructureRoleLevel(w, team, 'producesTroops') >= requiredBarracks;
+  const required = definition.unlock ? w.balance.tuning.economy[definition.unlock] : undefined;
+  if (required === undefined) return true;
+  // Siege engines (#151) wait for a Keep Tier; the others for a Barracks level.
+  return definition.unlockAt === 'keep' ? (w.players[team]?.tier ?? 0) >= required : playerStructureRoleLevel(w, team, 'producesTroops') >= required;
 };
+/** What a locked troop waits for, as shown on the command card and production panel: `Requires Barracks 2` or `Requires Keep Tier 3`. */
+export function unlockRequirement(w: Pick<World, 'balance'>, kind: string) {
+  const definition = unitDefinition(kind), required = definition.unlock ? w.balance.tuning.economy[definition.unlock] : undefined;
+  return required === undefined ? '' : definition.unlockAt === 'keep' ? `Requires Keep Tier ${required}` : `Requires Barracks ${required}`;
+}
 export const costText = (c: Cost, compact = false) => compact
   ? [`${Math.round(c.gold)}g`, ...(c.wood ? [`${Math.round(c.wood)}w`] : []), ...(c.ore ? [`${Math.round(c.ore)}o`] : [])].join(' / ')
   : `${Math.round(c.gold)}g / ${Math.round(c.wood)}w / ${Math.round(c.ore)}o`;

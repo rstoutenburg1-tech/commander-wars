@@ -1,5 +1,5 @@
 import { FORMATIONS, selectedRegiments, targetPriorities, type Formation, type Priority } from '../combat';
-import { SUPPORT, keepUpgradeReason, structureUpgradeReason, structureUpgradeSpec, supportReason, unlocked, type Support } from '../economy';
+import { SUPPORT, keepUpgradeReason, structureUpgradeReason, structureUpgradeSpec, supportReason, unlocked, unlockRequirement, type Support } from '../economy';
 import { hasUnitFlag, isTroopDefinition, trainableTroopKinds, unitDefinition } from '../units';
 import { abilityDefinition, learnedAbilities, type Ability } from '../abilities';
 import { skillDescription, troopRoleDescription } from '../balance';
@@ -159,9 +159,9 @@ export function commandCard(w: World, team: number, ctx: CardContext): CommandSl
       const full = Object.values(p.production.counts).reduce((a, b) => a + b, 0) >= w.balance.rules.maxCycleUnits;
       const troopKeys: GridKey[] = ['a', 's', 'd', 'f', 'z', 'x', 'c'];
       trainableTroopKinds().forEach((k, i) => {
-        const definition = unitDefinition(k), required = definition.unlock ? w.balance.tuning.economy[definition.unlock] : undefined;
+        const definition = unitDefinition(k);
         slots.push(slot(troopKeys[i] ?? 'v', { type: 'troop', kind: k }, definition.hud.name, {
-          detail: `${p.production.counts[k] ?? 0} per wave`, reason: !unlocked(w, team, k) ? `Requires Barracks ${required}` : full ? 'Wave is full' : undefined,
+          detail: `${p.production.counts[k] ?? 0} per wave`, reason: !unlocked(w, team, k) ? unlockRequirement(w, k) : full ? 'Wave is full' : undefined,
           description: `Add one ${definition.hud.noun ?? k} to every wave (${priceText(w.balance.troopCosts[k])} each). ${troopRoleDescription(k, w.balance)} Shift or right-click removes one.`,
         }));
       });

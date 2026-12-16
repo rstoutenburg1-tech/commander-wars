@@ -1,7 +1,7 @@
-import { hasUnitFlag, isArmyUnit, isStructureUnit, isTroopDefinition, trainableTroopKinds, unitDefinition } from '../units';
+import { hasUnitFlag, isArmyUnit, isSiegeEngine, isStructureUnit, isTroopDefinition, trainableTroopKinds, unitDefinition } from '../units';
 import { cast, dispatchSkillHooks, skillDefinitions, trainSkill, type SkillId } from '../abilities';
 import { hasTerritoryPanel, homeStructure, homeStructureForRole, playerStructureIncomeLevel, playerStructureLevel, playerStructureRoleLevel, STRUCTURES, structureForIncome, structureIdsForRole, setGateMode, buildTower, gatePosition, garrisonUnit, leaveTower, type StructureId, type StructureRole } from '../structures';
-import { distance, commandRegiment, enemies, type Player, type Unit, type World } from '../core';
+import { distance, commandRegiment, enemies, projectWalkable, type Player, type Point, type Unit, type World } from '../core';
 import { cycleCost, resourceIncome, startKeepUpgrade, startStructureUpgrade, structureUpgradeSpec, unlocked, useSupport } from '../economy';
 import { startCraft } from '../items';
 
@@ -29,7 +29,17 @@ function composition(w: World, p: Player, visible: Unit[]) {
   }
   const fallback = trainableTroopKinds().find(kind => hasUnitFlag(kind, 'frontline')) ?? trainableTroopKinds()[0];
   for (const kind of trainableTroopKinds()) if (!unlocked(w, p.id, kind)) {
-    counts[fallback] += counts[kind] ?? 0; counts[kind] = 0;
+    // A siege engine (#151) is not replaced by infantry while it is locked: the wave simply has none.
+    if (!isSiegeEngine(kind)) counts[fallback] += counts[kind] ?? 0;
+    counts[kind] = 0;
+  }
+  // Siege engines are a luxury: built only with gold to spare and an army to escort them, and only up to a small train of
+  // each kind, not one more with every wave.
+  const soldiers = w.units.filter(u => u.hp > 0 && u.team === p.id && isTroopDefinition(u.kind) && !isSiegeEngine(u.kind)).length;
+  for (const kind of trainableTroopKinds()) if (isSiegeEngine(kind) && counts[kind]) {
+    const alive = w.units.filter(u => u.hp > 0 && u.team === p.id && u.kind === kind).length;
+    const affordable = p.gold >= tuning.siegeGoldThreshold && soldiers >= tuning.siegeArmyMinimum;
+    counts[kind] = affordable ? Math.min(counts[kind], Math.max(0, tuning.siegeEngineCap - alive)) : 0;
   }
   return counts;
 }
@@ -58,8 +68,8 @@ function nextStructure(w: World, p: Player, wave: ReturnType<typeof cycleCost>):
     if (available(structure) && (wave[resource] * tuning.waveResourceFactor > income[resource] * 60 * tuning.productionSafetyFactor || playerStructureLevel(w, p.id, structure) < Math.min(p.tier, tuning.maxResourceTier))) return structure;
   }
   const unlockTiers = [...new Set(trainableTroopKinds().flatMap(kind => {
-    const unlock = unitDefinition(kind).unlock;
-    return unlock ? [Number(w.balance.tuning.economy[unlock])] : [];
+    const { unlock, unlockAt } = unitDefinition(kind);
+    return unlock && unlockAt !== 'keep' ? [Number(w.balance.tuning.economy[unlock])] : [];
   }))].sort((a, b) => a - b);
   const barracks = playerStructureRoleLevel(w, p.id, 'producesTroops');
   const nextUnlockTier = unlockTiers.find(tier => barracks < tier);
@@ -95,6 +105,23 @@ function planEconomy(w: World, p: Player, visible: Unit[]) {
     else if (structure) { const site = homeStructure(w, p.id, structure); if (site) startStructureUpgrade(w, p.id, site.id); }
   }
   if (!structure && !p.craft && w.time > tuning.craftDelay && p.gold > tuning.craftGoldThreshold && p.wood > tuning.craftWoodThreshold && p.ore > tuning.craftOreThreshold) startCraft(w, p.id, p.id === 2 ? 'sword' : 'armor');
+}
+
+/**
+ * A siege train (#151): while an assault on `target` has rams and the target's gate still stands, the rest of the army
+ * marches a little ahead of the rams (`siegeEscortLead` metres towards that gate) instead of running on and leaving them
+ * behind; within `siegeEscortRelease` metres of the gate everyone goes for the target. Undefined: no train to escort.
+ */
+function siegeTrainGoal(w: World, army: readonly Unit[], target: Unit | undefined): Point | undefined {
+  const tuning = w.balance.tuning.ai, rams = army.filter(u => hasUnitFlag(u.kind, 'ram'));
+  if (!target || !rams.length) return undefined;
+  const gate = w.gates.find(g => g.site === target.team && w.units.some(u => u.id === g.id && u.hp > 0));
+  if (!gate) return undefined;
+  const at = gatePosition(gate.site, w.map), train = rams.reduce((best, ram) => distance(ram, at) < distance(best, at) ? ram : best);
+  const d = distance(train, at);
+  if (d <= tuning.siegeEscortRelease) return undefined;
+  const lead = Math.min(tuning.siegeEscortLead, d);
+  return projectWalkable({ x: train.x + (at.x - train.x) / d * lead, z: train.z + (at.z - train.z) / d * lead }, w.map, w.structures, w.units, train);
 }
 
 export function stepAI(w: World, dt: number) {
@@ -148,17 +175,20 @@ export function stepAI(w: World, dt: number) {
     const goal = retreat ? { x: b.x * tuning.retreatBaseFactor, z: b.z * tuning.retreatBaseFactor } : threat ? target : ready ? w.time < numbers.baseAssault ? rallyPoint : target : undefined;
     p.aiState = retreat ? 'Recover' : threat ? 'Defend' : ready ? 'Attack' : 'Muster';
     if (!goal) continue;
-    if (hero) { hero.order = retreat ? 'retreat' : 'advance'; hero.target = undefined; hero.goal = { x: goal.x, z: goal.z }; }
+    const march = siegeTrainGoal(w, army, goal === target && !threat && !retreat ? target : undefined) ?? goal;
+    if (hero) { hero.order = retreat ? 'retreat' : 'advance'; hero.target = undefined; hero.goal = { x: march.x, z: march.z }; }
     const origin = hero ?? b, heading = Math.atan2(goal.x - origin.x, goal.z - origin.z);
-    for (const u of army) if (isTroopDefinition(u.kind)) u.regiment = hasUnitFlag(u.kind, 'cavalry') ? 2 : hasUnitFlag(u.kind, 'frontline') ? 0 : 1;
+    // Rams go with the assault in a Regiment of their own (it follows the army to its target and finds the gate in the way); artillery in another, kept back (#151).
+    for (const u of army) if (isTroopDefinition(u.kind)) u.regiment = hasUnitFlag(u.kind, 'cavalry') ? 2 : hasUnitFlag(u.kind, 'frontline') ? 0 : hasUnitFlag(u.kind, 'ram') ? tuning.ramRegiment : hasUnitFlag(u.kind, 'artillery') ? tuning.artilleryRegiment : 1;
     for (const r of w.regiments.filter(r => r.team === p.id)) {
       // A long march goes in column (fastest, narrow); it shakes out into line when the target is near.
       const farAway = distance(origin, goal) > (r.formation === 'column' ? tuning.columnReleaseDistance : tuning.columnMarchDistance);
       r.formation = r.index === 2 ? 'wedge' : threat && r.index === 0 ? 'wall' : !threat && !retreat && farAway ? 'column' : 'line';
       r.engagement = r.index === 2 ? 'charge' : threat ? 'defensive' : 'aggressive';
       r.priority = r.index === 2 ? 'ranged' : r.index === 1 && army.some(u => unitDefinition(u.kind).unlock === 'musketeerBarracksTier') ? 'knight' : 'closest';
-      const offset = retreat ? { x: 0, z: 0 } : r.index === 1 ? { x: -Math.sin(heading) * tuning.regimentOffset, z: -Math.cos(heading) * tuning.regimentOffset } : r.index === 2 ? { x: Math.cos(heading) * tuning.regimentOffset, z: -Math.sin(heading) * tuning.regimentOffset } : { x: 0, z: 0 };
-      commandRegiment(w, p.id, r.index, retreat ? 'retreat' : 'advance', { x: goal.x + offset.x, z: goal.z + offset.z });
+      const offset = retreat ? { x: 0, z: 0 } : r.index === tuning.artilleryRegiment ? { x: -Math.sin(heading) * tuning.artilleryRearOffset, z: -Math.cos(heading) * tuning.artilleryRearOffset } : r.index === 1 ? { x: -Math.sin(heading) * tuning.regimentOffset, z: -Math.cos(heading) * tuning.regimentOffset } : r.index === 2 ? { x: Math.cos(heading) * tuning.regimentOffset, z: -Math.sin(heading) * tuning.regimentOffset } : { x: 0, z: 0 };
+      const base = r.index === tuning.ramRegiment ? goal : march;
+      commandRegiment(w, p.id, r.index, retreat ? 'retreat' : 'advance', { x: base.x + offset.x, z: base.z + offset.z });
     }
   }
 }

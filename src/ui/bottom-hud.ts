@@ -3,7 +3,7 @@ import { PLAYER_TIER_TITLES, TEAMS, spawn, localPlayer, allied, type PanelId, ty
 import { abilityRank, isShopTomeId, shopTomeDefinition, skillDefinition, skillDefinitions, skillPoints, skillReason, activeSlots, type SkillId } from '../game/abilities';
 import { targetPriorities, type Priority } from '../game/combat';
 import { isTroopDefinition, trainableTroopKinds, maxMana, refreshStats, xpRequired, hasUnitFlag, isArmyUnit, unitDefinition, unitDefinitionWithFlag, unitHudInfo, type TroopKind } from '../game/units';
-import { cycleCost, costText, productionBurn, resourceIncome, unlocked, supportReason, type Support } from '../game/economy';
+import { cycleCost, costText, productionBurn, resourceIncome, unlocked, unlockRequirement, supportReason, type Support } from '../game/economy';
 import { troopRoleDescription, type Balance } from '../game/balance';
 import { hasTerritoryPanel, playerStructureRoleLevel, selectedStructure, gatePosition, STRUCTURES, type StructureId } from '../game/structures';
 import type { Input } from '../view/input';
@@ -376,8 +376,7 @@ export class HUD {
         const plus = document.querySelector<HTMLButtonElement>(`[data-troop="${kind}"]`); if (plus) plus.disabled = locked || full;
         const minus = document.querySelector<HTMLButtonElement>(`[data-minus="${kind}"]`); if (minus) minus.disabled = !p.production.counts[kind];
         setText(`count-${kind}`, `${p.production.counts[kind]} per wave`);
-        const unlock = unitDefinition(kind).unlock, required = unlock ? w.balance.tuning.economy[unlock] : undefined;
-        setText(`unlock-${kind}`, locked ? `Requires Barracks ${required}` : `${costText(w.balance.troopCosts[kind], true)} each`);
+        setText(`unlock-${kind}`, locked ? unlockRequirement(w, kind) : `${costText(w.balance.troopCosts[kind], true)} each`);
       }
       const burn = productionBurn(w, p), income = resourceIncome(w, p), perMinute = { gold: income.gold * 60, wood: income.wood * 60, ore: income.ore * 60 };
       setText('production-cost', `Wave: ${costText(cycleCost(w, p))} · Planned burn: ${costText(burn)}/min · Income: ${costText(perMinute)}/min (all bases)`);
