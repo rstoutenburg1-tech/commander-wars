@@ -122,7 +122,7 @@ The seat of an action is always the sender's seat; the server ignores any other 
 | `delta` | `seq`, `ack`, `hud?`, `base`, `patch`, `fx` | Changes since snapshot `base` (below). |
 | `actionResult` | `sequence`, `accepted` | Verdict for the `action` with that `sequence`. When `accepted` is false an `error` message follows immediately. |
 | `pong` | `sent` | Echo of `ping.sent`. |
-| `error` | `message`, `code?`, plus code-specific fields | Human-readable refusal. Does not close the connection. `code` is an optional machine-readable string; most errors have none. Currently only `code: "protocol-version"` exists, with the extra fields `clientVersion` (number or `null`) and `serverVersion` (number). A client must ignore unknown `code`s and extra fields. |
+| `error` | `message`, `code?`, plus code-specific fields | Human-readable refusal. Does not close the connection. `code` is an optional machine-readable string; most errors have none. Codes: `protocol-version`, with the extra fields `clientVersion` (number or `null`) and `serverVersion` (number); `action-refused` (after `actionResult` `accepted: false` for a `rallyPoint` or `gameSpeed` action), with the extra field `reason` (see Actions). A client must ignore unknown `code`s and extra fields. |
 | `left` | none | Reply to `leave`. |
 
 `ack` (on `start`, `snapshot`, `delta`) is the highest action `sequence` this member has had processed. Messages built by the server are `{"type":"snapshot","seq":N,"ack":A,"world":{...}}` and `{"type":"delta","seq":N,"ack":A,"base":B,"patch":{...},"fx":[...]}`; key order carries no meaning.
@@ -141,7 +141,9 @@ Refusals seen in `lobby.json` (all `error` replies): wrong protocol version; `st
 | `formation` | `ids`, `regiments?`, `formation: "line" \| "wall" \| "wedge" \| "column"` |
 | `assign` | `ids`, `index` (regiment 0..) |
 | `escort` | `ids`, `regiments?`, `all?` |
-| `stopEscorts`, `pause` | (`pause` is always refused in networked matches) |
+| `stopEscorts`, `pause` | (`pause` is always refused in networked matches; use `gameSpeed` 0) |
+| `rallyPoint` | `source: number` (a production Structure id, e.g. a Barracks, or the Keep's unit id), `point: {x, z}`. Sets the source's Rally Point: new waves from it march there with an ordinary move order and form up. The Keep's is the default for every production Structure without its own. A `point` inside the source's own footprint **clears** it. Refused (`error` `code: "action-refused"`, `reason`): `invalid` (missing or non-finite point or source), `not-owned` (not your Structure in your Territory, nor your living Keep), `not-production` (a Structure that raises no troops), `off-map` (outside the Map, not clamped), `unreachable` (blocked ground, or ground the source's troops cannot walk to). Shown to the owner in `hud.rallyPoints`; also on the wire as `structures[].rally` and `players[seat].rally` (Keep). |
+| `gameSpeed` | `speed: 0 \| 0.5 \| 1 \| 2`. Accepted only when the match settings have exactly one `human` slot. The server runs that many fixed simulation steps per tick of its 20 Hz clock (0.5: one step every second tick; 0: none, a pause). The simulation is identical at every speed; actions are accepted at speed 0 and take effect when it resumes. Refused (`error` `code: "action-refused"`, `reason`): `invalid-speed`, `multiplayer`. The current speed is `world.gameSpeed` (absent means 1). |
 | `rejoin` | `ids` |
 | `ability` | `ability` (id string, e.g. `rally`) |
 | `skill` | `skill` (id string) |
@@ -153,7 +155,7 @@ Refusals seen in `lobby.json` (all `error` replies): wrong protocol version; `st
 | `heroSetting`, `regimentSetting` | settings fields (see `src/game/core/actions.ts`) |
 | `craft`, `equip`, `unequip`, `buy`, `sell`, `consumable`, `support`, `gate`, `garrison`, `dismount`, `territoryRegiment` | see `GameAction` in `src/game/core/actions.ts` |
 
-The transcripts use `order`, `upgradeStructure`, `skill` and `ability`. Orders for units of another seat are rejected. Order points are clamped to the Map.
+The transcripts use `order`, `upgradeStructure`, `skill` and `ability` (`match.json`) and `rallyPoint` and `gameSpeed` (`hud.json`). Orders for units of another seat are rejected. Order points are clamped to the Map.
 
 ## The HUD
 
@@ -172,7 +174,8 @@ hud: {
                counts?: [ { kind, name, count } ], regiments?: [ { index, name, size, cohesion } ],
                structure?: { id, structure, name, level }, gate?: { site, name, mode: "auto"|"locked"|"heldOpen", open, tower, hp, maxHp } },
   resources: { income: { gold, wood, ore } },
-  result: "ongoing" | "victory" | "defeat" }
+  result: "ongoing" | "victory" | "defeat",
+  rallyPoints?: [ { source, keep, x, z } ] }
 ```
 
 - Slot text is the browser's own: `label`, `detail` (the cost or state line, e.g. `180g / 40w / 30o`), `reason` (why it cannot run) and `tooltip.body` come from the same Balance-backed functions as the browser command card. `enabled` is false exactly when `reason` is set. The tooltip the browser shows is title + hotkey + `detail` + `tooltip.body` + `reason`.
@@ -180,6 +183,7 @@ hud: {
 - `needsPoint` slots (move, attack-move) need `point` in the `card` message (and optionally `target`, an enemy unit id, for attack-move). `clientOnly` slots open a window in the client (hero menu, production panel); `card` does nothing for them.
 - Costs are not a separate field: they are in `detail`. Troop slots are never disabled for price (adding to a wave charges nothing); they are disabled only by `Requires Barracks N` or a full wave.
 - **Resources** are not in `hud`: gold, wood, ore, xp, mana and level are `world.players[seat]` in every snapshot. Only the per-second `income` needs the rules, so it is in `hud.resources`.
+- **Rally Points.** `rallyPoints` lists the receiving seat's Rally Points, so the client can draw a flag at each: `source` is the Structure id, or the Keep's unit id with `keep: true` (the default for all production). Absent when none is set; when the last one is cleared the next `hud` has no `rallyPoints`.
 - **Result.** `world.winner` is also on the wire (a seat id, `-1` for no survivor, `null` while playing); `hud.result` applies the alliance rule for you.
 
 **Card command.** `{type:"card", id, sequence, point?, target?, shift?}` runs the slot whose `id` matches in the server's current card for your selection, through the same `applyAction` path as an `action`, so rule validation is unchanged. `shift: true` on a `troop:<kind>` slot removes one from the wave, as shift-click does in the browser. A slot that is disabled, missing or client-only gets `actionResult` with `accepted: false` and an `error`. Orders that need several actions (a mixed selection) are all applied; the result is accepted if any was.
@@ -211,12 +215,13 @@ The Map is **never sent over the wire**. `settings.map` is a name (`"default"`);
 | `gates` | `Gate[]`: `{ id, site, owner, mode, open, tower, towerRemaining, garrison }` where `mode` is `auto`, `locked` or `heldOpen`. The `gate` action takes `lock`, `holdOpen`, `auto`, `repair` or `tower` and a `site` (`toggle` was removed in #130; protocol version stays 1) |
 | `territories` | `Territory[]` |
 | `settings` | `MatchSettings` |
+| `gameSpeed?` | `0 \| 0.5 \| 1 \| 2`, simulation steps per server tick (#152); absent means 1 |
 
 `Unit`: `{ id, team, kind, x, z, hp, maxHp, damage, meleeDamage, speed, range, cooldown, attackTimer, order, goal: {x, z}, facing, regiment, travel, tactical }` plus optional `target`, `autoTarget`, `autoTargetAnchor`, `reacquireAfter`, `garrison`, `navigationStuck`, `marchProgress`, `movementGroup`. `kind` is one of `hero, footman, archer, musketeer, knight, base, boss, gate` (the Keep is `base`). `team` is the owning seat (0..3), except that neutral units such as the boss have `team: 4`, which is outside the four seats and has no Regiment (no entry in `regiments`; `regiment` is `0`). The server omits `navigationRoute`. Optional fields are absent when unset; an absent key and a patch `d` entry mean the same.
 
-`Player` (per seat): `{ controller, alliance, difficulty, name, id, gold, wood, ore, level, xp, respawn, eliminated, tier, production: { interval, counts, reserve, timer, regiment, status }, mana, auraTimers, cooldowns, aiTimer, aiState, highestLevel, skills, abilityOrder, bankedXP, items, equipment, itemAbilities, combatStyle, training, autoTracking, heroPriority, escortLayout, marchWithArmy, siegeUntil, supportReady }` plus optional `keepUpgrade` and `craft`.
+`Player` (per seat): `{ controller, alliance, difficulty, name, id, gold, wood, ore, level, xp, respawn, eliminated, tier, production: { interval, counts, reserve, timer, regiment, status }, mana, auraTimers, cooldowns, aiTimer, aiState, highestLevel, skills, abilityOrder, bankedXP, items, equipment, itemAbilities, combatStyle, training, autoTracking, heroPriority, escortLayout, marchWithArmy, siegeUntil, supportReady }` plus optional `keepUpgrade`, `craft` and `rally: {x, z}` (the Keep's Rally Point).
 
-`Regiment`: `{ team, index, formation, movement, engagement, priority, cohesion, facing, anchor, goal }` plus optional `target` and `march` (whose `points` is `[]`). `Structure`: `{ id, team, site, siteIndex, structure, level, x, z }` (Structures carry no hit points in the snapshot: the Keep (`base`) and the gates are units with `hp`/`maxHp`) plus optional `construction: { to, remaining, total }` and `spawnTimer`; `structure` is one of `barracks, crafting, goldmine, forest, quarry`. `Gate`: `{ id, site, owner, open, tower, towerRemaining, garrison: number[] }`. `Territory`: `{ site, owner: number | null, kind: "home" | "captured", regiment }`.
+`Regiment`: `{ team, index, formation, movement, engagement, priority, cohesion, facing, anchor, goal }` plus optional `target` and `march` (whose `points` is `[]`). `Structure`: `{ id, team, site, siteIndex, structure, level, x, z }` (Structures carry no hit points in the snapshot: the Keep (`base`) and the gates are units with `hp`/`maxHp`) plus optional `construction: { to, remaining, total }`, `spawnTimer` and `rally: {x, z}` (its Rally Point); `structure` is one of `barracks, crafting, goldmine, forest, quarry`. `Gate`: `{ id, site, owner, open, tower, towerRemaining, garrison: number[] }`. `Territory`: `{ site, owner: number | null, kind: "home" | "captured", regiment }`.
 
 `Effect` (short-lived visual events): `{ x, z, color, life, radius }` plus optional `to: {x, z}`, `duration`, `kind`, `source`, `target`, `height`, `toHeight`, `flightTime`, `projectileId`. `color` is a CSS hex string (`"#rrggbb"`, for example `"#ffdf65"`). `height` is a vertical offset in metres above the ground at `x`, `z`, and `toHeight` the same at `to`; the server currently sets `0`, or `6.5` when the source or target unit is garrisoned (on a tower). They are present only on some effects (abilities, projectiles, impacts) and absent otherwise (treat as `0`). There is no projectile list in the snapshot: a flying projectile is an `Effect` with a `projectileId` (`kind` `arrow` or `shot`, `life` counting down its flight; the later `impact` effect repeats the `projectileId`) and its damage lands through the matching `projectileHits` entry. Units carry no height: a client samples ground height from the Map export at the unit's `x`, `z`. `kind` is `melee`, `arrow`, `shot`, `impact`, `charge`, `boss-warning`, `boss-smash`, or an ability id (`rally`, `wind`, `cleave`, `warcry`, `standfast`, `ultimate`). `life` is the remaining seconds and `duration` the total.
 
@@ -281,7 +286,7 @@ The encoder (`diff()` in `delta.ts`) works on the rounded snapshot without `effe
 
 The server (`RoomManager.snapshot`) sends each member, per broadcast, a `delta` if that member's last-sent sequence is `seq - 1`, and a full `snapshot` otherwise. Full snapshots therefore occur: for the first broadcast after `start`/`resume`, after the member sent `resync`, and when that member's socket was too congested (>= 64 KiB buffered) so a broadcast was skipped. A client can never see a gap in `seq` that is not followed by a `snapshot`; if it does, send `resync`. Send at most one `resync` per sequence gap and do not repeat it while waiting for the `snapshot`: the server answers each one with a full snapshot, and it closes a connection that sends more than 60 messages in a second.
 
-Broadcasts happen once per room tick (20 Hz) while the match is playing, plus one when it finishes. A `resync` or an `action` marks the room urgent, which only matters at the end of the match; during play every tick broadcasts anyway.
+Broadcasts happen once per room tick (20 Hz) while the match is playing, whatever the Game Speed (at speed 2 one broadcast covers two simulation steps; at speed 0 the patches are empty), plus one when it finishes. A `resync` or an `action` marks the room urgent, which only matters at the end of the match; during play every tick broadcasts anyway.
 
 ### Applying `actionResult` and `ack`
 
@@ -299,7 +304,7 @@ Ids in the transcripts are deterministic placeholders (`00000000-0000-4000-8000-
 
 ## What the hud transcript shows
 
-`hud.json` is one connection (`host`) with the same setup as `match.json`. In order: `start` and a first `snapshot` with an empty selection (`card.kind` `none`); a `selection` of three footmen plus one enemy and one unknown id (both dropped) and the next state message with the troop card; a `selection` of the Keep, whose `upgradeKeep` slot is disabled for cost (`reason` `Need ... gold / ... wood / ... ore`) and, after the generator grants resources, enabled (the `hud` appears again in a delta because it changed); a `selection` of a production Structure whose card has train slots (some enabled, some `Requires Barracks N`); a `card` `troop:footman` (trains one) and the same with `shift: true` (removes one), each answered by `actionResult`.
+`hud.json` is one connection (`host`) with the same setup as `match.json`. In order: `start` and a first `snapshot` with an empty selection (`card.kind` `none`); a `selection` of three footmen plus one enemy and one unknown id (both dropped) and the next state message with the troop card; a `selection` of the Keep, whose `upgradeKeep` slot is disabled for cost (`reason` `Need ... gold / ... wood / ... ore`) and, after the generator grants resources, enabled (the `hud` appears again in a delta because it changed); a `selection` of a production Structure whose card has train slots (some enabled, some `Requires Barracks N`); a `card` `troop:footman` (trains one) and the same with `shift: true` (removes one), each answered by `actionResult`; a `rallyPoint` action on the Barracks (accepted, `hud.rallyPoints` and `structures[].rally` appear), one on the enemy Keep (`actionResult` `accepted: false`, then `error` with `code: "action-refused"`, `reason: "unreachable"`), one on the Barracks itself (clears it); and `gameSpeed` 2 (accepted; `gameSpeed` appears in the next delta and `time` advances two steps per tick).
 
 ## Regenerating and checking
 

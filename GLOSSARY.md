@@ -66,6 +66,14 @@ _Avoid_: Selector, cursor, move indicator
 The circle drawn under each selected unit.
 _Avoid_: Selector, highlight
 
+**Rally Point**:
+A spot of reachable ground a player sets for a production Structure or for the Keep, by right-clicking the ground with it selected; each new wave from that Structure marches there with an ordinary move order and forms up. The Keep's Rally Point serves every production Structure without its own; setting it on the Structure itself clears it. Not the Map's muster point (a Territory's `rally`) and not the hero's Rally ability.
+_Avoid_: Waypoint, muster flag
+
+**Game Speed**:
+How fast a match with exactly one human player runs: pause, half, normal or double. The server runs the same simulation steps, only fewer or more of them per second, so the battle is the same at any speed.
+_Avoid_: Time scale, fast-forward
+
 ## Gates
 
 **Lock**:

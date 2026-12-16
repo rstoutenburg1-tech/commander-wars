@@ -5,7 +5,7 @@ export function captureTerritory(w: World, site: number, team: number) {
   const territory = w.territories[site];
   territory.owner = team; territory.kind = 'captured';
   for (const structure of w.structures.filter(s => s.site === site)) {
-    structure.team = team; structure.level = 0; structure.construction = undefined;
+    structure.team = team; structure.level = 0; structure.construction = undefined; structure.rally = undefined;
     if (STRUCTURES[structure.structure].producesTroops) structure.spawnTimer = w.balance.rules.spawnInterval;
   }
   const gate = w.gates.find(g => g.site === site);

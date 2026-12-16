@@ -5,6 +5,7 @@ import { allied } from './match';
 import { regimentMembers } from './selection';
 import { cardKind, commandCard, type CardContext, type CardKind, type CommandSlot, type GridKey } from './command-card';
 import { commandId } from './command-actions';
+import { rallyPointsOf } from './rally';
 import type { GateMode, World } from './types';
 
 /**
@@ -48,6 +49,8 @@ export interface Hud {
   /** Per-second income by resource; the stockpile is players[seat].gold/wood/ore in the snapshot. */
   resources: { income: { gold: number; wood: number; ore: number } };
   result: 'ongoing' | 'victory' | 'defeat';
+  /** This seat's Rally Points (#152), present only when at least one is set. `source` is the Structure id, or the Keep's unit id with `keep: true`. */
+  rallyPoints?: { source: number; keep: boolean; x: number; z: number }[];
 }
 
 /** A selection as received from a client: plain, possibly hostile data. */
@@ -128,11 +131,12 @@ function summarise(w: World, team: number, ctx: CardContext, kind: CardKind): Hu
 /** The HUD data for `team`'s current selection. `ctx` must already be filtered with `ownSelection`. */
 export function buildHud(w: World, team: number, ctx: CardContext): Hud {
   const kind = cardKind(w, team, ctx), income = resourceIncome(w, w.players[team]);
-  const round = (n: number) => Math.round(n * 1000) / 1000;
+  const round = (n: number) => Math.round(n * 1000) / 1000, rallyPoints = rallyPointsOf(w, team);
   return {
     card: { kind, slots: commandCard(w, team, ctx).map(slot => hudSlot(w, team, slot)) },
     selection: summarise(w, team, ctx, kind),
     resources: { income: { gold: round(income.gold), wood: round(income.wood), ore: round(income.ore) } },
     result: w.winner === null ? 'ongoing' : w.winner >= 0 && allied(w, w.winner, team) ? 'victory' : 'defeat',
+    ...rallyPoints.length ? { rallyPoints } : {},
   };
 }
