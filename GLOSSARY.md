@@ -28,6 +28,10 @@ _Avoid_: Marching column, file
 A Regiment from first contact until no enemy has been within 25 m of any of its soldiers for 3 s. While engaged its soldiers fight on their own: every soldier who can reach an enemy strikes, the rest go to the nearest enemy they can reach (lapping round the flanks), and the doctrine's aggro and leash are ignored. When it ends, the Regiment dresses back into its formation.
 _Avoid_: In combat, aggroed
 
+**Joined**:
+The hero standing in a Regiment's formation. Ordered to move, advance or attack (or given a formation) together with one or more Regiments, the hero joins the largest of them (a tie goes to the nearest): it takes the tip of a wedge, the middle of the front rank of a line or wall, or the head of a column, marches at the soldiers' pace, gets the formation's protection and charge, and fights with them when they are engaged. It leaves when ordered without a Regiment, on Retreat, when its Regiment escorts the hero or is destroyed, or when it falls. Its abilities work as usual.
+_Avoid_: Attached, embedded, leading (for the state)
+
 **Structure**:
 A building on a territory site: Barracks, Workshop, Gold Mine, Forest or Quarry. The Keep is a unit, not a structure.
 _Avoid_: Building (in general speech), outpost
@@ -73,6 +77,14 @@ _Avoid_: Selector, cursor, move indicator
 **Selection Ring**:
 The circle drawn under each selected unit.
 _Avoid_: Selector, highlight
+
+**Rally Point**:
+A spot of reachable ground a player sets for a production Structure or for the Keep, by right-clicking the ground with it selected; each new wave from that Structure marches there with an ordinary move order and forms up. The Keep's Rally Point serves every production Structure without its own; setting it on the Structure itself clears it. Not the Map's muster point (a Territory's `rally`) and not the hero's Rally ability.
+_Avoid_: Waypoint, muster flag
+
+**Game Speed**:
+How fast a match with exactly one human player runs: pause, half, normal or double. The server runs the same simulation steps, only fewer or more of them per second, so the battle is the same at any speed.
+_Avoid_: Time scale, fast-forward
 
 ## Gates
 

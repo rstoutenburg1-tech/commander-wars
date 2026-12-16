@@ -1,5 +1,5 @@
 import { distance, slotGround, walkable, type Point, type Unit, type World } from '../core';
-import { statsFor } from '../units';
+import { hasUnitFlag, statsFor } from '../units';
 import type { Formation } from './formation-definitions';
 import { CorridorProfile, CORRIDOR_EDGE_MARGIN, corridorPitch } from './corridor';
 
@@ -160,8 +160,10 @@ export function marchTroops(w: World, input: MarchInput): MarchResult {
   for (const slot of slots.values()) front = Math.max(front, mean + slot.z);
   const anchor = Math.min(rawAnchor, Math.max(0, total - front));
   const arriving = rawAnchor >= total - front - tune.formationReformDistance;
+  // A hero in the block (#143) keeps the soldiers' pace rather than setting it.
   let slowest = Infinity;
-  for (const troop of troops) slowest = Math.min(slowest, troop.speed * w.balance.formations[input.formation].speed);
+  for (const troop of troops) if (!hasUnitFlag(troop.kind, 'hero')) slowest = Math.min(slowest, troop.speed * w.balance.formations[input.formation].speed);
+  if (slowest === Infinity) for (const troop of troops) slowest = Math.min(slowest, troop.speed * w.balance.formations[input.formation].speed);
   const lags = new Map<number, number>();
   let waiting = false;
   for (const troop of troops) {

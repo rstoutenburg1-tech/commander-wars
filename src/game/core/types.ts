@@ -40,6 +40,8 @@ export interface Player {
   autoTracking: boolean; heroPriority: Priority; escortLayout: 'ring' | 'vanguard' | 'rearguard'; marchWithArmy: boolean;
   siegeUntil: number; supportReady: { resupply: number; siege: number };
   craft?: { item: ItemId; remaining: number };
+  /** The Keep's Rally Point (#152): where new waves march from every production Structure that has none of its own. */
+  rally?: Point;
 }
 export type Engagement = 'aggressive' | 'defensive' | 'charge';
 export interface Regiment {
@@ -52,6 +54,8 @@ export interface Regiment {
   march?: { goal: Point; points: Point[]; signature: string; navigationSignature: string; formationSignature: string; reformSlots?: Record<number, Point> };
   /** Engagement (#140, ADR 0007): when the current fight began and until when the regiment stays engaged (refreshed while an enemy is within 25 m). */
   engagedSince?: number; engagedUntil?: number;
+  /** The hero fighting in this Regiment's formation (#143): its unit id while it is joined, absent otherwise. */
+  hero?: number;
 }
 export interface MovementGroup {
   id: number; team: number; memberIds: number[]; anchor: Point; goal: Point; facing: number;
@@ -66,10 +70,14 @@ export interface World {
   structures: Structure[]; gates: Gate[]; territories: Territory[];
   /** Only when the match has an obstacle file (#139); see syncObstacles. */
   obstacleRules?: ObstacleRules;
+  /** Game Speed (#152), only in a match with one human seat: 0, 0.5, 1 or 2 simulation steps per server tick. Absent means 1. step() never reads it. */
+  gameSpeed?: number;
 }
 /** The level's obstacles as polygons with the Keep Tier each waits for, the Map's own blockers, and what is solid now. */
 export interface ObstacleRules { base: Point[][]; entries: { polygon: Point[]; territory?: number; minTier?: number }[]; tiers: number[]; active: boolean[] }
-export interface Structure extends Point { id: number; team: number; site: number; siteIndex: number; structure: StructureId; level: number; construction?: ConstructionJob; spawnTimer?: number }
+export interface Structure extends Point { id: number; team: number; site: number; siteIndex: number; structure: StructureId; level: number; construction?: ConstructionJob; spawnTimer?: number;
+  /** Rally Point of a production Structure (#152); wins over the Keep's. */
+  rally?: Point }
 /** `auto` opens for friendly troops, `locked` is shut for everyone, `heldOpen` stays open (#130). */
 export type GateMode = 'auto' | 'locked' | 'heldOpen';
 export interface Gate { id: number; site: number; owner: number; mode: GateMode; open: boolean; tower: boolean; towerRemaining: number; garrison: number[] }

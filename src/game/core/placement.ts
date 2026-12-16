@@ -5,7 +5,7 @@ import { clamp, distance } from './math';
 import type { Point, Unit, World } from './types';
 
 /**
- * Solid ground (#142, ADR 0008). Every change of a unit's ground position goes through `moveUnit` (walking, pushes, slot
+ * Solid ground (#142, ADR 0009). Every change of a unit's ground position goes through `moveUnit` (walking, pushes, slot
  * pulls, knockback, charges, glides out of trouble) or `placeUnit` (spawns, respawns, stepping out of a tower, push-out when
  * an obstacle appears). Nothing else writes a unit's x or z, so a body can never end a step inside a wall, tower, gate
  * wall, closed Gate, cliff, deep water or obstacle, nor cross one between two ticks.

@@ -16,7 +16,7 @@
     {
       "name": "hud",
       "transcript": "hud.json",
-      "messages": 20
+      "messages": 33
     },
     {
       "name": "match",

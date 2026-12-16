@@ -17,3 +17,5 @@ export * from './command-actions';
 export * from './hud';
 export * from './solid-ground';
 export * from './placement';
+export * from './rally';
+export * from './speed';

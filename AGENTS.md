@@ -29,7 +29,7 @@ Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/ag
 - `combat/`: damage, targeting, formations, regiment movement and priority data; attack slots and hard separation (`slots.ts`, `separation.ts`, ADR 0005) and formation marches that follow the corridor (`corridor.ts`, `march.ts`).
 - `economy/`: income, recruitment, upgrades and support operations.
 - `ai/`: AI decisions and tactics.
-- `core/`: World, Match, actions, commands, objectives, command-card, teams, definition-data, simulation, shared types, math, selection and navigation. `placement.ts` holds the only functions that write a unit's ground position (`moveUnit`, `placeUnit`, `settleUnit`, ADR 0008): never assign a unit's `x` or `z` anywhere else.
+- `core/`: World, Match, actions, commands, objectives, command-card, teams, definition-data, simulation, shared types, math, selection and navigation. `placement.ts` holds the only functions that write a unit's ground position (`moveUnit`, `placeUnit`, `settleUnit`, ADR 0009): never assign a unit's `x` or `z` anywhere else.
 
 Keep `src/view`, `src/ui` and `src/network` in place. They consume game data through feature indexes. `server/` also consumes game features through their indexes. View/UI presentation uses unit definitions and role flags; do not add branches keyed to unit IDs.
 
@@ -73,5 +73,5 @@ Keep `tests/replay.test.ts` and `tests/replay/baseline.json` byte-identical for 
 
 ### Test commands
 
-- `pnpm test` runs every test once, including one 4-minute solid-ground soak (`tests/solid-ground.test.ts`, ADR 0008). That soak is long enough to catch bodies on blocked ground with the movement code before #142 (167 overlapping unit-ticks); it is a smoke check, not the full guarantee.
+- `pnpm test` runs every test once, including one 4-minute solid-ground soak (`tests/solid-ground.test.ts`, ADR 0009). That soak is long enough to catch bodies on blocked ground with the movement code before #142 (167 overlapping unit-ticks); it is a smoke check, not the full guarantee.
 - `pnpm test:soak` runs the full solid-ground soak (`CW_LONG_SOAK=1`): three seeded 4-seat AI matches of 20 minutes each, side by side in workers. Run it after any change to movement, placement, separation, slots or navigation, and before merging such a change.

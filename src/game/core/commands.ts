@@ -1,7 +1,8 @@
 import type { Order, Point, Unit, World } from './types';
 import { hasUnitFlag, isArmyUnit, isTroopDefinition } from '../units';
 import { leaveTower } from '../structures';
-import { centroid, troopFormationSlots, updateRegimentGoals } from '../combat';
+import { centroid, heroRegiment, joinRegiment, leaveRegiment, ledHero, troopFormationSlots, updateRegimentGoals } from '../combat';
+import { heroJoinIndex } from './selection';
 import { copyPoint } from './math';
 import { clearRoute, projectWalkable } from './navigation';
 import { slotGround } from './placement';
@@ -60,26 +61,41 @@ export function commandRegiment(w: World, team: number, index: number, order: Or
     r.facingOrdered = marching && shape.facing !== undefined && Number.isFinite(shape.facing);
     if (r.facingOrdered) r.facing = Math.atan2(Math.sin(shape.facing!), Math.cos(shape.facing!));
   }
-  for (const u of troops) {
+  // The joined hero (#143) takes the Regiment's orders with its soldiers; on Retreat or Follow it is let go (updateRegimentGoals).
+  const hero = ledHero(w, r);
+  for (const u of hero ? [...troops, hero] : troops) {
     u.tactical = false; u.order = order; u.target = target; u.autoTarget = undefined; u.autoTargetAnchor = undefined; u.reacquireAfter = undefined; u.navigationStuck = undefined; u.marchProgress = undefined; clearRoute(u);
     if (order === 'hold') u.goal = { x: u.x, z: u.z };
   }
   updateRegimentGoals(w, r);
+}
+/** The hero ordered together with Regiments (#143): it joins one on a move, advance or attack, keeps its place on a Hold given with its own Regiment, and leaves otherwise. */
+function placeHero(w: World, hero: Unit, team: number, order: Order, regiments: ReadonlySet<number>) {
+  const current = heroRegiment(w, hero);
+  const index = order === 'move' || order === 'advance' || order === 'attack' ? heroJoinIndex(w, team, hero, regiments)
+    : order === 'hold' && current && regiments.has(current.index) ? current.index : undefined;
+  const r = index === undefined ? undefined : w.regiments.find(r => r.team === team && r.index === index);
+  if (r) joinRegiment(w, hero, r); else leaveRegiment(w, hero);
+  return r !== undefined;
 }
 export function command(w: World, ids: Set<number>, order: Order, point?: Point, target?: number, regimentIndices: readonly number[] = [], team = localPlayer(w), shape: OrderShape = {}) {
   if (target !== undefined && !w.units.some(u => u.id === target && u.hp > 0 && enemies(w, team, u.team))) return;
   const units = w.units.filter(u => ids.has(u.id) && u.team === team && u.hp > 0 && isArmyUnit(u.kind));
   for (const u of units) leaveTower(w, u);
   clearMovementGroups(w, new Set(units.map(unit => unit.id)));
-  const fullRegiments = new Set<number>();
+  const fullRegiments = new Set<number>(), ordered: number[] = [];
   // Number-key selections represent a regiment, including recruits born after
   // selection and empty groups whose future troops should inherit this order.
-  for (const index of regimentIndices) { fullRegiments.add(index); commandRegiment(w, team, index, order, point, target, shape); }
+  for (const index of regimentIndices) { fullRegiments.add(index); ordered.push(index); }
   for (const index of new Set(units.filter(u => !hasUnitFlag(u.kind, 'hero')).map(u => u.regiment))) {
     const members = w.units.filter(u => u.hp > 0 && u.team === team && u.regiment === index && isTroopDefinition(u.kind) && u.garrison === undefined);
-    if (!fullRegiments.has(index) && members.every(u => ids.has(u.id))) { fullRegiments.add(index); commandRegiment(w, team, index, order, point, target, shape); }
+    if (!fullRegiments.has(index) && members.every(u => ids.has(u.id))) { fullRegiments.add(index); ordered.push(index); }
   }
-  const independent = units.filter(u => hasUnitFlag(u.kind, 'hero') || !fullRegiments.has(u.regiment));
+  // The hero joins (or leaves) before the Regiments are ordered, so the one it joins places it with its soldiers (#143).
+  const hero = units.find(u => hasUnitFlag(u.kind, 'hero'));
+  const joined = !!hero && placeHero(w, hero, team, order, fullRegiments);
+  for (const index of ordered) commandRegiment(w, team, index, order, point, target, shape);
+  const independent = units.filter(u => hasUnitFlag(u.kind, 'hero') ? !joined : !fullRegiments.has(u.regiment));
   const troops = independent.filter(u => isTroopDefinition(u.kind));
   const center = troops.length ? centroid(troops) : undefined;
   const facing = shape.facing !== undefined && Number.isFinite(shape.facing) && (order === 'move' || order === 'advance') ? shape.facing : point && center ? Math.atan2(point.x - center.x, point.z - center.z) : 0;

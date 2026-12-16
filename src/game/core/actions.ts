@@ -1,13 +1,16 @@
 import { hasAbilityDefinition, hasSkillDefinition, isShopTomeId, trainSkill, cast, type Ability, type ShopTomeId, type SkillId } from '../abilities';
-import { FORMATIONS, targetPriorities, gatherArmy, selectedRegiments, updateRegimentGoals, type Formation, type Priority } from '../combat';
+import { FORMATIONS, targetPriorities, gatherArmy, heroRegiment, joinRegiment, selectedRegiments, updateRegimentGoals, type Formation, type Priority } from '../combat';
 import { ITEMS, buyConsumable, buyItem, equipItem, sellItem, startCraft, trainHero, unequipItem, type ConsumableId, type ItemId, type ItemSlot, type Training } from '../items';
 import { SUPPORT, type Support, startKeepUpgrade, startStructureUpgrade, unlocked, useSupport } from '../economy';
 import { hasUnitFlag, isTroopDefinition, type TroopKind } from '../units';
 import type { Engagement, Order, Point, World } from './types';
 import { command, commandRegiment, rejoinRegiment } from './commands';
+import { heroJoinIndex } from './selection';
 import { buildTower, garrisonUnit, leaveTower, repairGate, setGateMode, hasTerritoryPanel } from '../structures';
 import { enemies } from './match';
 import { clamp } from './math';
+import { rallyPointRefusal, setRallyPoint, type ActionRefusal } from './rally';
+import { gameSpeedRefusal, setGameSpeed } from './speed';
 export type GameAction =
   | { type: 'order'; ids: number[]; regiments?: number[]; order: Order; point?: Point; target?: number; facing?: number; width?: number }
   | { type: 'formation'; ids: number[]; regiments?: number[]; formation: Formation }
@@ -35,7 +38,23 @@ export type GameAction =
   | { type: 'garrison'; unit: number; site: number }
   | { type: 'dismount'; unit: number }
   | { type: 'territoryRegiment'; site: number; index: number }
-  | { type: 'pause' };
+  | { type: 'pause' }
+  /** #152: `source` is a production Structure id or the Keep's unit id; a point on the source itself clears its Rally Point. */
+  | { type: 'rallyPoint'; source: number; point: Point }
+  /** #152: 0, 0.5, 1 or 2; only in a match with exactly one human seat. */
+  | { type: 'gameSpeed'; speed: number };
+
+/**
+ * The machine-readable reason a `rallyPoint` or `gameSpeed` action is refused, or null (accepted, or another action
+ * type: those have no specific reason). The server sends it as `error.code: "action-refused"` with `reason`.
+ */
+export function actionRefusal(w: World, seat: number, input: unknown): ActionRefusal | null {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+  const a = input as { type?: unknown; source?: unknown; point?: unknown; speed?: unknown };
+  if (a.type === 'rallyPoint') return rallyPointRefusal(w, seat, a.source, a.point);
+  if (a.type === 'gameSpeed') return gameSpeedRefusal(w, a.speed);
+  return null;
+}
 
 // All UI and network commands enter through this player-scoped dispatcher.
 // The server derives the seat from the connection rather than trusting a client.
@@ -70,6 +89,10 @@ export function applyAction(w: World, seat: number, input: unknown): boolean {
     case 'formation': {
       if (!selection(a.ids) || !groups(a.regiments) || !ownKey(FORMATIONS, a.formation)) return false;
       const indices = new Set([...(a.regiments ?? []), ...selectedRegiments(w, new Set(a.ids), null, seat).map(r => r.index)]);
+      // A hero given a formation with Regiments takes its place in one (#143), unless that one is escorting it.
+      const hero = w.units.find(u => a.ids.includes(u.id) && u.team === seat && u.hp > 0 && hasUnitFlag(u.kind, 'hero'));
+      const join = hero && heroJoinIndex(w, seat, hero, indices), joined = w.regiments.find(r => r.team === seat && r.index === join);
+      if (hero && joined && joined.movement !== 'follow' && joined.movement !== 'retreat') joinRegiment(w, hero, joined);
       for (const r of w.regiments.filter(r => r.team === seat && indices.has(r.index))) { r.formation = a.formation; updateRegimentGoals(w, r, { reform: true }); }
       return true;
     }
@@ -93,7 +116,10 @@ export function applyAction(w: World, seat: number, input: unknown): boolean {
     }
     case 'stopEscorts': {
       const hero = w.units.find(u => u.team === seat && hasUnitFlag(u.kind, 'hero') && u.hp > 0);
-      if (hero) command(w, new Set([hero.id]), 'hold', undefined, undefined, [], seat);
+      // A hero in a formation (#143) halts with its Regiment rather than being ordered alone, which would take it out.
+      const led = hero && heroRegiment(w, hero);
+      if (led) commandRegiment(w, seat, led.index, 'hold');
+      else if (hero) command(w, new Set([hero.id]), 'hold', undefined, undefined, [], seat);
       for (const r of w.regiments.filter(r => r.team === seat && r.movement === 'follow')) commandRegiment(w, seat, r.index, 'hold'); return true;
     }
     case 'rejoin': return selection(a.ids) && rejoinRegiment(w, seat, new Set(a.ids));
@@ -150,6 +176,8 @@ export function applyAction(w: World, seat: number, input: unknown): boolean {
       if (!hasTerritoryPanel(w, a.site) || t.owner !== seat) return false; t.regiment = a.index; return true;
     }
     case 'pause': if (w.networked) return false; w.paused = !w.paused; return true;
+    case 'rallyPoint': return setRallyPoint(w, seat, a.source, a.point);
+    case 'gameSpeed': return setGameSpeed(w, a.speed);
     default: return false;
   }
 }

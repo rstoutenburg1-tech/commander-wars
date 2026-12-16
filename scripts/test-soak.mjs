@@ -1,4 +1,4 @@
-// `pnpm test:soak`: the full solid-ground soak (#142, ADR 0008), three seeded 4-seat AI matches of 20 minutes each.
+// `pnpm test:soak`: the full solid-ground soak (#142, ADR 0009), three seeded 4-seat AI matches of 20 minutes each.
 // Sets CW_LONG_SOAK=1 for the test process in a way that works in any shell; plain `pnpm test` runs the short soak.
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';

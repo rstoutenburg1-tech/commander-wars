@@ -25,3 +25,12 @@ Mirror `bodyOverlapsBlockedGround(w, p, radius)` and `segmentCrossesBlockedGroun
 
 - **Only inflate the navigation grid by the body radius.** Rejected as the enforcement: routes already steer round the grid, and every leak found was a step that did not follow a route (pushes, slot pulls, spawns, long steps over thin walls).
 - **Per-radius-class grids.** Rejected: one 1 m planning clearance plus an exact sweep needs one grid, and the sweep is what guarantees the rule.
+
+## Joined with engagement (ADR 0007) and the hero in formation (ADR 0008)
+
+- Every step an engaged soldier takes (#140) goes through `moveUnit`: walking to its place, the sidestep along the line (`via`), and the step round its own men when it is boxed in (to `bodyFits` ground only, the besieger with `SIEGE_ROOM`). The sidestep point is taken only when the body fits all the way there (every 2 m of the 6 m step).
+- A place to swing from (an attack slot) is one the whole body fits on. One whose centre is open but whose body would touch a wall is moved by `slotGround` to the nearest ground the body fits on, and kept as a front-rank place only while it is still within weapon reach; so sieges at Gates and Keeps keep their front rank and nobody is sent to stand in a wall.
+- A boxed-in engaged soldier tries its side steps as soon as it is half a metre out of reach (it was 2.5 m): with bodies kept off walls a second rank could otherwise stand pinned behind the first.
+- The hero joined to a Regiment (#143) moves through the same code as the soldiers; soldiers give way to it in hard separation, whose pushes are `moveUnit` steps.
+- A Rally Point (#152) is refused where the widest troop's body does not fit (`bodyFits`), not only where the centre is blocked.
+- Any branch that moves units adds no direct write of `x` or `z`: the guard test in `tests/solid-ground.test.ts` fails on one.

@@ -1,6 +1,6 @@
 import type { Balance } from '../balance';
 import { isTroopDefinition, isRangedTroopDefinition, hasUnitFlag, statsFor } from '../units';
-import { copyPoint, projectWalkable, slotGround, type Point, type Regiment, type Unit, type World } from '../core';
+import { clearRoute, copyPoint, projectWalkable, slotGround, type Point, type Regiment, type Unit, type World } from '../core';
 import type { Formation } from './formation-definitions';
 
 interface EscortFootprint { width: number; depth: number; center: number }
@@ -75,9 +75,57 @@ export function regimentTroops(w: World, r: Regiment) {
     .sort(bySlot);
 }
 
-/** Separate weapon roles into complete ranks, even when the melee row is small. */
+/**
+ * The hero joined to this Regiment (#143), alive and on the ground. A Regiment holds a hero only while the hero is joined;
+ * the hero's own `regiment` then names it and it is not detached (`tactical` false).
+ */
+export function ledHero(w: World, r: Regiment): Unit | undefined {
+  if (r.hero === undefined) return undefined;
+  const hero = w.units.find(u => u.id === r.hero);
+  return hero && hero.hp > 0 && hero.team === r.team && hero.garrison === undefined ? hero : undefined;
+}
+/** The Regiment a hero is joined to (#143), if any. */
+export function heroRegiment(w: World, hero: Unit): Regiment | undefined {
+  return w.regiments.find(r => r.team === hero.team && r.hero === hero.id);
+}
+/** Everyone who stands in the Regiment's formation: its soldiers in slot order, then the joined hero if there is one. */
+export function formationMembers(w: World, r: Regiment): Unit[] {
+  const troops = regimentTroops(w, r), hero = ledHero(w, r);
+  return hero ? [...troops, hero] : troops;
+}
+/** The hero takes a place in the Regiment's formation (#143), leaving any other it was in. Its order is set by the Regiment. */
+export function joinRegiment(w: World, hero: Unit, r: Regiment) {
+  const current = heroRegiment(w, hero);
+  if (current === r) return;
+  if (current) current.hero = undefined;
+  r.hero = hero.id;
+  hero.regiment = r.index; hero.tactical = false;
+  hero.autoTarget = undefined; hero.autoTargetAnchor = undefined; hero.reacquireAfter = undefined; hero.navigationStuck = undefined; hero.marchProgress = undefined; clearRoute(hero);
+}
+/**
+ * The hero leaves its formation (#143). Ordered alone it is given its own order next; when the Regiment lets it go (destroyed,
+ * Retreat, escorting the hero) it stops where it stands and fights anything that comes near, as after a Stop.
+ */
+export function leaveRegiment(w: World, hero: Unit, stop = false) {
+  const r = heroRegiment(w, hero);
+  if (!r) return;
+  r.hero = undefined;
+  hero.tactical = true; hero.marchProgress = undefined; hero.navigationStuck = undefined; clearRoute(hero);
+  if (stop) { hero.order = 'advance'; hero.goal = { x: hero.x, z: hero.z }; hero.target = undefined; }
+}
+
+/**
+ * Separate weapon roles into complete ranks, even when the melee row is small. A hero in the list (#143) takes the place
+ * nearest the middle of the front rank (the tip of a wedge, the head of a column) and the soldiers fill the rest in slot order.
+ */
 export function troopFormationSlots(formation: Formation, troops: readonly Unit[], facing: number, balance: Balance, orderedWidth?: number): Map<number, Point> {
-  const ordered = [...troops].sort(bySlot);
+  const leader = troops.find(u => hasUnitFlag(u.kind, 'hero'));
+  const ordered = troops.filter(u => u !== leader).sort(bySlot);
+  if (leader) {
+    const melee = ordered.filter(u => !isRangedTroopDefinition(u.kind)).length + 1;
+    const front = formation === 'wedge' ? 1 : Math.min(melee, formationFiles(formation, ordered.length + 1, balance, orderedWidth));
+    ordered.splice(Math.floor((front - 1) / 2), 0, leader);
+  }
   const meleeCount = ordered.filter(u => !isRangedTroopDefinition(u.kind)).length;
   if (!meleeCount || meleeCount === ordered.length) return new Map(ordered.map((u, i) => [u.id, formationSlot(formation, i, ordered.length, facing, balance, orderedWidth)]));
   const slots = new Map<number, Point>(), spacing = balance.formations[formation].spacing;
@@ -137,6 +185,12 @@ export function updateRegimentGoals(w: World, r: Regiment, options: { reform?: b
   assignSlotIndices(regimentTroops(w, r));
   const troops = regimentTroops(w, r);
   if (troops.length) r.anchor = centroid(troops);
+  // The joined hero (#143) leaves when it has fallen, when the Regiment has no soldiers left, or when the Regiment escorts the hero or retreats.
+  let led = ledHero(w, r);
+  if (r.hero !== undefined && (!led || !troops.length || r.movement === 'follow' || r.movement === 'retreat')) {
+    if (led) leaveRegiment(w, led, true); else r.hero = undefined;
+    led = undefined;
+  }
   const hero = w.units.find(u => u.team === r.team && hasUnitFlag(u.kind, 'hero') && u.hp > 0);
   if (r.movement === 'follow' && hero) {
     const escorts = w.regiments.filter(group => group.team === r.team && group.movement === 'follow' && regimentTroops(w, group).length);
@@ -148,8 +202,9 @@ export function updateRegimentGoals(w: World, r: Regiment, options: { reform?: b
   const target = w.units.find(u => u.id === r.target && u.hp > 0 && u.team !== r.team);
   if (r.movement === 'attack' && target) r.goal = projectWalkable(target, w.map, w.structures, w.units, target);
   if (!target) r.target = undefined;
-  const slots = cachedRegimentSlots(r, troops, w.balance);
-  troops.forEach(u => {
+  const members = led ? [...troops, led] : troops;
+  const slots = cachedRegimentSlots(r, members, w.balance);
+  members.forEach(u => {
     // Hold stops each soldier where it stands. Only a new recruit or an explicit
     // formation change needs a slot in an already stationary regiment.
     if (u.movementGroup === undefined && (r.movement !== 'hold' || options.reform || u === options.newMember)) {

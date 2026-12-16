@@ -80,7 +80,7 @@ const grids = new WeakMap<MapDefinition, GridCache>();
 const livePlacementCache = new WeakMap<readonly Structure[], PlacementData>();
 const staticPlacementCache = new WeakMap<MapDefinition, { sites: { territory: number; index: number; structure: string; x: number; z: number }[]; data: PlacementData }>();
 const geometryKeys = new WeakMap<MapDefinition, { key: string; snapshot: MapGeometrySnapshot; terrainKey: string }>();
-const activeNavigation = new WeakMap<readonly Structure[], { map: MapDefinition; units: readonly Unit[]; grid: NavGrid }>();
+const activeNavigation = new WeakMap<readonly Structure[], { map: MapDefinition; units: readonly Unit[]; grid: NavGrid; geometryKey: string }>();
 const gridBuildCounts = new WeakMap<MapDefinition, number>();
 const geometryLayers: GeometryLayer[] = [];
 const walkabilityLayers: WalkabilityLayer[] = [];
@@ -447,8 +447,7 @@ function walkabilityLayerFor(geometryKey: string, geometry: GeometryLayer, place
   keepRecentLayer(walkabilityLayers, layer);
   return layer;
 }
-function gridFor(map: MapDefinition, placementData: PlacementData): NavGrid {
-  const geometryKey = mapGeometryKey(map);
+function gridFor(map: MapDefinition, placementData: PlacementData, geometryKey = mapGeometryKey(map)): NavGrid {
   const cached = grids.get(map);
   if (cached?.geometryKey === geometryKey && cached.placementKey === placementData.key) return cached.grid;
 
@@ -468,7 +467,18 @@ function runtimeGridUnprepared(map: MapDefinition, structures: readonly Structur
   return gridFor(map, livePlacementData(structures, units));
 }
 export function beginNavigationTick(map: MapDefinition, structures: readonly Structure[], units: readonly Unit[]) {
-  activeNavigation.set(structures, { map, units, grid: runtimeGridUnprepared(map, structures, units) });
+  const geometryKey = mapGeometryKey(map);
+  activeNavigation.set(structures, { map, units, geometryKey, grid: gridFor(map, livePlacementData(structures, units), geometryKey) });
+}
+/**
+ * Takes the tick's grid again after something may have moved a footprint (a Structure built, a Keep fallen) without the Map's
+ * ground changing: only the placements are checked again, not the Map geometry (the costly part with a level's obstacles).
+ */
+export function refreshNavigationTick(map: MapDefinition, structures: readonly Structure[], units: readonly Unit[]) {
+  const active = activeNavigation.get(structures);
+  if (!active || active.map !== map) { beginNavigationTick(map, structures, units); return; }
+  active.units = units;
+  active.grid = gridFor(map, livePlacementData(structures, units), active.geometryKey);
 }
 export function endNavigationTick(structures: readonly Structure[]) { activeNavigation.delete(structures); }
 function runtimeGrid(map: MapDefinition, structures: readonly Structure[], units: readonly Unit[]) {

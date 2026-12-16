@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { Worker } from 'node:worker_threads';
-import { bodyFits, bodyOverlapsBlockedGround, createWorld, moveUnit, placeUnit, segmentCrossesBlockedGround, settleUnit, slotGround, spawn, step, type Point, type World } from '../src/game/core';
+import { bodyFits, bodyOverlapsBlockedGround, createWorld, moveUnit, placeUnit, rallyPointRefusal, segmentCrossesBlockedGround, settleUnit, slotGround, spawn, step, type Point, type World } from '../src/game/core';
 import { separateUnits } from '../src/game/combat';
 import { gateSide, gatePosition } from '../src/game/structures';
 import { gateWallStrips, GATE_WALL_THICKNESS, MAPS, type Obstacle } from '../src/game/maps';
@@ -104,6 +104,12 @@ test('placement is the only way a body ends in rock: a walked step is never long
   for (let i = 0; i < 80; i++) { const before = { x: u.x, z: u.z }; moveUnit(w, u, { x: 6, z: 0.2 }); assert.ok(!segmentCrossesBlockedGround(w, before, u) && !overlaps(w, u)); }
 });
 
+test('a Rally Point (#152) is refused where a troop body would touch a wall, though its centre is open ground', () => {
+  const w = quiet([wall(0, 0.3)]), keep = w.units.find(u => u.kind === 'base' && u.team === 0)!;
+  assert.equal(rallyPointRefusal(w, 0, keep.id, { x: -0.5, z: 0 })?.reason, 'unreachable');
+  assert.equal(rallyPointRefusal(w, 0, keep.id, { x: -6, z: 0 }), null);
+});
+
 test('no code outside placement.ts writes a unit position (navigation only moves the stand-in it plans on)', () => {
   const offenders: string[] = [];
   const visit = (dir: string) => { for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -118,7 +124,7 @@ test('no code outside placement.ts writes a unit position (navigation only moves
 });
 
 // The soak. By default (`pnpm test`) one seeded match of 4 minutes: the first fights on the default Map start near 3 minutes, and on
-// the movement code before #142 (pc-edition at a769a5e) this match counted 167 unit-ticks with a body on blocked ground by 4 minutes
+// the movement code before #142 (pc-edition at a769a5e and at b0025fd) this match counted 167 unit-ticks with a body on blocked ground by 4 minutes
 // (8 by 3 minutes, 221 by 5). CW_LONG_SOAK=1 (`pnpm test:soak`) runs the full check instead: three seeded matches of 20 minutes each.
 const LONG = process.env.CW_LONG_SOAK === '1';
 const SEEDS: SolidSeed[] = LONG ? [{ alliance: [0, 1, 2, 3], difficulty: 'normal' }, { alliance: [0, 0, 1, 1], difficulty: 'hard' }, { alliance: [0, 1, 1, 0], difficulty: 'normal' }] : [{ alliance: [0, 0, 1, 1], difficulty: 'hard' }];

@@ -15,9 +15,25 @@ export function regimentMembers(w: World, team: number, index: number): Unit[] {
 }
 
 /**
+ * The Regiment a hero ordered together with `indices` joins (#143): the one with the most living soldiers; a tie goes to the
+ * one whose soldiers' middle is nearest the hero, then to the lower number. None when no Regiment there has a soldier.
+ */
+export function heroJoinIndex(w: World, team: number, hero: Point, indices: Iterable<number>): number | undefined {
+  let best: number | undefined, size = 0, gap = Infinity;
+  for (const index of [...new Set(indices)].sort((a, b) => a - b)) {
+    const members = regimentMembers(w, team, index);
+    if (!members.length) continue;
+    const middle = mean(members), d = Math.hypot(middle.x - hero.x, middle.z - hero.z);
+    if (members.length > size || members.length === size && d < gap) { best = index; size = members.length; gap = d; }
+  }
+  return best;
+}
+
+/**
  * Split a selection into whole regiments and loose individuals.
  * A regiment counts as whole when it was selected by number (or double-click),
- * or when every one of its living soldiers is selected.
+ * or when every one of its living soldiers is selected. A selected hero goes with the whole regiment it would join
+ * (`heroJoinIndex`, #143), so the order that reaches the server holds both; with no whole regiment it is loose.
  */
 export function orderGroups(w: World, team: number, ids: ReadonlySet<number>, regiments: Iterable<number> = []): OrderGroup[] {
   const selected = w.units.filter(u => ids.has(u.id) && u.team === team && u.hp > 0 && isArmyUnit(u.kind));
@@ -25,13 +41,15 @@ export function orderGroups(w: World, team: number, ids: ReadonlySet<number>, re
   for (const index of new Set(selected.filter(u => isTroopDefinition(u.kind) && u.garrison === undefined).map(u => u.regiment))) {
     if (regimentMembers(w, team, index).every(u => ids.has(u.id))) whole.add(index);
   }
+  const hero = selected.find(u => hasUnitFlag(u.kind, 'hero'));
+  const leads = hero ? heroJoinIndex(w, team, hero, whole) : undefined;
   const groups: OrderGroup[] = [];
   for (const index of [...whole].sort((a, b) => a - b)) {
     const members = regimentMembers(w, team, index), r = w.regiments.find(r => r.team === team && r.index === index);
     if (!members.length && !r) continue;
-    groups.push({ regiment: index, ids: members.map(u => u.id), center: members.length ? mean(members) : { ...r!.anchor } });
+    groups.push({ regiment: index, ids: [...members.map(u => u.id), ...index === leads ? [hero!.id] : []], center: members.length ? mean(members) : { ...r!.anchor } });
   }
-  const loose = selected.filter(u => hasUnitFlag(u.kind, 'hero') || u.garrison !== undefined || !whole.has(u.regiment));
+  const loose = selected.filter(u => hasUnitFlag(u.kind, 'hero') ? leads === undefined : u.garrison !== undefined || !whole.has(u.regiment));
   if (loose.length) groups.push({ ids: loose.map(u => u.id), center: mean(loose) });
   return groups;
 }

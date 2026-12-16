@@ -1,6 +1,6 @@
 import type { Balance, Cost, TerritoryRuleProfile } from '../balance';
 import { trainableTroopKinds, isTroopDefinition, refreshStats, unitDefinition, type TroopKind } from '../units';
-import { notify, spawn, type Player, type Structure, type Territory, type World } from '../core';
+import { command, notify, rallyPointFor, spawn, type Player, type Point, type Structure, type Territory, type World } from '../core';
 import { playerStructureRoleLevel, structureName, STRUCTURES, type StructureId } from '../structures';
 
 export const afford = (p: Player, c: Cost) => p.gold >= c.gold && p.wood >= c.wood && p.ore >= c.ore;
@@ -179,6 +179,7 @@ function advanceStructureProduction(w: World, territory: Territory, sites: Struc
   const sharedWaveDue = usesPlayerTimer && activeSites.length > 0 && production.timer <= 0;
   const total = { count: 0, spawned: 0, skipped: 0, shortages: new Set<string>() };
   let sharedWaveCount = 0;
+  const rallies = new Map<string, { point: Point; ids: Set<number> }>();
   for (const site of activeSites) {
     const due = usesPlayerTimer ? sharedWaveDue : (site.spawnTimer = (site.spawnTimer ?? w.balance.rules.spawnInterval) - dt) <= 0;
     if (!due) continue;
@@ -186,13 +187,20 @@ function advanceStructureProduction(w: World, territory: Territory, sites: Struc
     const mapSite = w.map.territories[territory.site].structures[site.siteIndex];
     const positions = profile.productionPositions === 'site' ? mapSite.barracksSpawns ?? [mapSite] : w.map.territories[territory.site].productionSpawns;
     const regiment = profile.productionRegiment === 'territory' ? territory.regiment : production.regiment;
-    const wave = raiseWave(w, p, positions, regiment, profile.rosterIndexStride);
+    const firstId = w.nextId, wave = raiseWave(w, p, positions, regiment, profile.rosterIndexStride), rally = rallyPointFor(w, site);
+    if (rally && wave.spawned) {
+      const entry = rallies.get(`${rally.x},${rally.z}`) ?? { point: rally, ids: new Set<number>() };
+      for (const u of w.units) if (u.id >= firstId && u.team === owner && isTroopDefinition(u.kind)) entry.ids.add(u.id);
+      rallies.set(`${rally.x},${rally.z}`, entry);
+    }
     if (usesPlayerTimer) {
       sharedWaveCount = wave.count; total.spawned += wave.spawned; total.skipped += wave.skipped;
       for (const shortage of wave.shortages) total.shortages.add(shortage);
     } else if (profile.productionStatus === 'perStructure') updateProductionStatus(w, p, wave);
   }
   if (sharedWaveDue) production.timer += production.interval;
+  // A Rally Point (#152) sends the new wave there with an ordinary move order, as if the player had clicked the ground.
+  for (const { point, ids } of rallies.values()) command(w, ids, 'move', point, undefined, [], owner);
   if (profile.productionStatus === 'aggregate' && sharedWaveDue) updateProductionStatus(w, p, { ...total, count: sharedWaveCount });
 }
 function stepStructureSites(w: World, territory: Territory, dt: number) {
