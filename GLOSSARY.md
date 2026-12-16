@@ -44,6 +44,10 @@ _Avoid_: Level, arena
 A solid object of the level (a rock, a tree, a hand-placed prop) that blocks troops. The level build lists them in a Map's obstacles file, as circles and boxes in metres; they block ground exactly like the Map's own blocked shapes, and a file that would block a spawn, a Gate, a Structure Site or the Keep, or cut a spawn off, is refused.
 _Avoid_: Prop, collider, blocker
 
+**Solid ground**:
+Everything a troop's body cannot overlap or pass through: walls, towers, gate walls, a closed Gate, cliffs, deep water, obstacles and the edge of the playable ground. It is a hard rule on every change of a unit's position, tested against the whole body (its collision radius), not only its centre.
+_Avoid_: Collision, steering
+
 **Terrain**:
 The shape of a map's ground: hills, rivers, fords and cliffs. Cliffs and deep water block movement, and fords and bridges are the crossings; terrain has no other effect on play.
 _Avoid_: Landscape, heightmap (in general speech)

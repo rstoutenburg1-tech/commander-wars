@@ -3,19 +3,25 @@ import { cloneDefinition } from './definition-data';
 import { unitDefinition, hasUnitFlag, isTroopDefinition, refreshStats, statsFor, trainableTroopKinds, type Kind } from '../units';
 import { type SkillId } from '../abilities';
 import { cloneMap, MAPS, mapGate, mapWithObstacles, obstacleActive, obstaclePolygon, type ObstacleFile } from '../maps';
-import { projectWalkable, walkable } from './navigation';
+import { bodyFits } from './navigation';
+import { hasBody, placeUnit } from './placement';
 import type { World, Unit, Point } from './types';
 import { createStructures, gatePosition } from '../structures';
 import { updateRegimentGoals } from '../combat';
 import { defaultSettings, validateSettings, type MatchSettings } from './match';
+/** Units whose spawn point was blocked and who were placed elsewhere; `createWorld` resets their goals once every spawn is done (later recruits re-deal the regiment's slots). */
+const displacedAtSpawn = new WeakSet<Unit>();
 export function spawn(w: World, team: number, kind: Kind, pos: Point, regiment = 0): Unit {
   const s = statsFor(w, kind);
     const unit: Unit = { ...pos, id: w.nextId++, team, kind, hp: s.hp, maxHp: s.hp, damage: s.damage, meleeDamage: s.damage,
     speed: s.speed, range: s.range, cooldown: s.cooldown, attackTimer: 0,
     order: 'hold', goal: { ...pos }, facing: 0, regiment, travel: 0, tactical: false };
-  w.units.push(unit); refreshStats(w, team);
+  w.units.push(unit);
+  refreshStats(w, team);
   const r = isTroopDefinition(kind) && w.regiments.find(r => r.team === team && r.index === regiment);
   if (r) updateRegimentGoals(w, r, { newMember: unit });
+  // A body never starts inside something solid: a spawn point that is blocked (an obstacle, a wall) moves to the nearest open ground, and the unit stays there (#142).
+  if (hasBody(unit) && !hasUnitFlag(kind, 'boss')) { placeUnit(w, unit, pos); if (unit.x !== pos.x || unit.z !== pos.z) { unit.goal = { x: unit.x, z: unit.z }; displacedAtSpawn.add(unit); } }
   return unit;
 }
 /**
@@ -61,7 +67,7 @@ export function createWorld(settings?: MatchSettings, options: { obstacles?: Obs
       entries: options.obstacles.obstacles.map(o => ({ polygon: obstaclePolygon(o), territory: o.territory, minTier: o.minTier })),
       tiers: map.territories.map(() => 1), active: options.obstacles.obstacles.map(o => obstacleActive(o, () => 1)),
     };
-    pushOutOfObstacles(w);
+    pushOutOfObstacles(w, false);
   }
   return w;
 }
@@ -92,13 +98,17 @@ export function syncObstacles(w: World) {
   const gained = active.some((on, i) => on && !rules.active[i]);
   rules.active = active;
   w.map.obstacles = [...rules.base, ...rules.entries.filter((_, i) => active[i]).map(entry => entry.polygon)];
-  if (gained) pushOutOfObstacles(w);
+  if (gained) pushOutOfObstacles(w, true);
 }
-/** A unit found on blocked ground at load goes to the nearest free ground it can walk to. Buildings (a Keep, a Gate) keep their place: the check refuses obstacles that touch them. */
-function pushOutOfObstacles(w: World) {
+/**
+ * A unit whose body is on blocked ground goes to the nearest free ground it can walk to (at load: placed; when an obstacle turns solid mid-match: its goal is
+ * reset and `settleUnit` glides it out a step a tick, so nothing jumps). Buildings (a Keep, a Gate) keep their place: the check refuses obstacles that touch them.
+ */
+function pushOutOfObstacles(w: World, glide: boolean) {
   for (const unit of w.units) {
-    if (unit.hp <= 0 || unitDefinition(unit.kind).footprint || walkable(unit, w.map, w.structures, w.units)) continue;
-    Object.assign(unit, projectWalkable(unit, w.map, w.structures, w.units));
+    if (!hasBody(unit)) continue;
+    if (bodyFits(unit, statsFor(w, unit.kind).radius, w.map, w.structures, w.units)) { if (!glide && displacedAtSpawn.has(unit)) unit.goal = { x: unit.x, z: unit.z }; continue; }
+    if (!glide) placeUnit(w, unit, unit);
     unit.goal = { x: unit.x, z: unit.z };
   }
 }

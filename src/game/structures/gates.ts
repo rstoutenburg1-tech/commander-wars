@@ -1,5 +1,5 @@
 import { gateOpeningHalf, mapGate, mapLane, type MapDefinition } from '../maps';
-import { allied, distance, localPlayer, moveOnMap, moveOnMapSteered, projectWalkable, walkable, notify, spawn, type Gate, type GateMode, type Point, type Unit, type World } from '../core';
+import { allied, distance, localPlayer, moveOnMap, moveOnMapSteered, moveUnit, placeUnit, walkable, notify, spawn, type Gate, type GateMode, type Point, type Unit, type World } from '../core';
 import { afford, pay } from '../economy';
 import { hasUnitFlag, isTroopDefinition } from '../units';
 export const gatePosition = (site: number, map: MapDefinition): Point => { const gate = mapGate(map, site); return { x: gate.x, z: gate.z }; };
@@ -35,12 +35,17 @@ function closedGateAcross(w: World, a: Point, b: Point, ignore: number | number[
 export const blockingGate = (w: World, a: Point, b: Point, ignore?: number | number[]) => closedGateAcross(w, a, b, ignore, openingReach);
 /** A closed, living gate between a and b for sight, targeting and fire: the whole gate line, wall included. */
 export const gateInTheWay = (w: World, a: Point, b: Point, ignore?: number | number[]) => closedGateAcross(w, a, b, ignore, lineReach);
-export function moveWithGates(w: World, a: Point, destination: Point, amount: number, steering?: Point) {
-  const before = { ...a };
-  if (steering) moveOnMapSteered(a, destination, amount, w.map, w.structures, w.units, steering, w.balance.tuning.steering.lateralGain);
-  else moveOnMap(a, destination, amount, w.map, w.structures, w.units);
-  if (!blockingGate(w, before, a)) return;
-  a.x = before.x; a.z = before.z;
+/**
+ * One walking step of `amount` towards `destination`: the route is planned on a stand-in so navigation never writes the unit's position, then the step goes through
+ * `moveUnit`, which stops it at walls and closed Gates. A step the closed Gate stops slides sideways along it, as before.
+ */
+export function moveWithGates(w: World, a: Point & Partial<Unit>, destination: Point, amount: number, steering?: Point, structureRoom?: number) {
+  const before = { x: a.x, z: a.z }, probe = { ...a };
+  if (steering) moveOnMapSteered(probe, destination, amount, w.map, w.structures, w.units, steering, w.balance.tuning.steering.lateralGain);
+  else moveOnMap(probe, destination, amount, w.map, w.structures, w.units);
+  if ('navigationRoute' in a || 'id' in a) a.navigationRoute = probe.navigationRoute;
+  const end = { x: probe.x, z: probe.z }, options = { structureRoom };
+  if (!blockingGate(w, before, end)) { moveUnit(w, a, end, options); return; }
   const dx = destination.x - before.x, dz = destination.z - before.z, length = Math.hypot(dx, dz);
   if (length < 1e-6 || amount <= 0) return;
   const forward = 1 - w.balance.tuning.steering.gateSlideFraction;
@@ -55,7 +60,7 @@ export function moveWithGates(w: World, a: Point, destination: Point, amount: nu
     const remaining = distance(candidate, destination);
     if (remaining < bestDistance) { best = candidate; bestDistance = remaining; }
   }
-  if (best) { a.x = best.x; a.z = best.z; }
+  if (best) moveUnit(w, a, best, options);
 }
 /**
  * Lock, Hold open and Auto (#130): the owner picks how the gate behaves. Free, owner only, and the gate must be standing.
@@ -108,7 +113,7 @@ export function leaveTower(w: World, u: Unit) {
   if (u.garrison === undefined) return;
   const g = w.gates.find(g => g.id === u.garrison);
   if (g) g.garrison = g.garrison.filter(id => id !== u.id);
-  if (g && u.hp > 0) { const center = gatePosition(g.site, w.map), facing = mapGate(w.map, g.site).facingDegrees * Math.PI / 180; Object.assign(u, projectWalkable({ x: center.x + Math.sin(facing) * 3, z: center.z + Math.cos(facing) * 3 }, w.map, w.structures, w.units, u)); }
+  if (g && u.hp > 0) { const center = gatePosition(g.site, w.map), facing = mapGate(w.map, g.site).facingDegrees * Math.PI / 180; placeUnit(w, u, { x: center.x + Math.sin(facing) * 3, z: center.z + Math.cos(facing) * 3 }); }
   u.garrison = undefined; u.order = 'hold'; u.goal = { x: u.x, z: u.z }; u.target = undefined; u.autoTarget = undefined; u.autoTargetAnchor = undefined; u.reacquireAfter = undefined; u.tactical = true;
 }
 export function garrisonUnit(w: World, site: number, id: number, team = localPlayer(w)) {
@@ -119,7 +124,7 @@ export function garrisonUnit(w: World, site: number, id: number, team = localPla
 }
 function positionGarrison(w: World, g: Gate, u: Unit) {
   const center = gatePosition(g.site, w.map), angle = mapGate(w.map, g.site).facingDegrees * Math.PI / 180, offset = (g.garrison.indexOf(u.id) - 1) * 2.2;
-  Object.assign(u, projectWalkable({ x: center.x + Math.cos(angle) * offset, z: center.z - Math.sin(angle) * offset }, w.map, w.structures, w.units, u)); u.goal = { x: u.x, z: u.z };
+  placeUnit(w, u, { x: center.x + Math.cos(angle) * offset, z: center.z - Math.sin(angle) * offset }); u.goal = { x: u.x, z: u.z };
 }
 export function stepGates(w: World, dt: number) {
   for (const g of w.gates) {

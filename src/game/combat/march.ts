@@ -1,4 +1,4 @@
-import { distance, projectWalkable, walkable, type Point, type Unit, type World } from '../core';
+import { distance, slotGround, walkable, type Point, type Unit, type World } from '../core';
 import { statsFor } from '../units';
 import type { Formation } from './formation-definitions';
 import { CorridorProfile, CORRIDOR_EDGE_MARGIN, corridorPitch } from './corridor';
@@ -180,7 +180,7 @@ export function marchTroops(w: World, input: MarchInput): MarchResult {
     const shift = lower <= upper ? Math.max(lower, Math.min(upper, 0)) : (clearance.left - clearance.right) / 2;
     // Side axis of the formation (to the right of travel) and the route's own normal point opposite ways.
     const target = { x: ahead.point.x + ahead.tangent.z * slot.x + ahead.normal.x * shift, z: ahead.point.z - ahead.tangent.x * slot.x + ahead.normal.z * shift };
-    const placed = walkable(target, w.map, w.structures, w.units) ? target : projectWalkable(target, w.map, w.structures, w.units, troop);
+    const placed = slotGround(w, target, troop);
     const goal = clearOfCorners(w, placed, ahead.normal, state.columns < input.naturalFiles ? room : cornerRoom);
     goals.set(troop.id, goal);
     caps.set(troop.id, distance(troop, goal) > STRAGGLER_DISTANCE || lags.get(troop.id)! > LAG_TOLERANCE ? Infinity : pace);

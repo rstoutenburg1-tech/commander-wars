@@ -15,3 +15,5 @@ export * from './command-card';
 export * from './map-export';
 export * from './command-actions';
 export * from './hud';
+export * from './solid-ground';
+export * from './placement';

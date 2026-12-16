@@ -29,7 +29,7 @@ Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/ag
 - `combat/`: damage, targeting, formations, regiment movement and priority data; attack slots and hard separation (`slots.ts`, `separation.ts`, ADR 0005) and formation marches that follow the corridor (`corridor.ts`, `march.ts`).
 - `economy/`: income, recruitment, upgrades and support operations.
 - `ai/`: AI decisions and tactics.
-- `core/`: World, Match, actions, commands, objectives, command-card, teams, definition-data, simulation, shared types, math, selection and navigation.
+- `core/`: World, Match, actions, commands, objectives, command-card, teams, definition-data, simulation, shared types, math, selection and navigation. `placement.ts` holds the only functions that write a unit's ground position (`moveUnit`, `placeUnit`, `settleUnit`, ADR 0007): never assign a unit's `x` or `z` anywhere else.
 
 Keep `src/view`, `src/ui` and `src/network` in place. They consume game data through feature indexes. `server/` also consumes game features through their indexes. View/UI presentation uses unit definitions and role flags; do not add branches keyed to unit IDs.
 

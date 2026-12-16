@@ -1,6 +1,6 @@
 import type { Balance } from '../balance';
 import { isTroopDefinition, isRangedTroopDefinition, hasUnitFlag, statsFor } from '../units';
-import { copyPoint, projectWalkable, type Point, type Regiment, type Unit, type World } from '../core';
+import { copyPoint, projectWalkable, slotGround, type Point, type Regiment, type Unit, type World } from '../core';
 import type { Formation } from './formation-definitions';
 
 interface EscortFootprint { width: number; depth: number; center: number }
@@ -154,7 +154,7 @@ export function updateRegimentGoals(w: World, r: Regiment, options: { reform?: b
     // formation change needs a slot in an already stationary regiment.
     if (u.movementGroup === undefined && (r.movement !== 'hold' || options.reform || u === options.newMember)) {
       const offset = slots.get(u.id)!;
-      u.goal = r.march?.reformSlots?.[u.id] ?? projectWalkable({ x: r.goal.x + offset.x, z: r.goal.z + offset.z }, w.map, w.structures, w.units, u);
+      u.goal = r.march?.reformSlots?.[u.id] ?? slotGround(w, { x: r.goal.x + offset.x, z: r.goal.z + offset.z }, u);
     }
     u.order = r.movement;
     u.target = r.target;

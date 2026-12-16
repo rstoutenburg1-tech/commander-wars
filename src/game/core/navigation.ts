@@ -47,6 +47,8 @@ interface NavGrid {
   rows: number;
   walkable: Uint8Array;
   geometryEdge: Uint8Array;
+  /** Cells that may hold blocked ground (a blocked, Terrain-edge or polygon-edge cell), whether or not the search uses them. */
+  hazard: Uint8Array;
   footprintCells: Uint8Array;
   component: Int32Array;
   mainComponent: number;
@@ -72,7 +74,7 @@ interface PlacementData {
   units?: readonly Unit[];
 }
 interface GridCache { geometryKey: string; placementKey: number; grid: NavGrid }
-interface GeometryLayer { key: string; min: number; columns: number; rows: number; walkable: Uint8Array; geometryEdge: Uint8Array }
+interface GeometryLayer { key: string; min: number; columns: number; rows: number; walkable: Uint8Array; geometryEdge: Uint8Array; hazard: Uint8Array }
 interface WalkabilityLayer { key: string; walkable: Uint8Array; footprintCells: Uint8Array; component: Int32Array; mainComponent: number; placements: readonly Placement[] }
 const grids = new WeakMap<MapDefinition, GridCache>();
 const livePlacementCache = new WeakMap<readonly Structure[], PlacementData>();
@@ -194,20 +196,37 @@ function rectangleClearance(p: Point, center: Point, half: number) {
   const dx = Math.abs(p.x - center.x), dz = Math.abs(p.z - center.z);
   return dx <= half && dz <= half ? Math.min(half - dx, half - dz) : -Infinity;
 }
-function geometryNeedsExactPointCheck(p: Point, map: MapDefinition) {
+function geometryNeedsExactPointCheck(p: Point, map: MapDefinition, reach = CELL_GEOMETRY_RADIUS) {
   // Terrain blocking is rasterised on its own grid: cells that straddle a blocking change take the exact point check.
   if (map.terrain && terrainCellEdge(p, map)) return true;
   let playableClearance = rectangleClearance(p, map.arena, map.arena.half);
   for (const { base } of map.territories) playableClearance = Math.max(playableClearance, rectangleClearance(p, base, base.half));
   for (const lane of map.lanes) playableClearance = Math.max(playableClearance, lane.width / 2 - distance(p, projectSegment(p, lane.from, lane.to)));
-  if (playableClearance <= CELL_GEOMETRY_RADIUS) return true;
+  if (playableClearance <= reach) return true;
   for (const polygon of map.ravines) for (let i = 0; i < polygon.length; i++) {
-    if (distance(p, projectSegment(p, polygon[i], polygon[(i + 1) % polygon.length])) <= CELL_GEOMETRY_RADIUS) return true;
+    if (distance(p, projectSegment(p, polygon[i], polygon[(i + 1) % polygon.length])) <= reach) return true;
   }
-  return someBlockerInBox(map, p.x - CELL_GEOMETRY_RADIUS, p.x + CELL_GEOMETRY_RADIUS, p.z - CELL_GEOMETRY_RADIUS, p.z + CELL_GEOMETRY_RADIUS, polygon => {
-    for (let i = 0; i < polygon.length; i++) if (distance(p, projectSegment(p, polygon[i], polygon[(i + 1) % polygon.length])) <= CELL_GEOMETRY_RADIUS) return true;
+  return someBlockerInBox(map, p.x - reach, p.x + reach, p.z - reach, p.z + reach, polygon => {
+    for (let i = 0; i < polygon.length; i++) if (distance(p, projectSegment(p, polygon[i], polygon[(i + 1) % polygon.length])) <= reach) return true;
     return false;
   });
+}
+/** Routes keep this far (centre to edge) from blocking shapes on the ground: a footman (0.5 m) clears them with room to spare and the hero (1 m) is held off by the sweep. Exact queries need no such margin. */
+const PLAN_CLEARANCE = 0.75;
+function nearEdge(p: Point, polygon: readonly Point[], reach: number) {
+  if (insidePolygon(p, polygon)) return true;
+  for (let i = 0; i < polygon.length; i++) if (distance(p, projectSegment(p, polygon[i], polygon[(i + 1) % polygon.length])) < reach) return true;
+  return false;
+}
+const RING_DX = Array.from({ length: 8 }, (_, i) => Math.cos(i * Math.PI / 4)), RING_DZ = Array.from({ length: 8 }, (_, i) => Math.sin(i * Math.PI / 4));
+/** Exact test that a body of `radius` centred on p stands wholly on walkable Map ground: no blocking shape, ravine, Terrain or edge of the playable ground within the radius. Structures are not counted. */
+function geometryFits(p: Point, map: MapDefinition, radius: number) {
+  if (!walkableGeometry(p, map)) return false;
+  if (map.terrain && terrainBlocksWithin(map, p.x, p.z, radius)) return false;
+  for (const area of map.ravines) if (nearEdge(p, area, radius)) return false;
+  if (someBlockerInBox(map, p.x - radius, p.x + radius, p.z - radius, p.z + radius, area => nearEdge(p, area, radius))) return false;
+  for (let i = 0; i < 8; i++) if (!walkableGeometry({ x: p.x + RING_DX[i] * radius, z: p.z + RING_DZ[i] * radius }, map)) return false;
+  return true;
 }
 const sameSignature = (left: PlacementSignature | undefined, id: string, x: number, z: number, halfWidth: number, halfDepth: number) =>
   !!left && left.id === id && left.x === x && left.z === z && left.halfWidth === halfWidth && left.halfDepth === halfDepth;
@@ -383,17 +402,19 @@ function geometryLayerFor(map: MapDefinition, key: string) {
   const cached = getRecentLayer(geometryLayers, key);
   if (cached) return cached;
   const min = -map.size.half, columns = Math.ceil(map.size.half * 2 / CELL_SIZE), rows = columns;
-  const walkable = new Uint8Array(columns * rows), geometryEdge = new Uint8Array(columns * rows);
+  const walkable = new Uint8Array(columns * rows), geometryEdge = new Uint8Array(columns * rows), hazard = new Uint8Array(columns * rows);
   for (let z = 0; z < rows; z++) for (let x = 0; x < columns; x++) {
     const point = { x: min + (x + 0.5) * CELL_SIZE, z: min + (z + 0.5) * CELL_SIZE };
     const index = z * columns + x;
-    if (!walkableGeometry(point, map)) continue;
+    if (!walkableGeometry(point, map)) { hazard[index] = 1; continue; }
     // Cells within a metre of blocking Terrain stay out of the search; exact point queries still accept them.
-    if (map.terrain && !terrainClear(point, map)) continue;
-    walkable[index] = 1;
-    if (geometryNeedsExactPointCheck(point, map)) geometryEdge[index] = 1;
+    if (map.terrain && !terrainClear(point, map)) { hazard[index] = 1; continue; }
+    const edge = geometryNeedsExactPointCheck(point, map);
+    if (edge) { geometryEdge[index] = 1; hazard[index] = 1; }
+    // Routes keep PLAN_CLEARANCE from every blocking shape, so a body walking a route is not pressed against it (#142); exact point queries still accept the cell.
+    if (!(edge || geometryNeedsExactPointCheck(point, map, CELL_GEOMETRY_RADIUS + PLAN_CLEARANCE)) || geometryFits(point, map, PLAN_CLEARANCE)) walkable[index] = 1;
   }
-  const layer = { key, min, columns, rows, walkable, geometryEdge };
+  const layer = { key, min, columns, rows, walkable, geometryEdge, hazard };
   keepRecentLayer(geometryLayers, layer);
   geometryBuildCount++;
   return layer;
@@ -435,7 +456,7 @@ function gridFor(map: MapDefinition, placementData: PlacementData): NavGrid {
   const layer = walkabilityLayerFor(geometryKey, geometry, placementData);
   const grid: NavGrid = {
     key: nextGridKey++, signature: stableSignature(`${geometryKey}|${placementData.signature}`), min: geometry.min, columns: geometry.columns, rows: geometry.rows,
-    walkable: layer.walkable, geometryEdge: geometry.geometryEdge, footprintCells: layer.footprintCells,
+    walkable: layer.walkable, geometryEdge: geometry.geometryEdge, hazard: geometry.hazard, footprintCells: layer.footprintCells,
     component: layer.component, mainComponent: layer.mainComponent, placements: layer.placements,
     cellPaths: new Map<number, number[]>(),
   };
@@ -605,6 +626,25 @@ export function routeOnMap(a: Point, destination: Point, map: MapDefinition): Po
 /** True when a unit of this radius at `p` would touch a Structure or gate footprint (each box grown by the radius). Terrain is not counted. */
 export function touchesFootprint(p: Point, radius: number, map: MapDefinition, structures: readonly Structure[], units: readonly Unit[]) {
   return occupies(p, runtimeGrid(map, structures, units).placements, radius);
+}
+/**
+ * True when a body of `radius` centred on p stands wholly on open ground: clear of every blocking shape, cliff, deep water,
+ * the edge of the playable ground and every Structure and Gate footprint (#142). The unit's centre being walkable is not enough.
+ */
+export function bodyFits(p: Point, radius: number, map: MapDefinition, structures: readonly Structure[], units: readonly Unit[], structureRoom = radius) {
+  const grid = runtimeGrid(map, structures, units);
+  const reach = Math.ceil(radius), centre = cellAt(grid, p);
+  let open = p.x - reach >= grid.min && p.z - reach >= grid.min && p.x + reach <= grid.min + grid.columns && p.z + reach <= grid.min + grid.rows;
+  for (let z = Math.max(0, centre.z - reach); open && z <= Math.min(grid.rows - 1, centre.z + reach); z++) for (let x = Math.max(0, centre.x - reach); x <= Math.min(grid.columns - 1, centre.x + reach); x++) {
+    const index = z * grid.columns + x;
+    if (grid.hazard[index] || grid.footprintCells[index]) { open = false; break; }
+  }
+  return open || geometryFits(p, map, radius) && !occupies(p, grid.placements, structureRoom);
+}
+/** True when both points lie in the same connected region of the Map as it stands now (Structures included). */
+export function connectedOnGround(a: Point, b: Point, map: MapDefinition, structures: readonly Structure[], units: readonly Unit[]) {
+  const grid = runtimeGrid(map, structures, units), left = componentAt(a, grid);
+  return left >= 0 && left === componentAt(b, grid);
 }
 export function walkable(p: Point, map: MapDefinition, structures: readonly Structure[], units: readonly Unit[]) {
   return walkableOnGrid(p, map, runtimeGrid(map, structures, units));
@@ -964,3 +1004,5 @@ export function moveOnMapSteered(a: Point, destination: Point, amount: number, m
 export function moveOnMapStatic(a: Point, destination: Point, amount: number, map: MapDefinition) {
   moveOnGrid(a, destination, amount, map, staticGrid(map));
 }
+/** Ground only, no Structures or units: true when p is on the Map's walkable ground (the query the export's `walkableGround` answers). Needs no grid, so it is cheap to call from a soak. */
+export function walkableGround(p: Point, map: MapDefinition) { return walkableGeometry(p, map); }

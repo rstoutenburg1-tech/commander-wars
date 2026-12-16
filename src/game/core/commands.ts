@@ -4,6 +4,7 @@ import { leaveTower } from '../structures';
 import { centroid, troopFormationSlots, updateRegimentGoals } from '../combat';
 import { copyPoint } from './math';
 import { clearRoute, projectWalkable } from './navigation';
+import { slotGround } from './placement';
 import { enemies, localPlayer } from './match';
 import type { MovementGroup } from './types';
 
@@ -26,7 +27,7 @@ function createMovementGroup(w: World, troops: readonly Unit[], goal: Point) {
     const slot = slots.get(troop.id)!;
     slotData[troop.id] = copyPoint(slot);
     troop.movementGroup = id; troop.marchProgress = undefined; troop.navigationStuck = undefined;
-    troop.goal = projectWalkable({ x: goal.x + slot.x, z: goal.z + slot.z }, w.map, w.structures, w.units, troop);
+    troop.goal = slotGround(w, { x: goal.x + slot.x, z: goal.z + slot.z }, troop);
     clearRoute(troop);
   }
   const group: MovementGroup = {
@@ -92,7 +93,7 @@ export function command(w: World, ids: Set<number>, order: Order, point?: Point,
     if (point) {
       const r = w.regiments.find(r => r.team === u.team && r.index === u.regiment);
       const offset = hero ? { x: 0, z: 0 } : slots.get(r?.formation ?? 'line')!.get(u.id)!;
-      u.goal = projectWalkable({ x: point.x + offset.x, z: point.z + offset.z }, w.map, w.structures, w.units, u);
+      u.goal = slotGround(w, { x: point.x + offset.x, z: point.z + offset.z }, u);
     }
     if (order === 'hold') u.goal = { x: u.x, z: u.z };
     if (order === 'retreat') u.goal = { ...w.map.territories[team].retreat };

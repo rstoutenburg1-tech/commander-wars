@@ -1,6 +1,5 @@
-import { touchesFootprint, walkable, type Point, type Unit, type World } from '../core';
+import { moveUnit, touchesFootprint, type Point, type Unit, type World } from '../core';
 import { isRangedTroopDefinition, isStructureUnit, statsFor } from '../units';
-import { blockingGate } from '../structures';
 
 interface Body { unit: Unit; radius: number; ranged: boolean; inertia: number; dx: number; dz: number; moved: number }
 
@@ -71,17 +70,9 @@ export function separateUnits(w: World, units: readonly Unit[], holding: Readonl
       if (allowed <= 1e-9) continue;
       dx *= allowed / length; dz *= allowed / length; length = allowed;
       const unit = body.unit, before = { x: unit.x, z: unit.z };
-      // Try the whole push, then each axis alone (sliding along a wall), then half of it.
-      // A push may not squeeze a unit against blocked ground it was not already touching: it keeps its own radius clear.
-      const roomBefore = hasRoom(w, before, body.radius);
-      for (const [sx, sz] of [[dx, dz], [dx, 0], [0, dz], [dx / 2, dz / 2]]) {
-        if (sx === 0 && sz === 0) continue;
-        const candidate = { x: before.x + sx, z: before.z + sz };
-        if (!walkable(candidate, w.map, w.structures, w.units) || blockingGate(w, before, candidate)) continue;
-        if (roomBefore && !hasRoom(w, candidate, body.radius)) continue;
-        unit.x = candidate.x; unit.z = candidate.z; body.moved += Math.hypot(sx, sz);
-        break;
-      }
+      // A push goes through moveUnit like any step: it slides along a wall and never ends with the body in rock, a wall or a closed Gate.
+      const end = moveUnit(w, unit, { x: before.x + dx, z: before.z + dz });
+      body.moved += Math.hypot(end.x - before.x, end.z - before.z);
     }
   }
 }

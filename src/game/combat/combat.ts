@@ -1,4 +1,4 @@
-import { TEAMS, clamp, clearRoute, compactSignature, copyPoint, distance, navigationSignature, notify, projectWalkable, route, spawn, walkable, allied, enemies, localPlayer, updateVictory, type Point, type Regiment, type World, type Unit } from '../core';
+import { TEAMS, clamp, clearRoute, compactSignature, copyPoint, distance, navigationSignature, moveUnit, notify, route, settleUnit, slotGround, spawn, walkable, allied, enemies, localPlayer, updateVictory, type Point, type Regiment, type World, type Unit } from '../core';
 import type { Priority } from './target-priorities';
 import { isTroopDefinition, refreshStats, hasUnitFlag, isRangedTroopDefinition, isStructureUnit, statsFor, unitDefinition } from '../units';
 import { inMerchantZone, equipmentBonuses } from '../items';
@@ -35,7 +35,7 @@ export function bracedAgainst(w: World, victim: Unit, attacker: Unit) {
 }
 export function clampBoss(w: World, boss: Unit) {
   const center = w.map.boss, radius = center.radius - statsFor(w, boss.kind).radius, d = distance(boss, center);
-  if (d > radius) { boss.x = center.x + (boss.x - center.x) / d * radius; boss.z = center.z + (boss.z - center.z) / d * radius; }
+  if (d > radius) moveUnit(w, boss, { x: center.x + (boss.x - center.x) / d * radius, z: center.z + (boss.z - center.z) / d * radius });
 }
 export function damageUnit(w: World, victim: Unit, attacker: Unit, amount: number) {
   if (victim.hp <= 0 || !enemies(w, attacker.team, victim.team) || inMerchantZone(victim, w.map) || inMerchantZone(attacker, w.map) || w.invulnerable && victim.team === localPlayer(w)) return;
@@ -344,7 +344,7 @@ function movementGroupGoals(w: World, navSignature: string, caps: Map<number, nu
         if (!group.reformSlots) {
           const destinations = new Map(troops.map(member => {
             const offset = offsets.get(member.id)!;
-            return [member.id, projectWalkable({ x: group.goal.x + offset.x, z: group.goal.z + offset.z }, w.map, w.structures, w.units, member)] as const;
+            return [member.id, slotGround(w, { x: group.goal.x + offset.x, z: group.goal.z + offset.z }, member)] as const;
           }));
           group.reformSlots = reformSlotAssignment(troops, group.facing, arrivalHeading(group.points, group.facing), destinations);
         }
@@ -519,7 +519,7 @@ export function stepCombat(w: World, dt: number) {
         }
         return undefined;
       });
-      if (!walkable(slot.point, w.map, w.structures, w.units)) slot.point = projectWalkable(slot.point, w.map, w.structures, w.units, p.u);
+      slot.point = slotGround(w, slot.point, p.u, siegeRoom(p.enemy!, radius));
       p.slot = slot;
     }
   }
@@ -551,17 +551,11 @@ export function stepCombat(w: World, dt: number) {
     const groupGoal = !enemy ? groupGoals.get(u.id) : undefined;
     const movementGoal = slotGoal ?? groupGoal ?? goal;
     steeringHash ??= unitSpatialHash(w, living);
-    moveWithGates(w, u, movementGoal, amount, separationVector(w, u, steeringHash));
-    // A unit that had its radius of open ground around it keeps it: it slides along a wall, cliff or Structure corner instead of cutting into it.
+    // The step goes through moveUnit (solid ground, #142): it stops or slides at walls, rock and closed Gates, whatever the route said. A besieger may press up to the Structure it is hitting.
     const unitRadius = steeringHash.radii.get(u.id) === undefined ? undefined : siegeRoom(enemy, steeringHash.radii.get(u.id)!);
-    if (unitRadius !== undefined && (u.x !== before.x || u.z !== before.z) && hasRoom(w, before, unitRadius) && !hasRoom(w, u, unitRadius)) {
-      const moved = { x: u.x, z: u.z };
-      const slide = [{ x: moved.x, z: before.z }, { x: before.x, z: moved.z }].filter(candidate => hasRoom(w, candidate, unitRadius) && walkable(candidate, w.map, w.structures, w.units) && !blockingGate(w, before, candidate))
-        .sort((a, b) => distance(b, before) - distance(a, before))[0];
-      u.x = slide?.x ?? before.x; u.z = slide?.z ?? before.z;
-    }
+    moveWithGates(w, u, movementGoal, amount, separationVector(w, u, steeringHash), unitRadius);
     // A fighter does not walk into another unit: a step that would overlap a neighbour is not taken, so a crowd in a fight queues instead of piling up (marching troops flow through one another and separation sorts them out).
-    if (enemy && d < attackRange + 8 && stepsIntoCrowd(w, steeringHash, u, before)) { u.x = before.x; u.z = before.z; }
+    if (enemy && d < attackRange + 8 && stepsIntoCrowd(w, steeringHash, u, before)) moveUnit(w, u, before);
     else movementIntents.set(u.id, { goal: copyPoint(target), beforeDistance });
     u.travel = Math.min(w.balance.tuning.combat.maxTravelDistance, u.travel + Math.min(distance(u, before), amount));
     if (!definition.flags.hero && distance(u, w.map.merchant) < w.map.merchant.radius + statsFor(w, u.kind).radius && distance(u, movementGoal) < 1.5) {
@@ -569,9 +563,8 @@ export function stepCombat(w: World, dt: number) {
       const rim = w.map.merchant.radius + statsFor(w, u.kind).radius, angle = Math.atan2(u.z - w.map.merchant.z, u.x - w.map.merchant.x);
       const out = { x: w.map.merchant.x + Math.cos(angle) * rim, z: w.map.merchant.z + Math.sin(angle) * rim }, gap = distance(u, out);
       const stepOut = { x: u.x + (out.x - u.x) * Math.min(1, amount / (gap || 1)), z: u.z + (out.z - u.z) * Math.min(1, amount / (gap || 1)) };
-      if (walkable(stepOut, w.map, w.structures, w.units)) { u.x = stepOut.x; u.z = stepOut.z; }
+      moveUnit(w, u, stepOut);
     }
-    u.x = clamp(u.x, -w.map.size.half + 1, w.map.size.half - 1); u.z = clamp(u.z, -w.map.size.half + 1, w.map.size.half - 1);
     updateTargetSpatialHash(targetingHash, u);
     moveInUnitHash(steeringHash, u);
   };
@@ -609,15 +602,9 @@ export function stepCombat(w: World, dt: number) {
       if (slot && distance(u, slot.point) > w.balance.tuning.combat.slotSettleDistance) { holding.delete(u.id); advance(p, slot.point, true); }
     } else if (u.speed > 0 && u.garrison === undefined) advance(p, slot?.point);
   }
-  for (const u of living) if (u.hp > 0 && !isStructureUnit(u.kind) && !walkable(u, w.map, w.structures, w.units)) {
-    // A step that ended on blocked ground: keep the part of it that is open, or the old place, before any snap to the
-    // nearest open cell (which can be a metre away: a jump no unit can walk, #118).
-    const from = tickStart.get(u.id), end = { x: u.x, z: u.z };
-    const options = from ? [0.5, 0.25].map(f => ({ x: from.x + (end.x - from.x) * f, z: from.z + (end.z - from.z) * f })).concat([{ x: end.x, z: from.z }, { x: from.x, z: end.z }, from]) : [];
-    const open = options.find(option => walkable(option, w.map, w.structures, w.units));
-    if (open) { u.x = open.x; u.z = open.z; } else Object.assign(u, projectWalkable(u, w.map, w.structures, w.units, u));
-  }
   separateUnits(w, living, holding);
+  // Anything still overlapping solid ground (a Gate rebuilt on it, an obstacle that just turned solid) glides out a short step at a time.
+  for (const u of living) if (u.hp > 0) settleUnit(w, u);
   const steering = w.balance.tuning.steering;
   for (const u of living) {
     const intent = movementIntents.get(u.id);
