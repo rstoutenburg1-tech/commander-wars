@@ -383,6 +383,8 @@ export function runCombatReplay() {
   ];
   // The reserve knight stays where the wall's march left it (a regiment closes ranks round whoever is left in it when its neighbour is detached, #132).
   add(20, 1, { type: 'order', ids: [wallKnightReserve.id], order: 'hold' });
+  // The footman that duels the wall knight starts a second early: the knight marches away with its wall and, since #140, every soldier near it fights on its own, so the old timing left the footman a step short at 25 s.
+  add(19, 0, { type: 'order', ids: [attackKnight.id], order: 'attack', point: { x: wallKnight.x, z: wallKnight.z }, target: wallKnight.id });
   for (const [attacker, target] of duels) {
     const unit = world.units.find(value => value.id === attacker)!;
     const victim = world.units.find(value => value.id === target)!;

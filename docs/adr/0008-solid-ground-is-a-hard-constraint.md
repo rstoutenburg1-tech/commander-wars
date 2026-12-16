@@ -19,7 +19,7 @@ The rules block a gate wall strip 2 m thick (`GATE_WALL_THICKNESS`) centred on t
 
 ## For the Unreal soak
 
-Mirror `bodyOverlapsBlockedGround(w, p, radius)` and `segmentCrossesBlockedGround(w, a, b)` (`src/game/core/solid-ground.ts`): sample 12 points on a circle of 0.9 of the unit's radius plus its centre against the `walkableGround` query, and each 0.25 m of the step between two snapshots. Structure footprints are deliberately not part of it (a besieger presses to the Keep). The rules test (`tests/solid-ground.test.ts`) runs three seeded 4-seat AI matches of 20 minutes with the level's real obstacles (`tests/fixtures/default.obstacles.json`, a copy of the Unreal build's file) and asserts zero overlapping unit-ticks and zero crossing steps.
+Mirror `bodyOverlapsBlockedGround(w, p, radius)` and `segmentCrossesBlockedGround(w, a, b)` (`src/game/core/solid-ground.ts`): sample 12 points on a circle of 0.9 of the unit's radius plus its centre against the `walkableGround` query, and each 0.25 m of the step between two snapshots. Structure footprints are deliberately not part of it (a besieger presses to the Keep). The rules test (`tests/solid-ground.test.ts`) runs seeded 4-seat AI matches with the level's real obstacles (`tests/fixtures/default.obstacles.json`, a copy of the Unreal build's file) and asserts zero overlapping unit-ticks and zero crossing steps: one 4-minute match in `pnpm test`, three of 20 minutes in `pnpm test:soak` (`CW_LONG_SOAK=1`).
 
 ## Considered Options
 

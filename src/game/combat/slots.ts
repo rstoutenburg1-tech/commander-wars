@@ -49,7 +49,20 @@ export class SlotBook {
 
   /** `usable` returns where a slot can really be stood in (a point moved out from the ring over blocked ground, as at a Keep behind its wall) or undefined when nobody can stand or strike there, so the claim goes on to the next one. */
   claim(attacker: Point, attackerRadius: number, usable?: (point: Point, ring: number) => Point | undefined): Slot {
-    for (let ring = 0; ring <= this.tune.maxRings; ring++) {
+    const found = this.tryClaim(attacker, attackerRadius, usable);
+    if (found) return found;
+    // Every ring is full: stand at the outermost ring on the attacker's own bearing and let separation sort it out.
+    const ring = this.tune.maxRings, radius = ringRadius(this.target.radius, attackerRadius, ring, this.tune), count = ringCount(radius, this.tune);
+    const { index } = this.preferred(attacker, count);
+    return { ring, index, count, point: slotPoint(this.target, radius, index, count) };
+  }
+
+  /** Give a claimed slot back (a soldier that found a better one). */
+  release(slot: Slot) { this.taken.delete(slotKey(slot.ring, slot.index)); }
+
+  /** Like `claim`, but only up to ring `maxRing` (0: a place to swing from), and undefined when none of those is free (#140). */
+  tryClaim(attacker: Point, attackerRadius: number, usable?: (point: Point, ring: number) => Point | undefined, maxRing = this.tune.maxRings): Slot | undefined {
+    for (let ring = 0; ring <= Math.min(maxRing, this.tune.maxRings); ring++) {
       const radius = ringRadius(this.target.radius, attackerRadius, ring, this.tune), count = ringCount(radius, this.tune);
       const { index, side } = this.preferred(attacker, count);
       const reach = this.arc ? Math.min(Math.floor(count / 2), Math.ceil(count * this.tune.structureArc)) : Math.floor(count / 2);
@@ -65,10 +78,7 @@ export class SlotBook {
         }
       }
     }
-    // Every ring is full: stand at the outermost ring on the attacker's own bearing and let separation sort it out.
-    const ring = this.tune.maxRings, radius = ringRadius(this.target.radius, attackerRadius, ring, this.tune), count = ringCount(radius, this.tune);
-    const { index } = this.preferred(attacker, count);
-    return { ring, index, count, point: slotPoint(this.target, radius, index, count) };
+    return undefined;
   }
 
   private preferred(attacker: Point, count: number) {

@@ -117,17 +117,22 @@ test('no code outside placement.ts writes a unit position (navigation only moves
   assert.deepEqual(offenders, []);
 });
 
-const SEEDS: SolidSeed[] = [{ alliance: [0, 1, 2, 3], difficulty: 'normal' }, { alliance: [0, 0, 1, 1], difficulty: 'hard' }, { alliance: [0, 1, 1, 0], difficulty: 'normal' }];
-const MATCH_SECONDS = 1200;
+// The soak. By default (`pnpm test`) one seeded match of 4 minutes: the first fights on the default Map start near 3 minutes, and on
+// the movement code before #142 (pc-edition at a769a5e) this match counted 167 unit-ticks with a body on blocked ground by 4 minutes
+// (8 by 3 minutes, 221 by 5). CW_LONG_SOAK=1 (`pnpm test:soak`) runs the full check instead: three seeded matches of 20 minutes each.
+const LONG = process.env.CW_LONG_SOAK === '1';
+const SEEDS: SolidSeed[] = LONG ? [{ alliance: [0, 1, 2, 3], difficulty: 'normal' }, { alliance: [0, 0, 1, 1], difficulty: 'hard' }, { alliance: [0, 1, 1, 0], difficulty: 'normal' }] : [{ alliance: [0, 0, 1, 1], difficulty: 'hard' }];
+const MATCH_SECONDS = LONG ? 1200 : 240;
 let started: Promise<SolidResult[]> | undefined;
-/** The three matches run side by side in workers, started when the first soak test asks. */
+/** The matches run side by side in workers, started when the first soak test asks. */
 const soaks = () => started ??= Promise.all(SEEDS.map(seed => new Promise<SolidResult>((resolve, reject) => {
   const worker = new Worker(new URL('./fixtures/solid-match.ts', import.meta.url), { workerData: { seed, limitSeconds: MATCH_SECONDS } });
   worker.once('message', resolve); worker.once('error', reject);
 })));
-SEEDS.forEach((seed, index) => test(`soak ${seed.alliance.join('')} ${seed.difficulty}: 20 minutes of a 4-seat AI match on the default Map with the level's obstacles, no body ever overlaps blocked ground and no tick crosses it`, async () => {
+SEEDS.forEach((seed, index) => test(`soak ${seed.alliance.join('')} ${seed.difficulty}: ${MATCH_SECONDS / 60} minutes of a 4-seat AI match on the default Map with the level's obstacles, no body ever overlaps blocked ground and no tick crosses it`, async () => {
   const result = (await soaks())[index];
-  assert.ok(result.samples > 50000, `only ${result.samples} unit samples: the match did not run`);
+  assert.ok(result.samples > (LONG ? 50000 : 20000), `only ${result.samples} unit samples: the match did not run`);
+  console.log(`soak ${seed.alliance.join('')} ${seed.difficulty}: ${result.time.toFixed(0)} s, ${result.samples} unit samples, ${result.overlapCount} overlapping unit-ticks, ${result.crossingCount} crossing steps`);
   assert.deepEqual(result.overlaps, [], `${result.overlapCount} unit-ticks with the body on blocked ground`);
   assert.equal(result.overlapCount, 0);
   assert.deepEqual(result.crossings, [], `${result.crossingCount} tick segments across blocked ground`);

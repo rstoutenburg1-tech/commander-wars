@@ -24,6 +24,10 @@ _Avoid_: Squad, group, army
 The fourth formation a Regiment can take, next to line, wall and wedge: two to four files wide, the fastest on the march (a little faster than the wedge), with no frontal damage reduction and the worst damage from the flanks. It is meant for long marches; it keeps the Regiment's slots like any formation and is narrow enough to pass a gate or bridge without squeezing.
 _Avoid_: Marching column, file
 
+**Engaged**:
+A Regiment from first contact until no enemy has been within 25 m of any of its soldiers for 3 s. While engaged its soldiers fight on their own: every soldier who can reach an enemy strikes, the rest go to the nearest enemy they can reach (lapping round the flanks), and the doctrine's aggro and leash are ignored. When it ends, the Regiment dresses back into its formation.
+_Avoid_: In combat, aggroed
+
 **Structure**:
 A building on a territory site: Barracks, Workshop, Gold Mine, Forest or Quarry. The Keep is a unit, not a structure.
 _Avoid_: Building (in general speech), outpost
