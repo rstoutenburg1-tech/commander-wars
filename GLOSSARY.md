@@ -65,8 +65,24 @@ A group of structure sites with an owner; a player's home base is their starting
 _Avoid_: Outpost, zone, region
 
 **Map**:
-The layout of one battlefield: its size, bases, lanes, territories, structure sites, gates, obstacles, terrain and atmosphere. Distances on a map are in metres, and troops and structures are true to life size.
-_Avoid_: Level, arena
+The layout of one battlefield: its size, bases, territories, structure sites, gates, obstacles, terrain and atmosphere, and on a Coded Map its lanes. Distances on a map are in metres, and troops and structures are true to life size. A Map is either a Coded Map or an Authored Map (ADR 0012).
+_Avoid_: Level (for the Map; the level is the Unreal file an Authored Map is made from), arena
+
+**Coded Map**:
+A Map defined in the rules repo's code, such as the default Map. Its blocked ground is hand-written cliff and water shapes inside the arena, the base squares and the lanes.
+_Avoid_: Built-in map, generated map
+
+**Authored Map**:
+A Map made in the Unreal editor: the level's ground, water, props and placed markers are published to a Map file, and the rules work out from it where troops can walk. It has no lanes and need not be symmetric.
+_Avoid_: Custom map, edited map, hand-made map
+
+**Lane**:
+On a Coded Map, the straight corridor of playable ground from a base to the Map centre. No rule or AI follows a lane; an Authored Map has none.
+_Avoid_: Road, path, route
+
+**Publish**:
+To turn an Unreal level into an Authored Map: export the level, let the rules derive the walkable ground and accept or refuse it, and put the file where the server and the client load it. The only way from a level to a Map file.
+_Avoid_: Export (for the whole step), bake, save
 
 **Obstacle**:
 A solid object of the level (a rock, a tree, a hand-placed prop) that blocks troops. The level build lists them in a Map's obstacles file, as circles and boxes in metres; they block ground exactly like the Map's own blocked shapes, and a file that would block a spawn, a Gate, a Structure Site or the Keep, or cut a spawn off, is refused.
@@ -77,7 +93,7 @@ Everything a troop's body cannot overlap or pass through: walls, towers, gate wa
 _Avoid_: Collision, steering
 
 **Terrain**:
-The shape of a map's ground: hills, rivers, fords and cliffs. Cliffs and deep water block movement, and fords and bridges are the crossings; terrain has no other effect on play.
+The shape of a map's ground: hills, rivers, fords and cliffs. Cliffs and deep water block movement, and fords and bridges are the crossings; terrain has no other effect on play. On an Authored Map a cliff is ground steeper than the Map's slope limit and deep water is water deeper than its depth limit.
 _Avoid_: Landscape, heightmap (in general speech)
 
 **Atmosphere**:
