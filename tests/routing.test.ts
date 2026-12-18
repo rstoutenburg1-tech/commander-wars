@@ -257,7 +257,8 @@ class FakeSocket extends EventEmitter {
 }
 
 test('the server answers an order or a card command for a routing Regiment with the reason "routing"', () => {
-  const manager = new RoomManager(), host = new FakeSocket();
+  let wall = 0; const clock = () => wall;
+  const manager = new RoomManager({ clock }), host = new FakeSocket();
   manager.attach(host as unknown as WebSocket);
   const send = (message: object) => host.emit('message', Buffer.from(JSON.stringify(message)), false);
   const settings = defaultSettings();
@@ -268,7 +269,7 @@ test('the server answers an order or a card command for a routing Regiment with 
   clearInterval(room.tickTimer);
   try {
     const w = room.world!, r = regiment(w, 0, 0), troops = w.units.filter(u => u.team === 0 && u.kind === 'footman');
-    r.cohesion = 0; manager['tickRoom'](room);
+    r.cohesion = 0; wall += 50; manager['tickRoom'](room);
     assert.equal(r.routing, true);
     const refused = () => { const error = host.received.at(-1) as Extract<ServerMessage, { type: 'error' }> & { reason?: string }; assert.equal(error.type, 'error'); assert.equal(error.code, 'action-refused'); assert.equal(error.reason, 'routing'); };
     send({ type: 'action', sequence: 1, action: { type: 'order', ids: troops.map(u => u.id), order: 'move', point: { x: 0, z: 0 } } });

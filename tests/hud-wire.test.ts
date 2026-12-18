@@ -15,7 +15,8 @@ class FakeSocket extends EventEmitter {
   close() { this.readyState = WebSocket.CLOSED; }
 }
 function setup() {
-  const manager = new RoomManager(), host = new FakeSocket(), guest = new FakeSocket();
+  let wall = 0; const clock = () => wall;
+  const manager = new RoomManager({ clock }), host = new FakeSocket(), guest = new FakeSocket();
   manager.attach(host as unknown as WebSocket); manager.attach(guest as unknown as WebSocket);
   const send = (socket: FakeSocket, message: object) => socket.emit('message', Buffer.from(JSON.stringify(message)), false);
   const settings = defaultSettings();
@@ -26,7 +27,7 @@ function setup() {
   send(guest, { type: 'ready', ready: true }); send(host, { type: 'start' });
   const room: Room = manager.rooms.get(code)!, world = room.world!;
   clearInterval(room.tickTimer); world.aiEnabled = false;
-  const tick = () => manager['tickRoom'](room);
+  const tick = () => { wall += 50; manager['tickRoom'](room); };
   const of = (socket: FakeSocket) => room.members.find(m => m.socket === socket as unknown as WebSocket)!;
   const types = (socket: FakeSocket) => socket.received.map(m => m.type);
   const lastState = (socket: FakeSocket) => [...socket.received].reverse().find(m => m.type === 'snapshot' || m.type === 'delta') as Extract<ServerMessage, { type: 'snapshot' | 'delta' }>;

@@ -3,13 +3,14 @@ import { WebSocket } from 'ws';
 import { obstaclesForMatch, REPO_OBSTACLES_DIR } from './obstacles';
 import { actionRefusal, applyAction, buildHud, gameSpeed, cardActions, cleanSelection, ownSelection, defaultSettings, validateSettings, createWorld, notify, step, type MatchSettings, type StoredSelection, type World } from '../src/game/core';
 import { PROTOCOL_VERSION, type LobbyMember, type LobbyState, type ServerMessage } from '../src/network/protocol';
+import { MatchClock, TickStats, TICK_FIRING_MS, TICK_REPORT_MS } from './match-clock';
 import { SnapshotEncoder, worldSnapshot } from '../src/network/delta';
 
 /** baseSeq: the last snapshot this member's socket was sent; undefined means the next one must be full. */
 interface Member extends LobbyMember { token: string; socket?: WebSocket; lastSequence: number; disconnectedAt?: number; baseSeq?: number; selection?: StoredSelection; hudJson?: string }
 export interface Room { code: string; hostId: string; phase: LobbyState['phase']; settings: MatchSettings; members: Member[]; revision: number; world?: World; offlineSince?: number; encoder?: SnapshotEncoder; tickTimer?: ReturnType<typeof setInterval>;
-  /** Game Speed (#152): simulation steps owed to the clock; each room tick adds world.gameSpeed and runs one step per whole unit. */
-  stepCredit?: number }
+  /** Game Speed (#152): steps owed to the wall clock (gameSpeed * elapsed / step length), see match-clock.ts. */
+  clock?: MatchClock; stats?: TickStats }
 interface Connection { room?: Room; member?: Member; rateStart: number; rateCount: number }
 /** Replaceable sources of randomness (lobby codes, member ids, reconnect tokens). Production uses node:crypto; the protocol transcript generator injects fixed sequences. */
 export interface RoomRandom { int(max: number): number; uuid(): string; token(): string }
@@ -21,6 +22,10 @@ export interface RoomOptions {
   repoObstaclesDir?: string;
   /** Receives one line per refusal of an obstacles file (default: console.warn). */
   obstaclesLog?: (line: string) => void;
+  /** Monotonic milliseconds (default: performance.now). Tests inject a fake one. */
+  clock?: () => number;
+  /** Receives the CW_SERVER_TICK line every 30 s of a running match (default: console.log). */
+  tickLog?: (line: string) => void;
 }
 const CRYPTO_RANDOM: RoomRandom = { int: max => randomInt(max), uuid: () => randomUUID(), token: () => randomBytes(32).toString('hex') };
 
@@ -40,9 +45,13 @@ export class RoomManager {
   private roomIdleMs: number;
   private urgentSnapshots = new Set<Room>();
   private random: RoomRandom;
+  private now: () => number;
+  private tickLog: (line: string) => void;
   private obstacles: Pick<RoomOptions, 'obstaclesDir' | 'repoObstaclesDir' | 'obstaclesLog'>;
   constructor(options: RoomOptions = {}) {
     this.random = options.random ?? CRYPTO_RANDOM;
+    this.now = options.clock ?? (() => performance.now());
+    this.tickLog = options.tickLog ?? (line => console.log(line));
     this.obstacles = { obstaclesDir: options.obstaclesDir, repoObstaclesDir: options.repoObstaclesDir ?? REPO_OBSTACLES_DIR, obstaclesLog: options.obstaclesLog };
     this.reconnectGraceMs = options.reconnectGraceMs ?? 60_000;
     this.roomIdleMs = options.roomIdleMs ?? 300_000;
@@ -242,7 +251,8 @@ export class RoomManager {
         if (!occupant?.connected || !occupant.ready) fail('Every human player must be connected and ready');
       }
       room.world = createWorld(room.settings, { obstacles: obstaclesForMatch(room.settings.map ?? 'default', this.obstacles.obstaclesDir, this.obstacles.repoObstaclesDir, this.obstacles.obstaclesLog) }); room.world.networked = true; room.phase = 'playing'; room.encoder = new SnapshotEncoder();
-      room.tickTimer = setInterval(() => this.tickRoom(room), room.world.balance.rules.tick * 1000);
+      const started = this.now(); room.clock = new MatchClock(started, room.world.balance.rules.tick * 1000); room.stats = new TickStats(started);
+      room.tickTimer = setInterval(() => this.tickRoom(room), TICK_FIRING_MS);
       room.tickTimer.unref();
       for (const occupant of room.members) occupant.baseSeq = undefined;
       for (const occupant of room.members) this.sendStart(room, occupant);
@@ -279,20 +289,25 @@ export class RoomManager {
   private tickRoom(room: Room) {
     const now = Date.now();
     if (!this.rooms.has(room.code)) return;
+    const wall = this.now(), clock = room.clock, stats = room.stats;
+    const online = room.offlineSince === undefined && room.members.some(member => member.connected);
     // Reserve abandoned matches for reconnect, but do not make the free host
     // simulate or serialize invisible armies while everyone is offline.
-    if (room.offlineSince === undefined && room.members.some(member => member.connected) && room.phase === 'playing' && room.world) {
+    if (online && room.phase === 'playing' && room.world && clock && stats) {
       for (const member of room.members) if (!member.connected && member.disconnectedAt !== undefined && now - member.disconnectedAt >= this.reconnectGraceMs) this.takeover(room, member);
-      // Game Speed (#152): the same fixed-length steps, more or fewer per tick of the clock; 0 runs none.
-      room.stepCredit = (room.stepCredit ?? 0) + gameSpeed(room.world);
-      for (; room.stepCredit >= 1 && room.world.winner === null; room.stepCredit--) step(room.world, room.world.balance.rules.tick);
+      // Game Speed (#152): the same fixed-length steps; how many is what the wall clock owes (0 runs none), capped per firing.
+      const owed = clock.advance(wall, gameSpeed(room.world), true), tick = room.world.balance.rules.tick;
+      stats.dropped += owed.dropped;
+      let ran = 0;
+      for (; ran < owed.steps && room.world.winner === null; ran++) { const from = this.now(); step(room.world, tick); stats.record(this.now() - from); }
       if (room.world.winner !== null) {
         room.phase = 'finished'; clearInterval(room.tickTimer); room.tickTimer = undefined;
         this.lobby(room); this.urgentSnapshots.add(room);
       }
-      if (room.phase === 'playing' || this.urgentSnapshots.has(room)) this.snapshot(room);
+      if (wall - stats.windowStart >= TICK_REPORT_MS) this.tickLog(stats.line(room.code, wall, room.world.time, room.world.units.length));
+      if (ran > 0 || this.urgentSnapshots.has(room)) this.snapshot(room);
       this.urgentSnapshots.delete(room);
-    }
+    } else clock?.advance(wall, 0, false);
   }
   private expireRooms() {
     const now = Date.now();
