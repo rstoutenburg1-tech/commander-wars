@@ -129,3 +129,41 @@ A gate mode set by the gate's owner: the gate is shut for everyone, the owner's 
 
 **Hold open**:
 A gate mode set by the gate's owner: the gate stays open for anyone, enemies too, until the owner changes it. Free of charge.
+
+## The AI player
+
+**AI player**:
+A seat played by the rules' own AI rather than a human. It sends the same actions a player sends, through the same checks, and knows only what a player could (the vision radii in Balance; no fog of war). Its difficulty changes how it plays, never the rules (ADR 0013).
+_Avoid_: Bot, NPC, computer player, CPU
+
+**Seat**:
+One of the four numbered places in a match (0 to 3), held by a human, an AI player or no one (closed). A seat has the Team of its number and, in a lobby, takes its name. What an AI player does never depends on which seat it holds, only on the profile it is given.
+_Avoid_: Slot (in speech about the rules), player number
+
+**Difficulty**:
+The level of an AI player: easy, normal or hard. It sets how often the AI plans, how far ahead it looks, which Goals it knows, how fast it reacts and how big an army it waits for before attacking. It never changes a rule.
+_Avoid_: Level, skill, handicap
+
+**Keep Tier**:
+The upgrade level of a player's Keep, 1 to 4, bought with resources and raised by a Keep upgrade. It decides which Troops, Siege engines and Structure levels the player can have.
+_Avoid_: Base level, age, rank
+
+**Goal**:
+What an AI player is trying to achieve now, chosen by priority from the Facts: survive an attack on the base, grow the economy, reach the next Keep Tier, field an army of a given make-up, take or hold a Territory, break an enemy gate, destroy an enemy Keep, or rescue a Routing Regiment.
+_Avoid_: Objective, mission, state
+
+**Plan**:
+The sequence of Tasks an AI player has worked out to reach its Goal from the present Facts. It is thrown away and made again when the world changes or a Task fails.
+_Avoid_: Strategy, script, build order
+
+**Fact**:
+One plain value about the world as an AI player sees it (gold, Keep Tier, a Regiment's strength, whether the base is threatened). Facts are derived from the World at each planning tick and are what a Plan is searched over.
+_Avoid_: Belief, state variable
+
+**Task**:
+One step of a Plan, with preconditions on the Facts, effects on them and a cost. It is carried out by sending ordinary player actions. Not an "action": an action is what a player sends.
+_Avoid_: Action (for a Task), operator, move
+
+**Force**:
+A group of an AI player's Regiments that its Plan uses for one purpose. It is only the AI's own grouping: each Regiment is still ordered as a Regiment.
+_Avoid_: Army, faction, squad
