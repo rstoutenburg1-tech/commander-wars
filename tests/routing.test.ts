@@ -269,6 +269,7 @@ test('the server answers an order or a card command for a routing Regiment with 
   clearInterval(room.tickTimer);
   try {
     const w = room.world!, r = regiment(w, 0, 0), troops = w.units.filter(u => u.team === 0 && u.kind === 'footman');
+    w.balance.routing.homeShare = 2; // these troops start at home: this test is about refusing orders, so keep them Routing (#178)
     r.cohesion = 0; wall += 50; manager['tickRoom'](room);
     assert.equal(r.routing, true);
     const refused = () => { const error = host.received.at(-1) as Extract<ServerMessage, { type: 'error' }> & { reason?: string }; assert.equal(error.type, 'error'); assert.equal(error.code, 'action-refused'); assert.equal(error.reason, 'routing'); };
@@ -329,7 +330,7 @@ test('routing soldiers pressed against their own base wall run round it, through
   for (const player of w.players) player.production.interval = 0;
   w.units = w.units.filter(unit => unit.kind === 'base' || unit.kind === 'gate');
   // Never rallies on the way: the whole run home is measured.
-  w.balance.routing.rallySeconds = 1e9; w.balance.routing.heroRallySeconds = 1e9;
+  w.balance.routing.rallySeconds = 1e9; w.balance.routing.heroRallySeconds = 1e9; w.balance.routing.homeShare = 2; w.balance.routing.maxSeconds = 1e9; // (#178: reaching home, or the maximum, would rally it)
   // Seat 0's gate wall runs along the diagonal through its gate; these places are 3 and 6 m outside it, up to 40 m either side of the opening.
   const gate = { x: -153.6, z: 153.6 }, along = { x: Math.SQRT1_2, z: Math.SQRT1_2 }, out = { x: Math.SQRT1_2, z: -Math.SQRT1_2 };
   const starts = [-40, -25, -12, 12, 25, 40].flatMap(t => [3, 6].map(o => ({ x: gate.x + along.x * t + out.x * o, z: gate.z + along.z * t + out.z * o })));

@@ -480,7 +480,10 @@ const defaultBalance = {
     "heroRallySeconds": 3,
     "heroRadius": 20,
     "ralliedCohesion": 40,
-    "rearDamageMultiplier": 1.5
+    "rearDamageMultiplier": 1.5,
+    "homeRadius": 30,
+    "homeShare": 0.6,
+    "maxSeconds": 60
   },
   "abilities": {
     "rally": {

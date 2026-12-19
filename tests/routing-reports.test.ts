@@ -28,7 +28,7 @@ function rout(w: World, r: Regiment) { r.cohesion = 0; step(w, 0.05); assert.equ
 /** An enemy that stands where it is, cannot be killed and cannot hurt: it only counts as "near". */
 const dummyEnemy = (w: World, x: number, z: number) => Object.assign(spawn(w, 1, 'footman', { x, z }), { speed: 0, attackTimer: OUT, hp: OUT, maxHp: OUT });
 
-test('report 1: a Regiment chased home rallies at its base (todo #178)', { todo: '#178: rally at base whether or not an enemy is near' }, () => {
+test('report 1: a Regiment chased home rallies at its base (#178)', () => {
   const { w, r } = field(10, { x: -100, z: 100 });
   const home = w.map.territories[0].rally;
   // Knights of the other side, faster than footmen, follow the Regiment all the way to its Keep and stay on it.
@@ -39,6 +39,7 @@ test('report 1: a Regiment chased home rallies at its base (todo #178)', { todo:
   const homeAndChased = () => r.routing === true && w.units.filter(u => u.team === 0 && u.regiment === 0 && u.hp > 0 && isTroopDefinition(u.kind)).every(u => distance(u, home) < 20);
   run(w, 90, () => !r.routing);
   assert.ok(chasers.some(c => distance(c, home) < 60), 'the chasers did not follow the Regiment home, so this is not the report');
+  assert.ok(w.time < 55, `rallied only at ${w.time.toFixed(1)} s, so by the maximum and not at home`);
   assert.equal(r.routing, undefined, `still routing 90 s after breaking (${homeAndChased() ? 'at home, chased' : 'not yet home'})`);
 });
 
@@ -108,4 +109,46 @@ test('report 4 (passes today): a Regiment that marches, turns and re-forms with 
   go({ type: 'formation', formation: 'wall' }, 10);
   go({ type: 'order', order: 'hold' }, 10);
   assert.equal(lowest, 100);
+});
+
+// #178: rally at base, in the field, and the maximum rout time.
+test('#178: a Regiment that rallies at base faces the nearest Gate and engages an enemy inside the base', () => {
+  const { w, r, troops } = field(6, { x: 0, z: 0 });
+  const keep = w.map.territories[0].rally;
+  troops.forEach((unit, i) => { unit.x = keep.x + (i % 3) * 1.5; unit.z = keep.z + Math.floor(i / 3) * 1.5; unit.goal = { x: unit.x, z: unit.z }; });
+  for (const base of w.units.filter(u => u.team === 0 && u.kind === 'base')) Object.assign(base, { damage: 0, attackTimer: OUT });
+  r.cohesion = 0; step(w, 0.05);
+  assert.equal(r.routing, undefined, 'a Regiment standing at home did not rally');
+  assert.equal(r.movement, 'hold');
+  const gate = w.map.gates.find(g => g.territory === 0)!;
+  const cx = troops.reduce((a, u) => a + u.x, 0) / troops.length, cz = troops.reduce((a, u) => a + u.z, 0) / troops.length;
+  const want = Math.atan2(gate.x - cx, gate.z - cz);
+  assert.ok(Math.abs(Math.atan2(Math.sin(r.facing - want), Math.cos(r.facing - want))) < 0.5, 'not facing the nearest Gate');
+  const enemy = dummyEnemy(w, keep.x + 3, keep.z);
+  run(w, 8);
+  assert.ok(enemy.hp < OUT, 'the rallied Regiment did not engage an enemy inside the base');
+});
+
+test('#178: a rout in the field with no enemy near still rallies after the quiet time, where it stands', () => {
+  const { w, r, troops } = field(6, { x: 0, z: 0 });
+  for (const unit of troops) unit.speed = 0;
+  rout(w, r);
+  const t0 = w.time;
+  run(w, 30, () => !r.routing);
+  assert.equal(r.routing, undefined);
+  assert.ok(Math.abs(w.time - t0 - w.balance.routing.rallySeconds) < 0.5, `rallied after ${(w.time - t0).toFixed(1)} s`);
+});
+
+test('#178: a rout that reaches the maximum time ends where the Regiment stands, even with an enemy near', () => {
+  const { w, r, troops } = field(6, { x: 0, z: 0 });
+  for (const unit of troops) unit.speed = 0;
+  dummyEnemy(w, 8, 0);
+  rout(w, r);
+  const t0 = w.time, at = troops.map(u => ({ x: u.x, z: u.z }));
+  run(w, w.balance.routing.maxSeconds - 2);
+  assert.equal(r.routing, true, 'ended before the maximum');
+  run(w, 4, () => !r.routing);
+  assert.equal(r.routing, undefined, 'still routing past the maximum');
+  assert.ok(Math.abs(w.time - t0 - w.balance.routing.maxSeconds) < 1);
+  troops.forEach((u, i) => assert.ok(distance(u, at[i]) < 3, 'moved'));
 });

@@ -49,7 +49,7 @@ A Regiment's order and nerve, 0 to 100. It scales the formation's frontal cover,
 _Avoid_: Morale
 
 **Routing**:
-A Regiment whose cohesion has reached zero: it drops its formation, runs toward its own Keep, fights no one and ignores orders until it rallies, 6 s after the last enemy was within 25 m of it (3 s when its hero is within 20 m of it or in it). It then holds where it stands, re-formed, with 40 cohesion. Routing soldiers take 50% more damage from behind. A routing Regiment *rallies*; that is not a Rally Point and not the hero's Rally ability.
+A Regiment whose cohesion has reached zero: it drops its formation, runs toward its own Keep, fights no one and ignores orders until it rallies, 6 s after the last enemy was within 25 m of it (3 s when its hero is within 20 m of it or in it). It also rallies as soon as 60% of its troops are home (inside the walls of its own base, or within 30 m of its Keep where there is no wall), enemy near or not, and faces the nearest Gate or enemy; and no rout lasts longer than 60 s, when it rallies where it stands. A Regiment that rallies holds, re-formed, with 40 cohesion. Routing soldiers take 50% more damage from behind. A routing Regiment *rallies*; that is not a Rally Point and not the hero's Rally ability.
 _Avoid_: Fleeing, panic, broken (as the name of the state; "it breaks" for the moment it routs is fine)
 
 **Structure**:
