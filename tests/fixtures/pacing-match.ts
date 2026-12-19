@@ -11,11 +11,12 @@ const SAMPLE = 10; // ticks between samples (0.5 s)
 const NEAR_RIVER = 4; // metres: a unit this close to blocked Terrain, or on a ford or bridge, counts as "at the river"
 
 /** Optional extras for the AI harness (scripts/ai-harness.ts, #196): the difficulty of every seat, and a callback after each tick with the wall time `step` took. */
-export interface PacingOptions { difficulty?: 'easy' | 'normal' | 'hard'; onStep?: (world: World, stepMs: number) => void }
+export interface PacingOptions { difficulty?: 'easy' | 'normal' | 'hard'; /** The Balance by name (#199: the planner Balance, tests/fixtures/planner-balance.ts); the default one when absent. */ balance?: string; onStep?: (world: World, stepMs: number) => void }
 
 export function runPacingMatch(alliance: number[], limitSeconds: number, options: PacingOptions = {}): PacingResult {
   const settings = defaultSettings();
   settings.slots.forEach((slot, index) => { slot.controller = 'ai'; slot.difficulty = options.difficulty ?? 'normal'; slot.alliance = alliance[index]; });
+  if (options.balance) settings.balance = options.balance;
   const world: World = createWorld(settings);
   const mobile = (w: World) => w.units.filter(unit => unit.hp > 0 && !['base', 'gate', 'boss'].includes(unit.kind));
   const atRiver = (x: number, z: number) => {

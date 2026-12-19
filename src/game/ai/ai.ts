@@ -1,7 +1,9 @@
 import { hasUnitFlag, isArmyUnit, isSiegeEngine, isStructureUnit, isTroopDefinition, trainableTroopKinds, unitDefinition } from '../units';
 import { cast, dispatchSkillHooks, skillDefinitions, trainSkill, type SkillId } from '../abilities';
 import { hasTerritoryPanel, homeStructure, homeStructureForRole, playerStructureIncomeLevel, playerStructureLevel, playerStructureRoleLevel, STRUCTURES, structureForIncome, structureIdsForRole, setGateMode, buildTower, gatePosition, garrisonUnit, leaveTower, type StructureId, type StructureRole } from '../structures';
-import { applyAiAction, distance, enemies, projectWalkable, type GameAction, type Player, type Point, type Unit, type World } from '../core';
+import { distance, enemies, projectWalkable, type Player, type Point, type Unit, type World } from '../core';
+import { composition, send, setProduction } from './ai-support';
+import { thinkEconomy } from './economy-plan';
 import { cycleCost, resourceIncome, startKeepUpgrade, startStructureUpgrade, structureUpgradeSpec, unlocked, useSupport } from '../economy';
 import { startCraft } from '../items';
 import { inRoutingRegiment, isRouting } from '../combat';
@@ -11,62 +13,6 @@ const AI_SKILL_TRAINING_PROFILES = {
   cleaveOpening: ['cleave', 'martial', 'wind', 'rally', 'resilience', 'discipline', 'inspiration', 'ultimate'],
 } as const satisfies Record<string, readonly SkillId[]>;
 const AI_ABILITY_USE_ORDER: readonly SkillId[] = ['wind', 'rally', 'cleave'];
-
-/**
- * The AI plays through the same actions as a human (#195, ADR 0013): production counts and reserve, Regiment
- * membership, formation, engagement, priority and every order go through `applyAiAction` and its checks. The AI only sends
- * what it expects to be accepted; an observer (tests) sees each action and whether it was, and a refusal there is a defect.
- */
-type AiActionObserver = (seat: number, action: GameAction, accepted: boolean) => void;
-let aiActionObserver: AiActionObserver | undefined;
-export function observeAiActions(observer: AiActionObserver): () => void {
-  aiActionObserver = observer;
-  return () => { if (aiActionObserver === observer) aiActionObserver = undefined; };
-}
-function send(w: World, p: Player, action: GameAction): boolean {
-  const accepted = applyAiAction(w, p.id, action);
-  aiActionObserver?.(p.id, action, accepted);
-  return accepted;
-}
-/** Bring the wave's counts to `counts` with roster actions: fewer first, so that the wave never passes its cap on the way. */
-function setProduction(w: World, p: Player, counts: Record<string, number>) {
-  const kinds = Object.keys(counts);
-  for (const kind of kinds) for (let n = p.production.counts[kind] ?? 0; n > counts[kind]; n--) send(w, p, { type: 'roster', kind, delta: -1 });
-  for (const kind of kinds) for (let n = p.production.counts[kind] ?? 0; n < counts[kind]; n++) send(w, p, { type: 'roster', kind, delta: 1 });
-}
-
-function composition(w: World, p: Player, visible: Unit[]) {
-  const tuning = w.balance.tuning.ai;
-  const preset = p.id === 1
-    ? { ...tuning.teamOneComposition }
-    : p.id === 2
-      ? { ...tuning.teamTwoComposition }
-      : { ...tuning.otherComposition };
-  const counts: Record<string, number> = Object.fromEntries(trainableTroopKinds().map(kind => [kind, preset[kind as keyof typeof preset] ?? 0]));
-  const ranged = visible.filter(u => hasUnitFlag(u.kind, 'rangedTroop')).length;
-  const cavalry = visible.filter(u => hasUnitFlag(u.kind, 'cavalry')).length;
-  const infantry = visible.filter(u => hasUnitFlag(u.kind, 'frontline')).length;
-  if (w.balance.aiDifficulties[p.difficulty].adapt) {
-    if (cavalry >= tuning.cavalryAdaptThreshold && unlocked(w, p.id, 'musketeer')) Object.assign(counts, tuning.cavalryAdaptComposition);
-    else if (ranged >= tuning.rangedAdaptThreshold && unlocked(w, p.id, 'knight')) Object.assign(counts, tuning.rangedAdaptComposition);
-    else if (infantry >= tuning.infantryAdaptThreshold && infantry > ranged + cavalry) Object.assign(counts, tuning.infantryAdaptComposition);
-  }
-  const fallback = trainableTroopKinds().find(kind => hasUnitFlag(kind, 'frontline')) ?? trainableTroopKinds()[0];
-  for (const kind of trainableTroopKinds()) if (!unlocked(w, p.id, kind)) {
-    // A siege engine (#151) is not replaced by infantry while it is locked: the wave simply has none.
-    if (!isSiegeEngine(kind)) counts[fallback] += counts[kind] ?? 0;
-    counts[kind] = 0;
-  }
-  // Siege engines are a luxury: built only with gold to spare and an army to escort them, and only up to a small train of
-  // each kind, not one more with every wave.
-  const soldiers = w.units.filter(u => u.hp > 0 && u.team === p.id && isTroopDefinition(u.kind) && !isSiegeEngine(u.kind)).length;
-  for (const kind of trainableTroopKinds()) if (isSiegeEngine(kind) && counts[kind]) {
-    const alive = w.units.filter(u => u.hp > 0 && u.team === p.id && u.kind === kind).length;
-    const affordable = p.gold >= tuning.siegeGoldThreshold && soldiers >= tuning.siegeArmyMinimum;
-    counts[kind] = affordable ? Math.min(counts[kind], Math.max(0, tuning.siegeEngineCap - alive)) : 0;
-  }
-  return counts;
-}
 
 function nextStructure(w: World, p: Player, wave: ReturnType<typeof cycleCost>): StructureId | 'base' | undefined {
   const tuning = w.balance.tuning.ai, elapsed = w.time / w.balance.aiDifficulties[p.difficulty].upgradeDelay;
@@ -116,8 +62,9 @@ function planEconomy(w: World, p: Player, visible: Unit[]) {
   const reserve = Math.max(tuning.productionReserveFloor, saving?.gold ?? 0);
   if (reserve !== p.production.reserve) send(w, p, { type: 'production', field: 'reserve', value: reserve });
   const sites = w.structures.filter(s => s.team === p.id && s.level > 0 && STRUCTURES[s.structure].producesTroops).length;
-  // Known exception to #195, left for the planner (#199): the interval action restarts the wave timer and this value flips between
-  // two numbers on most thinks, which starved production (the twenty-minute economy test: 8 troops against 22).
+  // Known exception to #195 (switch off): the interval action restarts the wave timer and this value flips between two numbers on most
+  // thinks, which starved production (the twenty-minute economy test: 8 troops against 22). With the planner switch on the interval is sent
+  // as an action once per set-production step and not again within `planner.intervalHold` (economy-plan.ts).
   p.production.interval = !!p.keepUpgrade || p.gold < tuning.lowGoldProductionThreshold ||
     wave.gold * sites / w.balance.rules.spawnInterval > income.gold * tuning.productionIncomeSafetyFactor || wave.wood * sites / w.balance.rules.spawnInterval > income.wood || wave.ore * sites / w.balance.rules.spawnInterval > income.ore ? w.balance.tuning.ai.fallbackInterval : w.balance.rules.spawnInterval;
   // Save construction materials before repeating expensive troops; gold-only
@@ -158,16 +105,16 @@ export function stepAI(w: World, dt: number) {
   if (!w.aiEnabled) return;
   for (const p of w.players.filter(p => p.controller === 'ai')) {
     if (p.eliminated || (p.aiTimer -= dt) > 0) continue;
-    const difficulty = w.balance.aiDifficulties[p.difficulty], numbers = difficulty, tuning = w.balance.tuning.ai;
+    const difficulty = w.balance.aiDifficulties[p.difficulty], numbers = difficulty, tuning = w.balance.tuning.ai, planner = w.balance.rules.aiPlanner;
     p.aiTimer = numbers.thinkInterval;
     const trainingOrder = p.id === 2 ? AI_SKILL_TRAINING_PROFILES.cleaveOpening : AI_SKILL_TRAINING_PROFILES.rallyOpening;
     const definitions = skillDefinitions();
-    for (const id of trainingOrder) if (definitions.some(definition => definition.id === id)) trainSkill(w, p.id, id);
+    if (!planner) for (const id of trainingOrder) if (definitions.some(definition => definition.id === id)) trainSkill(w, p.id, id);
     const hero = w.units.find(u => u.team === p.id && hasUnitFlag(u.kind, 'hero') && u.hp > 0);
     const army = w.units.filter(u => u.hp > 0 && u.team === p.id && isArmyUnit(u.kind));
     const b = w.map.territories[p.id].base;
     const visible = w.units.filter(u => u.hp > 0 && enemies(w, p.id, u.team) && u.team < 4 && isArmyUnit(u.kind) && (distance(u, hero ?? b) < w.balance.tuning.ai.visionRadius || distance(u, b) < w.balance.tuning.ai.defenseVisionRadius));
-    planEconomy(w, p, visible);
+    if (planner) thinkEconomy(w, p, visible); else planEconomy(w, p, visible);
     const threat = w.units.find(u => u.hp > 0 && enemies(w, p.id, u.team) && u.team < 4 && isArmyUnit(u.kind) && (distance(u, b) < w.balance.rules.ai.defendRadius || distance(u, gatePosition(p.id, w.map)) < w.balance.tuning.ai.defenseVisionRadius));
     const bases = w.units.filter(u => u.hp > 0 && hasUnitFlag(u.kind, 'keep') && enemies(w, p.id, u.team));
     bases.sort((a, c) => distance(a, hero ?? b) - distance(c, hero ?? b));
@@ -206,7 +153,7 @@ export function stepAI(w: World, dt: number) {
     p.aiState = retreat ? 'Recover' : threat ? 'Defend' : ready ? 'Attack' : 'Muster';
     if (!goal) continue;
     const march = siegeTrainGoal(w, army, goal === target && !threat && !retreat ? target : undefined) ?? goal;
-    // Known exception to #195, left for the planner (#199): as an order action the hero leaves its Regiment and takes a slot goal,
+    // Known exception to #195, left for the planner's forces (#200; the economy planner of #199 does not command the hero): as an order action the hero leaves its Regiment and takes a slot goal,
     // which moved the free-for-all pacing (1353 s against the 1250 s limit) and the engagement test; the direct write keeps both green.
     if (hero) { hero.order = retreat ? 'retreat' : 'advance'; hero.target = undefined; hero.goal = { x: march.x, z: march.z }; }
     const origin = hero ?? b, heading = Math.atan2(goal.x - origin.x, goal.z - origin.z);
@@ -227,7 +174,7 @@ export function stepAI(w: World, dt: number) {
       const priority = r.index === 2 ? 'ranged' : r.index === 1 && army.some(u => unitDefinition(u.kind).unlock === 'musketeerBarracksTier') ? 'knight' : 'closest';
       // A setting is sent only when it changes: a formation or stance action also re-forms the Regiment and clears its targets.
       if (formation !== r.formation) send(w, p, { type: 'formation', ids: [], regiments: [r.index], formation });
-      // Known exception to #195, left for the planner (#199): the regimentSetting action clears the auto-target of every soldier of the seat;
+      // Known exception to #195, left for the planner's forces (#200; the economy planner of #199 does not command Regiments): the regimentSetting action clears the auto-target of every soldier of the seat;
       // sent on each threat flip it left the neighbours-allied match without a winner by 1500 s (615 s as a direct write).
       r.engagement = engagement; r.priority = priority;
       const offset = retreat ? { x: 0, z: 0 } : r.index === tuning.artilleryRegiment ? { x: -Math.sin(heading) * tuning.artilleryRearOffset, z: -Math.cos(heading) * tuning.artilleryRearOffset } : r.index === 1 ? { x: -Math.sin(heading) * tuning.regimentOffset, z: -Math.cos(heading) * tuning.regimentOffset } : r.index === 2 ? { x: Math.cos(heading) * tuning.regimentOffset, z: -Math.sin(heading) * tuning.regimentOffset } : { x: 0, z: 0 };

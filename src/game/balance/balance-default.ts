@@ -155,7 +155,8 @@ const defaultBalance = {
       "minAttackArmy": 12,
       "retreatHp": 0.3,
       "defendRadius": 40
-    }
+    },
+    "aiPlanner": false
   },
   "troopCosts": {
     "footman": {
@@ -1172,6 +1173,32 @@ const defaultBalance = {
       "adapt": true,
       "tactics": true,
       "upgradeDelay": 0.7
+    }
+  },
+  "planner": {
+    "seatProfiles": ["steady", "vanguard", "duelist", "raider"],
+    "profiles": {
+      "steady": { "composition": "otherComposition", "training": "rallyOpening", "craft": "armor", "firstBarracksDelay": 180, "laterBarracksDelay": 480, "keepDelayOffset": 0 },
+      "vanguard": { "composition": "teamOneComposition", "training": "rallyOpening", "craft": "armor", "firstBarracksDelay": 180, "laterBarracksDelay": 480, "keepDelayOffset": 15 },
+      "duelist": { "composition": "teamTwoComposition", "training": "cleaveOpening", "craft": "sword", "firstBarracksDelay": 60, "laterBarracksDelay": 480, "keepDelayOffset": 30 },
+      "raider": { "composition": "otherComposition", "training": "rallyOpening", "craft": "armor", "firstBarracksDelay": 180, "laterBarracksDelay": 300, "keepDelayOffset": 45 }
+    },
+    "trainingOrders": {
+      "rallyOpening": ["rally", "wind", "discipline", "resilience", "cleave", "inspiration", "martial", "ultimate"],
+      "cleaveOpening": ["cleave", "martial", "wind", "rally", "resilience", "discipline", "inspiration", "ultimate"]
+    },
+    "openingStructures": ["forest", "quarry", "crafting"],
+    "goals": { "economy": 100, "army": 60, "keepTier": 80 },
+    "goalMargin": 0.25,
+    "taskPatience": 2,
+    "waitCap": 600,
+    "intervalHold": 40,
+    "keepSaveLead": 45,
+    "resourcePrice": { "gold": 0.01, "wood": 0.02, "ore": 0.02 },
+    "limits": {
+      "easy": { "maxDepth": 6, "maxNodes": 200, "reactionDelay": 4 },
+      "normal": { "maxDepth": 8, "maxNodes": 600, "reactionDelay": 2 },
+      "hard": { "maxDepth": 10, "maxNodes": 1500, "reactionDelay": 0.5 }
     }
   },
   "productionIntervals": [
