@@ -8,6 +8,7 @@ const lin: CurveSpec = { kind: 'linear' };
 function toy(extra: Partial<UtilityBalance> = {}): UtilityBalance {
   return {
     inertiaBonus: 0.25, commitSeconds: 1.5, decisionTicks: 5, routBelow: 0,
+    considerations: { forceRadius: 40, proximityFactor: 3, homeFalloff: 60, heroFalloff: 60, flankThreatWeight: 0.5 },
     switches: { engageHold: false, shoot: false, routing: false, defendBase: false, pursue: false, regroupGarrison: false },
     behaviours: [
       { id: 'hold', weight: 0.5, considerations: [] },

@@ -470,6 +470,13 @@ const defaultBalance = {
     "commitSeconds": 1.5,
     "decisionTicks": 5,
     "routBelow": 0,
+    "considerations": {
+      "forceRadius": 40,
+      "proximityFactor": 3,
+      "homeFalloff": 60,
+      "heroFalloff": 60,
+      "flankThreatWeight": 0.5
+    },
     "switches": {
       "engageHold": false,
       "shoot": false,

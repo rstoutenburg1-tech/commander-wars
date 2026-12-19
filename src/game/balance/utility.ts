@@ -18,11 +18,26 @@ export interface CurveSpec { kind: CurveKind; from?: number; to?: number; midpoi
 export interface ConsiderationUse { consideration: string; curve: CurveSpec }
 export interface BehaviourSpec { id: BehaviourId; weight: number; considerations: ConsiderationUse[] }
 
+/** The normalising numbers of the Considerations (ADR 0014, #185). The doctrine's `aggro` and `leash` and the `routing` radii are read where they already live, not copied here. */
+export interface ConsiderationBalance {
+  /** Metres from a Regiment's centre within which troops count for the local force ratio and the flank or rear threat. */
+  forceRadius: number;
+  /** Enemy proximity falls to 0 at this many times the doctrine's `leash`. */
+  proximityFactor: number;
+  /** Metres beyond home at which distance to base reaches 0. */
+  homeFalloff: number;
+  /** Metres from the nearest troop at which hero near reaches 0 (it is 1 within `routing.heroRadius`). */
+  heroFalloff: number;
+  /** The share of a flank blow's enemy power that counts in the flank or rear threat (a rear blow counts in full). */
+  flankThreatWeight: number;
+}
+
 export interface UtilityBalance {
   inertiaBonus: number;
   commitSeconds: number;
   decisionTicks: number;
   routBelow: number;
+  considerations: ConsiderationBalance;
   switches: Record<UtilitySwitch, boolean>;
   /** Scored in this order; an earlier Behaviour wins a tie. */
   behaviours: BehaviourSpec[];
@@ -38,6 +53,7 @@ const record = (value: unknown, path: string): Record<string, unknown> => isReco
 const number = (value: unknown, path: string, min = 0, max = Infinity): number =>
   typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max ? value
     : fail(path, `must be a number${max === Infinity ? ` of at least ${min}` : ` from ${min} to ${max}`}`);
+const positive = (value: unknown, path: string): number => { const n = number(value, path); return n > 0 ? n : fail(path, 'must be greater than 0'); };
 const oneOf = <T extends string>(value: unknown, list: readonly T[], path: string): T =>
   typeof value === 'string' && (list as readonly string[]).includes(value) ? value as T : fail(path, `must be one of ${list.join(', ')}`);
 function onlyKeys(obj: Record<string, unknown>, list: readonly string[], path: string) {
@@ -107,11 +123,20 @@ export function validateUtility(value: unknown): UtilityBalance {
   }
   const decisionTicks = number(raw.decisionTicks, 'utility.decisionTicks', 1);
   if (!Number.isInteger(decisionTicks)) fail('utility.decisionTicks', 'must be a whole number of at least 1');
+  const c = record(raw.considerations, 'utility.considerations');
+  onlyKeys(c, ['forceRadius', 'proximityFactor', 'homeFalloff', 'heroFalloff', 'flankThreatWeight'], 'utility.considerations');
+  const considerations: ConsiderationBalance = {
+    forceRadius: positive(c.forceRadius, 'utility.considerations.forceRadius'),
+    proximityFactor: number(c.proximityFactor, 'utility.considerations.proximityFactor', 1),
+    homeFalloff: positive(c.homeFalloff, 'utility.considerations.homeFalloff'),
+    heroFalloff: positive(c.heroFalloff, 'utility.considerations.heroFalloff'),
+    flankThreatWeight: number(c.flankThreatWeight, 'utility.considerations.flankThreatWeight', 0, 1),
+  };
   return {
     inertiaBonus: number(raw.inertiaBonus, 'utility.inertiaBonus'),
     commitSeconds: number(raw.commitSeconds, 'utility.commitSeconds'),
     decisionTicks,
     routBelow: number(raw.routBelow, 'utility.routBelow', 0, 100),
-    switches: switchOut, behaviours, stance, doctrineFit,
+    considerations, switches: switchOut, behaviours, stance, doctrineFit,
   };
 }
