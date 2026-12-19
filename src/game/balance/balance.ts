@@ -1,6 +1,7 @@
 import defaultBalance from './balance-default';
 import { cloneDefinition, deepFreeze } from '../core';
 import { STRUCTURES, type StructureId } from '../structures';
+import { validateUtility, type UtilityBalance } from './utility';
 
 export type Cost = { gold: number; wood: number; ore: number };
 export interface ItemBonuses { melee?: number; ranged?: number; hp?: number; mitigation?: number; speed?: number; range?: number; mana?: number; manaRegen?: number; hpRegen?: number }
@@ -43,6 +44,7 @@ function normalizeBalance(source: SourceBalance): Omit<SourceBalance, 'upgrades'
   territoryRules: Record<'home' | 'captured', TerritoryRuleProfile>;
 } {
   const { upgrades, territoryBuilds, ...data } = cloneDefinition(source);
+  validateUtility(data.utility);
   const { base: keepUpgrades, ...homeUpgrades } = upgrades;
   const capturedUpgrades = Object.fromEntries(Object.entries(territoryBuilds).map(([id, spec]) => [id, { 1: spec }]));
   return {
@@ -81,7 +83,7 @@ function normalizeBalance(source: SourceBalance): Omit<SourceBalance, 'upgrades'
 }
 
 /** JSON-compatible numeric rules selected once when a match is created. */
-export type Balance = DeepMutable<Omit<ReturnType<typeof normalizeBalance>, 'stats' | 'troopCosts' | 'keepUpgrades' | 'territoryRules' | 'skills' | 'items' | 'shopTomes' | 'productionIntervals' | 'abilities'> & {
+export type Balance = DeepMutable<Omit<ReturnType<typeof normalizeBalance>, 'stats' | 'troopCosts' | 'keepUpgrades' | 'territoryRules' | 'skills' | 'utility' | 'items' | 'shopTomes' | 'productionIntervals' | 'abilities'> & {
   stats: Record<string, { hp: number; damage: number; range: number; speed: number; cooldown: number; cost: number; xp: number; radius: number }>;
   troopCosts: Record<string, Cost>;
   keepUpgrades: Record<number, { cost: Cost; time: number; requiresTier: number }>;
@@ -91,6 +93,7 @@ export type Balance = DeepMutable<Omit<ReturnType<typeof normalizeBalance>, 'sta
   shopTomes: Record<string, { buy: number }>;
   items: Record<string, { buy: number; sell: number; bonuses: ItemBonuses; tier?: number; cost?: Cost; craftTime?: number }>;
   productionIntervals: number[];
+  utility: UtilityBalance;
 }>;
 
 /** Add named definitions here when a rebalance needs to coexist with the default. */
@@ -105,6 +108,7 @@ export const BALANCES = balances;
 /** Register an isolated immutable definition. The returned cleanup removes this exact entry. */
 export function registerBalance(name: string, balance: Balance): () => void {
   if (!name.trim() || name === 'default' || Object.hasOwn(BALANCES, name)) throw new Error(`Balance name is unavailable: ${name}`);
+  validateUtility(balance.utility);
   const entry = deepFreeze(cloneDefinition(balance));
   BALANCES[name] = entry;
   return () => { if (BALANCES[name] === entry) delete BALANCES[name]; };

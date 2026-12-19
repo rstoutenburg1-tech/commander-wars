@@ -1,0 +1,117 @@
+/** The Balance block `utility` (ADR 0014): the tables the Behaviour scorer reads, and the check that refuses a malformed one. */
+
+export const BEHAVIOUR_IDS = ['hold', 'march', 'engage', 'charge', 'shoot', 'stepback', 'fallback', 'rout', 'rally', 'defend', 'pursue', 'regroup', 'garrison'] as const;
+export type BehaviourId = typeof BEHAVIOUR_IDS[number];
+export const STANCE_ORDERS = ['move', 'advance', 'hold', 'attack', 'follow', 'retreat'] as const;
+export type StanceOrder = typeof STANCE_ORDERS[number];
+export const STANCE_DOCTRINES = ['aggressive', 'defensive', 'charge'] as const;
+export type StanceDoctrine = typeof STANCE_DOCTRINES[number];
+export const STANCE_MARKS = ['forbidden', 'allowed', 'forced'] as const;
+export type StanceMark = typeof STANCE_MARKS[number];
+export const CURVE_KINDS = ['linear', 'step', 'quadratic', 'logistic'] as const;
+export type CurveKind = typeof CURVE_KINDS[number];
+export const UTILITY_SWITCHES = ['engageHold', 'shoot', 'routing', 'defendBase', 'pursue', 'regroupGarrison'] as const;
+export type UtilitySwitch = typeof UTILITY_SWITCHES[number];
+
+/** A response curve. `linear` and `quadratic` use `from` (default 0) and `to` (default 1); `step` is 1 above `from`, else 0; `logistic` uses `midpoint` and `steepness`. */
+export interface CurveSpec { kind: CurveKind; from?: number; to?: number; midpoint?: number; steepness?: number; invert?: boolean; floor?: number }
+export interface ConsiderationUse { consideration: string; curve: CurveSpec }
+export interface BehaviourSpec { id: BehaviourId; weight: number; considerations: ConsiderationUse[] }
+
+export interface UtilityBalance {
+  inertiaBonus: number;
+  commitSeconds: number;
+  decisionTicks: number;
+  routBelow: number;
+  switches: Record<UtilitySwitch, boolean>;
+  /** Scored in this order; an earlier Behaviour wins a tie. */
+  behaviours: BehaviourSpec[];
+  /** Per order, the mark of each Behaviour; one not named is forbidden. */
+  stance: Record<StanceOrder, Partial<Record<BehaviourId, StanceMark>>>;
+  /** Per doctrine, a weight for each Behaviour; one not named weighs 1, 0 forbids it. */
+  doctrineFit: Record<StanceDoctrine, Partial<Record<BehaviourId, number>>>;
+}
+
+const fail = (path: string, problem: string): never => { throw new Error(`Balance ${path} ${problem}`); };
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+const record = (value: unknown, path: string): Record<string, unknown> => isRecord(value) ? value : fail(path, 'must be an object');
+const number = (value: unknown, path: string, min = 0, max = Infinity): number =>
+  typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max ? value
+    : fail(path, `must be a number${max === Infinity ? ` of at least ${min}` : ` from ${min} to ${max}`}`);
+const oneOf = <T extends string>(value: unknown, list: readonly T[], path: string): T =>
+  typeof value === 'string' && (list as readonly string[]).includes(value) ? value as T : fail(path, `must be one of ${list.join(', ')}`);
+function onlyKeys(obj: Record<string, unknown>, list: readonly string[], path: string) {
+  for (const key of Object.keys(obj)) if (!list.includes(key)) fail(`${path}.${key}`, `is not a known name (${list.join(', ')})`);
+}
+
+function curve(value: unknown, path: string): CurveSpec {
+  const raw = record(value, path);
+  const kind = oneOf(raw.kind, CURVE_KINDS, `${path}.kind`);
+  onlyKeys(raw, ['kind', 'from', 'to', 'midpoint', 'steepness', 'invert', 'floor'], path);
+  const out: CurveSpec = { kind };
+  for (const key of ['from', 'to', 'midpoint', 'floor'] as const) if (raw[key] !== undefined) out[key] = number(raw[key], `${path}.${key}`, 0, 1);
+  if (raw.steepness !== undefined) out.steepness = number(raw.steepness, `${path}.steepness`);
+  if (raw.invert !== undefined) { if (typeof raw.invert !== 'boolean') fail(`${path}.invert`, 'must be true or false'); out.invert = raw.invert as boolean; }
+  if (kind === 'logistic' && (out.midpoint === undefined || out.steepness === undefined)) fail(path, 'logistic curve needs midpoint and steepness');
+  if ((kind === 'linear' || kind === 'quadratic') && (out.from ?? 0) === (out.to ?? 1)) fail(path, `${kind} curve needs from and to to differ`);
+  if (kind === 'step' && out.from === undefined) fail(path, 'step curve needs from');
+  return out;
+}
+
+/** Check a `utility` block and return it typed; throws an Error naming the first bad entry. */
+export function validateUtility(value: unknown): UtilityBalance {
+  const raw = record(value, 'utility');
+  const switches = record(raw.switches, 'utility.switches');
+  onlyKeys(switches, UTILITY_SWITCHES, 'utility.switches');
+  const switchOut = {} as Record<UtilitySwitch, boolean>;
+  for (const name of UTILITY_SWITCHES) {
+    if (typeof switches[name] !== 'boolean') fail(`utility.switches.${name}`, 'must be true or false');
+    switchOut[name] = switches[name] as boolean;
+  }
+  if (!Array.isArray(raw.behaviours)) fail('utility.behaviours', 'must be a list');
+  const seen = new Set<string>();
+  const behaviours = (raw.behaviours as unknown[]).map((item, index): BehaviourSpec => {
+    const path = `utility.behaviours[${index}]`;
+    const entry = record(item, path);
+    const id = oneOf(entry.id, BEHAVIOUR_IDS, `${path}.id`);
+    if (seen.has(id)) fail(`${path}.id`, `repeats ${id}`);
+    seen.add(id);
+    if (!Array.isArray(entry.considerations)) fail(`${path}.considerations`, 'must be a list');
+    return {
+      id, weight: number(entry.weight, `${path}.weight`),
+      considerations: (entry.considerations as unknown[]).map((use, i) => {
+        const usePath = `${path}.considerations[${i}]`;
+        const parts = record(use, usePath);
+        if (typeof parts.consideration !== 'string' || !parts.consideration) fail(`${usePath}.consideration`, 'must be a name');
+        return { consideration: parts.consideration as string, curve: curve(parts.curve, `${usePath}.curve`) };
+      }),
+    };
+  });
+  const stanceRaw = record(raw.stance, 'utility.stance');
+  onlyKeys(stanceRaw, STANCE_ORDERS, 'utility.stance');
+  const stance = {} as UtilityBalance['stance'];
+  for (const order of STANCE_ORDERS) {
+    const row = record(stanceRaw[order], `utility.stance.${order}`);
+    onlyKeys(row, BEHAVIOUR_IDS, `utility.stance.${order}`);
+    stance[order] = {};
+    for (const [id, mark] of Object.entries(row)) stance[order][id as BehaviourId] = oneOf(mark, STANCE_MARKS, `utility.stance.${order}.${id}`);
+  }
+  const fitRaw = record(raw.doctrineFit, 'utility.doctrineFit');
+  onlyKeys(fitRaw, STANCE_DOCTRINES, 'utility.doctrineFit');
+  const doctrineFit = {} as UtilityBalance['doctrineFit'];
+  for (const doctrine of STANCE_DOCTRINES) {
+    const row = record(fitRaw[doctrine], `utility.doctrineFit.${doctrine}`);
+    onlyKeys(row, BEHAVIOUR_IDS, `utility.doctrineFit.${doctrine}`);
+    doctrineFit[doctrine] = {};
+    for (const [id, weight] of Object.entries(row)) doctrineFit[doctrine][id as BehaviourId] = number(weight, `utility.doctrineFit.${doctrine}.${id}`);
+  }
+  const decisionTicks = number(raw.decisionTicks, 'utility.decisionTicks', 1);
+  if (!Number.isInteger(decisionTicks)) fail('utility.decisionTicks', 'must be a whole number of at least 1');
+  return {
+    inertiaBonus: number(raw.inertiaBonus, 'utility.inertiaBonus'),
+    commitSeconds: number(raw.commitSeconds, 'utility.commitSeconds'),
+    decisionTicks,
+    routBelow: number(raw.routBelow, 'utility.routBelow', 0, 100),
+    switches: switchOut, behaviours, stance, doctrineFit,
+  };
+}

@@ -12,7 +12,7 @@ import { unitDefinitions } from '../src/game/units';
 import { BALANCES } from '../src/game/balance';
 import { targetPriorities } from '../src/game/combat';
 
-const GAME_FEATURES = ['units', 'structures', 'abilities', 'items', 'maps', 'balance', 'combat', 'economy', 'ai', 'core'];
+const GAME_FEATURES = ['units', 'structures', 'abilities', 'items', 'maps', 'balance', 'combat', 'economy', 'ai', 'behaviour', 'core'];
 const allowed = (count: number, reason: string) => ({ count, reason });
 const VIEW_UI_ID_ALLOWLIST: Record<string, Record<string, { count: number; reason: string }>> = {
   'src/view/cartoon-battlefield.ts': {

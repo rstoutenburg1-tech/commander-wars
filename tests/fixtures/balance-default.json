@@ -282,6 +282,85 @@
       "leash": 22
     }
   },
+  "utility": {
+    "inertiaBonus": 0.25,
+    "commitSeconds": 1.5,
+    "decisionTicks": 5,
+    "routBelow": 0,
+    "behaviours": [
+      {
+        "weight": 0.05,
+        "considerations": []
+      },
+      {
+        "weight": 1,
+        "considerations": []
+      },
+      {
+        "weight": 1,
+        "considerations": []
+      },
+      {
+        "weight": 1,
+        "considerations": []
+      },
+      {
+        "weight": 1,
+        "considerations": []
+      },
+      {
+        "weight": 1,
+        "considerations": []
+      },
+      {
+        "weight": 1,
+        "considerations": []
+      },
+      {
+        "weight": 1,
+        "considerations": []
+      },
+      {
+        "weight": 1,
+        "considerations": []
+      },
+      {
+        "weight": 1,
+        "considerations": []
+      },
+      {
+        "weight": 1,
+        "considerations": []
+      },
+      {
+        "weight": 1,
+        "considerations": []
+      },
+      {
+        "weight": 1,
+        "considerations": []
+      }
+    ],
+    "doctrineFit": {
+      "aggressive": {
+        "engage": 1.5,
+        "charge": 1.5,
+        "pursue": 1.5
+      },
+      "defensive": {
+        "hold": 1.5,
+        "shoot": 1.5,
+        "stepback": 1.5,
+        "defend": 1.5,
+        "charge": 0,
+        "pursue": 0
+      },
+      "charge": {
+        "engage": 1.5,
+        "charge": 1.5
+      }
+    }
+  },
   "cohesion": {
     "casualtyLoss": 8,
     "heroDeathLoss": 35,
