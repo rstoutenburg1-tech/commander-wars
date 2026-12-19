@@ -1,16 +1,17 @@
 # A goal-planning AI player
 
-Status: Proposed, 2026-12-18 (#194, plan #160). Not accepted: the owner has three points to settle.
+Status: Accepted, 2026-12-18 (#194, plan #160). The owner agreed the four points below on 2026-12-18.
 
 Owner request after the playtest of 2026-12-16: "For the AI NPC bases/player the AI should be designed with GOAP architecture." Today `src/game/ai/ai.ts` is one routine run on a timer: train skills, pick a composition, pick the next Structure, cast, pick a threat or target, set every Regiment's formation and order. It remembers a timer and one of four state names (`Recover`, `Defend`, `Attack`, `Muster`, in `Player.aiState`). This ADR fixes the names and the design so the build tickets (#195 to #203) need no further design decisions.
 
-## Open for the owner
+## Agreed by the owner (2026-12-18)
 
-1. **The name of a planner step.** "Action" is taken: it is what a player sends (`GameAction`, `applyAction`). PROPOSED (owner to confirm): **Task**. Alternative: **Operator** (the planning literature's word). Not "Step": the server already says "simulation step".
-2. **The word for a group of Regiments under one purpose.** PROPOSED (owner to confirm): **Force**. Alternative: **Battle group**. A force is not a new kind of thing in the World: it is a set of Regiment numbers the plan is using, and each Regiment is still ordered by `order`, `formation` and `assign` as today. Never "army" (a Regiment) or "faction" (a Team).
-3. **The bar for removing the old AI.** See "Migration". PROPOSED (owner to confirm): the numbers there.
+1. **The name of a planner step.** "Action" is taken: it is what a player sends (`GameAction`, `applyAction`). It is a **Task**. "Operator" (the planning literature's word) was the alternative and is not used. Not "Step": the server already says "simulation step".
+2. **The word for a group of Regiments under one purpose.** It is a **Force**. "Battle group" was the alternative and is not used. A force is not a new kind of thing in the World: it is a set of Regiment numbers the plan is using, and each Regiment is still ordered by `order`, `formation` and `assign` as today. Never "army" (a Regiment) or "faction" (a Team).
+3. **The bar for removing the old AI.** The table under "Migration", as written.
+4. **Vision around its forces.** The AI sees around each of its own Regiments as well as its hero, base and gate. This is new for the AI (see Mismatches).
 
-Where this ADR gives a number for a search bound, a delay or a margin it is a starting value, to be set by the harness (#202) and kept in Balance; only the three points above are for the owner.
+Where this ADR gives a number for a search bound, a delay or a margin it is a starting value, to be set by the harness (#196) and kept in Balance.
 
 ## Decision
 
@@ -57,7 +58,7 @@ Priority order breaks ties in the order listed. A different Goal replaces the cu
 
 ### Tasks
 
-The planner's step (name PROPOSED: **Task**). A Task has preconditions and effects on the Facts and a cost; the planner minimises total cost. Costs are in seconds of expected delay plus a price for the resources spent, in Balance (`aiTasks`). The last column names the real `GameAction`s the Task sends.
+The planner's step is a **Task**. A Task has preconditions and effects on the Facts and a cost; the planner minimises total cost. Costs are in seconds of expected delay plus a price for the resources spent, in Balance (`aiTasks`). The last column names the real `GameAction`s the Task sends.
 
 | Task | Preconditions | Effects | Cost | Sends |
 |---|---|---|---|---|
@@ -107,7 +108,7 @@ The three names `easy`, `normal`, `hard` stay in match settings and in set-up. A
 
 The new AI sits behind a Balance switch (`rules.aiPlanner`, off by default) beside the old routine. The order of work: prefactoring (the actions replace the direct writes, on the old AI, #195; this moves the replay baseline once, and says why), the planner, then the Goals and Tasks. With the switch off the baseline is byte-identical to the prefactored one. When the bar below is met the old routine and the switch are removed and the replay baseline is updated once more, as an intended rules change. Fixtures for the Unreal client are refreshed at the end; no protocol change.
 
-**The bar for removing the old AI** (PROPOSED (owner to confirm)), measured by the harness (#202) on the default Map, over 40 seeded all-AI matches (a mix of the three difficulties, four seats, the three alliance layouts of `tests/fixtures/pacing-match.ts`), with new and old AI sharing each match two seats each and swapping seats in half of them:
+**The bar for removing the old AI**, measured by the harness (#196) on the default Map, over 40 seeded all-AI matches (a mix of the three difficulties, four seats, the three alliance layouts of `tests/fixtures/pacing-match.ts`), with new and old AI sharing each match two seats each and swapping seats in half of them:
 
 | Measure | Bar | Where it comes from |
 |---|---|---|
@@ -136,7 +137,7 @@ How Regiments fight once ordered (#159); fog of war or scouting; new difficulty 
 
 ## Mismatches between the spec (#160) and the code at `9fc0f00`
 
-- The spec says the AI reads enemy strength around "its hero, its base and its forces". The code uses its hero (or base) and its base and gate only; there is no vision around forces. This ADR adds it (a new rule for the AI, not a rule of the game).
+- The spec says the AI reads enemy strength around "its hero, its base and its forces". The code uses its hero (or base) and its base and gate only; there is no vision around forces. This ADR adds it (a new rule for the AI, not a rule of the game); the owner agreed it on 2026-12-18.
 - The spec says the AI's four direct writes are production counts and reserve, Regiment membership, formation and engagement, and the hero's order. The code also calls game functions directly rather than `applyAction` for `trainSkill`, `cast`, `useSupport`, `buildTower`, `setGateMode`, `garrisonUnit`, `leaveTower`, `startStructureUpgrade`, `startKeepUpgrade` and `startCraft`. These skip `applyAction`'s argument and ownership checks (for example `upgradeStructure` requires the Structure's Territory to be owned). They are not writes to fields but still not one path; this ADR treats them as in scope of "one action path".
 - The spec calls the present AI "under 200 lines covered by nine tests". The file is 197 lines, which holds; `tests/ai-balance.test.ts` has ten `test(` blocks, and `tests/match.test.ts` also tests the AI state.
 - The spec says "the duplicate AI block in Balance is removed" and that the difficulty numbers that apply move in. `rules.ai` is not wholly dead: `defendRadius` is read by `ai.ts` and asserted by `tests/ai-balance.test.ts`, and `rules.ai.minAttackArmy` is asserted too. They must move, not vanish.

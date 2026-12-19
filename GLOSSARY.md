@@ -160,10 +160,10 @@ _Avoid_: Strategy, script, build order
 One plain value about the world as an AI player sees it (gold, Keep Tier, a Regiment's strength, whether the base is threatened). Facts are derived from the World at each planning tick and are what a Plan is searched over.
 _Avoid_: Belief, state variable
 
-**Task** (proposed; owner to confirm, alternative: Operator):
+**Task**:
 One step of a Plan, with preconditions on the Facts, effects on them and a cost. It is carried out by sending ordinary player actions. Not an "action": an action is what a player sends.
 _Avoid_: Action (for a Task), operator, move
 
-**Force** (proposed; owner to confirm, alternative: Battle group):
+**Force**:
 A group of an AI player's Regiments that its Plan uses for one purpose. It is only the AI's own grouping: each Regiment is still ordered as a Regiment.
 _Avoid_: Army, faction, squad
