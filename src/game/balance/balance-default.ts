@@ -1133,7 +1133,8 @@ const defaultBalance = {
       "holdInertia": 3,
       "turnRate": 8,
       "arrivalSlowDistance": 1.5,
-      "arrivalMinSpeed": 0.4
+      "arrivalMinSpeed": 0.4,
+      "marchFaceMinStep": 0.25
     },
     "support": {
       "enemyDistance": 29
