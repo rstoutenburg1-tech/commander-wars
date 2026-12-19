@@ -13,6 +13,8 @@ export interface ServerCliOptions {
   parentPid?: number;
   /** Directory of `<map>.obstacles.json` files (`--obstacles-dir`, or env `CW_OBSTACLES_DIR`); the option wins over the env, both win over the repo's `maps/`. */
   obstaclesDir?: string;
+  /** Directory of authored Map files `<name>.map.json` (`--maps-dir`, or env `CW_MAPS_DIR`; the option wins). Read once at start (ADR 0012). */
+  mapsDir?: string;
 }
 
 export function listeningLine(port: number) { return `CW_SERVER_LISTENING port=${port}`; }
@@ -20,6 +22,7 @@ export function listeningLine(port: number) { return `CW_SERVER_LISTENING port=$
 export function parseServerArgs(args: readonly string[], env: Record<string, string | undefined> = {}): ServerCliOptions {
   const result: ServerCliOptions = { port: Number(env.PORT ?? 8787), host: env.HOST ?? '0.0.0.0', reportPort: false, exitOnStdinClose: false };
   if (env.CW_OBSTACLES_DIR) result.obstaclesDir = env.CW_OBSTACLES_DIR;
+  if (env.CW_MAPS_DIR) result.mapsDir = env.CW_MAPS_DIR;
   const value = (index: number, name: string) => { const next = args[index + 1]; if (next === undefined) throw new Error(`${name} needs a value`); return next; };
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
@@ -28,6 +31,7 @@ export function parseServerArgs(args: readonly string[], env: Record<string, str
     else if (arg === '--port') result.port = Number(value(i++, arg));
     else if (arg === '--report-port') result.reportPort = true;
     else if (arg === '--obstacles-dir') result.obstaclesDir = value(i++, arg);
+    else if (arg === '--maps-dir') result.mapsDir = value(i++, arg);
     else if (arg === '--exit-on-stdin-close') result.exitOnStdinClose = true;
     else if (arg === '--parent-pid') { const pid = Number(value(i++, arg)); if (!Number.isInteger(pid) || pid <= 0) throw new Error('--parent-pid must be a positive process id'); result.parentPid = pid; }
     else throw new Error(`Unknown option ${arg}`);
