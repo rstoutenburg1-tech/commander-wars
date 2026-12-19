@@ -167,3 +167,17 @@ _Avoid_: Action (for a Task), operator, move
 **Force**:
 A group of an AI player's Regiments that its Plan uses for one purpose. It is only the AI's own grouping: each Regiment is still ordered as a Regiment.
 _Avoid_: Army, faction, squad
+
+## Troop behaviour
+
+**Behaviour**:
+What a Regiment (or a unit with no Regiment, such as the hero or the boss) scores and does: hold formation, carry out its order, advance to engage, charge, shoot, step back, fall back in order, rout, rally, defend the base, pursue, regroup with the hero or garrison a tower. A few times a second it does the best-scoring one that its order allows (ADR 0014). Routing is one Behaviour, and a Regiment's Routing mark is set while it is the current one. Not an "action": an action is what a player sends. Not a Task: that is a step of an AI player's Plan.
+_Avoid_: Action, state, mode
+
+**Consideration**:
+One input a Behaviour weighs, worked out for one Regiment from the World and scored 0 to 1: its Cohesion, its strength left, the odds nearby, a threat to its flank or rear, how near the enemy and its own base are, whether its hero is near, whether it is under fire without reply. It passes through a response curve, and a Behaviour's score is the product of its curved Considerations times a weight.
+_Avoid_: Factor, criterion, Fact (a Fact is what an AI player plans over)
+
+**Stance**:
+What an order, with the Regiment's engagement doctrine, allows it to do: for each Behaviour forbidden, allowed or forced, and a weight. Hold forbids advancing and Retreat forces withdrawal: the Regiment decides how to carry an order out, never whether to. An order is never overruled, but by Routing.
+_Avoid_: Posture, mode, doctrine (the doctrine is the player's engagement setting, one input to the Stance)
