@@ -2,7 +2,7 @@ import { connectedOnMap, type Point } from '../core';
 import { STRUCTURES } from '../structures';
 import { unitDefinition } from '../units';
 import { gateOpeningHalf } from './gate-walls';
-import type { MapDefinition } from './maps';
+import { gateLineWidth, type MapDefinition } from './maps';
 
 /** One solid object of the level, in metres on the ground (Map coordinates). */
 export type Obstacle = ObstacleShape & ObstacleTier;
@@ -135,7 +135,7 @@ function keepouts(map: MapDefinition): Keepout[] {
     });
   }
   for (const gate of map.gates) {
-    const lane = map.lanes.find(entry => entry.territory === gate.territory), half = (gateOpeningHalf(map, gate.territory) ?? (lane ? lane.width / 2 : 5)) + r;
+    const hasLine = gate.lineWidth !== undefined || map.lanes.some(entry => entry.territory === gate.territory), half = (gateOpeningHalf(map, gate.territory) ?? (hasLine ? gateLineWidth(map, gate.territory) / 2 : 5)) + r;
     const facing = gate.facingDegrees * Math.PI / 180, ux = Math.cos(facing), uz = -Math.sin(facing), fx = Math.sin(facing), fz = Math.cos(facing);
     const corner = (a: number, d: number) => ({ x: gate.x + ux * a + fx * d, z: gate.z + uz * a + fz * d });
     out.push({ what: `The Gate passage of Territory ${gate.territory}`, polygon: [corner(-half, -GATE_PASSAGE_DEPTH), corner(half, -GATE_PASSAGE_DEPTH), corner(half, GATE_PASSAGE_DEPTH), corner(-half, GATE_PASSAGE_DEPTH)] });

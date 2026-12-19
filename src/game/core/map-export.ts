@@ -1,7 +1,9 @@
 import { mapAtmosphere, mapWithObstacles, MAPS, terrainGrid, TERRAIN_KINDS, type Atmosphere, type MapDefinition, type ObstacleFile } from '../maps';
 import { NAVIGATION_CELL_SIZE, walkable, walkableOnMap } from './navigation';
 
+/** Coded Maps are exported at version 1 (unchanged bytes). An authored Map's file is version 2 and carries `source: "authored"` (ADR 0012). */
 export const MAP_EXPORT_FORMAT_VERSION = 1;
+export const AUTHORED_MAP_EXPORT_FORMAT_VERSION = 2;
 
 export interface MapExportGrid {
   /** World coordinate of the grid's minimum corner on both axes (x and z). */
@@ -19,6 +21,8 @@ export interface MapExportGrid {
 }
 export interface MapExport {
   formatVersion: number;
+  /** Present, as "authored", only on an authored Map's file. */
+  source?: 'authored';
   name: string;
   map: unknown;
   atmosphere: Atmosphere;
@@ -62,7 +66,8 @@ export function exportMap(name: string, obstacles?: ObstacleFile): MapExport {
   }
   const heights = map.terrain?.heights;
   return {
-    formatVersion: MAP_EXPORT_FORMAT_VERSION,
+    formatVersion: registered.source === 'authored' ? AUTHORED_MAP_EXPORT_FORMAT_VERSION : MAP_EXPORT_FORMAT_VERSION,
+    ...(registered.source === 'authored' ? { source: 'authored' as const } : {}),
     name,
     map: JSON.parse(JSON.stringify(registered)),
     atmosphere: mapAtmosphere(map),

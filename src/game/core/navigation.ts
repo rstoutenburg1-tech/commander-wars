@@ -167,7 +167,16 @@ function someBlockerInBox(map: MapDefinition, left: number, right: number, top: 
   }
   return false;
 }
+/** An authored Map (ADR 0012) has no arena, base square or lane to stand on: its playable ground is the walkable ground inside the Map's square. */
+const authoredMap = (map: MapDefinition) => map.source === 'authored';
+const insideMapSquare = (p: Point, map: MapDefinition) => Math.abs(p.x) <= map.size.half && Math.abs(p.z) <= map.size.half;
 function walkableGeometry(p: Point, map: MapDefinition) {
+  if (authoredMap(map)) {
+    if (!insideMapSquare(p, map)) return false;
+    for (const area of map.ravines) if (insidePolygon(p, area)) return false;
+    if (someBlockerInBox(map, p.x, p.x, p.z, p.z, area => insidePolygon(p, area))) return false;
+    return !(map.terrain && terrainBlocksAt(map, p.x, p.z));
+  }
   const onArena = Math.abs(p.x - map.arena.x) <= map.arena.half && Math.abs(p.z - map.arena.z) <= map.arena.half;
   let onBase = false;
   for (const { base } of map.territories) if (Math.abs(p.x - base.x) <= base.half && Math.abs(p.z - base.z) <= base.half) { onBase = true; break; }
@@ -202,6 +211,7 @@ function geometryNeedsExactPointCheck(p: Point, map: MapDefinition, reach = CELL
   let playableClearance = rectangleClearance(p, map.arena, map.arena.half);
   for (const { base } of map.territories) playableClearance = Math.max(playableClearance, rectangleClearance(p, base, base.half));
   for (const lane of map.lanes) playableClearance = Math.max(playableClearance, lane.width / 2 - distance(p, projectSegment(p, lane.from, lane.to)));
+  if (authoredMap(map)) playableClearance = rectangleClearance(p, { x: 0, z: 0 }, map.size.half);
   if (playableClearance <= reach) return true;
   for (const polygon of map.ravines) for (let i = 0; i < polygon.length; i++) {
     if (distance(p, projectSegment(p, polygon[i], polygon[(i + 1) % polygon.length])) <= reach) return true;
@@ -357,7 +367,7 @@ function mapGeometryKey(map: MapDefinition) {
   const ravines = map.ravines.map(polygon => polygon.map(({ x, z }) => [x, z]));
   const obstacles = mapBlockers(map).map(polygon => polygon.map(({ x, z }) => [x, z]));
   const snapshot: MapGeometrySnapshot = { sizeHalf: map.size.half, arena: [map.arena.x, map.arena.z, map.arena.half], lanes: laneSnapshot, territories: territorySnapshot, ravines, obstacles };
-  const key = JSON.stringify([snapshot.sizeHalf, snapshot.arena, lanes, territories, ravines, obstacles]) + terrainKey;
+  const key = JSON.stringify([snapshot.sizeHalf, snapshot.arena, lanes, territories, ravines, obstacles]) + terrainKey + (map.source === 'authored' ? '|authored' : '');
   geometryKeys.set(map, { key, snapshot, terrainKey });
   return key;
 }
@@ -558,6 +568,7 @@ function nearestGeometryPointAmong(p: Point, map: MapDefinition, grid: NavGrid, 
     const z = clamp(p.z, top + PROJECTION_CLEARANCE, bottom - PROJECTION_CLEARANCE);
     consider({ x, z });
   };
+  if (authoredMap(map)) clampRect(-map.size.half, map.size.half, -map.size.half, map.size.half);
   clampRect(map.arena.x - map.arena.half, map.arena.x + map.arena.half, map.arena.z - map.arena.half, map.arena.z + map.arena.half);
   for (const { base } of map.territories) clampRect(base.x - base.half, base.x + base.half, base.z - base.half, base.z + base.half);
   for (const lane of map.lanes) {
@@ -724,6 +735,7 @@ function laneIntervals(a: Point, b: Point, lane: MapDefinition['lanes'][number])
   return intervals;
 }
 function samePlayableRegionContainsSegment(a: Point, b: Point, map: MapDefinition) {
+  if (authoredMap(map)) return insideMapSquare(a, map) && insideMapSquare(b, map);
   const containsRect = (center: Point, half: number) => Math.abs(a.x - center.x) <= half && Math.abs(a.z - center.z) <= half && Math.abs(b.x - center.x) <= half && Math.abs(b.z - center.z) <= half;
   if (containsRect(map.arena, map.arena.half)) return true;
   for (const { base } of map.territories) if (containsRect(base, base.half)) return true;
@@ -734,6 +746,7 @@ function samePlayableRegionContainsSegment(a: Point, b: Point, map: MapDefinitio
   return false;
 }
 function lineCoveredByPlayableGeometry(a: Point, b: Point, map: MapDefinition) {
+  if (authoredMap(map)) return insideMapSquare(a, map) && insideMapSquare(b, map);
   if (samePlayableRegionContainsSegment(a, b, map)) return true;
   const intervals: ParameterInterval[] = [];
   const arena = map.arena;
