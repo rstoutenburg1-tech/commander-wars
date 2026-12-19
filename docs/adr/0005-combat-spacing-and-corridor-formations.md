@@ -24,3 +24,13 @@ Fewer attackers at once means a longer fight. The pacing window (580 to 1250 s) 
 
 - **Soft separation only (the old push factor).** Rejected: it is a spring, so crowded fights stayed overlapped.
 - **A flow field or per-unit reservation tables for corridors.** Rejected as out of scope: the full regiment and marching revamp is a parked idea. Measuring the corridor along the existing route is enough for gates, bridges and fords.
+
+## Amendment (#212): a soldier at a Gate or Keep is not stuck behind a striking friend
+
+A soldier whose target is a Gate, Keep or other Structure takes a place on the attack ring (ring 0 strikes, the rest queue behind). Its first step toward a ring 0 place can be reverted every tick by the crowd rule when a friend stands striking in the next place (about 1.03 m against a floor of 1.14 m), and the waypoint that gets an engaged soldier round such a friend was dealt only to soldiers of an engaged Regiment. A Regiment that besieges a locked Gate is never engaged (ADR 0007: contact is an enemy troop or hero), so the soldier stood for ever (seen in a seeded AI match: 75 s).
+
+The rule now: a soldier that is not a ram, whose slot is on ring 0 of a Structure or Gate, and who is inside the crowd rule's zone (less than its attack range plus 8 m from the target) is dealt the same waypoint round the friend as an engaged soldier when its first step toward the place is shut by bodies (or the way is blocked). It still strikes only from ring 0, no place is dealt where another soldier stands, and the spacing rules above are unchanged. The Regiment is not engaged by this (ADR 0007 is unchanged), and no soldier leaves the siege for an enemy behind the locked Gate. No Balance number, no wire field.
+
+A soldier waiting behind a full ring 0 is in the queue, and is not stuck: it is stuck only when it neither moves nor strikes for more than 20 s while a free ring 0 place exists at its target (`tests/gate-queue.test.ts`, `tests/fixtures/ring-zero.ts`).
+
+Rejected for this: counting a siege as engagement (it makes a besieging Regiment hold and fight, ADR 0007); a sidestep in the advance (it broke pacing and the fights test); re-dealing the soldier to ring 1 (one footman in three struck a Keep that had room); an unbounded waypoint (it broke the scripted matches and the ram siege).

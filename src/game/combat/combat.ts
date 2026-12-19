@@ -668,9 +668,22 @@ export function stepCombat(w: World, dt: number) {
   // moves like a conveyor: the half of the regiment left of its centre goes left and the half right of it goes right (#140).
   const centroids = new Map<string, Point>();
   for (const [key, list] of troopsByRegiment) centroids.set(key, { x: list.reduce((sum, t) => sum + t.x, 0) / list.length, z: list.reduce((sum, t) => sum + t.z, 0) / list.length });
-  for (const p of plans) if (p.slotted && p.fighting && p.slot && p.d > p.attackRange) {
+  // A soldier going for its place at a Gate, Keep or other Structure (#212) is not in an engaged Regiment (nothing it can reach is an enemy troop),
+  // yet its first step toward a ring 0 place can be shut by a friend that stands striking in the next place: the crowd rule reverts that step every
+  // tick. It is dealt the same way round as an engaged soldier, so it reaches the nearest free place it can walk to. The Regiment is not engaged by it.
+  const firstStepShut = (u: Unit, to: Point, radius: number) => {
+    const gap = distance(u, to) || 1, step = 0.15, next = { x: u.x + (to.x - u.x) / gap * step, z: u.z + (to.z - u.z) / gap * step }, floor = w.balance.tuning.steering.overlapFloor;
+    for (const other of w.units) {
+      if (other.id === u.id || other.hp <= 0) continue;
+      const min = (radius + statsFor(w, other.kind).radius) * floor, before = Math.hypot(u.x - other.x, u.z - other.z);
+      if (before < min + 1 && Math.hypot(next.x - other.x, next.z - other.z) < min && Math.hypot(next.x - other.x, next.z - other.z) < before - 1e-9) return true;
+    }
+    return false;
+  };
+  const atStructure = (p: Plan) => !!p.enemy && !p.definition.flags.ram && p.d < p.attackRange + 8 && (isStructureUnit(p.enemy.kind) || hasUnitFlag(p.enemy.kind, 'gate')) && p.slot?.ring === 0;
+  for (const p of plans) if (p.slotted && (p.fighting || atStructure(p)) && p.slot && p.d > p.attackRange) {
     const { u } = p, radius = statsFor(w, u.kind).radius, goal = p.slot.point;
-    if (!runBlocked(u, goal, u, radius)) continue;
+    if (!runBlocked(u, goal, u, radius) && !(atStructure(p) && firstStepShut(u, goal, radius))) continue;
     const length = distance(u, goal) || 1, axis = { x: (goal.x - u.x) / length, z: (goal.z - u.z) / length }, perp = { x: axis.z, z: -axis.x };
     const centre = centroids.get(`${u.team}:${u.regiment}`) ?? u;
     const lateral = (u.x - centre.x) * perp.x + (u.z - centre.z) * perp.z;
