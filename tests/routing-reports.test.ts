@@ -205,3 +205,23 @@ test('#180: a waiting recruit standing home does not rally a Regiment whose surv
   run(w, 10);
   assert.equal(r.routing, true);
 });
+
+test('#179 follow-up: Routing troops standing at the Territory muster point strike any enemy in reach', () => {
+  const { w, r, troops } = field(6, { x: 0, z: 0 });
+  const muster = w.map.territories[0].rally;
+  troops.forEach((unit, i) => { unit.x = muster.x + (i % 3) * 1.5; unit.z = muster.z + Math.floor(i / 3) * 1.5; unit.goal = { x: unit.x, z: unit.z }; });
+  const enemy = dummyEnemy(w, muster.x + 3, muster.z);
+  w.balance.routing.homeShare = 2; // stay Routing
+  rout(w, r);
+  run(w, 8);
+  assert.ok(enemy.hp < OUT, 'no Routing troop at the muster point struck the enemy');
+  // Beyond the muster radius they do not (no one is striking them, they keep running).
+  const far = field(6, { x: 0, z: 0 });
+  const w2 = far.w, m2 = w2.map.territories[0].rally, off = w2.balance.routing.musterRadius + 20;
+  far.troops.forEach((unit, i) => { unit.x = m2.x + off + (i % 3) * 1.5; unit.z = m2.z - off + Math.floor(i / 3) * 1.5; unit.goal = { x: unit.x, z: unit.z }; });
+  const e2 = dummyEnemy(w2, far.troops[0].x + 3, far.troops[0].z);
+  w2.balance.routing.homeShare = 2;
+  rout(w2, far.r);
+  run(w2, 3);
+  assert.equal(e2.hp, OUT, 'troops away from home and not struck should not strike');
+});
