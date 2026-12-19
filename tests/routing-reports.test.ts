@@ -7,9 +7,7 @@ import { captureTerritory } from '../src/game/structures';
 import { isRouting } from '../src/game/combat';
 
 // The owner's four Routing reports from the playtest of 2026-12-16, one test each (#177, parent spec #158).
-// Three of the four show bugs that exist today. Each of those is marked `todo` with the ticket that fixes it: node's runner then
-// reports it as todo, runs it, and does not fail the suite. When its ticket lands, that ticket removes the `todo` option, so a
-// regression fails the suite from then on. The fourth (a Regiment that marches and re-forms keeps its Cohesion) passes today.
+// All four now pass (#178 to #180 fixed the three that failed).
 
 const OUT = 1e6;
 const regiment = (w: World, team: number, index: number) => w.regiments.find(r => r.team === team && r.index === index)!;
@@ -77,7 +75,7 @@ function assertRecruitNotRouting(w: World, r: Regiment, recruit: Unit) {
   assert.equal(r.routing, true, 'the Regiment is still Routing: its survivors have not rallied');
 }
 
-test('report 3a: a recruit of the home Territory that joins a Routing Regiment does not arrive Routing (todo #180)', { todo: '#180: recruits never inherit a rout' }, () => {
+test('report 3a: a recruit of the home Territory that joins a Routing Regiment does not arrive Routing (#180)', () => {
   const { w, r, player } = routingRegiment();
   const before = new Set(w.units.map(u => u.id));
   player.production.regiment = 0; player.production.timer = 0.01;
@@ -87,7 +85,7 @@ test('report 3a: a recruit of the home Territory that joins a Routing Regiment d
   assertRecruitNotRouting(w, r, recruit);
 });
 
-test('report 3b: a recruit of a captured Territory that joins a Routing Regiment does not arrive Routing (todo #180)', { todo: '#180: recruits never inherit a rout' }, () => {
+test('report 3b: a recruit of a captured Territory that joins a Routing Regiment does not arrive Routing (#180)', () => {
   const { w, r } = routingRegiment();
   captureTerritory(w, 1, 0);
   w.territories[1].regiment = 0;
@@ -170,4 +168,40 @@ test('#179: a Routing troop struck by a faster attacker strikes back and does no
     if (strikes) { assert.ok(attacker.hp < enemyHp, 'the cornered troop did not strike back'); assert.ok(distance(troop, start) < 3, 'it chased or ran instead of standing'); }
     else assert.ok(distance(troop, start) > 2 && attacker.hp === enemyHp, 'a troop with a slower attacker should keep running');
   }
+});
+
+test('#180: a waiting recruit can be ordered, does not count for the rally test, and joins the Regiment when it rallies with no assignment by hand', () => {
+  const { w, r, troops, player } = routingRegiment();
+  const before = new Set(w.units.map(u => u.id));
+  player.production.regiment = 0; player.production.timer = 0.01;
+  step(w, 0.05);
+  const [recruit] = recruitsOf(w, before);
+  assert.equal(recruit.waiting, true);
+  assert.equal(recruit.order, 'move', 'it did not go to the muster point');
+  player.production.interval = 0; // no more waves
+  // Ordered on its own: accepted.
+  assert.equal(applyAction(w, 0, { type: 'order', ids: [recruit.id], order: 'move', point: { x: recruit.x + 3, z: recruit.z - 3 } }), true);
+  assert.equal(recruit.order, 'move');
+  // It does not count: the survivors stand away from home and cannot move, so the rally clock (field, no enemy) alone ends the rout.
+  const t0 = w.time;
+  run(w, 30, () => !r.routing);
+  assert.equal(r.routing, undefined);
+  assert.ok(Math.abs(w.time - t0 - w.balance.routing.rallySeconds) < 0.5, 'the recruit changed when the Regiment rallied');
+  assert.equal(recruit.waiting, undefined, 'the recruit is still waiting after the rally');
+  assert.equal(recruit.tactical, false);
+  assert.equal(recruit.order, r.movement);
+  assert.ok(troops.length > 0);
+});
+
+test('#180: a waiting recruit standing home does not rally a Regiment whose survivors have not got home', () => {
+  const { w, r, player } = routingRegiment();
+  w.balance.routing.rallySeconds = 1e9; w.balance.routing.heroRallySeconds = 1e9;
+  const before = new Set(w.units.map(u => u.id));
+  player.production.regiment = 0; player.production.timer = 0.01;
+  step(w, 0.05);
+  const [recruit] = recruitsOf(w, before);
+  const keep = w.map.territories[0].base;
+  Object.assign(recruit, { x: keep.x, z: keep.z });
+  run(w, 10);
+  assert.equal(r.routing, true);
 });

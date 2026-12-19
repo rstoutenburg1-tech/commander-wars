@@ -550,7 +550,7 @@ export function stepCombat(w: World, dt: number) {
       else u.autoTargetAnchor = undefined;
     }
     // A Routing troop strikes back at a melee enemy already in reach when cornered or at its own Keep; it never chases (#179, ADR 0010).
-    if (!enemy && groundMelee && isRouting(r) && isTroopDefinition(u.kind) && u.garrison === undefined && u.attackTimer >= 0) {
+    if (!enemy && groundMelee && isRouting(r) && !u.waiting && isTroopDefinition(u.kind) && u.garrison === undefined && u.attackTimer >= 0) {
       const near: Unit[] = [];
       visitTargetCandidates(targetingHash, u, attackRange, t => { if (targetValid(t) && !hasUnitFlag(t.kind, 'gate') && !hasUnitFlag(t.kind, 'boss')) near.push(t); });
       enemy = routingSelfDefence(w, u, near, t => distance(u, t) - statsFor(w, t.kind).radius, attackRange);
@@ -697,7 +697,7 @@ export function stepCombat(w: World, dt: number) {
     // and keeps a shield wall's step. Catching up with its place on the march (the march caps it at the block's pace once there) it may use its own speed.
     // A routing soldier (#150) has no formation pace: it runs at its own speed.
     const base = p.pace === undefined ? u.speed : enemy ? p.pace : Math.max(p.pace, u.speed);
-    let speed = base * (r && !u.tactical && !isRouting(r) ? p.fighting && enemy ? Math.max(1, w.balance.formations[r.formation].speed) : w.balance.formations[r.formation].speed : 1) * (rally?.movement ?? 1) * (u.order === 'retreat' ? w.balance.tuning.combat.retreatSpeedMultiplier : 1);
+    let speed = base * (r && !u.tactical && !(isRouting(r) && !u.waiting) ? p.fighting && enemy ? Math.max(1, w.balance.formations[r.formation].speed) : w.balance.formations[r.formation].speed : 1) * (rally?.movement ?? 1) * (u.order === 'retreat' ? w.balance.tuning.combat.retreatSpeedMultiplier : 1);
     if (definition.flags.hero && !r && w.players[u.team].marchWithArmy && !inMerchantZone(u, w.map)) {
       const escorts = w.units.filter(t => t.hp > 0 && t.team === u.team && isTroopDefinition(t.kind) && t.garrison === undefined && distance(t, u) < w.balance.tuning.combat.heroEscortRadius && !t.tactical && w.regiments.some(group => group.team === u.team && group.index === t.regiment && group.movement === 'follow'));
       if (escorts.length) speed = Math.min(speed, Math.min(...escorts.map(t => t.speed * w.balance.formations[w.regiments.find(group => group.team === t.team && group.index === t.regiment)!.formation].speed)));
@@ -724,14 +724,14 @@ export function stepCombat(w: World, dt: number) {
     // would run through the other side. A routing soldier still flows through its own side, as on any march, or a friend standing in its way would hold it for good.
     // A ram going for its Structure (#151) rolls on into the crowd at a gate: the men round it are pushed aside (separation), not the other way round. A routing ram has no enemy and keeps the routing rule.
     const pursuit = enemy && !definition.flags.ram && (d < attackRange + 8 || inRoutingRegiment(w, enemy));
-    if ((pursuit || isRouting(r)) && stepsIntoCrowd(w, steeringHash, u, before, !pursuit)) {
+    if ((pursuit || isRouting(r) && !u.waiting) && stepsIntoCrowd(w, steeringHash, u, before, !pursuit)) {
       moveUnit(w, u, before);
       // An engaged soldier boxed in by its own men tries a step to either side of the way it was going rather than stand (#140), as soon as it is
       // half a metre out of reach: with bodies kept off walls (#142) a second rank could otherwise stand pinned behind the first. So does a
       // routing one, or it would stand behind the body in its way for good (#150).
       // The step is a moveUnit like any other (#142): only to ground its whole body fits on, never through a closed Gate.
       const bodyRadius = steeringHash.radii.get(u.id);
-      if (amount > 0 && bodyRadius !== undefined && (isRouting(r) || p.fighting && d > attackRange + 0.5)) {
+      if (amount > 0 && bodyRadius !== undefined && (isRouting(r) && !u.waiting || p.fighting && d > attackRange + 0.5)) {
         const heading = Math.atan2(target.x - before.x, target.z - before.z), room = siegeRoom(enemy, bodyRadius);
         for (const turn of [Math.PI / 4, -Math.PI / 4, Math.PI / 2, -Math.PI / 2]) {
           const candidate = { x: before.x + Math.sin(heading + turn) * amount, z: before.z + Math.cos(heading + turn) * amount };

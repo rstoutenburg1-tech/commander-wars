@@ -69,12 +69,13 @@ function routingOnly(w: World, seat: number, a: GameAction): boolean {
   const ids = Array.isArray(a.ids) ? a.ids : [], regiments = 'regiments' in a && Array.isArray(a.regiments) ? a.regiments : [];
   const units = w.units.filter(u => ids.includes(u.id) && u.team === seat && u.hp > 0 && isArmyUnit(u.kind));
   const troops = units.filter(u => isTroopDefinition(u.kind));
-  if (a.type === 'assign') return routing(a.index) || troops.length > 0 && troops.every(u => routing(u.regiment));
+  if (a.type === 'assign') return routing(a.index) || troops.length > 0 && troops.every(u => !u.waiting && routing(u.regiment));
   if (a.type === 'escort' && a.all) return false;
   // The hero takes move orders; a formation or escort is for Regiments only.
   const heroObeys = a.type === 'order' && units.some(u => !isTroopDefinition(u.kind));
-  const reached = [...regiments, ...troops.map(u => u.regiment)];
-  return reached.length > 0 && reached.every(routing) && !heroObeys;
+  // A waiting recruit (#180) obeys like a troop of a steady Regiment.
+  const reached = [...regiments, ...troops.filter(u => !u.waiting).map(u => u.regiment)];
+  return reached.length > 0 && reached.every(routing) && !heroObeys && !troops.some(u => u.waiting);
 }
 
 // All UI and network commands enter through this player-scoped dispatcher.

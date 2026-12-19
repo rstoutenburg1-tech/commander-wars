@@ -16,7 +16,7 @@ export const isRouting = (regiment: Pick<Regiment, 'routing'> | undefined) => re
 
 /** True for a troop whose Regiment is routing. */
 export function inRoutingRegiment(w: World, unit: Unit) {
-  return isTroopDefinition(unit.kind) && isRouting(w.regiments.find(r => r.team === unit.team && r.index === unit.regiment));
+  return isTroopDefinition(unit.kind) && !unit.waiting && isRouting(w.regiments.find(r => r.team === unit.team && r.index === unit.regiment));
 }
 
 export type HitSide = 'front' | 'flank' | 'rear';
@@ -33,6 +33,7 @@ export function hitSide(w: World, victim: Point, attacker: Point, facing: number
  * takes `routing.rearDamageMultiplier` from behind, behind being where its own back is: it faces the way it runs.
  */
 export function formationBlow(w: World, r: Regiment, victim: Unit, attacker: Point): number {
+  if (victim.waiting) return 1; // a waiting recruit is not Routing and has no formation to lose Cohesion in (#180)
   if (isRouting(r)) return hitSide(w, victim, attacker, victim.facing) === 'rear' ? w.balance.routing.rearDamageMultiplier : 1;
   const side = hitSide(w, victim, attacker, r.facing);
   if (side !== 'front') changeCohesion(w, r, side === 'rear' ? 'rearHit' : 'flankHit', { by: -(side === 'rear' ? w.balance.cohesion.rearHitLoss : w.balance.cohesion.flankHitLoss) }, () => noteFrom(r, attacker));
@@ -107,8 +108,18 @@ export function routingSelfDefence(w: World, u: Unit, candidates: readonly Unit[
   return best;
 }
 
+/** The recruits that waited out the rout are plain members again: the hold order and re-form that follow give them their slots (#180). */
+function admitRecruits(w: World, r: Regiment) {
+  for (const u of w.units) if (u.waiting && u.team === r.team && u.regiment === r.index) { delete u.waiting; u.tactical = false; u.autoTarget = undefined; u.target = undefined; }
+}
+/** Marks the troops of a wave raised into Regiment `r` as waiting recruits (#180). Call when `r` is Routing. */
+export function markRecruits(w: World, r: Regiment, ids: ReadonlySet<number>) {
+  for (const u of w.units) if (ids.has(u.id) && u.team === r.team && u.regiment === r.index && isTroopDefinition(u.kind)) { u.waiting = true; u.tactical = true; u.order = 'hold'; u.goal = { x: u.x, z: u.z }; }
+}
+
 function rally(w: World, r: Regiment, atBase: boolean, troops: readonly Unit[]) {
   delete r.routing; delete r.routingQuietSince; routedAt.delete(r);
+  admitRecruits(w, r);
   changeCohesion(w, r, 'rally', { to: w.balance.routing.ralliedCohesion });
   // In the field it ran toward home on a heading set when it broke: it turns about and re-forms facing back the way it came.
   // At base it faces the nearest enemy or Gate instead.
@@ -125,9 +136,9 @@ function rally(w: World, r: Regiment, atBase: boolean, troops: readonly Unit[]) 
  * next recruits do not break the moment they arrive.
  */
 export function updateRouting(w: World, r: Regiment): boolean {
-  const living = w.units.filter(u => u.hp > 0 && u.team === r.team && u.regiment === r.index && isTroopDefinition(u.kind));
+  const living = w.units.filter(u => u.hp > 0 && u.team === r.team && u.regiment === r.index && isTroopDefinition(u.kind) && !u.waiting);
   if (!living.length) {
-    if (isRouting(r)) { delete r.routing; delete r.routingQuietSince; routedAt.delete(r); orderRegiment(w, r.team, r.index, 'hold'); }
+    if (isRouting(r)) { delete r.routing; delete r.routingQuietSince; routedAt.delete(r); admitRecruits(w, r); orderRegiment(w, r.team, r.index, 'hold'); }
     if (r.cohesion <= 0) changeCohesion(w, r, 'rally', { to: w.balance.routing.ralliedCohesion });
     return false;
   }
