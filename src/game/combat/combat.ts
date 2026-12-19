@@ -12,7 +12,7 @@ import { SlotBook, ringZeroCapacity, type Slot, type SlotTuning } from './slots'
 import { hasRoom, separateUnits } from './separation';
 import { marchTroops } from './march';
 import { ENGAGEMENT_RANGE, inChargeWindow, isEngaged, updateEngagement } from './engagement';
-import { formationBlow, inRoutingRegiment, isRouting } from './routing';
+import { formationBlow, inRoutingRegiment, isRouting, routingSelfDefence } from './routing';
 
 function activeAura(w: World, unit: Unit, modifier: 'movement' | 'attackSpeed' | 'attackDamage'): AuraTickResult | undefined {
   const active: AuraTickResult[] = [];
@@ -548,6 +548,12 @@ export function stepCombat(w: World, dt: number) {
       u.autoTarget = enemy?.id;
       if (enemy) u.reacquireAfter = undefined;
       else u.autoTargetAnchor = undefined;
+    }
+    // A Routing troop strikes back at a melee enemy already in reach when cornered or at its own Keep; it never chases (#179, ADR 0010).
+    if (!enemy && groundMelee && isRouting(r) && isTroopDefinition(u.kind) && u.garrison === undefined && u.attackTimer >= 0) {
+      const near: Unit[] = [];
+      visitTargetCandidates(targetingHash, u, attackRange, t => { if (targetValid(t) && !hasUnitFlag(t.kind, 'gate') && !hasUnitFlag(t.kind, 'boss')) near.push(t); });
+      enemy = routingSelfDefence(w, u, near, t => distance(u, t) - statsFor(w, t.kind).radius, attackRange);
     }
     const barrier = gateInTheWay(w, u, enemy ?? u.goal, [u.garrison ?? -1, enemy?.garrison ?? -1, enemy && hasUnitFlag(enemy.kind, 'gate') ? enemy.id : -1]);
     if (barrier && enemy) enemy = enemies(w, u.team, barrier.team) ? barrier : undefined;

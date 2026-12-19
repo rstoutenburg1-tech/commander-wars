@@ -29,10 +29,10 @@ function rout(w: World, r: Regiment) { r.cohesion = 0; step(w, 0.05); assert.equ
 const dummyEnemy = (w: World, x: number, z: number) => Object.assign(spawn(w, 1, 'footman', { x, z }), { speed: 0, attackTimer: OUT, hp: OUT, maxHp: OUT });
 
 test('report 1: a Regiment chased home rallies at its base (#178)', () => {
-  const { w, r } = field(10, { x: -100, z: 100 });
+  const { w, r } = field(10, { x: -170, z: 160 });
   const home = w.map.territories[0].rally;
   // Knights of the other side, faster than footmen, follow the Regiment all the way to its Keep and stay on it.
-  const chasers = Array.from({ length: 4 }, (_, i) => Object.assign(spawn(w, 1, 'knight', { x: -100 + i * 2, z: 116 }, 0), { hp: OUT, maxHp: OUT, damage: 0, meleeDamage: 0 }));
+  const chasers = Array.from({ length: 4 }, (_, i) => Object.assign(spawn(w, 1, 'knight', { x: -170 + i * 2, z: 172 }, 0), { hp: OUT, maxHp: OUT, damage: 0, meleeDamage: 0 }));
   for (const c of chasers) c.speed *= 1.2;
   commandRegiment(w, 1, 0, 'advance', home);
   rout(w, r);
@@ -43,13 +43,16 @@ test('report 1: a Regiment chased home rallies at its base (#178)', () => {
   assert.equal(r.routing, undefined, `still routing 90 s after breaking (${homeAndChased() ? 'at home, chased' : 'not yet home'})`);
 });
 
-test('report 2: Routing troops at their own Keep strike back at an enemy in reach (todo #179)', { todo: '#179: troops at their own Keep fight whether Routing or not' }, () => {
+test('report 2: Routing troops at their own Keep strike back at an enemy in reach (#179)', () => {
   const { w, r, troops } = field(6, { x: 0, z: 0 });
-  const keepRally = w.map.territories[0].rally;
+  const keep = w.units.find(u => u.team === 0 && u.kind === 'base')!, toward = w.map.territories[0].rally, gap = distance(keep, toward);
+  // On the ground beside the Keep, well inside the home radius (the muster point itself lies 68 m out, in front of the wall's gap).
+  const keepRally = { x: keep.x + (toward.x - keep.x) / gap * 12, z: keep.z + (toward.z - keep.z) / gap * 12 };
   troops.forEach((unit, i) => { unit.x = keepRally.x + (i % 3) * 1.5; unit.z = keepRally.z + Math.floor(i / 3) * 1.5; unit.goal = { x: unit.x, z: unit.z }; });
   // The Keep's own fire is taken out of it so only the troops can hurt the enemy.
   for (const base of w.units.filter(u => u.team === 0 && u.kind === 'base')) Object.assign(base, { damage: 0, attackTimer: OUT });
   const enemy = dummyEnemy(w, keepRally.x + 3, keepRally.z);
+  w.balance.routing.homeShare = 2; // the troops stand at home: without this they would rally at once; this test is about a Regiment that is still Routing
   rout(w, r);
   assert.equal(r.routing, true);
   run(w, 8);
@@ -151,4 +154,20 @@ test('#178: a rout that reaches the maximum time ends where the Regiment stands,
   assert.equal(r.routing, undefined, 'still routing past the maximum');
   assert.ok(Math.abs(w.time - t0 - w.balance.routing.maxSeconds) < 1);
   troops.forEach((u, i) => assert.ok(distance(u, at[i]) < 3, 'moved'));
+});
+
+test('#179: a Routing troop struck by a faster attacker strikes back and does not chase; one with a slower attacker keeps running', () => {
+  for (const [attackerSpeed, strikes] of [[1.5, true], [0.5, false]] as const) {
+    const { w, r, troops } = field(1, { x: -100, z: 100 });
+    const [troop] = troops;
+    w.balance.routing.homeShare = 2;
+    rout(w, r);
+    const attacker = Object.assign(spawn(w, 1, 'footman', { x: troop.x + 1.2, z: troop.z }, 0), { hp: OUT, maxHp: OUT, damage: 0, meleeDamage: 0, attackTimer: OUT, speed: troop.speed * w.balance.tuning.combat.retreatSpeedMultiplier * attackerSpeed });
+    attacker.target = troop.id;
+    const start = { x: troop.x, z: troop.z };
+    const enemyHp = attacker.hp;
+    run(w, 1);
+    if (strikes) { assert.ok(attacker.hp < enemyHp, 'the cornered troop did not strike back'); assert.ok(distance(troop, start) < 3, 'it chased or ran instead of standing'); }
+    else assert.ok(distance(troop, start) > 2 && attacker.hp === enemyHp, 'a troop with a slower attacker should keep running');
+  }
 });
