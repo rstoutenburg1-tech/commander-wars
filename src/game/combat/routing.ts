@@ -58,11 +58,38 @@ function enemyNear(w: World, r: Regiment, troops: readonly Unit[]) {
   return threats.some(e => { const reach = radius + statsFor(w, e.kind).radius; return troops.some(u => Math.abs(u.x - e.x) <= reach && Math.abs(u.z - e.z) <= reach && distance(u, e) <= reach); });
 }
 
-function rally(w: World, r: Regiment) {
-  delete r.routing; delete r.routingQuietSince;
+/** When each Regiment broke, for the maximum rout time. Rules-side only: nothing here goes on the wire (#178). */
+const routedAt = new WeakMap<Regiment, number>();
+
+/** Home (#178, ADR 0010): inside the walls of the Regiment's own base (the square the base wall line encloses, gap included), or within `routing.homeRadius` of its Keep when the Map has no base wall. */
+export function isHome(w: World, team: number, p: Point): boolean {
+  const territory = w.map.territories[team];
+  if (w.map.fortifications?.find(f => f.territory === team)?.baseWall.length && territory) {
+    // The wall runs along the edges of the base square; its gap (at the lane mouth) is where the Gate is, so the mouth is home too.
+    const { x, z, half } = territory.base;
+    return Math.abs(p.x - x) <= half && Math.abs(p.z - z) <= half;
+  }
+  const keep = w.units.find(u => u.team === team && u.kind === 'base' && u.hp > 0) ?? territory?.base;
+  return !!keep && distance(p, keep) <= w.balance.routing.homeRadius;
+}
+/** True when at least `routing.homeShare` of the troops stand home. */
+const atHome = (w: World, r: Regiment, troops: readonly Unit[]) => troops.length > 0 && troops.filter(u => isHome(w, r.team, u)).length >= w.balance.routing.homeShare * troops.length;
+
+/** The heading a Regiment rallied at base takes: toward the nearest enemy within the quiet radius, else the nearest own Gate; undefined when there is neither. */
+function baseFacing(w: World, r: Regiment, troops: readonly Unit[]): number | undefined {
+  const centre = { x: troops.reduce((sum, u) => sum + u.x, 0) / troops.length, z: troops.reduce((sum, u) => sum + u.z, 0) / troops.length };
+  let best: Point | undefined, bestDistance = Infinity;
+  for (const e of w.units) if (e.hp > 0 && !hasUnitFlag(e.kind, 'gate') && enemies(w, r.team, e.team) && distance(centre, e) <= w.balance.routing.quietRadius && distance(centre, e) < bestDistance) { best = e; bestDistance = distance(centre, e); }
+  if (!best) for (const gate of w.map.gates) if (gate.territory === r.team && distance(centre, gate) < bestDistance) { best = gate; bestDistance = distance(centre, gate); }
+  return best ? Math.atan2(best.x - centre.x, best.z - centre.z) : undefined;
+}
+
+function rally(w: World, r: Regiment, atBase: boolean, troops: readonly Unit[]) {
+  delete r.routing; delete r.routingQuietSince; routedAt.delete(r);
   changeCohesion(w, r, 'rally', { to: w.balance.routing.ralliedCohesion });
-  // It ran toward home on a heading set when it broke: it turns about and re-forms facing back the way it came.
-  const facing = r.facing + Math.PI;
+  // In the field it ran toward home on a heading set when it broke: it turns about and re-forms facing back the way it came.
+  // At base it faces the nearest enemy or Gate instead.
+  const facing = (atBase ? baseFacing(w, r, troops) : undefined) ?? r.facing + Math.PI;
   orderRegiment(w, r.team, r.index, 'hold');
   r.facing = Math.atan2(Math.sin(facing), Math.cos(facing));
   updateRegimentGoals(w, r, { reform: true });
@@ -77,21 +104,26 @@ function rally(w: World, r: Regiment) {
 export function updateRouting(w: World, r: Regiment): boolean {
   const living = w.units.filter(u => u.hp > 0 && u.team === r.team && u.regiment === r.index && isTroopDefinition(u.kind));
   if (!living.length) {
-    if (isRouting(r)) { delete r.routing; delete r.routingQuietSince; orderRegiment(w, r.team, r.index, 'hold'); }
+    if (isRouting(r)) { delete r.routing; delete r.routingQuietSince; routedAt.delete(r); orderRegiment(w, r.team, r.index, 'hold'); }
     if (r.cohesion <= 0) changeCohesion(w, r, 'rally', { to: w.balance.routing.ralliedCohesion });
     return false;
   }
   const field = living.filter(u => u.garrison === undefined);
   if (!isRouting(r)) {
     if (r.cohesion > 0 || !field.length) return false;
-    r.routing = true;
+    r.routing = true; routedAt.set(r, w.time);
     changeCohesion(w, r, 'rout', { to: 0 });
     orderRegiment(w, r.team, r.index, 'retreat');
   }
   if (r.cohesion !== 0) changeCohesion(w, r, 'rout', { to: 0 });
+  const since = routedAt.get(r) ?? (routedAt.set(r, w.time), w.time);
+  // Home: enough of the troops stand inside their own base. An enemy near does not delay it.
+  if (atHome(w, r, field)) { rally(w, r, true, field); return true; }
+  // A rout never outlasts `routing.maxSeconds`: it ends where the Regiment stands.
+  if (w.time - since + 1e-9 >= w.balance.routing.maxSeconds) { rally(w, r, false, field); return true; }
   if (enemyNear(w, r, field)) { delete r.routingQuietSince; return true; }
   r.routingQuietSince ??= w.time;
   const needed = heroNear(w, r, field) ? w.balance.routing.heroRallySeconds : w.balance.routing.rallySeconds;
-  if (w.time - r.routingQuietSince + 1e-9 >= needed) rally(w, r);
+  if (w.time - r.routingQuietSince + 1e-9 >= needed) rally(w, r, false, field);
   return true;
 }
