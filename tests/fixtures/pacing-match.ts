@@ -10,9 +10,12 @@ export interface PacingResult { alliance: number[]; time: number; winner: number
 const SAMPLE = 10; // ticks between samples (0.5 s)
 const NEAR_RIVER = 4; // metres: a unit this close to blocked Terrain, or on a ford or bridge, counts as "at the river"
 
-export function runPacingMatch(alliance: number[], limitSeconds: number): PacingResult {
+/** Optional extras for the AI harness (scripts/ai-harness.ts, #196): the difficulty of every seat, and a callback after each tick with the wall time `step` took. */
+export interface PacingOptions { difficulty?: 'easy' | 'normal' | 'hard'; onStep?: (world: World, stepMs: number) => void }
+
+export function runPacingMatch(alliance: number[], limitSeconds: number, options: PacingOptions = {}): PacingResult {
   const settings = defaultSettings();
-  settings.slots.forEach((slot, index) => { slot.controller = 'ai'; slot.difficulty = 'normal'; slot.alliance = alliance[index]; });
+  settings.slots.forEach((slot, index) => { slot.controller = 'ai'; slot.difficulty = options.difficulty ?? 'normal'; slot.alliance = alliance[index]; });
   const world: World = createWorld(settings);
   const mobile = (w: World) => w.units.filter(unit => unit.hp > 0 && !['base', 'gate', 'boss'].includes(unit.kind));
   const atRiver = (x: number, z: number) => {
@@ -23,7 +26,7 @@ export function runPacingMatch(alliance: number[], limitSeconds: number): Pacing
   const dwell = new Map<number, { x: number; z: number; since: number }>();
   let firstDeath = -1, captures = 0, blocked = 0, longest = 0;
   for (let tick = 0; tick < 20 * limitSeconds && world.winner === null; tick++) {
-    step(world, 0.05);
+    if (options.onStep) { const started = performance.now(); step(world, 0.05); options.onStep(world, performance.now() - started); } else step(world, 0.05);
     if (tick % SAMPLE !== 0) continue;
     const alive = new Set<number>();
     for (const unit of mobile(world)) {
@@ -42,4 +45,5 @@ export function runPacingMatch(alliance: number[], limitSeconds: number): Pacing
   return { alliance, time: world.time, winner: world.winner, firstDeath, captures, crossings: [...crossings].sort(), blocked, longestRiverStall: longest };
 }
 
-if (parentPort) parentPort.postMessage(runPacingMatch(workerData.alliance, workerData.limitSeconds));
+// The AI harness (ai-harness.ts) imports this file inside its own workers; it sets `difficulty` and posts its own result.
+if (parentPort && !workerData.difficulty) parentPort.postMessage(runPacingMatch(workerData.alliance, workerData.limitSeconds));

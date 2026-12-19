@@ -1,0 +1,329 @@
+{
+  "limitSeconds": 1500,
+  "results": [
+    {
+      "layout": "free for all",
+      "alliance": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "difficulty": "easy",
+      "length": 946.349999999687,
+      "finished": true,
+      "winnerSeat": 1,
+      "winnerAlliance": 1,
+      "idleSeconds": [
+        152,
+        113.5,
+        176.5,
+        159
+      ],
+      "idleShare": [
+        0.1990831696136215,
+        0.11991547807712626,
+        0.23026744944553162,
+        0.16798732171156894
+      ],
+      "planning": {
+        "thinks": 156,
+        "meanMs": 6.512536378204372,
+        "p95Ms": 21.16370000000461,
+        "maxMs": 29.5617000000002,
+        "ticks": 18927,
+        "meanTickMs": 12.434511988165008,
+        "maxTickMs": 128.75300000000425
+      },
+      "wallSeconds": 236.3767353
+    },
+    {
+      "layout": "neighbours allied",
+      "alliance": [
+        0,
+        0,
+        1,
+        1
+      ],
+      "difficulty": "easy",
+      "length": 608.4999999999943,
+      "finished": true,
+      "winnerSeat": 2,
+      "winnerAlliance": 1,
+      "idleSeconds": [
+        158.5,
+        131.5,
+        176.5,
+        176.5
+      ],
+      "idleShare": [
+        0.26047658175842237,
+        0.24442379182156135,
+        0.2900575184880855,
+        0.2900575184880855
+      ],
+      "planning": {
+        "thinks": 100,
+        "meanMs": 5.348550333332969,
+        "p95Ms": 17.202733333334134,
+        "maxMs": 30.31159999999909,
+        "ticks": 12170,
+        "meanTickMs": 13.58128707477398,
+        "maxTickMs": 133.58499999999913
+      },
+      "wallSeconds": 166.14194590000002
+    },
+    {
+      "layout": "neighbours across the river allied",
+      "alliance": [
+        0,
+        1,
+        1,
+        0
+      ],
+      "difficulty": "easy",
+      "length": 723.7499999998895,
+      "finished": true,
+      "winnerSeat": 1,
+      "winnerAlliance": 1,
+      "idleSeconds": [
+        355.5,
+        235.5,
+        176.5,
+        180
+      ],
+      "idleShare": [
+        0.5021186440677966,
+        0.32527624309392267,
+        0.24378453038674033,
+        0.33271719038817005
+      ],
+      "planning": {
+        "thinks": 119,
+        "meanMs": 5.242800140053749,
+        "p95Ms": 14.21719999999732,
+        "maxMs": 31.566624999995838,
+        "ticks": 14475,
+        "meanTickMs": 15.75910530569961,
+        "maxTickMs": 143.1478999999963
+      },
+      "wallSeconds": 229.0123621
+    },
+    {
+      "layout": "free for all",
+      "alliance": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "difficulty": "normal",
+      "length": 852.5999999997723,
+      "finished": true,
+      "winnerSeat": 2,
+      "winnerAlliance": 2,
+      "idleSeconds": [
+        135,
+        61,
+        118,
+        108.5
+      ],
+      "idleShare": [
+        0.15826494724501758,
+        0.14403778040141677,
+        0.13833528722157093,
+        0.2675709001233046
+      ],
+      "planning": {
+        "thinks": 279,
+        "meanMs": 7.338724133820879,
+        "p95Ms": 22.376800000027288,
+        "maxMs": 31.001950000034412,
+        "ticks": 17052,
+        "meanTickMs": 9.320342124091042,
+        "maxTickMs": 113.07759999998962
+      },
+      "wallSeconds": 159.64965319999996
+    },
+    {
+      "layout": "neighbours allied",
+      "alliance": [
+        0,
+        0,
+        1,
+        1
+      ],
+      "difficulty": "normal",
+      "length": 695.8999999999148,
+      "finished": true,
+      "winnerSeat": 0,
+      "winnerAlliance": 0,
+      "idleSeconds": [
+        96,
+        86.5,
+        118,
+        142
+      ],
+      "idleShare": [
+        0.13793103448275862,
+        0.1302710843373494,
+        0.16954022988505746,
+        0.27151051625239003
+      ],
+      "planning": {
+        "thinks": 228,
+        "meanMs": 5.566980774857207,
+        "p95Ms": 13.53547499999695,
+        "maxMs": 23.100033333331037,
+        "ticks": 13918,
+        "meanTickMs": 12.098837555683161,
+        "maxTickMs": 110.25770000001648
+      },
+      "wallSeconds": 169.07233720000002
+    },
+    {
+      "layout": "neighbours across the river allied",
+      "alliance": [
+        0,
+        1,
+        1,
+        0
+      ],
+      "difficulty": "normal",
+      "length": 612.099999999991,
+      "finished": true,
+      "winnerSeat": 0,
+      "winnerAlliance": 0,
+      "idleSeconds": [
+        96,
+        61,
+        138.5,
+        109.5
+      ],
+      "idleShare": [
+        0.156734693877551,
+        0.15384615384615385,
+        0.22612244897959183,
+        0.17877551020408164
+      ],
+      "planning": {
+        "thinks": 200,
+        "meanMs": 5.627834583333776,
+        "p95Ms": 16.768550000007963,
+        "maxMs": 26.36992499999178,
+        "ticks": 12242,
+        "meanTickMs": 11.46284259924837,
+        "maxTickMs": 115.36569999996573
+      },
+      "wallSeconds": 141.00068040000002
+    },
+    {
+      "layout": "free for all",
+      "alliance": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "difficulty": "hard",
+      "length": 915.1999999997154,
+      "finished": true,
+      "winnerSeat": 2,
+      "winnerAlliance": 2,
+      "idleSeconds": [
+        166.5,
+        61,
+        84,
+        74.5
+      ],
+      "idleShare": [
+        0.18186783178590935,
+        0.10286677908937605,
+        0.09175314036045877,
+        0.22205663189269748
+      ],
+      "planning": {
+        "thinks": 610,
+        "meanMs": 6.58483217213715,
+        "p95Ms": 16.750866666669026,
+        "maxMs": 27.789199999999255,
+        "ticks": 18304,
+        "meanTickMs": 9.053672044361862,
+        "maxTickMs": 111.14809999999125
+      },
+      "wallSeconds": 166.52821369999995
+    },
+    {
+      "layout": "neighbours allied",
+      "alliance": [
+        0,
+        0,
+        1,
+        1
+      ],
+      "difficulty": "hard",
+      "length": 471.850000000073,
+      "finished": true,
+      "winnerSeat": 2,
+      "winnerAlliance": 1,
+      "idleSeconds": [
+        110.5,
+        66.5,
+        84,
+        74.5
+      ],
+      "idleShare": [
+        0.24665178571428573,
+        0.15776986951364175,
+        0.17796610169491525,
+        0.15783898305084745
+      ],
+      "planning": {
+        "thinks": 314,
+        "meanMs": 6.769414623137013,
+        "p95Ms": 14.297849999988102,
+        "maxMs": 33.94597499999509,
+        "ticks": 9437,
+        "meanTickMs": 15.740084073328674,
+        "maxTickMs": 153.12160000001313
+      },
+      "wallSeconds": 149.1640222
+    },
+    {
+      "layout": "neighbours across the river allied",
+      "alliance": [
+        0,
+        1,
+        1,
+        0
+      ],
+      "difficulty": "hard",
+      "length": 716.649999999896,
+      "finished": true,
+      "winnerSeat": 0,
+      "winnerAlliance": 0,
+      "idleSeconds": [
+        69,
+        92,
+        84,
+        182.5
+      ],
+      "idleShare": [
+        0.09623430962343096,
+        0.1851106639839034,
+        0.11715481171548117,
+        0.25453277545327757
+      ],
+      "planning": {
+        "thinks": 477,
+        "meanMs": 6.4679891858899445,
+        "p95Ms": 13.555525000017951,
+        "maxMs": 23.86077500000829,
+        "ticks": 14333,
+        "meanTickMs": 12.672316207353008,
+        "maxTickMs": 106.65820000000531
+      },
+      "wallSeconds": 182.44059359999997
+    }
+  ]
+}
