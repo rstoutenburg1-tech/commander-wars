@@ -84,6 +84,29 @@ function baseFacing(w: World, r: Regiment, troops: readonly Unit[]): number | un
   return best ? Math.atan2(best.x - centre.x, best.z - centre.z) : undefined;
 }
 
+/**
+ * Self-defence of a Routing troop (#179, ADR 0010): the melee enemy it strikes back at, or undefined. Only a melee target already in reach
+ * (`gap <= reach`, the caller passes the gap test) is taken, so it never chases and keeps running when no one qualifies. Two cases qualify:
+ * it stands within `routing.homeRadius` of its own Keep (any enemy in reach), or the enemy is a melee troop that has it as its target and
+ * either runs faster than it does (its retreat speed) or the troop is blocked (`navigationStuck`).
+ */
+export function routingSelfDefence(w: World, u: Unit, candidates: readonly Unit[], gap: (t: Unit) => number, reach: number): Unit | undefined {
+  const keep = w.units.find(k => k.team === u.team && k.kind === 'base' && k.hp > 0) ?? w.map.territories[u.team]?.base;
+  const atKeep = !!keep && distance(u, keep) <= w.balance.routing.homeRadius;
+  const runSpeed = u.speed * w.balance.tuning.combat.retreatSpeedMultiplier;
+  let best: Unit | undefined, bestGap = Infinity;
+  for (const t of candidates) {
+    const g = gap(t);
+    if (g > reach || g >= bestGap) continue;
+    if (!atKeep) {
+      const struck = (t.target === u.id || t.autoTarget === u.id) && isTroopDefinition(t.kind) && t.range < w.balance.tuning.combat.meleeReach;
+      if (!struck || !(t.speed > runSpeed || u.navigationStuck)) continue;
+    }
+    best = t; bestGap = g;
+  }
+  return best;
+}
+
 function rally(w: World, r: Regiment, atBase: boolean, troops: readonly Unit[]) {
   delete r.routing; delete r.routingQuietSince; routedAt.delete(r);
   changeCohesion(w, r, 'rally', { to: w.balance.routing.ralliedCohesion });

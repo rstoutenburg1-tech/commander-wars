@@ -33,4 +33,13 @@ Routing was built before #142 and #143 and joined onto them unchanged in its rul
 - **At base, facing.** A Regiment that rallies at base holds as before, re-formed with `routing.ralliedCohesion`, but faces the nearest enemy within `routing.quietRadius` of its troops, else its own nearest Gate, instead of turning about. Holding, it engages enemies in reach inside the base.
 - **Maximum rout time.** No rout lasts longer than `routing.maxSeconds` (60 s from the moment it broke): it then rallies where it stands, turning about as in the field, enemy near or not. The start time is rules-side state, not on the wire.
 - **Field rally unchanged:** the quiet time (`rallySeconds`, `heroRallySeconds`) with no enemy within `quietRadius`.
-- Self-defence (#179) and recruits (#180) follow in their own tickets; until #179 the line "fights no one" stands for troops away from home.
+- Recruits (#180) follow in their own ticket.
+
+## Amendment (#179): Routing troops defend themselves
+
+The line above that a Routing Regiment "fights no one" is no longer true. A Routing troop takes a target in two cases, and only a **melee** target already **in reach**; it never chases, never leaves its path for one, and an enemy it cannot reach is ignored:
+
+- it stands within `routing.homeRadius` (30 m) of its own Keep: any enemy in reach, whether it struck first or not; or
+- it was struck in melee (the enemy is a melee troop that has it as its target) and the enemy is faster than it (its retreat speed, `tuning.combat.retreatSpeedMultiplier`) or the troop is blocked (its path made no progress: `navigationStuck`).
+
+Otherwise it keeps running, so a rout with a clear way home and a slower attacker is still a rout. Ranged and garrisoned troops, and the hero, take no such target. Routing orders are still refused, and a troop that strikes holds still while it does. Nothing new on the wire. The test "chased home" now starts the Regiment near its base: knights faster than footmen catch a Regiment further out, and its troops stand and fight there until the maximum rout time.
