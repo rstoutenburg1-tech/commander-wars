@@ -743,9 +743,12 @@ export function stepCombat(w: World, dt: number) {
     // Stop at the target's hitbox plus weapon reach, even on a large movement tick.
     let amount = ranged && enemy && u.order !== 'hold' ? Math.min(speed * dt, Math.max(0, d - attackRange)) : speed * dt;
     // Ease off over the last metre or two of a walk to a point or a slot, so a unit does not stop dead at full speed.
-    const arriving = slotGoal ? distance(u, slotGoal) : enemy ? Infinity : distance(u, u.goal);
+    // The easing counts down to the point it is really going to (#175): the boss with no enemy walks to its place on the map, not to its goal field.
+    const arriving = slotGoal ? distance(u, slotGoal) : enemy ? Infinity : distance(u, goal);
     const ease = w.balance.tuning.steering;
     if (arriving < ease.arrivalSlowDistance) amount *= Math.max(ease.arrivalMinSpeed, arriving / ease.arrivalSlowDistance);
+    // The boss never steps past its place: the eased step is at most the way left, so it stops there (a soldier's overshoot lands inside the 0.05 m rest radius and ends, #175).
+    if (definition.flags.boss && !enemy) amount = Math.min(amount, arriving);
     const target = slotGoal ?? goal;
     const beforeDistance = distance(u, target), before = { x: u.x, z: u.z };
     const groupGoal = !enemy ? groupGoals.get(u.id) : undefined;
