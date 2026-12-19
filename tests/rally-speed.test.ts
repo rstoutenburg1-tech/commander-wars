@@ -133,7 +133,8 @@ class FakeSocket extends EventEmitter {
   close() { this.readyState = WebSocket.CLOSED; }
 }
 function room(humans = 1) {
-  const manager = new RoomManager(), host = new FakeSocket(), guest = new FakeSocket();
+  let wall = 0; const clock = () => wall;
+  const manager = new RoomManager({ clock }), host = new FakeSocket(), guest = new FakeSocket();
   manager.attach(host as unknown as WebSocket); manager.attach(guest as unknown as WebSocket);
   const send = (socket: FakeSocket, message: object) => socket.emit('message', Buffer.from(JSON.stringify(message)), false);
   const settings: MatchSettings = defaultSettings();
@@ -147,7 +148,7 @@ function room(humans = 1) {
   clearInterval(r.tickTimer);
   let sequence = 0;
   const act = (action: object, socket = host) => send(socket, { type: 'action', sequence: ++sequence, action });
-  return { manager, host, guest, room: r, world: r.world!, tick: () => manager['tickRoom'](r), act };
+  return { manager, host, guest, room: r, world: r.world!, tick: () => { wall += 50; manager['tickRoom'](r); }, act };
 }
 
 test('the server runs 2, 1, 0.5 or 0 simulation steps per tick of its clock', () => {

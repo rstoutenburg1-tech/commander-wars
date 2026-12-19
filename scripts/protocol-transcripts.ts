@@ -59,11 +59,13 @@ class Session {
   private sockets = new Map<string, FakeSocket>();
   private clock = 1_000_000;
   private realNow = Date.now;
+  /** The server loop's monotonic clock (#211): one step length per tick() call, so each tick still owes exactly one step. */
+  private mono = 0;
   world?: World;
   room?: Room;
   constructor() {
     Date.now = () => this.clock;
-    this.manager = new RoomManager({ random: fixedRandom() });
+    this.manager = new RoomManager({ random: fixedRandom(), clock: () => this.mono });
   }
   close() { this.manager.close(); Date.now = this.realNow; }
   /** The simulation time stamped on each entry: 0 until a match exists. */
@@ -87,7 +89,7 @@ class Session {
   tick(extraSteps = 0) {
     const room = this.room!, world = room.world!;
     for (let i = 0; i < extraSteps && world.winner === null; i++) step(world, world.balance.rules.tick);
-    this.world = world; this.clock += world.balance.rules.tick * 1000;
+    this.world = world; this.clock += world.balance.rules.tick * 1000; this.mono += world.balance.rules.tick * 1000;
     this.manager['tickRoom'](room);
   }
   get last() { return this.entries.length - 1; }
