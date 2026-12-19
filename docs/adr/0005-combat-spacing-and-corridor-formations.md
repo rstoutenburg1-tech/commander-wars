@@ -31,6 +31,11 @@ A soldier whose target is a Gate, Keep or other Structure takes a place on the a
 
 The rule now: a soldier that is not a ram, whose slot is on ring 0 of a Structure or Gate, and who is inside the crowd rule's zone (less than its attack range plus 8 m from the target) is dealt the same waypoint round the friend as an engaged soldier when its first step toward the place is shut by bodies (or the way is blocked). It still strikes only from ring 0, no place is dealt where another soldier stands, and the spacing rules above are unchanged. The Regiment is not engaged by this (ADR 0007 is unchanged), and no soldier leaves the siege for an enemy behind the locked Gate. No Balance number, no wire field.
 
-A soldier waiting behind a full ring 0 is in the queue, and is not stuck: it is stuck only when it neither moves nor strikes for more than 20 s while a free ring 0 place exists at its target (`tests/gate-queue.test.ts`, `tests/fixtures/ring-zero.ts`).
+Two more rules, from the scan of the six seeded layouts (#212):
+
+- Places are dealt only where the soldier can walk. A place across a shut Gate and its wall line is not usable for it (one plane test per Gate in the place-dealing callback, no path search), so when no reachable ring 0 place is free the soldier takes ring 1 or deeper and queues; it never holds a far-side place.
+- At the end of a row of strikers the friend beside the soldier is the only thing in its way: it steps 1.2 m out from that friend first, then on to its place. When bodies stand on the straight way, the waypoint goes to the side with no body on the way out or on the way back to the place.
+
+A soldier waiting behind a full ring 0 is in the queue, and is not stuck: it is stuck only when it neither moves nor strikes for more than 20 s while a free ring 0 place exists at its target (`tests/gate-queue.test.ts`, `tests/fixtures/ring-zero.ts`; the scan of a layout is `CW_STUCK_SCAN=0011 pnpm exec tsx --test tests/stuck-scan.test.ts`, which reads the dealt ring through `structureRingForTests`, a map no rule reads).
 
 Rejected for this: counting a siege as engagement (it makes a besieging Regiment hold and fight, ADR 0007); a sidestep in the advance (it broke pacing and the fights test); re-dealing the soldier to ring 1 (one footman in three struck a Keep that had room); an unbounded waypoint (it broke the scripted matches and the ram siege).
