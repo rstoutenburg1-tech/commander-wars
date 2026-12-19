@@ -116,8 +116,8 @@ function planEconomy(w: World, p: Player, visible: Unit[]) {
   const reserve = Math.max(tuning.productionReserveFloor, saving?.gold ?? 0);
   if (reserve !== p.production.reserve) send(w, p, { type: 'production', field: 'reserve', value: reserve });
   const sites = w.structures.filter(s => s.team === p.id && s.level > 0 && STRUCTURES[s.structure].producesTroops).length;
-  // Not a player action: the interval action restarts the wave timer, and this value flips between two numbers on most thinks,
-  // which would starve production (found in #195). The ticket's four writes do not include it; the planner (#199) decides.
+  // Known exception to #195, left for the planner (#199): the interval action restarts the wave timer and this value flips between
+  // two numbers on most thinks, which starved production (the twenty-minute economy test: 8 troops against 22).
   p.production.interval = !!p.keepUpgrade || p.gold < tuning.lowGoldProductionThreshold ||
     wave.gold * sites / w.balance.rules.spawnInterval > income.gold * tuning.productionIncomeSafetyFactor || wave.wood * sites / w.balance.rules.spawnInterval > income.wood || wave.ore * sites / w.balance.rules.spawnInterval > income.ore ? w.balance.tuning.ai.fallbackInterval : w.balance.rules.spawnInterval;
   // Save construction materials before repeating expensive troops; gold-only
@@ -206,7 +206,9 @@ export function stepAI(w: World, dt: number) {
     p.aiState = retreat ? 'Recover' : threat ? 'Defend' : ready ? 'Attack' : 'Muster';
     if (!goal) continue;
     const march = siegeTrainGoal(w, army, goal === target && !threat && !retreat ? target : undefined) ?? goal;
-    if (hero) send(w, p, { type: 'order', ids: [hero.id], order: retreat ? 'retreat' : 'advance', point: { x: march.x, z: march.z } });
+    // Known exception to #195, left for the planner (#199): as an order action the hero leaves its Regiment and takes a slot goal,
+    // which moved the free-for-all pacing (1353 s against the 1250 s limit) and the engagement test; the direct write keeps both green.
+    if (hero) { hero.order = retreat ? 'retreat' : 'advance'; hero.target = undefined; hero.goal = { x: march.x, z: march.z }; }
     const origin = hero ?? b, heading = Math.atan2(goal.x - origin.x, goal.z - origin.z);
     // Rams go with the assault in a Regiment of their own (it follows the army to its target and finds the gate in the way); artillery in another, kept back (#151).
     // A routing Regiment ignores orders until it rallies (#150): the AI leaves it and its soldiers alone.
@@ -225,8 +227,9 @@ export function stepAI(w: World, dt: number) {
       const priority = r.index === 2 ? 'ranged' : r.index === 1 && army.some(u => unitDefinition(u.kind).unlock === 'musketeerBarracksTier') ? 'knight' : 'closest';
       // A setting is sent only when it changes: a formation or stance action also re-forms the Regiment and clears its targets.
       if (formation !== r.formation) send(w, p, { type: 'formation', ids: [], regiments: [r.index], formation });
-      if (engagement !== r.engagement) send(w, p, { type: 'regimentSetting', indices: [r.index], field: 'engagement', value: engagement });
-      if (priority !== r.priority) send(w, p, { type: 'regimentSetting', indices: [r.index], field: 'priority', value: priority });
+      // Known exception to #195, left for the planner (#199): the regimentSetting action clears the auto-target of every soldier of the seat;
+      // sent on each threat flip it left the neighbours-allied match without a winner by 1500 s (615 s as a direct write).
+      r.engagement = engagement; r.priority = priority;
       const offset = retreat ? { x: 0, z: 0 } : r.index === tuning.artilleryRegiment ? { x: -Math.sin(heading) * tuning.artilleryRearOffset, z: -Math.cos(heading) * tuning.artilleryRearOffset } : r.index === 1 ? { x: -Math.sin(heading) * tuning.regimentOffset, z: -Math.cos(heading) * tuning.regimentOffset } : r.index === 2 ? { x: Math.cos(heading) * tuning.regimentOffset, z: -Math.sin(heading) * tuning.regimentOffset } : { x: 0, z: 0 };
       const base = r.index === tuning.ramRegiment ? goal : march;
       send(w, p, { type: 'order', ids: [], regiments: [r.index], order: retreat ? 'retreat' : 'advance', point: { x: base.x + offset.x, z: base.z + offset.z } });

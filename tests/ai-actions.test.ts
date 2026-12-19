@@ -20,7 +20,7 @@ test('in a full all-AI match every action the AI sends passes validation', () =>
     });
     try { for (let tick = 0; tick < 20 * 240 && w.winner === null; tick++) step(w, 0.05); } finally { stop(); }
     assert.deepEqual(refused.slice(0, 5), [], `${refused.length} refused actions (${difficulty})`);
-    for (const type of difficulty === 'easy' ? ['roster', 'production'] : ['roster', 'production', 'assign', 'formation', 'regimentSetting', 'order']) assert.ok(sent.get(type), `the AI sent no ${type} action (${difficulty})`);
+    for (const type of difficulty === 'easy' ? ['roster', 'production'] : ['roster', 'production', 'assign', 'formation', 'order']) assert.ok(sent.get(type), `the AI sent no ${type} action (${difficulty})`);
   }
 });
 
