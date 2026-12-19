@@ -1,6 +1,6 @@
 # Utility AI for troops
 
-Status: Proposed, 2026-12-19 (#183, plan #159). A draft for the owner: nothing below is agreed until the owner has said so, and nothing is built before then (#184 is blocked by this ticket). The points that need the owner are marked **[Owner]** and gathered under "To agree".
+Status: Accepted, 2026-12-19 (#183, plan #159). The owner agreed the five points under "Agreed by the owner" as written; the marks **[Owner]** show where they apply.
 
 Owner request after the playtest of 2026-12-16: "All troops should be designed with Utility AI architecture. Troops should act based on in-game context." Today a Regiment's behaviour is a set of hard switches: the order it holds (`Regiment.movement`), its engagement doctrine (`Regiment.engagement`: aggressive, defensive, charge, read for aggro and leash in `combat.ts` and for the charge bonus in the damage rule), whether it is Engaged (ADR 0007), whether it is Routing (ADR 0010, `routing.ts`), whether its hero is Joined (ADR 0008), plus special cases for rams, catapults and the boss. This ADR fixes the names and the design so the build tickets (#184 to #193) need no further design decisions. Where it gives a number it is a starting value, to be set by the harness (#191) and kept in Balance (one block, `utility`).
 
@@ -127,7 +127,7 @@ Kept as today: `Regiment.routing` (the Routing mark), `routingQuietSince`, the r
 
 **The debug read-out.** Per Regiment, the last decision: every Behaviour's score and its Consideration values (raw and curved). It is kept beside the World like the Cohesion ledger (`enableDecisionLog(w)`; off in a normal run, never on the wire), so tests and the harness read it.
 
-**The wire [Owner].** The Regiment's wire entry gains one optional field naming the current Behaviour. The spec makes it a development-build field and raises the protocol version by one; see "To agree".
+**The wire [Owner].** The Regiment's wire entry gains one optional field naming the current Behaviour. The spec makes it a development-build field and raises the protocol version by one; see "Agreed by the owner".
 
 ## Routing becomes a Behaviour
 
@@ -177,7 +177,7 @@ Troops react to what is around them, and the reason can be read (the decision lo
 
 The AI player's planning (ADR 0013, #160); new orders or settings for the player; scoring per troop; fog of war; new animations or sounds; retuning combat numbers; ammunition (no kind has any).
 
-## To agree (the owner)
+## Agreed by the owner (2026-12-19)
 
 1. **Rout threshold.** Starts at Cohesion 0 (`utility.routBelow`), as the rules have it, so the Routing tests stay green. Raise it after the harness, or keep.
 2. **A Hold at home.** A Hold stays held; `defend` works under Advance and Follow only. #189 says "whatever its last order short of Retreat".
