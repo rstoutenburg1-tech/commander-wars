@@ -2353,7 +2353,7 @@
           "attackTimer": 0,
           "cooldown": 1.7,
           "damage": 14.04,
-          "facing": -2.237525,
+          "facing": -2.122898,
           "goal": {
             "x": -204,
             "z": -204
@@ -4627,7 +4627,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -2.386417,
+        "facing": -2.392994,
         "goal": {
           "x": 81.23775,
           "z": 78.834678
@@ -4669,7 +4669,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -2.386419,
+        "facing": -2.393056,
         "goal": {
           "x": 80,
           "z": 80
@@ -4711,7 +4711,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -2.386415,
+        "facing": -2.392832,
         "goal": {
           "x": 78.76225,
           "z": 81.165322
@@ -4753,7 +4753,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -2.386419,
+        "facing": -2.393098,
         "goal": {
           "x": 82.403072,
           "z": 80.072428
@@ -5369,7 +5369,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -2.390713,
+        "facing": -2.494481,
         "goal": {
           "x": 81.165322,
           "z": 81.23775
@@ -5411,7 +5411,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -2.386941,
+        "facing": -2.406282,
         "goal": {
           "x": 79.927572,
           "z": 82.403072
@@ -5453,7 +5453,7 @@
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 18,
-        "facing": -2.383824,
+        "facing": -2.413657,
         "goal": {
           "x": 86.685927,
           "z": 84.686053
@@ -5495,7 +5495,7 @@
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 18,
-        "facing": -2.383672,
+        "facing": -2.406872,
         "goal": {
           "x": 85.451558,
           "z": 85.854956
@@ -5868,7 +5868,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 3.668619,
+        "facing": 3.223112,
         "goal": {
           "x": -2.859944,
           "z": -0.890592
@@ -6078,7 +6078,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": -2.86711,
+        "facing": 3.030784,
         "goal": {
           "x": -1.336062,
           "z": 0.554324
@@ -6176,7 +6176,7 @@
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 19.44,
-        "facing": -2.308898,
+        "facing": -2.308354,
         "goal": {
           "x": 4.443602,
           "z": -5.541206
@@ -6351,7 +6351,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -2.386423,
+        "facing": -2.393309,
         "goal": {
           "x": 83.568394,
           "z": 81.310178
@@ -6393,7 +6393,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -2.386411,
+        "facing": -2.393429,
         "goal": {
           "x": 82.330644,
           "z": 82.4755
@@ -6435,7 +6435,7 @@
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 18,
-        "facing": -2.383825,
+        "facing": -2.413072,
         "goal": {
           "x": 84.21719,
           "z": 87.023859
@@ -6477,7 +6477,7 @@
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 18,
-        "facing": -2.383765,
+        "facing": -2.411702,
         "goal": {
           "x": 87.85483,
           "z": 85.920422
@@ -6778,7 +6778,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": -2.087993,
+        "facing": -2.092133,
         "goal": {
           "x": -0.653087,
           "z": -1.692016
@@ -6827,7 +6827,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": -1.730026,
+        "facing": -1.729774,
         "goal": {
           "x": 0.870796,
           "z": -0.247101
@@ -6911,7 +6911,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 3.051757,
+        "facing": 3.087178,
         "goal": {
           "x": -220.798189,
           "z": -220.233242
@@ -7310,7 +7310,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -2.386249,
+        "facing": -2.378147,
         "goal": {
           "x": 81.092894,
           "z": 83.640822
@@ -7352,7 +7352,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -2.386541,
+        "facing": -2.407051,
         "goal": {
           "x": 84.733716,
           "z": 82.547928
@@ -7394,7 +7394,7 @@
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 18,
-        "facing": -2.383632,
+        "facing": -2.404397,
         "goal": {
           "x": 86.620461,
           "z": 87.089325
@@ -7436,7 +7436,7 @@
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 18,
-        "facing": -2.383302,
+        "facing": -2.380204,
         "goal": {
           "x": 85.386093,
           "z": 88.258228
@@ -7478,7 +7478,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 2.593588,
+        "facing": 2.555865,
         "goal": {
           "x": -1.493995,
           "z": -5.383273
@@ -7520,7 +7520,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 2.511104,
+        "facing": 2.480913,
         "goal": {
           "x": 0.029888,
           "z": -3.938357
@@ -7730,7 +7730,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 2.38768,
+        "facing": 2.377041,
         "goal": {
           "x": 1.55377,
           "z": -2.493441
@@ -7772,7 +7772,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 2.363138,
+        "facing": 2.351748,
         "goal": {
           "x": 3.077653,
           "z": -1.048525
@@ -7989,7 +7989,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 2.320017,
+        "facing": 2.314068,
         "goal": {
           "x": 4.601535,
           "z": 0.396391
@@ -8031,7 +8031,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 2.411121,
+        "facing": 2.405005,
         "goal": {
           "x": 0.712862,
           "z": -6.184697
@@ -8073,7 +8073,7 @@
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 19.44,
-        "facing": 5.478931,
+        "facing": 5.150312,
         "goal": {
           "x": 6.650459,
           "z": -6.342631
@@ -8241,7 +8241,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -2.385643,
+        "facing": -2.144685,
         "goal": {
           "x": 83.495966,
           "z": 83.71325
@@ -8283,7 +8283,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -2.386674,
+        "facing": -2.41975,
         "goal": {
           "x": 82.258216,
           "z": 84.878572
@@ -8325,7 +8325,7 @@
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 18,
-        "facing": -2.383778,
+        "facing": -2.404875,
         "goal": {
           "x": 89.023733,
           "z": 87.15479
@@ -8367,7 +8367,7 @@
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 18,
-        "facing": -2.383576,
+        "facing": -2.391782,
         "goal": {
           "x": 87.789364,
           "z": 88.323693
@@ -8409,7 +8409,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 2.384002,
+        "facing": 2.379529,
         "goal": {
           "x": 2.236745,
           "z": -4.739782
@@ -8451,7 +8451,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 2.350442,
+        "facing": 2.346123,
         "goal": {
           "x": 3.760627,
           "z": -3.294866
@@ -8577,7 +8577,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -2.386619,
+        "facing": -2.401298,
         "goal": {
           "x": 85.899038,
           "z": 83.785678
@@ -8619,7 +8619,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -2.386621,
+        "facing": -2.401225,
         "goal": {
           "x": 84.661288,
           "z": 84.950999
@@ -8661,7 +8661,7 @@
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 18,
-        "facing": -2.383456,
+        "facing": -2.387175,
         "goal": {
           "x": 86.554996,
           "z": 89.492596
@@ -8703,7 +8703,7 @@
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 18,
-        "facing": -2.382479,
+        "facing": -2.325378,
         "goal": {
           "x": 90.192636,
           "z": 88.389159
@@ -8745,7 +8745,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -2.386617,
+        "facing": -2.401379,
         "goal": {
           "x": 83.423538,
           "z": 86.116321
@@ -8787,7 +8787,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -2.386658,
+        "facing": -2.397805,
         "goal": {
           "x": 87.06436,
           "z": 85.023427
@@ -8829,7 +8829,7 @@
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 18,
-        "facing": -2.379558,
+        "facing": -2.220917,
         "goal": {
           "x": 87.723899,
           "z": 90.726965
@@ -8871,7 +8871,7 @@
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 18,
-        "facing": -2.381083,
+        "facing": -2.269453,
         "goal": {
           "x": 88.958267,
           "z": 89.558062
@@ -10703,7 +10703,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -0.785516,
+        "facing": -0.788641,
         "goal": {
           "x": 78.79797,
           "z": -81.202133
@@ -10745,7 +10745,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -0.785516,
+        "facing": -0.788631,
         "goal": {
           "x": 80,
           "z": -80
@@ -10787,7 +10787,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -0.785886,
+        "facing": -0.794093,
         "goal": {
           "x": 81.20203,
           "z": -78.797867
@@ -10829,7 +10829,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -0.785516,
+        "facing": -0.788654,
         "goal": {
           "x": 80.000103,
           "z": -82.404163
@@ -10956,7 +10956,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -2.354093,
+        "facing": -2.378877,
         "goal": {
           "x": 84.69007,
           "z": 75.285581
@@ -10998,7 +10998,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -2.354064,
+        "facing": -2.377519,
         "goal": {
           "x": 83.35005,
           "z": 76.632558
@@ -11040,7 +11040,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -2.360757,
+        "facing": -2.603349,
         "goal": {
           "x": 82.01003,
           "z": 77.979535
@@ -11082,7 +11082,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -2.353776,
+        "facing": -2.363061,
         "goal": {
           "x": 80.67001,
           "z": 79.326512
@@ -11414,7 +11414,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -0.785515,
+        "facing": -0.788634,
         "goal": {
           "x": 81.202133,
           "z": -81.20203
@@ -11456,7 +11456,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -0.785382,
+        "facing": -0.781646,
         "goal": {
           "x": 82.404163,
           "z": -79.999897
@@ -11498,7 +11498,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -0.785518,
+        "facing": -0.788723,
         "goal": {
           "x": 81.202236,
           "z": -83.606193
@@ -11540,7 +11540,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -0.785519,
+        "facing": -0.788748,
         "goal": {
           "x": 82.404266,
           "z": -82.40406
@@ -11582,7 +11582,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -2.354019,
+        "facing": -2.375387,
         "goal": {
           "x": 79.32999,
           "z": 80.673488
@@ -11624,7 +11624,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -2.353939,
+        "facing": -2.371447,
         "goal": {
           "x": 77.98997,
           "z": 82.020465
@@ -11666,7 +11666,7 @@
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 18,
-        "facing": -2.349254,
+        "facing": -2.379308,
         "goal": {
           "x": 90.444462,
           "z": 80.794886
@@ -11708,7 +11708,7 @@
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 18,
-        "facing": -2.348916,
+        "facing": -2.364873,
         "goal": {
           "x": 89.111241,
           "z": 82.148593
@@ -11876,7 +11876,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": -0.882288,
+        "facing": 5.213412,
         "goal": {
           "x": -0.679976,
           "z": 2.253214
@@ -11925,7 +11925,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": -0.821916,
+        "facing": -0.823949,
         "goal": {
           "x": 0.762772,
           "z": 0.72728
@@ -12023,7 +12023,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -0.785518,
+        "facing": -0.788697,
         "goal": {
           "x": 83.606296,
           "z": -81.201927
@@ -12065,7 +12065,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -0.785492,
+        "facing": -0.787852,
         "goal": {
           "x": 82.404369,
           "z": -84.808223
@@ -12107,7 +12107,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -0.785457,
+        "facing": -0.786333,
         "goal": {
           "x": 83.606399,
           "z": -83.60609
@@ -12149,7 +12149,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -0.78547,
+        "facing": -0.786941,
         "goal": {
           "x": 84.808429,
           "z": -82.403957
@@ -12317,7 +12317,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -2.351317,
+        "facing": -2.271264,
         "goal": {
           "x": 76.64995,
           "z": 83.367442
@@ -12359,7 +12359,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -2.349917,
+        "facing": -2.230389,
         "goal": {
           "x": 75.30993,
           "z": 84.714419
@@ -12401,7 +12401,7 @@
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 18,
-        "facing": -2.348729,
+        "facing": -2.356268,
         "goal": {
           "x": 87.77802,
           "z": 83.5023
@@ -12443,7 +12443,7 @@
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 18,
-        "facing": -2.34952,
+        "facing": -2.389688,
         "goal": {
           "x": 86.444799,
           "z": 84.856007
@@ -12527,7 +12527,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": -0.903944,
+        "facing": 2.926848,
         "goal": {
           "x": -1.484536,
           "z": 0.047498
@@ -12611,7 +12611,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -0.78711,
+        "facing": -0.83997,
         "goal": {
           "x": 83.606502,
           "z": -86.010253
@@ -12653,7 +12653,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -0.783961,
+        "facing": 0.464022,
         "goal": {
           "x": 84.808532,
           "z": -84.80812
@@ -12695,7 +12695,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -0.794279,
+        "facing": -1.090914,
         "goal": {
           "x": 86.010562,
           "z": -83.605987
@@ -12737,7 +12737,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -0.785762,
+        "facing": -0.793466,
         "goal": {
           "x": 84.808635,
           "z": -87.212283
@@ -12779,7 +12779,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": -0.685734,
+        "facing": -0.740572,
         "goal": {
           "x": -0.041788,
           "z": -1.478436
@@ -12912,7 +12912,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 2.643559,
+        "facing": 2.648849,
         "goal": {
           "x": 2.843709,
           "z": -4.530306
@@ -13045,7 +13045,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -2.37307,
+        "facing": -2.842207,
         "goal": {
           "x": 86.037047,
           "z": 76.625601
@@ -13087,7 +13087,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -2.354301,
+        "facing": -2.388348,
         "goal": {
           "x": 84.697027,
           "z": 77.972578
@@ -13213,7 +13213,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 2.606045,
+        "facing": 2.459706,
         "goal": {
           "x": -3.731845,
           "z": -0.632283
@@ -13255,7 +13255,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 2.522223,
+        "facing": 2.426657,
         "goal": {
           "x": -2.289097,
           "z": -2.158218
@@ -13339,7 +13339,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 2.413994,
+        "facing": 2.385092,
         "goal": {
           "x": -0.846348,
           "z": -3.684152
@@ -13381,7 +13381,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 2.401517,
+        "facing": 2.373451,
         "goal": {
           "x": 0.5964,
           "z": -5.210087
@@ -13465,7 +13465,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 2.37038,
+        "facing": 2.3558,
         "goal": {
           "x": 2.039149,
           "z": -6.736022
@@ -13507,7 +13507,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 2.43325,
+        "facing": 2.416176,
         "goal": {
           "x": -4.536406,
           "z": -2.837999
@@ -13591,7 +13591,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -0.785465,
+        "facing": -0.786879,
         "goal": {
           "x": 86.010665,
           "z": -86.01015
@@ -13633,7 +13633,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -0.785751,
+        "facing": -0.804156,
         "goal": {
           "x": 87.212695,
           "z": -84.808017
@@ -13675,7 +13675,7 @@
         "attackTimer": 0,
         "cooldown": 2.5,
         "damage": 32,
-        "facing": -0.781869,
+        "facing": -0.314393,
         "goal": {
           "x": 84.51085,
           "z": -86.797068
@@ -13717,7 +13717,7 @@
         "attackTimer": 0,
         "cooldown": 2.5,
         "damage": 32,
-        "facing": -0.777049,
+        "facing": -0.506082,
         "goal": {
           "x": 85.715517,
           "z": -85.597577
@@ -13759,7 +13759,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -2.353995,
+        "facing": -2.37429,
         "goal": {
           "x": 83.357007,
           "z": 79.319555
@@ -13801,7 +13801,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -2.354346,
+        "facing": -2.390143,
         "goal": {
           "x": 82.016987,
           "z": 80.666531
@@ -13843,7 +13843,7 @@
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 18,
-        "facing": -2.349512,
+        "facing": -2.378812,
         "goal": {
           "x": 82.445136,
           "z": 88.917127
@@ -13885,7 +13885,7 @@
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 18,
-        "facing": -2.349195,
+        "facing": -2.368537,
         "goal": {
           "x": 81.111915,
           "z": 90.270834
@@ -13927,7 +13927,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 2.412609,
+        "facing": 2.400649,
         "goal": {
           "x": -3.093657,
           "z": -4.363933
@@ -13969,7 +13969,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 2.3897,
+        "facing": 2.378416,
         "goal": {
           "x": -1.650909,
           "z": -5.889868
@@ -14011,7 +14011,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -0.786015,
+        "facing": -0.807307,
         "goal": {
           "x": 86.010768,
           "z": -88.414313
@@ -14053,7 +14053,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -0.785688,
+        "facing": -0.793002,
         "goal": {
           "x": 87.212798,
           "z": -87.21218
@@ -14095,7 +14095,7 @@
         "attackTimer": 0,
         "cooldown": 2.5,
         "damage": 32,
-        "facing": -0.785413,
+        "facing": 4.34945,
         "goal": {
           "x": 86.920183,
           "z": -84.398087
@@ -14137,7 +14137,7 @@
         "attackTimer": 0,
         "cooldown": 2.5,
         "damage": 32,
-        "facing": -0.782681,
+        "facing": -0.746108,
         "goal": {
           "x": 85.71034,
           "z": -88.001735
@@ -14179,7 +14179,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -2.3549,
+        "facing": -2.403914,
         "goal": {
           "x": 80.676967,
           "z": 82.013508
@@ -14221,7 +14221,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -2.354758,
+        "facing": -2.402734,
         "goal": {
           "x": 79.336947,
           "z": 83.360485
@@ -14263,7 +14263,7 @@
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 18,
-        "facing": -2.372902,
+        "facing": -2.744116,
         "goal": {
           "x": 91.798168,
           "z": 82.128107
@@ -14305,7 +14305,7 @@
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 18,
-        "facing": -2.350973,
+        "facing": -2.434423,
         "goal": {
           "x": 90.464947,
           "z": 83.481814
@@ -14347,7 +14347,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -0.787389,
+        "facing": -0.792666,
         "goal": {
           "x": 88.414828,
           "z": -86.010047
@@ -14389,7 +14389,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -0.787532,
+        "facing": -0.794316,
         "goal": {
           "x": 87.212901,
           "z": -89.616343
@@ -14431,7 +14431,7 @@
         "attackTimer": 0,
         "cooldown": 2.5,
         "damage": 32,
-        "facing": -0.783064,
+        "facing": -0.782164,
         "goal": {
           "x": 88.119674,
           "z": -85.602753
@@ -14473,7 +14473,7 @@
         "attackTimer": 0,
         "cooldown": 2.5,
         "damage": 32,
-        "facing": -0.786254,
+        "facing": -0.798899,
         "goal": {
           "x": 86.915007,
           "z": -86.802244
@@ -14515,7 +14515,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -2.331164,
+        "facing": -2.273822,
         "goal": {
           "x": 77.996927,
           "z": 84.707462
@@ -14557,7 +14557,7 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -2.310209,
+        "facing": -2.192281,
         "goal": {
           "x": 76.656907,
           "z": 86.054439
@@ -14599,7 +14599,7 @@
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 18,
-        "facing": -2.384302,
+        "facing": -2.451952,
         "goal": {
           "x": 87.798506,
           "z": 86.189227
@@ -14641,7 +14641,7 @@
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 18,
-        "facing": -2.384973,
+        "facing": -2.447148,
         "goal": {
           "x": 89.131727,
           "z": 84.835521
