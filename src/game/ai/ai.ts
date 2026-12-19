@@ -182,7 +182,11 @@ export function stepAI(w: World, dt: number) {
     const origin = hero ?? b, heading = Math.atan2(goal.x - origin.x, goal.z - origin.z);
     // Rams go with the assault in a Regiment of their own (it follows the army to its target and finds the gate in the way); artillery in another, kept back (#151).
     // A routing Regiment ignores orders until it rallies (#150): the AI leaves it and its soldiers alone.
-    for (const u of army) if (isTroopDefinition(u.kind) && !inRoutingRegiment(w, u)) u.regiment = hasUnitFlag(u.kind, 'cavalry') ? 2 : hasUnitFlag(u.kind, 'frontline') ? 0 : hasUnitFlag(u.kind, 'ram') ? tuning.ramRegiment : hasUnitFlag(u.kind, 'artillery') ? tuning.artilleryRegiment : 1;
+    for (const u of army) if (isTroopDefinition(u.kind) && !inRoutingRegiment(w, u) && !u.waiting) {
+      const index = hasUnitFlag(u.kind, 'cavalry') ? 2 : hasUnitFlag(u.kind, 'frontline') ? 0 : hasUnitFlag(u.kind, 'ram') ? tuning.ramRegiment : hasUnitFlag(u.kind, 'artillery') ? tuning.artilleryRegiment : 1;
+      // Fresh troops are never moved into a Routing Regiment (#180).
+      if (index === u.regiment || !isRouting(w.regiments.find(r => r.team === u.team && r.index === index))) u.regiment = index;
+    }
     for (const r of w.regiments.filter(r => r.team === p.id && !isRouting(r))) {
       // A long march goes in column (fastest, narrow); it shakes out into line when the target is near.
       const farAway = distance(origin, goal) > (r.formation === 'column' ? tuning.columnReleaseDistance : tuning.columnMarchDistance);

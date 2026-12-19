@@ -33,7 +33,6 @@ Routing was built before #142 and #143 and joined onto them unchanged in its rul
 - **At base, facing.** A Regiment that rallies at base holds as before, re-formed with `routing.ralliedCohesion`, but faces the nearest enemy within `routing.quietRadius` of its troops, else its own nearest Gate, instead of turning about. Holding, it engages enemies in reach inside the base.
 - **Maximum rout time.** No rout lasts longer than `routing.maxSeconds` (60 s from the moment it broke): it then rallies where it stands, turning about as in the field, enemy near or not. The start time is rules-side state, not on the wire.
 - **Field rally unchanged:** the quiet time (`rallySeconds`, `heroRallySeconds`) with no enemy within `quietRadius`.
-- Recruits (#180) follow in their own ticket.
 
 ## Amendment (#179): Routing troops defend themselves
 
@@ -43,3 +42,14 @@ The line above that a Routing Regiment "fights no one" is no longer true. A Rout
 - it was struck in melee (the enemy is a melee troop that has it as its target) and the enemy is faster than it (its retreat speed, `tuning.combat.retreatSpeedMultiplier`) or the troop is blocked (its path made no progress: `navigationStuck`).
 
 Otherwise it keeps running, so a rout with a clear way home and a slower attacker is still a rout. Ranged and garrisoned troops, and the hero, take no such target. Routing orders are still refused, and a troop that strikes holds still while it does. Nothing new on the wire. The test "chased home" now starts the Regiment near its base: knights faster than footmen catch a Regiment further out, and its troops stand and fight there until the maximum rout time.
+
+## Amendment (#180): recruits never arrive Routing
+
+Routing is a mark on the Regiment, so a recruit that joined while any survivor still ran took the retreat order and counted as Routing. Now the rules tell the troops that broke from the troops that joined after:
+
+- A wave raised into a Routing Regiment (both spawn paths: the home Territory and a captured one share `raiseWave` in `stepTerritory`) is marked `Unit.waiting`. A waiting recruit is ordered on its own (`tactical`), not Routing: it takes no retreat order, runs no rout rule (full formation speed, no rear-damage bonus, no Cohesion loss from blows), and goes to the Rally Point of its Structure or Keep, else the Territory's muster point, with an ordinary move order.
+- It can be ordered and selected like a troop of a steady Regiment: an `order` that reaches a waiting recruit is not refused with `routing`.
+- It is left out of the rally test: the home share, the quiet clock, the hero check and the maximum rout time look only at the troops that broke. A recruit standing at home does not rally the Regiment.
+- When the Regiment rallies, or its last survivor falls, every waiting recruit is a plain member again (`waiting` removed, not `tactical`) and takes its slot in the hold-and-re-form that follows; nobody assigns it by hand.
+- The AI never moves fresh troops into a Routing Regiment (`ai.ts`: a troop whose role names a Routing Regiment stays where it is) and leaves waiting recruits alone.
+- Wire: `waiting` (`true`, absent otherwise) is a new optional field on a unit in the snapshot; the protocol version does not change.

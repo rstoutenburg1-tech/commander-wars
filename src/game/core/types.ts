@@ -12,6 +12,8 @@ export interface Unit extends Point {
   id: number; team: number; kind: Kind; hp: number; maxHp: number;
   damage: number; meleeDamage: number; speed: number; range: number; cooldown: number; attackTimer: number;
   order: Order; goal: Point; target?: number; autoTarget?: number; autoTargetAnchor?: Point; reacquireAfter?: number; facing: number; regiment: number; travel: number; tactical: boolean; garrison?: number;
+  /** A recruit that joined its Regiment while it was Routing (#180, ADR 0010): not Routing itself, ordered on its own (tactical) and waiting at the Rally Point or muster point; a plain member again when the Regiment rallies. */
+  waiting?: true;
   navigationStuck?: { goal: Point; ticks: number };
   navigationRoute?: { target: Point; points: Point[]; signature: string };
   marchProgress?: { signature: string; offset: number };

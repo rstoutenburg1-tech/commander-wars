@@ -2,6 +2,7 @@ import type { Balance, Cost, TerritoryRuleProfile } from '../balance';
 import { trainableTroopKinds, isTroopDefinition, refreshStats, unitDefinition, type TroopKind } from '../units';
 import { command, notify, rallyPointFor, spawn, type Player, type Point, type Structure, type Territory, type World } from '../core';
 import { playerStructureRoleLevel, structureName, STRUCTURES, type StructureId } from '../structures';
+import { isRouting, markRecruits } from '../combat';
 
 export const afford = (p: Player, c: Cost) => p.gold >= c.gold && p.wood >= c.wood && p.ore >= c.ore;
 export function pay(p: Player, c: Cost) { p.gold -= c.gold; p.wood -= c.wood; p.ore -= c.ore; }
@@ -195,6 +196,13 @@ function advanceStructureProduction(w: World, territory: Territory, sites: Struc
     const positions = profile.productionPositions === 'site' ? mapSite.barracksSpawns ?? [mapSite] : w.map.territories[territory.site].productionSpawns;
     const regiment = profile.productionRegiment === 'territory' ? territory.regiment : production.regiment;
     const firstId = w.nextId, wave = raiseWave(w, p, positions, regiment, profile.rosterIndexStride), rally = rallyPointFor(w, site);
+    // Recruits of a Routing Regiment wait, formed, at the Rally Point or the muster point; the Regiment takes them in when it rallies (#180).
+    const routingRegiment = wave.spawned ? w.regiments.find(r => r.team === owner && r.index === regiment && isRouting(r)) : undefined;
+    if (routingRegiment) {
+      const ids = new Set(w.units.filter(u => u.id >= firstId && u.team === owner && isTroopDefinition(u.kind)).map(u => u.id));
+      markRecruits(w, routingRegiment, ids);
+      command(w, ids, 'move', rally ?? w.map.territories[owner].rally, undefined, [], owner);
+    } else
     if (rally && wave.spawned) {
       const entry = rallies.get(`${rally.x},${rally.z}`) ?? { point: rally, ids: new Set<number>() };
       for (const u of w.units) if (u.id >= firstId && u.team === owner && isTroopDefinition(u.kind)) entry.ids.add(u.id);
