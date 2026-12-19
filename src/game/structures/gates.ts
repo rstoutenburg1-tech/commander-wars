@@ -58,7 +58,8 @@ export function moveWithGates(w: World, a: Point & Partial<Unit>, destination: P
   const end = { x: probe.x, z: probe.z }, options = { structureRoom };
   if (!blockingGate(w, before, end)) {
     const reached = moveUnit(w, a, end, options);
-    if (!fit || amount <= 0 || distance(reached, before) >= amount * 0.25) return;
+    // A body already on its destination (inside the 0.05 m rest radius of moveOnGrid) is not stuck, so it does not look for a way round (#175).
+    if (!fit || amount <= 0 || distance(before, destination) < 0.05 || distance(reached, before) >= amount * 0.25) return;
     const aim = probe.navigationRoute?.points[0] ?? destination, heading = Math.atan2(aim.x - before.x, aim.z - before.z);
     const ahead = { x: Math.sin(heading) * amount, z: Math.cos(heading) * amount }, across = { x: Math.cos(heading), z: -Math.sin(heading) };
     const fits = (p: Point) => bodyFits(p, radius, w.map, w.structures, w.units, room);

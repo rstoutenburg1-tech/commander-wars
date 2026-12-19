@@ -726,7 +726,11 @@ export function stepCombat(w: World, dt: number) {
     const { u, definition, r, hero, rally, ranged, attackRange, enemy, d } = p;
     const goal = definition.flags.boss ? enemy ?? w.map.boss : enemy && u.order !== 'hold' ? enemy : u.goal;
     // A soldier in its place faces the way the regiment was ordered to face (#132); one still walking faces where it is going.
-    if (!nudge) u.facing = turnToward(u.facing, !enemy && r && distance(u, goal) < w.balance.tuning.formations.movingDestinationThreshold || distance(u, goal) <= 0.1 ? r?.facing ?? u.facing : Math.atan2(goal.x - u.x, goal.z - u.z), turnLimit);
+    // A troop on the march with nothing to fight (#174) faces the way it really walks, which is set after the step below (toward its own place in the formation, or the
+    // waypoint of its group), not the Regiment's goal bearing; facing an enemy in a fight is as before.
+    const inPlace = !enemy && r && distance(u, goal) < w.balance.tuning.formations.movingDestinationThreshold || distance(u, goal) <= 0.1;
+    const marching = !nudge && !enemy && !inPlace;
+    if (!nudge && !marching) u.facing = turnToward(u.facing, inPlace ? r?.facing ?? u.facing : Math.atan2(goal.x - u.x, goal.z - u.z), turnLimit);
     // A soldier in a fight is not held to the march pace of a slow formation (the wall): it moves as fast as it can (#140).
     // A hero in a formation (#143) moves at its soldiers' pace, faster or slower than its own: it rides a cavalry charge at the tip
     // and keeps a shield wall's step. Catching up with its place on the march (the march caps it at the block's pace once there) it may use its own speed.
@@ -743,9 +747,12 @@ export function stepCombat(w: World, dt: number) {
     // Stop at the target's hitbox plus weapon reach, even on a large movement tick.
     let amount = ranged && enemy && u.order !== 'hold' ? Math.min(speed * dt, Math.max(0, d - attackRange)) : speed * dt;
     // Ease off over the last metre or two of a walk to a point or a slot, so a unit does not stop dead at full speed.
-    const arriving = slotGoal ? distance(u, slotGoal) : enemy ? Infinity : distance(u, u.goal);
+    // The easing counts down to the point it is really going to (#175): the boss with no enemy walks to its place on the map, not to its goal field.
+    const arriving = slotGoal ? distance(u, slotGoal) : enemy ? Infinity : distance(u, goal);
     const ease = w.balance.tuning.steering;
     if (arriving < ease.arrivalSlowDistance) amount *= Math.max(ease.arrivalMinSpeed, arriving / ease.arrivalSlowDistance);
+    // The boss never steps past its place: the eased step is at most the way left, so it stops there (a soldier's overshoot lands inside the 0.05 m rest radius and ends, #175).
+    if (definition.flags.boss && !enemy) amount = Math.min(amount, arriving);
     const target = slotGoal ?? goal;
     const beforeDistance = distance(u, target), before = { x: u.x, z: u.z };
     const groupGoal = !enemy ? groupGoals.get(u.id) : undefined;
@@ -778,6 +785,11 @@ export function stepCombat(w: World, dt: number) {
       }
     }
     else movementIntents.set(u.id, { goal: copyPoint(target), beforeDistance });
+    if (marching) {
+      // The way it went this tick; when it did not move (held up in a crowd, or a step too small to tell) the way it is trying to go.
+      const walked = distance(u, before) > w.balance.tuning.steering.marchFaceMinStep * amount && amount > 0;
+      u.facing = turnToward(u.facing, walked ? Math.atan2(u.x - before.x, u.z - before.z) : Math.atan2(movementGoal.x - u.x, movementGoal.z - u.z), turnLimit);
+    }
     u.travel = Math.min(w.balance.tuning.combat.maxTravelDistance, u.travel + Math.min(distance(u, before), amount));
     if (!definition.flags.hero && distance(u, w.map.merchant) < w.map.merchant.radius + statsFor(w, u.kind).radius && distance(u, movementGoal) < 1.5) {
       // The merchant's circle is shut to troops that stop in it: one that has arrived there is walked out to the rim, a step at a time. A soldier still on its way is let through, because lanes cross the circle where rock hems it in (a push back to the rim would be a hop of metres, #118).
