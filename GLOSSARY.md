@@ -45,7 +45,7 @@ The hero standing in a Regiment's formation. Ordered to move, advance or attack 
 _Avoid_: Attached, embedded, leading (for the state)
 
 **Cohesion**:
-A Regiment's order and nerve, 0 to 100. It scales the formation's frontal cover, falls with casualties, the hero's death, charges and blows to the flank and rear, and recovers only out of combat. At zero the Regiment routs.
+A Regiment's order and nerve, 0 to 100. It scales the formation's frontal cover, falls with casualties, the hero's death (only for Regiments within 60 m of where it fell), charges and blows to the flank and rear (fire from further than 25 m costs none, and at most one such loss a second), and the boss's smash (one loss for each Regiment), and recovers only out of combat. At zero the Regiment routs.
 _Avoid_: Morale
 
 **Routing**:

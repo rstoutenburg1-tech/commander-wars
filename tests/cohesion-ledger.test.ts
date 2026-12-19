@@ -75,3 +75,66 @@ test('the report marks a rout whose every fall came from beyond the stated range
   assert.equal(c.onlyBeyondRange, true);
   assert.equal(reports.length, 3);
 });
+
+// #181: every fall of Cohesion has a cause the player can see; a Regiment far from the fight does not break.
+import { damageUnit, kill } from '../src/game/combat';
+import { distance } from '../src/game/core';
+
+const bare = () => {
+  const w = createWorld(); w.aiEnabled = false;
+  for (const p of w.players) p.production.interval = 0;
+  w.units = w.units.filter(u => u.kind === 'base' || u.kind === 'gate' || u.kind === 'hero');
+  return w;
+};
+
+test('#181: the hero\'s death costs Cohesion only for Regiments within the Balance radius of where it fell', () => {
+  const w = bare();
+  const hero = w.units.find(u => u.team === 0 && u.kind === 'hero')!;
+  const near = w.regiments.find(r => r.team === 0 && r.index === 0)!, far = w.regiments.find(r => r.team === 0 && r.index === 1)!;
+  near.anchor = { x: hero.x + 10, z: hero.z }; far.anchor = { x: hero.x + w.balance.cohesion.heroDeathRadius + 50, z: hero.z };
+  const enemy = spawn(w, 1, 'footman', { x: hero.x + 1, z: hero.z });
+  kill(w, hero, enemy);
+  assert.equal(near.cohesion, 100 - w.balance.cohesion.heroDeathLoss);
+  assert.equal(far.cohesion, 100);
+});
+
+test('#181: fire from beyond the hit range costs a formed Regiment nothing, and fire in range costs at most once per interval', () => {
+  const w = bare();
+  const [target] = [spawn(w, 0, 'footman', { x: -100, z: 100 }, 0)];
+  const r = w.regiments.find(r => r.team === 0 && r.index === 0)!;
+  r.anchor = { x: target.x, z: target.z }; r.facing = 0; // faces +z: an archer at -z is behind it
+  const rangeLimit = w.balance.cohesion.hitRange;
+  const shoot = (distanceBehind: number) => { const a = spawn(w, 1, 'archer', { x: target.x, z: target.z - distanceBehind }); damageUnit(w, target, a, 0.01); };
+  shoot(rangeLimit + 5);
+  assert.equal(r.cohesion, 100, 'a rear hit from beyond the range cost Cohesion');
+  shoot(10);
+  assert.equal(r.cohesion, 100 - w.balance.cohesion.rearHitLoss);
+  shoot(10); shoot(10);
+  assert.equal(r.cohesion, 100 - w.balance.cohesion.rearHitLoss, 'a second rear hit within the interval cost Cohesion');
+  w.time += w.balance.cohesion.hitInterval;
+  shoot(10);
+  assert.equal(r.cohesion, 100 - 2 * w.balance.cohesion.rearHitLoss);
+});
+
+test('#181: a boss smash costs a Regiment one loss however many of its troops it hits', () => {
+  const w = createWorld(); w.aiEnabled = false;
+  for (const p of w.players) p.production.interval = 0;
+  enableCohesionLedger(w);
+  const boss = w.units.find(u => u.kind === 'boss')!;
+  const troops = Array.from({ length: 8 }, (_, i) => spawn(w, 0, 'footman', { x: boss.x + (i % 4) * 1.5, z: boss.z + 3 + Math.floor(i / 4) * 1.5 }, 0));
+  for (const t of troops) { t.hp = 1e6; t.maxHp = 1e6; }
+  const r = w.regiments.find(r => r.team === 0 && r.index === 0)!;
+  assert.ok(troops.every(t => distance(t, boss) < w.balance.boss.smashRadius));
+  w.bossTimer = w.balance.boss.smashInterval - 0.01;
+  step(w, 0.05);
+  const smashes = (w.cohesionLedger!.get(ledgerKey(r)) ?? []).filter(e => e.cause === 'bossSmash');
+  assert.equal(smashes.length, 1, 'one loss for the Regiment, not one for each troop hit');
+  assert.ok(Math.abs(-smashes[0].delta - w.balance.cohesion.bossSmashLoss) < 1e-9);
+});
+
+test('#181: over seeded AI fights no rout has every fall from beyond the stated ranges, and the report lists none beyond them', () => {
+  for (const alliance of [[0, 1, 2, 3], [0, 0, 1, 1]]) {
+    const { routs } = runLedgerFight(alliance, 600);
+    for (const rout of routs) { assert.equal(rout.onlyBeyondRange, false); assert.equal(rout.beyondRange.length, 0, `a fall from beyond the ranges before the break at ${rout.breakTime.toFixed(1)} s`); }
+  }
+});

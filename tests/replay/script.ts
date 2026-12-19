@@ -508,8 +508,8 @@ export function runCombatReplay() {
       }
       if (second === 30) {
         assert.ok(!world.units.some(unit => unit.id === hero0.id), 'opposing heroes fought to a hero death');
-        assert.ok(world.regiments.find(regiment => regiment.team === 0 && regiment.index === 6)!.cohesion >= 65 && world.regiments.find(regiment => regiment.team === 0 && regiment.index === 6)!.cohesion < 100,
-          'a hero death reduced cohesion across the defeated regiment');
+        // Since #181 the hero's death shakes only Regiments within `cohesion.heroDeathRadius` of where it fell: regiment 6 stands at its base, far from the arena, and keeps its cohesion.
+        assert.equal(world.regiments.find(regiment => regiment.team === 0 && regiment.index === 6)!.cohesion, 100, 'a hero death far away left the regiment alone');
         assert.ok(wallFootman.hp < wallFootman.maxHp, 'a frontal attacker engaged the wall formation');
       }
       if (second === 60) assert.ok(world.regiments.find(regiment => regiment.team === 0 && regiment.index === 1)!.cohesion < 100,

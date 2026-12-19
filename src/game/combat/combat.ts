@@ -49,7 +49,7 @@ export function damageUnit(w: World, victim: Unit, attacker: Unit, amount: numbe
   // A hero standing in a formation (#143) takes its protection and its exposure like the soldiers round it.
   // Routing (#150): no formation, so no frontal cover and no flank penalty, but more damage from behind; a formed Regiment loses cohesion to blows on its flank and rear.
   const formed = r && (isTroopDefinition(victim.kind) || r.hero === victim.id) && victim.garrison === undefined;
-  if (formed) amount *= formationBlow(w, r, victim, attacker);
+  if (formed) amount *= formationBlow(w, r, victim, attacker, !isGroundMelee(w, attacker));
   if (formed && !isRouting(r) && frontal) {
     const reduction = hasUnitFlag(victim.kind, 'frontline') ? w.balance.formations[r.formation].frontalReduction : w.balance.formations[r.formation].frontalReduction * w.balance.tuning.combat.nonFootmanFrontalFactor;
     amount *= 1 - reduction * r.cohesion / 100;
@@ -86,7 +86,7 @@ export function kill(w: World, victim: Unit, attacker: Unit) {
     owner.level = Math.max(1, owner.level - w.balance.rules.hero.deathLevels); refreshStats(w, victim.team);
     owner.xp = 0;
     dispatchSkillHooks('onHeroDeath', (_id, hook) => hook(w, owner));
-    for (const r of w.regiments.filter(r => r.team === victim.team)) changeCohesion(w, r, 'heroDeath', { by: -w.balance.cohesion.heroDeathLoss }, () => noteFrom(r, victim));
+    for (const r of w.regiments.filter(r => r.team === victim.team && distance(r.anchor, victim) <= w.balance.cohesion.heroDeathRadius)) changeCohesion(w, r, 'heroDeath', { by: -w.balance.cohesion.heroDeathLoss }, () => noteFrom(r, victim));
     notify(w, `${TEAMS[victim.team].name} commander fell. Respawning in ${owner.respawn}s.`);
   }
   if (definition.flags.keep) {
@@ -106,6 +106,8 @@ function cellKey(x: number, z: number, size: number) { return `${Math.floor(x / 
 function isGroundMelee(w: World, u: Unit) {
   return u.garrison === undefined && (hasUnitFlag(u.kind, 'hero') || hasUnitFlag(u.kind, 'ram') || u.range < w.balance.tuning.combat.meleeReach);
 }
+/** The ring and place each soldier was last dealt at a Structure or Gate, for the stuck-soldier scan (tests only; never read by the rules). */
+export const structureRingForTests = new Map<number, { ring: number; point: Point }>();
 function slotTuning(w: World): SlotTuning {
   const t = w.balance.tuning.combat;
   return { gap: t.slotGap, pitch: t.slotPitch, ringSpacing: t.slotRingSpacing, maxRings: t.slotMaxRings, structureArc: t.slotStructureArc };
@@ -590,6 +592,8 @@ export function stepCombat(w: World, dt: number) {
     for (let along = 0.4; along < length - 0.3; along += 0.4) if (standsOn({ x: from.x + (to.x - from.x) * along / length, z: from.z + (to.z - from.z) * along / length }, self, radius, ownSide)) return true;
     return false;
   };
+  /** Whether a soldier can walk to a place: a shut Gate, with its wall line, does not lie between them. One plane test per gate, no search. */
+  const reachable = (u: Unit, to: Point) => !gateInTheWay(w, u, to);
   const books = new Map<number, { book: SlotBook; list: Plan[] }>();
   for (const p of plans) if (p.slotted) {
     const target = p.enemy!;
@@ -607,6 +611,11 @@ export function stepCombat(w: World, dt: number) {
     for (const p of list) {
       const radius = statsFor(w, p.u.kind).radius, targetRadius = statsFor(w, p.enemy!.kind).radius;
       const slot = book.claim(p.u, radius, (point, ring) => {
+        const placed = usableAt(point, ring);
+        // A place on the far side of a wall line or a shut Gate is no place for this soldier (#212): it would stand for ever without a way there; it queues instead.
+        return placed && (!book.arc || reachable(p.u, placed)) ? placed : undefined;
+      });
+      function usableAt(point: Point, ring: number): Point | undefined {
         // Over blocked ground (a Keep stands behind walls and rock) the slot moves outward along its bearing to the first place a whole body fits (#142).
         const room = siegeRoom(p.enemy!, radius), bearing = Math.atan2(point.x - p.enemy!.x, point.z - p.enemy!.z), base = distance(point, p.enemy!);
         let nudged = false;
@@ -622,7 +631,8 @@ export function stepCombat(w: World, dt: number) {
           if ((ring > 0 || distance(place, p.enemy!) - targetRadius <= p.attackRange) && !(room === radius && standsOn(place, p.u, radius))) return place;
         }
         return undefined;
-      });
+      }
+      if (book.arc) structureRingForTests.set(p.u.id, { ring: slot.ring, point: { x: slot.point.x, z: slot.point.z } });
       slot.point = slotGround(w, slot.point, p.u, siegeRoom(p.enemy!, radius));
       p.slot = slot;
     }
@@ -668,21 +678,46 @@ export function stepCombat(w: World, dt: number) {
   // moves like a conveyor: the half of the regiment left of its centre goes left and the half right of it goes right (#140).
   const centroids = new Map<string, Point>();
   for (const [key, list] of troopsByRegiment) centroids.set(key, { x: list.reduce((sum, t) => sum + t.x, 0) / list.length, z: list.reduce((sum, t) => sum + t.z, 0) / list.length });
-  for (const p of plans) if (p.slotted && p.fighting && p.slot && p.d > p.attackRange) {
+  // A soldier going for its place at a Gate, Keep or other Structure (#212) is not in an engaged Regiment (nothing it can reach is an enemy troop),
+  // yet its first step toward a ring 0 place can be shut by a friend that stands striking in the next place: the crowd rule reverts that step every
+  // tick. It is dealt the same way round as an engaged soldier, so it reaches the nearest free place it can walk to. The Regiment is not engaged by it.
+  const firstStepShut = (u: Unit, to: Point, radius: number): Unit | undefined => {
+    const gap = distance(u, to) || 1, step = 0.15, next = { x: u.x + (to.x - u.x) / gap * step, z: u.z + (to.z - u.z) / gap * step }, floor = w.balance.tuning.steering.overlapFloor;
+    for (const other of w.units) {
+      if (other.id === u.id || other.hp <= 0) continue;
+      const min = (radius + statsFor(w, other.kind).radius) * floor, before = Math.hypot(u.x - other.x, u.z - other.z);
+      if (before < min + 1 && Math.hypot(next.x - other.x, next.z - other.z) < min && Math.hypot(next.x - other.x, next.z - other.z) < before - 1e-9) return other;
+    }
+    return undefined;
+  };
+  const atStructure = (p: Plan) => !!p.enemy && !p.definition.flags.ram && p.d < p.attackRange + 8 && (isStructureUnit(p.enemy.kind) || hasUnitFlag(p.enemy.kind, 'gate')) && p.slot?.ring === 0;
+  for (const p of plans) if (p.slotted && (p.fighting || atStructure(p)) && p.slot && p.d > p.attackRange) {
     const { u } = p, radius = statsFor(w, u.kind).radius, goal = p.slot.point;
-    if (!runBlocked(u, goal, u, radius)) continue;
+    const blocked = runBlocked(u, goal, u, radius), shutBy = atStructure(p) ? firstStepShut(u, goal, radius) : undefined;
+    if (!blocked && !shutBy) continue;
+    if (!blocked && shutBy) {
+      // Only the friend beside it is in the way (the end of a row of strikers): step out from it first, then on to the place.
+      const gap = distance(u, shutBy) || 1, out = { x: u.x + (u.x - shutBy.x) / gap * 1.2, z: u.z + (u.z - shutBy.z) / gap * 1.2 };
+      if (!blockingGate(w, u, out) && bodyFits(out, radius, w.map, w.structures, w.units) && !runBlocked(u, out, u, radius)) { p.via = out; continue; }
+    }
     const length = distance(u, goal) || 1, axis = { x: (goal.x - u.x) / length, z: (goal.z - u.z) / length }, perp = { x: axis.z, z: -axis.x };
     const centre = centroids.get(`${u.team}:${u.regiment}`) ?? u;
     const lateral = (u.x - centre.x) * perp.x + (u.z - centre.z) * perp.z;
     const side = Math.abs(lateral) > 0.3 ? Math.sign(lateral) : u.id % 2 ? 1 : -1;
     // The sidestep must be open ground the whole body fits on, all the way there (#142: a cliff, river or wall on it would pin the
     // soldier or send it the long way round); try the other side, else head straight on.
-    for (const way of [side, -side]) {
-      const via = { x: u.x + perp.x * way * 6, z: u.z + perp.z * way * 6 };
-      if (blockingGate(w, u, via)) continue;
-      let open = true;
-      for (let along = 2; open && along <= 6; along += 2) open = bodyFits({ x: u.x + perp.x * way * along, z: u.z + perp.z * way * along }, radius, w.map, w.structures, w.units);
-      if (open) { p.via = via; break; }
+    // Bodies count too (#212): of the two sides, the one with no body on the way out and none between the waypoint and the place; a side that leads into the
+    // row of strikers it is meant to get round (or shuts the soldier in again) is taken only when neither is clear.
+    for (const clear of [true, false]) {
+      for (const way of [side, -side]) {
+        const via = { x: u.x + perp.x * way * 6, z: u.z + perp.z * way * 6 };
+        if (blockingGate(w, u, via)) continue;
+        let open = true;
+        for (let along = 2; open && along <= 6; along += 2) open = bodyFits({ x: u.x + perp.x * way * along, z: u.z + perp.z * way * along }, radius, w.map, w.structures, w.units);
+        if (open && clear && (runBlocked(u, via, u, radius) || runBlocked(via, goal, u, radius))) open = false;
+        if (open) { p.via = via; break; }
+      }
+      if (p.via) break;
     }
   }
   const holding = new Set<number>();

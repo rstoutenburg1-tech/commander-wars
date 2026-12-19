@@ -1,5 +1,6 @@
 import { createWorld, defaultSettings, distance, isEngagedRegiment, step, type Unit, type World } from './ai-fights-support';
 import { nearestEnemy } from './engagement-scenario';
+import { gateInTheWay } from '../../src/game/structures';
 
 // A seeded four-seat AI match, watched for its first large fights (#140). "Seeded" means an alliance layout: the rules are deterministic.
 
@@ -7,8 +8,12 @@ import { nearestEnemy } from './engagement-scenario';
  * `pursuit`: inside the measuring window (from when the fight was seen until its ten seconds are measured) a Regiment of either
  * side received a Retreat order or started routing (#150): one side runs and the other chases, so it is not a standing fight and
  * its striking share says nothing about whether soldiers fight. Its idle limit still holds.
+ *
+ * `siege` (#212, owner decision 2026-12-19): soldiers whose nearest enemy is behind a shut Gate cannot reach it, so they are left out of the soldiers
+ * counted; a fight with fewer than 3 soldiers left on its smaller side in every measured second is a siege across a shut Gate. Its share is not
+ * scored and its soldiers are not held to the idle limit (a besieger waits for a place at the Gate; a defender cannot strike through it).
  */
-export interface FightReport { start: number; soldiers: number; shares: number[]; worstIdle: number; pursuit: boolean }
+export interface FightReport { siege: boolean; start: number; soldiers: number; shares: number[]; worstIdle: number; pursuit: boolean }
 
 /** A melee soldier that is free to fight: not garrisoned, and not on a Move or Retreat order (those soldiers do not look for enemies). */
 /** Metres to the nearest enemy troop within which a soldier counts as being in the fight. */
@@ -21,7 +26,7 @@ export function watchAiFights(alliance: number[], wanted = 3, limitSeconds = 900
   const world: World = resume ?? createWorld(settings);
   const lastStrike = new Map<number, number>(), previous = new Map<number, number>(), lastPlace = new Map<number, { x: number; z: number }>(), idle = new Map<number, number>();
   // `start` is first contact: the first blow any watched soldier lands after the fight was seen.
-  const trackers: { seen: number; start?: number; members: Unit[]; regiments: Set<string>; shares: number[]; worstIdle: number; pursuit: boolean }[] = [];
+  const trackers: { seen: number; start?: number; members: Unit[]; regiments: Set<string>; shares: number[]; worstIdle: number; pursuit: boolean; mostNear: number }[] = [];
   let lastStart = -Infinity;
   for (let tick = 0; tick < limitSeconds / dt && world.winner === null; tick++) {
     step(world, dt);
@@ -47,20 +52,21 @@ export function watchAiFights(alliance: number[], wanted = 3, limitSeconds = 900
       if (index >= 1 && index <= 10 && tracker.shares.length < index) {
         // Soldiers with an enemy troop within CLOSE metres (the rest are still walking in); a blow at anything (a Gate or Keep too) counts as striking.
         // A side that outnumbers the other cannot all reach it, so the share is that of the smaller side: nobody on it should stand back.
-        const near = tracker.members.filter(unit => { const enemy = unit.hp > 0 ? nearestEnemy(world, unit) : undefined; return enemy !== undefined && distance(unit, enemy) <= CLOSE; });
+        const near = tracker.members.filter(unit => { const enemy = unit.hp > 0 ? nearestEnemy(world, unit) : undefined; return enemy !== undefined && distance(unit, enemy) <= CLOSE && !gateInTheWay(world, unit, enemy, [unit.garrison ?? -1, enemy.garrison ?? -1]); });
         const sides = new Map<number, Unit[]>();
         for (const unit of near) { const alliance = world.players[unit.team].alliance, list = sides.get(alliance); if (list) list.push(unit); else sides.set(alliance, [unit]); }
         const smaller = [...sides.values()].sort((x, y) => x.length - y.length)[0] ?? [];
+        tracker.mostNear = Math.max(tracker.mostNear, smaller.length);
         tracker.shares.push(smaller.length ? smaller.filter(unit => lastStrike.get(unit.id) !== undefined && world.time - lastStrike.get(unit.id)! <= unit.cooldown + 0.25).length / smaller.length : 1);
       }
     }
     if (trackers.length < wanted && tick % 10 === 0 && world.time - lastStart > 30) {
       const fight = largeFight(world, troops);
-      if (fight) { trackers.push({ seen: world.time, members: fight, regiments: new Set(fight.map(unit => `${unit.team}:${unit.regiment}`)), shares: [], worstIdle: 0, pursuit: false }); lastStart = world.time; }
+      if (fight) { trackers.push({ seen: world.time, members: fight, regiments: new Set(fight.map(unit => `${unit.team}:${unit.regiment}`)), shares: [], worstIdle: 0, pursuit: false, mostNear: 0 }); lastStart = world.time; }
     }
     if (trackers.length >= wanted && trackers.every(tracker => tracker.shares.length >= 10 || tracker.start === undefined && world.time - tracker.seen > 60)) break;
   }
-  return trackers.filter(tracker => tracker.start !== undefined).map(tracker => ({ start: tracker.start!, soldiers: tracker.members.length, shares: tracker.shares, worstIdle: tracker.worstIdle, pursuit: tracker.pursuit }));
+  return trackers.filter(tracker => tracker.start !== undefined).map(tracker => ({ start: tracker.start!, soldiers: tracker.members.length, shares: tracker.shares, worstIdle: tracker.worstIdle, pursuit: tracker.pursuit, siege: tracker.mostNear < 3 }));
 }
 
 /** Engaged melee soldiers linked within 25 m of each other; a component with three or more soldiers of each of two enemy teams is a large fight. */

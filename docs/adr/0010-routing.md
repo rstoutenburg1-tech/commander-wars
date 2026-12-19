@@ -56,3 +56,13 @@ Routing is a mark on the Regiment, so a recruit that joined while any survivor s
 
 **Owner decision 2026-12-18 (follow-up to #179):** for self-defence "at its own Keep" means *home* as the #178 rally rule has it: the whole base (`isHome`: the base square, or `routing.homeRadius` of the Keep on a Map with no wall) and also the Territory's muster point (`territory.rally`) within `routing.musterRadius` (15 m). A Routing troop there strikes any melee enemy in reach. A Regiment caught in the open by faster troops fights in place until the maximum rout time, as the amendment above says; that stands.
 
+## Amendment (#181): every loss of Cohesion has a cause the player can see
+
+The ledger report (docs/cohesion-report.md, #177) found three losses that reached Regiments with no enemy near them. Each is fixed by a Balance number in the `cohesion` block:
+
+- **Hero death** (report: 3 routs finished, heroDeath falls from 152 m to 383 m): the hero's death costs `cohesion.heroDeathLoss` only for the Team's Regiments whose anchor is within `cohesion.heroDeathRadius` (60 m, a little over twice the quiet radius, about where a Regiment could see its commander fall) of where it fell.
+- **Flank and rear hits from fire** (report: rear/flank falls from attackers 37 m to 249 m away, up to six 1.5 losses within 0.6 s): a flank or rear hit by a non-melee attacker (arrows, muskets, tower garrisons, Keep shots, catapult hits) costs Cohesion only when the attacker is within `cohesion.hitRange` (25 m, the quiet radius) of the struck troop, and at most once per `cohesion.hitInterval` (1 s) for a Regiment (`Regiment.hitLossAt`). Sides are judged from the Regiment's facing, as before (the spec's "single troop's facing" was not what the code did). Melee hits are unchanged. The distance in the ledger note is now from the struck troop.
+- **Boss smash** (report: 11 losses of 3.3 in one blow): one loss of `cohesion.bossSmashLoss` (3.3, the old 0.15 of `chargeLoss`) for each Regiment the blow reaches, however many of its troops it hits.
+
+Nothing else is changed: casualty and charge losses, and recovery, are as before. A test holds that every fall in a seeded AI fight has a cause from the closed list and that no rout's window holds a fall from beyond these ranges. `Regiment.hitLossAt` is a new optional field on the wire (a time), the protocol version does not change.
+

@@ -21,3 +21,7 @@ Measured on 20 against 20 on open ground (share of living soldiers striking, per
 ## Consequences
 
 More soldiers strike at once, so fights are shorter. The pacing window (580 to 1250 s) and the replay baseline were rechecked after this change (see the ticket report for results).
+
+## Amendment (#212): sieges across a shut Gate are not scored
+
+The engagement measure (tests/regiment-engagement.test.ts) leaves out soldiers whose nearest enemy is behind a shut Gate, and a fight with fewer than 3 soldiers left on its smaller side is a siege: its share is not scored and its soldiers are not held to the idle limit (owner decision, 2026-12-19). A Regiment besieging a shut Gate is still not engaged; the rule above is unchanged.

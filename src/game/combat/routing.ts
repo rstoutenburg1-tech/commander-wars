@@ -1,4 +1,4 @@
-import { changeCohesion, distance, enemies, noteFrom, orderRegiment, type Point, type Regiment, type Unit, type World } from '../core';
+import { changeCohesion, distance, enemies, orderRegiment, type Point, type Regiment, type Unit, type World } from '../core';
 import { hasUnitFlag, isTroopDefinition, statsFor } from '../units';
 import { updateRegimentGoals } from './regiment-movement';
 
@@ -32,11 +32,17 @@ export function hitSide(w: World, victim: Point, attacker: Point, facing: number
  * as for its facing). A routing soldier has no formation (no frontal cover, no flank penalty; combat.ts skips both) and
  * takes `routing.rearDamageMultiplier` from behind, behind being where its own back is: it faces the way it runs.
  */
-export function formationBlow(w: World, r: Regiment, victim: Unit, attacker: Point): number {
+export function formationBlow(w: World, r: Regiment, victim: Unit, attacker: Point, ranged = false): number {
   if (victim.waiting) return 1; // a waiting recruit is not Routing and has no formation to lose Cohesion in (#180)
   if (isRouting(r)) return hitSide(w, victim, attacker, victim.facing) === 'rear' ? w.balance.routing.rearDamageMultiplier : 1;
   const side = hitSide(w, victim, attacker, r.facing);
-  if (side !== 'front') changeCohesion(w, r, side === 'rear' ? 'rearHit' : 'flankHit', { by: -(side === 'rear' ? w.balance.cohesion.rearHitLoss : w.balance.cohesion.flankHitLoss) }, () => noteFrom(r, attacker));
+  // Fire from afar (arrows, muskets, tower, Keep and catapult shots, #181): it costs Cohesion only from within `cohesion.hitRange` of the struck troop, and at most once per `cohesion.hitInterval`.
+  const c = w.balance.cohesion;
+  if (side !== 'front' && ranged) {
+    if (distance(victim, attacker) > c.hitRange || r.hitLossAt !== undefined && w.time - r.hitLossAt < c.hitInterval) return 1;
+    r.hitLossAt = w.time;
+  }
+  if (side !== 'front') changeCohesion(w, r, side === 'rear' ? 'rearHit' : 'flankHit', { by: -(side === 'rear' ? w.balance.cohesion.rearHitLoss : w.balance.cohesion.flankHitLoss) }, () => ({ from: { x: attacker.x, z: attacker.z }, distance: distance(victim, attacker) }));
   return 1;
 }
 
