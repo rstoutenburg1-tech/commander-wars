@@ -1,18 +1,19 @@
+import { BALANCES } from '../../src/game/balance';
 import { COHESION_CAUSES, createWorld, defaultSettings, enableCohesionLedger, step, type CohesionCause, type CohesionEntry, type World } from '../../src/game/core';
 
 // The Cohesion report (#177): a seeded four-seat AI match run with the debug ledger, and for every rout the ledger entries that
 // led to it. "Seeded" means an alliance layout, as in ai-fights.ts: the rules are deterministic.
 
 /**
- * What counts as "within the stated ranges". The spec (#158) names the ranges the fixes of #181 will add to Balance; until they
- * exist these are the provisional values the report judges by, and #181 replaces them with the Balance numbers.
+ * What counts as "within the stated ranges": the Balance numbers #181 added (`cohesion.heroDeathRadius`, `cohesion.hitRange`). The rules
+ * no longer charge a fall from beyond them, so after #181 the report should list none.
  * - A hero's death shakes Regiments within `heroDeath` metres of where the hero fell; further away it is beyond range.
  * - A flank or rear hit counts when the attacker stood within `hit` metres of the struck troop (the quiet radius, `routing.quietRadius`,
  *   the distance at which the rules already call an enemy near); fire from further off is beyond range.
  * - A boss smash costs a Regiment one loss per blow; the second and later entries of the same Regiment at the same instant are beyond it.
  * Casualties and charges are always in range: they happen to the troops of the Regiment itself.
  */
-export const REPORT_RANGES = { heroDeath: 60, hit: 25 };
+export const REPORT_RANGES = { heroDeath: BALANCES.default.cohesion.heroDeathRadius, hit: BALANCES.default.cohesion.hitRange };
 /** Seconds of ledger before a break that the report lists. */
 export const REPORT_WINDOW = 30;
 
@@ -80,7 +81,7 @@ const f = (n: number) => n.toFixed(1);
 /** The report as Markdown: a summary by cause, then every rout with its entries. */
 export function formatReport(runs: { layout: string; fight: LedgerFight }[]): string {
   const out: string[] = ['# Cohesion report (#177)', '',
-    `Seeded four-seat AI matches run with the Cohesion ledger on. Window before a break: ${REPORT_WINDOW} s. Ranges judged by (provisional until #181 puts them in Balance): hero death within ${REPORT_RANGES.heroDeath} m of the Regiment, flank and rear hits from an attacker within ${REPORT_RANGES.hit} m, one boss-smash loss per Regiment per blow.`, ''];
+    `Seeded four-seat AI matches run with the Cohesion ledger on. Window before a break: ${REPORT_WINDOW} s. Ranges judged by (Balance, #181): hero death within ${REPORT_RANGES.heroDeath} m of the Regiment, flank and rear hits from an attacker within ${REPORT_RANGES.hit} m, one boss-smash loss per Regiment per blow.`, ''];
   const total: Partial<Record<CohesionCause, number>> = {}, decisive: Partial<Record<CohesionCause, number>> = {};
   let routs = 0, only = 0;
   for (const { fight } of runs) for (const r of fight.routs) {

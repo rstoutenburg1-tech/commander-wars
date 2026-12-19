@@ -472,7 +472,11 @@ const defaultBalance = {
     "recovery": 2.5,
     "separationDistance": 7,
     "flankHitLoss": 0.5,
-    "rearHitLoss": 1.5
+    "rearHitLoss": 1.5,
+    "heroDeathRadius": 60,
+    "hitRange": 25,
+    "hitInterval": 1,
+    "bossSmashLoss": 3.3
   },
   "routing": {
     "quietRadius": 25,

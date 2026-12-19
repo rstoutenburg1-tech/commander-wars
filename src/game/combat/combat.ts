@@ -49,7 +49,7 @@ export function damageUnit(w: World, victim: Unit, attacker: Unit, amount: numbe
   // A hero standing in a formation (#143) takes its protection and its exposure like the soldiers round it.
   // Routing (#150): no formation, so no frontal cover and no flank penalty, but more damage from behind; a formed Regiment loses cohesion to blows on its flank and rear.
   const formed = r && (isTroopDefinition(victim.kind) || r.hero === victim.id) && victim.garrison === undefined;
-  if (formed) amount *= formationBlow(w, r, victim, attacker);
+  if (formed) amount *= formationBlow(w, r, victim, attacker, !isGroundMelee(w, attacker));
   if (formed && !isRouting(r) && frontal) {
     const reduction = hasUnitFlag(victim.kind, 'frontline') ? w.balance.formations[r.formation].frontalReduction : w.balance.formations[r.formation].frontalReduction * w.balance.tuning.combat.nonFootmanFrontalFactor;
     amount *= 1 - reduction * r.cohesion / 100;
@@ -86,7 +86,7 @@ export function kill(w: World, victim: Unit, attacker: Unit) {
     owner.level = Math.max(1, owner.level - w.balance.rules.hero.deathLevels); refreshStats(w, victim.team);
     owner.xp = 0;
     dispatchSkillHooks('onHeroDeath', (_id, hook) => hook(w, owner));
-    for (const r of w.regiments.filter(r => r.team === victim.team)) changeCohesion(w, r, 'heroDeath', { by: -w.balance.cohesion.heroDeathLoss }, () => noteFrom(r, victim));
+    for (const r of w.regiments.filter(r => r.team === victim.team && distance(r.anchor, victim) <= w.balance.cohesion.heroDeathRadius)) changeCohesion(w, r, 'heroDeath', { by: -w.balance.cohesion.heroDeathLoss }, () => noteFrom(r, victim));
     notify(w, `${TEAMS[victim.team].name} commander fell. Respawning in ${owner.respawn}s.`);
   }
   if (definition.flags.keep) {

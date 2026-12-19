@@ -73,6 +73,8 @@ export interface Regiment {
   routing?: boolean;
   /** While routing: since when no enemy has been within Balance `routing.quietRadius` of any of its soldiers; absent while one is. */
   routingQuietSince?: number;
+  /** When a flank or rear hit from ranged fire last cost this Regiment Cohesion (#181): such hits cost at most once per Balance `cohesion.hitInterval`. */
+  hitLossAt?: number;
 }
 export interface MovementGroup {
   id: number; team: number; memberIds: number[]; anchor: Point; goal: Point; facing: number;

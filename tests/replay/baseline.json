@@ -678,7 +678,7 @@
             "x": 92,
             "z": 70
           },
-          "cohesion": 2,
+          "cohesion": 37,
           "engagedSince": 0.05,
           "engagedUntil": 63,
           "engagement": "aggressive",
@@ -688,6 +688,7 @@
             "x": -196.8,
             "z": 196.8
           },
+          "hitLossAt": 43.3,
           "index": 4,
           "movement": "hold",
           "priority": "closest",
@@ -736,7 +737,7 @@
             "x": -216.5,
             "z": -240
           },
-          "cohesion": 57,
+          "cohesion": 92,
           "engagement": "aggressive",
           "facing": 2.356194,
           "formation": "line",
@@ -805,6 +806,7 @@
             "x": -12.011989,
             "z": 54.997773
           },
+          "hitLossAt": 38.55,
           "index": 0,
           "march": {
             "formationSignature": "line||37:footman:0",
@@ -926,6 +928,7 @@
             "x": -196.8,
             "z": -196.8
           },
+          "hitLossAt": 38.55,
           "index": 3,
           "movement": "hold",
           "priority": "closest",
@@ -1022,6 +1025,7 @@
             "x": -196.8,
             "z": -196.8
           },
+          "hitLossAt": 36.75,
           "index": 8,
           "movement": "hold",
           "priority": "closest",
@@ -3036,6 +3040,7 @@
           "x": -6.724308,
           "z": 4.815338
         },
+        "hitLossAt": 140.35,
         "index": 1,
         "march": {
           "formationSignature": "wedge||71:footman:0,54:footman:1,55:footman:2,60:footman:3,61:footman:4,70:footman:5,77:footman:6,78:footman:7,83:footman:8,84:footman:9,93:footman:10,94:footman:11,99:footman:12,100:footman:13,105:footman:14,106:footman:15,115:footman:16,116:footman:17,121:footman:18,122:footman:19,127:footman:20,128:footman:21,137:footman:22,138:footman:23,56:archer:0,62:archer:1,72:archer:2,79:archer:3,85:archer:4,95:archer:5,101:archer:6,107:archer:7,117:archer:8,123:archer:9,129:archer:10",
@@ -3237,6 +3242,7 @@
           "x": -220.798189,
           "z": -211.833242
         },
+        "hitLossAt": 140.35,
         "index": 1,
         "march": {
           "formationSignature": "wedge||74:footman:0,57:footman:1,58:footman:2,63:footman:3,64:footman:4,73:footman:5,80:footman:6,81:footman:7,86:footman:8,87:footman:9,96:footman:10,97:footman:11,102:footman:12,103:footman:13,108:footman:14,109:footman:15,118:footman:16,119:footman:17,124:footman:18,125:footman:19,130:footman:20,131:footman:21,139:footman:22,140:footman:23,59:archer:0,65:archer:1,75:archer:2,82:archer:3,88:archer:4,98:archer:5,104:archer:6,110:archer:7,120:archer:8,126:archer:9,132:archer:10",
@@ -3266,7 +3272,7 @@
           "x": -196.8,
           "z": -196.8
         },
-        "cohesion": 65,
+        "cohesion": 100,
         "engagement": "aggressive",
         "facing": 0.785398,
         "formation": "line",
@@ -3284,7 +3290,7 @@
           "x": -196.8,
           "z": -196.8
         },
-        "cohesion": 65,
+        "cohesion": 100,
         "engagement": "aggressive",
         "facing": 0.785398,
         "formation": "line",
@@ -3302,7 +3308,7 @@
           "x": -196.8,
           "z": -196.8
         },
-        "cohesion": 65,
+        "cohesion": 100,
         "engagement": "aggressive",
         "facing": 0.785398,
         "formation": "line",
@@ -3320,7 +3326,7 @@
           "x": -196.8,
           "z": -196.8
         },
-        "cohesion": 65,
+        "cohesion": 100,
         "engagement": "aggressive",
         "facing": 0.785398,
         "formation": "line",
@@ -3338,7 +3344,7 @@
           "x": -196.8,
           "z": -196.8
         },
-        "cohesion": 65,
+        "cohesion": 100,
         "engagement": "aggressive",
         "facing": 0.785398,
         "formation": "line",
@@ -3356,7 +3362,7 @@
           "x": -196.8,
           "z": -196.8
         },
-        "cohesion": 65,
+        "cohesion": 100,
         "engagement": "aggressive",
         "facing": 0.785398,
         "formation": "line",
@@ -3374,7 +3380,7 @@
           "x": -196.8,
           "z": -196.8
         },
-        "cohesion": 65,
+        "cohesion": 100,
         "engagement": "aggressive",
         "facing": 0.785398,
         "formation": "line",
@@ -9269,6 +9275,7 @@
           "x": 6.96065,
           "z": 5.44165
         },
+        "hitLossAt": 144.5,
         "index": 1,
         "march": {
           "formationSignature": "wedge||67:footman:0,52:footman:1,53:footman:2,55:footman:3,56:footman:4,66:footman:5,69:footman:6,70:footman:7,76:footman:8,77:footman:9,83:footman:10,84:footman:11,90:footman:12,91:footman:13,93:footman:14,94:footman:15,100:footman:16,101:footman:17,103:footman:18,104:footman:19,106:footman:20,107:footman:21,117:footman:22,118:footman:23,54:archer:0,57:archer:1,68:archer:2,71:archer:3,78:archer:4,85:archer:5,92:archer:6,95:archer:7,102:archer:8,105:archer:9,108:archer:10",
