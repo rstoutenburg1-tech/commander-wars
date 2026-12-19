@@ -483,7 +483,8 @@ const defaultBalance = {
     "rearDamageMultiplier": 1.5,
     "homeRadius": 30,
     "homeShare": 0.6,
-    "maxSeconds": 60
+    "maxSeconds": 60,
+    "musterRadius": 15
   },
   "abilities": {
     "rally": {

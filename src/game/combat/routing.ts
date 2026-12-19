@@ -88,12 +88,13 @@ function baseFacing(w: World, r: Regiment, troops: readonly Unit[]): number | un
 /**
  * Self-defence of a Routing troop (#179, ADR 0010): the melee enemy it strikes back at, or undefined. Only a melee target already in reach
  * (`gap <= reach`, the caller passes the gap test) is taken, so it never chases and keeps running when no one qualifies. Two cases qualify:
- * it stands within `routing.homeRadius` of its own Keep (any enemy in reach), or the enemy is a melee troop that has it as its target and
+ * it is home (`isHome`: the base, or `routing.homeRadius` of the Keep without a wall) or within `routing.musterRadius` of the Territory's muster point (any enemy in reach), or the enemy is a melee troop that has it as its target and
  * either runs faster than it does (its retreat speed) or the troop is blocked (`navigationStuck`).
  */
 export function routingSelfDefence(w: World, u: Unit, candidates: readonly Unit[], gap: (t: Unit) => number, reach: number): Unit | undefined {
-  const keep = w.units.find(k => k.team === u.team && k.kind === 'base' && k.hp > 0) ?? w.map.territories[u.team]?.base;
-  const atKeep = !!keep && distance(u, keep) <= w.balance.routing.homeRadius;
+  // Home (owner decision 2026-12-18): the whole base as `isHome` has it, or the Territory's muster point within `routing.musterRadius`.
+  const muster = w.map.territories[u.team]?.rally;
+  const atKeep = isHome(w, u.team, u) || !!muster && distance(u, muster) <= w.balance.routing.musterRadius;
   const runSpeed = u.speed * w.balance.tuning.combat.retreatSpeedMultiplier;
   let best: Unit | undefined, bestGap = Infinity;
   for (const t of candidates) {

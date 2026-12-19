@@ -53,3 +53,6 @@ Routing is a mark on the Regiment, so a recruit that joined while any survivor s
 - When the Regiment rallies, or its last survivor falls, every waiting recruit is a plain member again (`waiting` removed, not `tactical`) and takes its slot in the hold-and-re-form that follows; nobody assigns it by hand.
 - The AI never moves fresh troops into a Routing Regiment (`ai.ts`: a troop whose role names a Routing Regiment stays where it is) and leaves waiting recruits alone.
 - Wire: `waiting` (`true`, absent otherwise) is a new optional field on a unit in the snapshot; the protocol version does not change.
+
+**Owner decision 2026-12-18 (follow-up to #179):** for self-defence "at its own Keep" means *home* as the #178 rally rule has it: the whole base (`isHome`: the base square, or `routing.homeRadius` of the Keep on a Map with no wall) and also the Territory's muster point (`territory.rally`) within `routing.musterRadius` (15 m). A Routing troop there strikes any melee enemy in reach. A Regiment caught in the open by faster troops fights in place until the maximum rout time, as the amendment above says; that stands.
+
