@@ -1,4 +1,4 @@
-import { clamp, distance, allied, enemies } from '../core';
+import { changeCohesion, distance, allied, enemies } from '../core';
 import { abilityRank } from './progression';
 import { hasUnitFlag, isTroopDefinition } from '../units';
 import { activeAura } from './aura';
@@ -7,7 +7,7 @@ import { registerAbilityHook, type AuraTickResult, type StatRefreshResult } from
 registerAbilityHook('canCast', 'cleave', ({ world, hero }) => distance(hero, world.map.merchant) >= world.map.merchant.radius);
 registerAbilityHook('onCast', 'rally', ({ world, team, player, hero, rank }) => {
   player.auraTimers.rally = world.time + world.balance.abilities.rally.duration;
-  for (const regiment of world.regiments) if (allied(world, regiment.team, team) && distance(regiment.anchor, hero) < world.balance.abilities.rally.radius) regiment.cohesion = clamp(regiment.cohesion + world.balance.abilities.rally.cohesion + (rank - 1) * world.balance.tuning.abilities.rallyCohesionPerRank, 0, 100);
+  for (const regiment of world.regiments) if (allied(world, regiment.team, team) && distance(regiment.anchor, hero) < world.balance.abilities.rally.radius) changeCohesion(world, regiment, 'ability', { to: regiment.cohesion + world.balance.abilities.rally.cohesion + (rank - 1) * world.balance.tuning.abilities.rallyCohesionPerRank });
 });
 registerAbilityHook('onCast', 'wind', ({ world, hero, rank }) => {
   hero.hp = Math.min(hero.maxHp, hero.hp + hero.maxHp * (world.balance.tuning.abilities.windHealBase + (rank - 1) * world.balance.tuning.abilities.windHealPerRank));
@@ -20,7 +20,7 @@ registerAbilityHook('onCast', 'standfast', ({ world, player }) => { player.auraT
 registerAbilityHook('onCast', 'ultimate', ({ world, team, hero }) => {
   hero.hp = Math.min(hero.maxHp, hero.hp + hero.maxHp * world.balance.tuning.abilities.ultimateHeroHeal);
   for (const unit of world.units) if (allied(world, unit.team, team) && unit.hp > 0 && isTroopDefinition(unit.kind) && distance(unit, hero) < world.balance.abilities.ultimate.radius) unit.hp = Math.min(unit.maxHp, unit.hp + unit.maxHp * world.balance.tuning.abilities.ultimateTroopHeal);
-  for (const regiment of world.regiments) if (allied(world, regiment.team, team) && distance(regiment.anchor, hero) < world.balance.abilities.ultimate.radius) regiment.cohesion = 100;
+  for (const regiment of world.regiments) if (allied(world, regiment.team, team) && distance(regiment.anchor, hero) < world.balance.abilities.ultimate.radius) changeCohesion(world, regiment, 'ability', { to: 100 });
 });
 
 registerAbilityHook('auraTick', 'rally', (world, unit) => {

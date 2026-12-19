@@ -87,6 +87,8 @@ export interface World {
   obstacleRules?: ObstacleRules;
   /** Game Speed (#152), only in a match with one human seat: 0, 0.5, 1 or 2 simulation steps per server tick. Absent means 1. step() never reads it. */
   gameSpeed?: number;
+  /** Debug only (#177): per-Regiment record of every Cohesion change with its cause. Absent in a normal run. See enableCohesionLedger. Never sent on the wire. */
+  cohesionLedger?: Map<string, import('./cohesion').CohesionEntry[]>;
 }
 /** The level's obstacles as polygons with the Keep Tier each waits for, the Map's own blockers, and what is solid now. */
 export interface ObstacleRules { base: Point[][]; entries: { polygon: Point[]; territory?: number; minTier?: number }[]; tiers: number[]; active: boolean[] }

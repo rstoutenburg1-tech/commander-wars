@@ -1,4 +1,5 @@
-import { distance, clamp } from './math';
+import { distance } from './math';
+import { changeCohesion, noteFrom } from './cohesion';
 import { ITEMS, grantItem, inMerchantZone } from '../items';
 import { damageUnit } from '../combat';
 import { notify } from './world';
@@ -28,7 +29,7 @@ export function stepObjectives(w: World, dt: number) {
   for (const u of nearby) {
     damageUnit(w, u, boss, w.balance.boss.smashDamage);
     const r = w.regiments.find(r => r.team === u.team && r.index === u.regiment);
-    if (r) r.cohesion = clamp(r.cohesion - w.balance.cohesion.chargeLoss * 0.15, 0, 100);
+    if (r) changeCohesion(w, r, 'bossSmash', { by: -w.balance.cohesion.chargeLoss * 0.15 }, () => noteFrom(r, boss));
   }
   w.effects.push({ x: boss.x, z: boss.z, radius: w.balance.boss.smashRadius, life: 0.65, duration: 0.65, color: '#ffe083', kind: 'boss-smash', source: boss.id });
 }
