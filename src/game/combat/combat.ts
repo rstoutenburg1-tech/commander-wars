@@ -1,4 +1,4 @@
-import { TEAMS, bodyFits, clamp, clearRoute, compactSignature, copyPoint, distance, navigationSignature, moveUnit, notify, route, settleUnit, slotGround, spawn, walkable, allied, enemies, localPlayer, updateVictory, type Point, type Regiment, type World, type Unit } from '../core';
+import { TEAMS, bodyFits, changeCohesion, noteFrom, clearRoute, compactSignature, copyPoint, distance, navigationSignature, moveUnit, notify, route, settleUnit, slotGround, spawn, walkable, allied, enemies, localPlayer, updateVictory, type Point, type Regiment, type World, type Unit } from '../core';
 import type { Priority } from './target-priorities';
 import { isTroopDefinition, refreshStats, hasUnitFlag, isRangedTroopDefinition, isSiegeEngine, isStructureUnit, statsFor, unitDefinition } from '../units';
 import { inMerchantZone, equipmentBonuses } from '../items';
@@ -73,7 +73,7 @@ export function kill(w: World, victim: Unit, attacker: Unit) {
   const definition = unitDefinition(victim.kind);
   if (p && attacker.team !== victim.team) { p.gold += w.balance.stats[definition.statsKey].cost * w.balance.rules.killBounty; p.xp += w.balance.stats[definition.statsKey].xp; }
   const regiment = w.regiments.find(r => r.team === victim.team && r.index === victim.regiment);
-  if (regiment && isTroopDefinition(victim.kind)) regiment.cohesion = clamp(regiment.cohesion - w.balance.cohesion.casualtyLoss, 0, 100);
+  if (regiment && isTroopDefinition(victim.kind)) changeCohesion(w, regiment, 'casualty', { by: -w.balance.cohesion.casualtyLoss });
   if (definition.flags.gate) {
     const gate = w.gates.find(g => g.id === victim.id);
     if (gate) { gate.open = true; gate.tower = false; gate.towerRemaining = 0; for (const id of [...gate.garrison]) { const u = w.units.find(u => u.id === id); if (u) leaveTower(w, u); } }
@@ -86,7 +86,7 @@ export function kill(w: World, victim: Unit, attacker: Unit) {
     owner.level = Math.max(1, owner.level - w.balance.rules.hero.deathLevels); refreshStats(w, victim.team);
     owner.xp = 0;
     dispatchSkillHooks('onHeroDeath', (_id, hook) => hook(w, owner));
-    for (const r of w.regiments.filter(r => r.team === victim.team)) r.cohesion = clamp(r.cohesion - w.balance.cohesion.heroDeathLoss, 0, 100);
+    for (const r of w.regiments.filter(r => r.team === victim.team)) changeCohesion(w, r, 'heroDeath', { by: -w.balance.cohesion.heroDeathLoss }, () => noteFrom(r, victim));
     notify(w, `${TEAMS[victim.team].name} commander fell. Respawning in ${owner.respawn}s.`);
   }
   if (definition.flags.keep) {
@@ -412,7 +412,7 @@ export function stepCombat(w: World, dt: number) {
       damageUnit(w, target, attacker, hit.damage);
       if (hit.chargeCohesionLoss) {
         const defender = w.regiments.find(regiment => regiment.team === target.team && regiment.index === target.regiment);
-        if (defender) defender.cohesion = clamp(defender.cohesion - hit.chargeCohesionLoss, 0, 100);
+        if (defender) changeCohesion(w, defender, 'charge', { by: -hit.chargeCohesionLoss }, () => noteFrom(defender, attacker));
       }
     }
   }

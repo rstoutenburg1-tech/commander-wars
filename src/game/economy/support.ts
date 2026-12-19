@@ -1,7 +1,7 @@
 import { hasUnitFlag, isArmyUnit, isTroopDefinition } from '../units';
 import { type Support } from './support-definitions';
 import { afford, pay } from './economy';
-import { distance, clamp, notify, allied, enemies, localPlayer, type World } from '../core';
+import { distance, changeCohesion, notify, allied, enemies, localPlayer, type World } from '../core';
 import { playerStructureRoleLevel } from '../structures';
 const commander = (w: World, team: number) => w.units.find(u => u.team === team && hasUnitFlag(u.kind, 'hero') && u.hp > 0);
 const nearby = (w: World, team: number) => {
@@ -30,7 +30,7 @@ export function useSupport(w: World, team: number, action: Support) {
   else {
     const allies = nearby(w, team);
     for (const u of allies) u.hp = Math.min(u.maxHp, u.hp + u.maxHp * w.balance.support.resupply.heal);
-    for (const r of w.regiments.filter(r => allied(w, r.team, team) && allies.some(u => isTroopDefinition(u.kind) && u.team === r.team && u.regiment === r.index))) r.cohesion = clamp(r.cohesion + w.balance.support.resupply.cohesion, 0, 100);
+    for (const r of w.regiments.filter(r => allied(w, r.team, team) && allies.some(u => isTroopDefinition(u.kind) && u.team === r.team && u.regiment === r.index))) changeCohesion(w, r, 'resupply', { by: w.balance.support.resupply.cohesion });
     w.effects.push({ x: hero.x, z: hero.z, radius: w.balance.support.resupply.radius, life: 1.2, duration: 1.2, color: '#70edaa', kind: 'wind', source: hero.id });
   }
   if (team === localPlayer(w)) notify(w, action === 'siege'

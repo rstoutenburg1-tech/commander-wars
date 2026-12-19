@@ -1,4 +1,4 @@
-import { distance, enemies, orderRegiment, type Point, type Regiment, type Unit, type World } from '../core';
+import { changeCohesion, distance, enemies, noteFrom, orderRegiment, type Point, type Regiment, type Unit, type World } from '../core';
 import { hasUnitFlag, isTroopDefinition, statsFor } from '../units';
 import { updateRegimentGoals } from './regiment-movement';
 
@@ -35,7 +35,7 @@ export function hitSide(w: World, victim: Point, attacker: Point, facing: number
 export function formationBlow(w: World, r: Regiment, victim: Unit, attacker: Point): number {
   if (isRouting(r)) return hitSide(w, victim, attacker, victim.facing) === 'rear' ? w.balance.routing.rearDamageMultiplier : 1;
   const side = hitSide(w, victim, attacker, r.facing);
-  if (side !== 'front') r.cohesion = Math.max(0, r.cohesion - (side === 'rear' ? w.balance.cohesion.rearHitLoss : w.balance.cohesion.flankHitLoss));
+  if (side !== 'front') changeCohesion(w, r, side === 'rear' ? 'rearHit' : 'flankHit', { by: -(side === 'rear' ? w.balance.cohesion.rearHitLoss : w.balance.cohesion.flankHitLoss) }, () => noteFrom(r, attacker));
   return 1;
 }
 
@@ -60,7 +60,7 @@ function enemyNear(w: World, r: Regiment, troops: readonly Unit[]) {
 
 function rally(w: World, r: Regiment) {
   delete r.routing; delete r.routingQuietSince;
-  r.cohesion = w.balance.routing.ralliedCohesion;
+  changeCohesion(w, r, 'rally', { to: w.balance.routing.ralliedCohesion });
   // It ran toward home on a heading set when it broke: it turns about and re-forms facing back the way it came.
   const facing = r.facing + Math.PI;
   orderRegiment(w, r.team, r.index, 'hold');
@@ -78,16 +78,17 @@ export function updateRouting(w: World, r: Regiment): boolean {
   const living = w.units.filter(u => u.hp > 0 && u.team === r.team && u.regiment === r.index && isTroopDefinition(u.kind));
   if (!living.length) {
     if (isRouting(r)) { delete r.routing; delete r.routingQuietSince; orderRegiment(w, r.team, r.index, 'hold'); }
-    if (r.cohesion <= 0) r.cohesion = w.balance.routing.ralliedCohesion;
+    if (r.cohesion <= 0) changeCohesion(w, r, 'rally', { to: w.balance.routing.ralliedCohesion });
     return false;
   }
   const field = living.filter(u => u.garrison === undefined);
   if (!isRouting(r)) {
     if (r.cohesion > 0 || !field.length) return false;
     r.routing = true;
+    changeCohesion(w, r, 'rout', { to: 0 });
     orderRegiment(w, r.team, r.index, 'retreat');
   }
-  r.cohesion = 0;
+  if (r.cohesion !== 0) changeCohesion(w, r, 'rout', { to: 0 });
   if (enemyNear(w, r, field)) { delete r.routingQuietSince; return true; }
   r.routingQuietSince ??= w.time;
   const needed = heroNear(w, r, field) ? w.balance.routing.heroRallySeconds : w.balance.routing.rallySeconds;

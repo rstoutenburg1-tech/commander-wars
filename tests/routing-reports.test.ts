@@ -1,0 +1,111 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { applyAction, commandRegiment, createWorld, distance, spawn, step, type Regiment, type Unit, type World } from '../src/game/core';
+import { stepTerritory } from '../src/game/economy';
+import { isTroopDefinition } from '../src/game/units';
+import { captureTerritory } from '../src/game/structures';
+import { isRouting } from '../src/game/combat';
+
+// The owner's four Routing reports from the playtest of 2026-12-16, one test each (#177, parent spec #158).
+// Three of the four show bugs that exist today. Each of those is marked `todo` with the ticket that fixes it: node's runner then
+// reports it as todo, runs it, and does not fail the suite. When its ticket lands, that ticket removes the `todo` option, so a
+// regression fails the suite from then on. The fourth (a Regiment that marches and re-forms keeps its Cohesion) passes today.
+
+const OUT = 1e6;
+const regiment = (w: World, team: number, index: number) => w.regiments.find(r => r.team === team && r.index === index)!;
+const run = (w: World, seconds: number, until: () => boolean = () => false) => { for (let tick = 0; tick < Math.round(seconds * 20) && !until(); tick++) step(w, 0.05); };
+/** Seat 0's Regiment 0 of `count` troops, the field empty of everything else (AI and production off). The troops cannot die. */
+function field(count: number, at: { x: number; z: number }) {
+  const w: World = createWorld();
+  w.aiEnabled = false;
+  for (const player of w.players) player.production.interval = 0;
+  w.units = w.units.filter(unit => unit.kind === 'base' || unit.kind === 'gate');
+  const troops = Array.from({ length: count }, (_, i) => spawn(w, 0, 'footman', { x: at.x + (i % 5) * 2, z: at.z + Math.floor(i / 5) * 2 }, 0));
+  for (const unit of troops) Object.assign(unit, { hp: OUT, maxHp: OUT });
+  return { w, r: regiment(w, 0, 0), troops };
+}
+function rout(w: World, r: Regiment) { r.cohesion = 0; step(w, 0.05); assert.equal(isRouting(r), true, 'the regiment did not rout'); }
+/** An enemy that stands where it is, cannot be killed and cannot hurt: it only counts as "near". */
+const dummyEnemy = (w: World, x: number, z: number) => Object.assign(spawn(w, 1, 'footman', { x, z }), { speed: 0, attackTimer: OUT, hp: OUT, maxHp: OUT });
+
+test('report 1: a Regiment chased home rallies at its base (todo #178)', { todo: '#178: rally at base whether or not an enemy is near' }, () => {
+  const { w, r } = field(10, { x: -100, z: 100 });
+  const home = w.map.territories[0].rally;
+  // Knights of the other side, faster than footmen, follow the Regiment all the way to its Keep and stay on it.
+  const chasers = Array.from({ length: 4 }, (_, i) => Object.assign(spawn(w, 1, 'knight', { x: -100 + i * 2, z: 116 }, 0), { hp: OUT, maxHp: OUT, damage: 0, meleeDamage: 0 }));
+  for (const c of chasers) c.speed *= 1.2;
+  commandRegiment(w, 1, 0, 'advance', home);
+  rout(w, r);
+  const homeAndChased = () => r.routing === true && w.units.filter(u => u.team === 0 && u.regiment === 0 && u.hp > 0 && isTroopDefinition(u.kind)).every(u => distance(u, home) < 20);
+  run(w, 90, () => !r.routing);
+  assert.ok(chasers.some(c => distance(c, home) < 60), 'the chasers did not follow the Regiment home, so this is not the report');
+  assert.equal(r.routing, undefined, `still routing 90 s after breaking (${homeAndChased() ? 'at home, chased' : 'not yet home'})`);
+});
+
+test('report 2: Routing troops at their own Keep strike back at an enemy in reach (todo #179)', { todo: '#179: troops at their own Keep fight whether Routing or not' }, () => {
+  const { w, r, troops } = field(6, { x: 0, z: 0 });
+  const keepRally = w.map.territories[0].rally;
+  troops.forEach((unit, i) => { unit.x = keepRally.x + (i % 3) * 1.5; unit.z = keepRally.z + Math.floor(i / 3) * 1.5; unit.goal = { x: unit.x, z: unit.z }; });
+  // The Keep's own fire is taken out of it so only the troops can hurt the enemy.
+  for (const base of w.units.filter(u => u.team === 0 && u.kind === 'base')) Object.assign(base, { damage: 0, attackTimer: OUT });
+  const enemy = dummyEnemy(w, keepRally.x + 3, keepRally.z);
+  rout(w, r);
+  assert.equal(r.routing, true);
+  run(w, 8);
+  assert.ok(enemy.hp < OUT, 'no Routing troop struck the enemy standing 3 m from them at their own Keep');
+});
+
+/** A Routing Regiment of survivors that cannot move, and a footman wave ready to be recruited to it. */
+function routingRegiment() {
+  const { w, r, troops } = field(4, { x: -100, z: 100 });
+  for (const unit of troops) unit.speed = 0;
+  rout(w, r);
+  const player = w.players[0];
+  player.production.interval = 20;
+  Object.assign(player, { gold: 10000, wood: 10000, ore: 10000 });
+  player.production.counts = { footman: 1, archer: 0, musketeer: 0, knight: 0 };
+  return { w, r, troops, player };
+}
+const recruitsOf = (w: World, before: Set<number>): Unit[] => w.units.filter(u => u.team === 0 && isTroopDefinition(u.kind) && !before.has(u.id));
+function assertRecruitNotRouting(w: World, r: Regiment, recruit: Unit) {
+  assert.equal(recruit.regiment, r.index);
+  assert.notEqual(recruit.order, 'retreat', 'the recruit took the retreat order of the Routing Regiment');
+  assert.equal(r.routing, true, 'the Regiment is still Routing: its survivors have not rallied');
+}
+
+test('report 3a: a recruit of the home Territory that joins a Routing Regiment does not arrive Routing (todo #180)', { todo: '#180: recruits never inherit a rout' }, () => {
+  const { w, r, player } = routingRegiment();
+  const before = new Set(w.units.map(u => u.id));
+  player.production.regiment = 0; player.production.timer = 0.01;
+  step(w, 0.05);
+  const [recruit] = recruitsOf(w, before);
+  assert.ok(recruit, 'no recruit was raised');
+  assertRecruitNotRouting(w, r, recruit);
+});
+
+test('report 3b: a recruit of a captured Territory that joins a Routing Regiment does not arrive Routing (todo #180)', { todo: '#180: recruits never inherit a rout' }, () => {
+  const { w, r } = routingRegiment();
+  captureTerritory(w, 1, 0);
+  w.territories[1].regiment = 0;
+  const barracks = w.structures.find(s => s.site === 1 && s.structure === 'barracks')!;
+  barracks.level = 1; barracks.spawnTimer = 0;
+  const before = new Set(w.units.map(u => u.id));
+  stepTerritory(w, 1, 0.05);
+  const [recruit] = recruitsOf(w, before);
+  assert.ok(recruit, 'no recruit was raised');
+  assertRecruitNotRouting(w, r, recruit);
+});
+
+test('report 4 (passes today): a Regiment that marches, turns and re-forms with no enemy near keeps its Cohesion and never routs', () => {
+  const { w, r, troops } = field(16, { x: -100, z: -40 });
+  const ids = troops.map(u => u.id);
+  let lowest = 100;
+  const go = (action: object, seconds: number) => { assert.equal(applyAction(w, 0, { ids, regiments: [0], ...action }), true, JSON.stringify(action)); for (let t = 0; t < seconds * 20; t++) { step(w, 0.05); lowest = Math.min(lowest, r.cohesion); assert.equal(r.routing, undefined, `routed at ${w.time.toFixed(1)} s`); } };
+  go({ type: 'order', order: 'move', point: { x: 50, z: -40 } }, 40);
+  go({ type: 'formation', formation: 'wedge' }, 10);
+  go({ type: 'order', order: 'move', point: { x: -90, z: -10 } }, 40); // turns about and marches back
+  go({ type: 'formation', formation: 'column' }, 10);
+  go({ type: 'formation', formation: 'wall' }, 10);
+  go({ type: 'order', order: 'hold' }, 10);
+  assert.equal(lowest, 100);
+});

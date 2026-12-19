@@ -1,5 +1,5 @@
 import { isTroopDefinition, isRangedTroopDefinition, hasUnitFlag, statsFor } from '../units';
-import { distance, clamp, commandRegiment, localPlayer, enemies, type World } from '../core';
+import { distance, changeCohesion, commandRegiment, localPlayer, enemies, type World } from '../core';
 import type { Formation } from './formation-definitions';
 import { updateRegimentGoals } from './regiment-movement';
 import { gateInTheWay } from '../structures';
@@ -54,6 +54,6 @@ export function stepRegiments(w: World, dt: number) {
     // recovers only out of combat (#150, ADR 0010). Soldiers away from their slots no longer cost any: every march more than
     // 7 m counted as straggling, so a long march drained a Regiment to zero and, with routing, broke it with no enemy in sight.
     const recovery = isEngaged(r, w.time) ? 0 : (!moving || nearHero ? w.balance.cohesion.recovery : w.balance.tuning.formations.disciplineRecoveryPerRank) + skillRecovery;
-    r.cohesion = clamp(r.cohesion + dt * recovery, 0, 100);
+    changeCohesion(w, r, 'recovery', { by: dt * recovery });
   }
 }
