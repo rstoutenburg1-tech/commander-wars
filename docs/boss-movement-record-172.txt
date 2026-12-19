@@ -1,0 +1,66 @@
+
+== alone-at-centre: boss speed 2 m/s, circle radius 50, rim for its body 47.5, start (0.00, 0.00)
+BOSS_TICK alone-at-centre t=0.00 pos=(0.040,0.000) step=0.0400 stepSpeed=0.80 facing=0.000 target=-1 fromCentre=0.04
+BOSS_TICK alone-at-centre t=0.05 pos=(0.040,0.040) step=0.0400 stepSpeed=0.80 facing=0.000 target=-1 fromCentre=0.06
+BOSS_TICK alone-at-centre t=0.10 pos=(0.012,0.012) step=0.0400 stepSpeed=0.80 facing=0.000 target=-1 fromCentre=0.02
+BOSS_TICK alone-at-centre t=5.00 pos=(0.016,-0.058) step=0.0400 stepSpeed=0.80 facing=0.000 target=-1 fromCentre=0.06
+BOSS_TICK alone-at-centre t=10.00 pos=(-0.019,0.007) step=0.0400 stepSpeed=0.80 facing=0.000 target=-1 fromCentre=0.02
+BOSS_TICK alone-at-centre t=15.00 pos=(-0.004,0.045) step=0.0400 stepSpeed=0.80 facing=0.000 target=-1 fromCentre=0.04
+BOSS_TICK alone-at-centre t=20.00 pos=(0.059,0.010) step=0.0400 stepSpeed=0.80 facing=0.000 target=-1 fromCentre=0.06
+BOSS_TICK alone-at-centre t=25.00 pos=(-0.009,-0.018) step=0.0400 stepSpeed=0.80 facing=0.000 target=-1 fromCentre=0.02
+SUMMARY alone-at-centre: 600 ticks, moved 600, still 0, path 24.00 m, net 0.02 m, mean step speed 0.80 m/s, max step 0.040 m, direction reversals (> 143 deg) 0, ticks with a target 0, ticks at the rim 0, final (-0.01, 0.02)
+
+== alone-1.5m-off: boss speed 2 m/s, circle radius 50, rim for its body 47.5, start (1.50, 0.00)
+BOSS_TICK alone-1.5m-off t=0.00 pos=(1.400,0.000) step=0.1000 stepSpeed=2.00 facing=-0.400 target=-1 fromCentre=1.40
+BOSS_TICK alone-1.5m-off t=0.05 pos=(1.307,0.000) step=0.0933 stepSpeed=1.87 facing=-0.800 target=-1 fromCentre=1.31
+BOSS_TICK alone-1.5m-off t=0.10 pos=(1.220,0.000) step=0.0871 stepSpeed=1.74 facing=-1.200 target=-1 fromCentre=1.22
+BOSS_TICK alone-1.5m-off t=5.00 pos=(0.002,0.045) step=0.0400 stepSpeed=0.80 facing=-1.571 target=-1 fromCentre=0.04
+BOSS_TICK alone-1.5m-off t=10.00 pos=(0.060,0.003) step=0.0400 stepSpeed=0.80 facing=-1.571 target=-1 fromCentre=0.06
+BOSS_TICK alone-1.5m-off t=15.00 pos=(-0.011,-0.017) step=0.0400 stepSpeed=0.80 facing=-1.571 target=-1 fromCentre=0.02
+BOSS_TICK alone-1.5m-off t=20.00 pos=(-0.044,0.006) step=0.0400 stepSpeed=0.80 facing=-1.571 target=-1 fromCentre=0.04
+BOSS_TICK alone-1.5m-off t=25.00 pos=(0.003,0.060) step=0.0400 stepSpeed=0.80 facing=-1.571 target=-1 fromCentre=0.06
+SUMMARY alone-1.5m-off: 600 ticks, moved 600, still 0, path 24.37 m, net 1.45 m, mean step speed 0.81 m/s, max step 0.100 m, direction reversals (> 143 deg) 0, ticks with a target 0, ticks at the rim 0, final (0.05, -0.04)
+
+== alone-8m-off: boss speed 2 m/s, circle radius 50, rim for its body 47.5, start (8.00, 0.00)
+BOSS_TICK alone-8m-off t=0.00 pos=(7.900,0.000) step=0.1000 stepSpeed=2.00 facing=-0.400 target=-1 fromCentre=7.90
+BOSS_TICK alone-8m-off t=0.05 pos=(7.800,0.000) step=0.1000 stepSpeed=2.00 facing=-0.800 target=-1 fromCentre=7.80
+BOSS_TICK alone-8m-off t=0.10 pos=(7.700,0.000) step=0.1000 stepSpeed=2.00 facing=-1.200 target=-1 fromCentre=7.70
+BOSS_TICK alone-8m-off t=5.00 pos=(0.054,-0.027) step=0.0400 stepSpeed=0.80 facing=-1.571 target=-1 fromCentre=0.06
+BOSS_TICK alone-8m-off t=10.00 pos=(-0.018,-0.009) step=0.0400 stepSpeed=0.80 facing=-1.571 target=-1 fromCentre=0.02
+BOSS_TICK alone-8m-off t=15.00 pos=(-0.036,0.026) step=0.0400 stepSpeed=0.80 facing=-1.571 target=-1 fromCentre=0.04
+BOSS_TICK alone-8m-off t=20.00 pos=(0.031,0.051) step=0.0400 stepSpeed=0.80 facing=-1.571 target=-1 fromCentre=0.06
+BOSS_TICK alone-8m-off t=25.00 pos=(0.007,-0.019) step=0.0400 stepSpeed=0.80 facing=-1.571 target=-1 fromCentre=0.02
+SUMMARY alone-8m-off: 600 ticks, moved 600, still 0, path 28.27 m, net 8.02 m, mean step speed 0.94 m/s, max step 0.100 m, direction reversals (> 143 deg) 0, ticks with a target 0, ticks at the rim 0, final (-0.02, 0.01)
+
+== enemy-at-rim: boss speed 2 m/s, circle radius 50, rim for its body 47.5, start (0.00, 0.00)
+BOSS_TICK enemy-at-rim t=0.00 pos=(0.100,0.000) step=0.1000 stepSpeed=2.00 facing=0.400 target=50 fromCentre=0.10
+BOSS_TICK enemy-at-rim t=0.05 pos=(0.200,0.000) step=0.1000 stepSpeed=2.00 facing=0.800 target=50 fromCentre=0.20
+BOSS_TICK enemy-at-rim t=0.10 pos=(0.300,0.000) step=0.1000 stepSpeed=2.00 facing=1.200 target=50 fromCentre=0.30
+BOSS_TICK enemy-at-rim t=5.00 pos=(10.100,0.000) step=0.1000 stepSpeed=2.00 facing=1.571 target=50 fromCentre=10.10
+BOSS_TICK enemy-at-rim t=10.00 pos=(20.100,0.000) step=0.1000 stepSpeed=2.00 facing=1.571 target=50 fromCentre=20.10
+BOSS_TICK enemy-at-rim t=15.00 pos=(30.100,0.000) step=0.1000 stepSpeed=2.00 facing=1.571 target=50 fromCentre=30.10
+BOSS_TICK enemy-at-rim t=20.00 pos=(40.100,0.000) step=0.1000 stepSpeed=2.00 facing=1.571 target=50 fromCentre=40.10
+BOSS_TICK enemy-at-rim t=25.00 pos=(45.700,0.000) step=0.0000 stepSpeed=0.00 facing=1.571 target=50 fromCentre=45.70
+SUMMARY enemy-at-rim: 600 ticks, moved 457, still 143, path 45.70 m, net 45.70 m, mean step speed 1.52 m/s, max step 0.100 m, direction reversals (> 143 deg) 0, ticks with a target 600, ticks at the rim 0, final (45.70, 0.00)
+
+== enemy-1m-inside-rim: boss speed 2 m/s, circle radius 50, rim for its body 47.5, start (0.00, 0.00)
+BOSS_TICK enemy-1m-inside-rim t=0.00 pos=(0.070,0.072) step=0.1000 stepSpeed=2.00 facing=0.400 target=50 fromCentre=0.10
+BOSS_TICK enemy-1m-inside-rim t=0.05 pos=(0.139,0.143) step=0.1000 stepSpeed=2.00 facing=0.771 target=50 fromCentre=0.20
+BOSS_TICK enemy-1m-inside-rim t=0.10 pos=(0.209,0.215) step=0.1000 stepSpeed=2.00 facing=0.771 target=50 fromCentre=0.30
+BOSS_TICK enemy-1m-inside-rim t=5.00 pos=(7.037,7.245) step=0.1000 stepSpeed=2.00 facing=0.771 target=50 fromCentre=10.10
+BOSS_TICK enemy-1m-inside-rim t=10.00 pos=(14.004,14.419) step=0.1000 stepSpeed=2.00 facing=0.771 target=50 fromCentre=20.10
+BOSS_TICK enemy-1m-inside-rim t=15.00 pos=(20.971,21.592) step=0.1000 stepSpeed=2.00 facing=0.771 target=50 fromCentre=30.10
+BOSS_TICK enemy-1m-inside-rim t=20.00 pos=(27.938,28.766) step=0.1000 stepSpeed=2.00 facing=0.771 target=50 fromCentre=40.10
+BOSS_TICK enemy-1m-inside-rim t=25.00 pos=(31.352,32.281) step=0.0000 stepSpeed=0.00 facing=0.771 target=50 fromCentre=45.00
+SUMMARY enemy-1m-inside-rim: 600 ticks, moved 450, still 150, path 45.00 m, net 45.00 m, mean step speed 1.50 m/s, max step 0.100 m, direction reversals (> 143 deg) 0, ticks with a target 600, ticks at the rim 0, final (31.35, 32.28)
+
+== enemy-5m-from-centre: boss speed 2 m/s, circle radius 50, rim for its body 47.5, start (0.00, 0.00)
+BOSS_TICK enemy-5m-from-centre t=0.00 pos=(-0.042,0.091) step=0.1000 stepSpeed=2.00 facing=-0.400 target=50 fromCentre=0.10
+BOSS_TICK enemy-5m-from-centre t=0.05 pos=(-0.083,0.182) step=0.1000 stepSpeed=2.00 facing=-0.429 target=50 fromCentre=0.20
+BOSS_TICK enemy-5m-from-centre t=0.10 pos=(-0.125,0.273) step=0.1000 stepSpeed=2.00 facing=-0.429 target=50 fromCentre=0.30
+BOSS_TICK enemy-5m-from-centre t=5.00 pos=(-0.416,0.909) step=0.0000 stepSpeed=0.00 facing=-0.429 target=50 fromCentre=1.00
+BOSS_TICK enemy-5m-from-centre t=10.00 pos=(-0.416,0.909) step=0.0000 stepSpeed=0.00 facing=-0.429 target=50 fromCentre=1.00
+BOSS_TICK enemy-5m-from-centre t=15.00 pos=(-0.416,0.909) step=0.0000 stepSpeed=0.00 facing=-0.429 target=50 fromCentre=1.00
+BOSS_TICK enemy-5m-from-centre t=20.00 pos=(-0.416,0.909) step=0.0000 stepSpeed=0.00 facing=-0.429 target=50 fromCentre=1.00
+BOSS_TICK enemy-5m-from-centre t=25.00 pos=(-0.416,0.909) step=0.0000 stepSpeed=0.00 facing=-0.429 target=50 fromCentre=1.00
+SUMMARY enemy-5m-from-centre: 600 ticks, moved 10, still 590, path 1.00 m, net 1.00 m, mean step speed 0.03 m/s, max step 0.100 m, direction reversals (> 143 deg) 0, ticks with a target 600, ticks at the rim 0, final (-0.42, 0.91)
