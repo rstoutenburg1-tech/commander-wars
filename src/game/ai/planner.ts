@@ -8,8 +8,8 @@ export type Facts = Readonly<Record<string, FactValue>>;
 
 export interface PlannerTask {
   id: string;
-  /** Cost of this step (seconds of delay plus a price for resources, ADR 0013). Never negative. */
-  cost: number;
+  /** Cost of this step (seconds of delay plus a price for resources, ADR 0013). Never negative. A function gives the cost from the state the Task starts in (#199: the wait to afford a build depends on it). */
+  cost: number | ((facts: Facts) => number);
   /** True when the Task may run in this state. */
   preconditions(facts: Facts): boolean;
   /** The state after the Task. Must return a new object; the input is not changed. */
@@ -77,7 +77,12 @@ class Open {
  * No Plan gives a reason: `depth-limit` or `node-limit` when a limit cut the search short, `no-plan` when the whole reachable space was searched.
  */
 export function plan(start: Facts, tasks: readonly PlannerTask[], goal: PlannerGoal, limits: PlannerLimits): PlanResult {
-  for (const task of tasks) if (!(task.cost >= 0) || !Number.isFinite(task.cost)) throw new Error(`Task ${task.id} has an invalid cost`);
+  const costOf = (task: PlannerTask, facts: Facts) => {
+    const cost = typeof task.cost === 'function' ? task.cost(facts) : task.cost;
+    if (!(cost >= 0) || !Number.isFinite(cost)) throw new Error(`Task ${task.id} has an invalid cost`);
+    return cost;
+  };
+  for (const task of tasks) if (typeof task.cost === 'number') costOf(task, start);
   const h = (facts: Facts) => goal.heuristic?.(facts) ?? 0;
   // Per state, the non-dominated (cost, depth) routes found so far: a dearer route may still be the only one that fits the depth limit.
   const open = new Open(), best = new Map<string, Node[]>();
@@ -98,7 +103,7 @@ export function plan(start: Facts, tasks: readonly PlannerTask[], goal: PlannerG
     expanded++;
     for (const task of tasks) {
       if (!task.preconditions(node.facts)) continue;
-      const facts = task.effects(node.facts), key = factsKey(facts), g = node.g + task.cost, depth = node.depth + 1, routes = best.get(key) ?? [];
+      const facts = task.effects(node.facts), key = factsKey(facts), g = node.g + costOf(task, node.facts), depth = node.depth + 1, routes = best.get(key) ?? [];
       if (routes.some(route => route.g <= g && route.depth <= depth)) continue;
       const child: Node = { facts, key, g, f: g + h(facts), depth, seq: seq++, parent: node, task: task.id };
       for (const route of routes) if (g <= route.g && depth <= route.depth) route.dead = true;

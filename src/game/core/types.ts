@@ -37,6 +37,19 @@ export interface Effect extends Point {
  */
 export interface PendingProjectileHit { projectileId: number; attacker: Unit; target: number; remaining: number; damage: number; area?: { x: number; z: number; radius: number } }
 export interface PendingMeleeHit { attacker: number; target: number; remaining: number; damage: number; reach: number; chargeCohesionLoss?: number }
+/** What an AI player that plans keeps (#199, ADR 0013). In the World so that a replay reproduces it; absent until the planner first thinks for the seat. */
+export interface AiPlannerState {
+  /** The Balance profile the seat plays (`planner.profiles`). */
+  profile: string;
+  /** The Goal being pursued ('' for none), its Plan as Task ids, the index of the current step, when it began, and the time allowed for each step. */
+  goal: string; plan: string[]; step: number; stepStart: number; allowances: number[];
+  /** Why the Plan was last made: `first`, `goal-reached`, `higher-goal`, `production-changed`, `task-failed:<task>`, or `no-plan:<goal>:<reason>`. */
+  reason: string;
+  /** Not before this time may a Plan be made after a failure or a change of Goal (the difficulty's reaction delay). */
+  replanAt: number;
+  /** When the production interval was last sent: the action restarts the wave timer, so it is not sent again within `planner.intervalHold`. */
+  intervalAt: number;
+}
 export interface Player {
   controller: MatchController; alliance: number; difficulty: AIDifficulty; name: string;
   id: number; gold: number; wood: number; ore: number; level: number; xp: number; respawn: number; eliminated: boolean;
@@ -52,6 +65,8 @@ export interface Player {
   craft?: { item: ItemId; remaining: number };
   /** The Keep's Rally Point (#152): where new waves march from every production Structure that has none of its own. */
   rally?: Point;
+  /** The planner's state (#199); only an AI player under the planner Balance switch has one. */
+  planner?: AiPlannerState;
 }
 export type Engagement = 'aggressive' | 'defensive' | 'charge';
 export interface Regiment {

@@ -916,6 +916,68 @@
       "upgradeDelay": 0.7
     }
   },
+  "planner": {
+    "seatProfiles": [],
+    "profiles": {
+      "steady": {
+        "firstBarracksDelay": 180,
+        "laterBarracksDelay": 480,
+        "keepDelayOffset": 0
+      },
+      "vanguard": {
+        "firstBarracksDelay": 180,
+        "laterBarracksDelay": 480,
+        "keepDelayOffset": 15
+      },
+      "duelist": {
+        "firstBarracksDelay": 60,
+        "laterBarracksDelay": 480,
+        "keepDelayOffset": 30
+      },
+      "raider": {
+        "firstBarracksDelay": 180,
+        "laterBarracksDelay": 300,
+        "keepDelayOffset": 45
+      }
+    },
+    "trainingOrders": {
+      "rallyOpening": [],
+      "cleaveOpening": []
+    },
+    "openingStructures": [],
+    "goals": {
+      "economy": 100,
+      "army": 60,
+      "keepTier": 80
+    },
+    "goalMargin": 0.25,
+    "taskPatience": 2,
+    "waitCap": 600,
+    "intervalHold": 40,
+    "keepSaveLead": 45,
+    "resourcePrice": {
+      "gold": 0.01,
+      "wood": 0.02,
+      "ore": 0.02
+    },
+    "limits": {
+      "easy": {
+        "maxDepth": 6,
+        "maxNodes": 200,
+        "reactionDelay": 4
+      },
+      "normal": {
+        "maxDepth": 8,
+        "maxNodes": 600,
+        "reactionDelay": 2
+      },
+      "hard": {
+        "maxDepth": 10,
+        "maxNodes": 1500,
+        "reactionDelay": 0.5
+      }
+    }
+  },
   "productionIntervals": [
     0,
     10,

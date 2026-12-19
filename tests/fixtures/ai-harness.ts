@@ -1,6 +1,7 @@
 import { parentPort, workerData } from 'node:worker_threads';
 import type { World } from '../../src/game/core';
 import { runPacingMatch } from './pacing-match';
+import { ensurePlannerBalance } from './planner-balance';
 
 // The AI-versus-AI harness (#196, ADR 0013): wraps the all-AI match runner of pacing-match.ts and measures how the AI plays.
 // Driven by scripts/ai-harness.ts (not part of `pnpm test`); tests/ai-harness.test.ts runs it for a few seconds of match time only.
@@ -11,9 +12,11 @@ export const LAYOUTS: Record<string, number[]> = { 'free for all': [0, 1, 2, 3],
 /** The pacing window of ADR 0013's bar (the owner fixed 580 to 1250 s on 2026-12-18). */
 export const PACING_WINDOW = { min: 580, max: 1250 };
 
-export interface HarnessJob { layout: string; alliance: number[]; difficulty: Difficulty; limitSeconds: number }
+export interface HarnessJob { layout: string; alliance: number[]; difficulty: Difficulty; limitSeconds: number; /** Play with the planner Balance switch on (#199). */ planner?: boolean }
 export interface HarnessResult {
-  layout: string; alliance: number[]; difficulty: Difficulty;
+  layout: string; alliance: number[]; difficulty: Difficulty; planner?: boolean;
+  /** Per seat, the match time at which the Keep first reached Tier 2, 3, 4 (#199). */
+  tierTimes?: number[][];
   /** Match length in seconds of match time (the limit when nobody won). */
   length: number; finished: boolean;
   /** The surviving seat that won (-1 a draw, null no winner by the limit) and the alliance (group number) it belongs to. */
@@ -40,8 +43,10 @@ export function runHarnessMatch(job: HarnessJob): HarnessResult {
   let ticks = 0, previousTimers: number[] | undefined, previous = new Map<number, { x: number; z: number }>(), winnerWorld: World | undefined;
   const thinkTicks: { ms: number; thinkers: number }[] = [], otherMs: number[] = [];
   let totalMs = 0, maxTickMs = 0;
-  const result = runPacingMatch(job.alliance, job.limitSeconds, { difficulty: job.difficulty, onStep(world, stepMs) {
+  const tierTimes: number[][] = [[], [], [], []], tierSeen = [1, 1, 1, 1];
+  const result = runPacingMatch(job.alliance, job.limitSeconds, { difficulty: job.difficulty, balance: job.planner ? ensurePlannerBalance() : undefined, onStep(world, stepMs) {
     winnerWorld = world;
+    world.players.forEach((player, seat) => { while (player.tier > tierSeen[seat]) { tierSeen[seat]++; tierTimes[seat].push(Math.round(world.time * 10) / 10); } });
     const timers = world.players.map(player => player.aiTimer);
     const thinkers = previousTimers ? timers.filter((timer, seat) => world.players[seat].controller === 'ai' && !world.players[seat].eliminated && timer > previousTimers![seat]).length : 0;
     previousTimers = timers;
@@ -62,7 +67,7 @@ export function runHarnessMatch(job: HarnessJob): HarnessResult {
   const perThink = thinkTicks.map(({ ms, thinkers }) => Math.max(0, ms - baseline) / thinkers);
   const finished = result.winner !== null;
   return {
-    layout: job.layout, alliance: job.alliance, difficulty: job.difficulty, length: result.time, finished,
+    layout: job.layout, alliance: job.alliance, difficulty: job.difficulty, planner: !!job.planner, tierTimes, length: result.time, finished,
     winnerSeat: result.winner, winnerAlliance: result.winner !== null && result.winner >= 0 ? job.alliance[result.winner] : null,
     idleSeconds: idle, idleShare: idle.map((seconds, seat) => alive[seat] ? seconds / alive[seat] : 0),
     planning: { thinks: perThink.length, meanMs: perThink.length ? perThink.reduce((a, b) => a + b, 0) / perThink.length : 0, p95Ms: percentile(perThink, 0.95), maxMs: Math.max(0, ...perThink), ticks, meanTickMs: ticks ? totalMs / ticks : 0, maxTickMs },
@@ -71,9 +76,9 @@ export function runHarnessMatch(job: HarnessJob): HarnessResult {
 }
 
 /** The jobs of a run: every difficulty at every alliance layout (the four seats share the difficulty). */
-export function harnessJobs(options: { difficulties?: Difficulty[]; layouts?: string[]; limitSeconds: number }): HarnessJob[] {
+export function harnessJobs(options: { difficulties?: Difficulty[]; layouts?: string[]; limitSeconds: number; planner?: boolean }): HarnessJob[] {
   const difficulties = options.difficulties ?? ['easy', 'normal', 'hard'], layouts = options.layouts ?? Object.keys(LAYOUTS);
-  return difficulties.flatMap(difficulty => layouts.map(layout => ({ layout, alliance: LAYOUTS[layout], difficulty, limitSeconds: options.limitSeconds })));
+  return difficulties.flatMap(difficulty => layouts.map(layout => ({ layout, alliance: LAYOUTS[layout], difficulty, limitSeconds: options.limitSeconds, planner: options.planner })));
 }
 
 export interface HarnessSummary {
