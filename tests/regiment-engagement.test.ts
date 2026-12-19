@@ -74,6 +74,10 @@ const fights = Promise.all(LAYOUTS.map(alliance => new Promise<{ alliance: numbe
   worker.once('message', resolve); worker.once('error', reject);
 })));
 
+// A siege (#212, owner decision 2026-12-19): soldiers whose nearest enemy is behind a shut Gate cannot reach it, so they are not counted, and a fight
+// with fewer than 3 soldiers left on its smaller side is a siege across a shut Gate: its share is not scored and its soldiers are not held to the idle
+// limit. Nothing else changed: the 50% floor, the 5 s limit for every other fight, STANDING_FIGHTS and the three layouts stand.
+//
 // A fight in which a Regiment of either side is ordered to Retreat or routs (#150) while it is measured is a pursuit, not a
 // standing fight: one side runs and the other chases without landing blows, so its share is not scored (ai-fights.ts). Its
 // idle limit still holds. So that the test cannot pass with nothing scored, at least STANDING_FIGHTS standing fights must be
@@ -82,13 +86,16 @@ const fights = Promise.all(LAYOUTS.map(alliance => new Promise<{ alliance: numbe
 // pursuits (0011 at 314 s, 0110 at 444 s and 474 s), leaving two standing fights (0011 at 416 s: 100%; 0110 at 281 s: 69%).
 // Before routing (4f23dc3) the five were 0011 at 314 s: 100%, 0011 at 344 s: 100%, 0110 at 281 s: 69%, 0110 at 444 s: 36% (already a
 // pursuit: the enemy Regiment is ordered to Retreat) and 0110 at 474 s: 100%.
+// Measured on the code of #212 (2026-12-19), 900 s, three layouts: 0011 at 314 s (pursuit), 0011 at 346 s (pursuit), 0011 at 379 s (pursuit),
+// 0110 at 281 s: 64%, 0110 at 428 s (siege: a shut Gate between the sides; a besieger waiting for a place idles 13.7 s), 0110 at 470 s: 100%.
+// So two standing fights are scored (0110 at 281 s and 470 s); 0123 holds none.
 const STANDING_FIGHTS = 2;
 
 test('in a seeded four-seat AI match the large fights are fought: half of the smaller side strikes within 10 s of first blow and nobody idles for 5 s', async () => {
   const found = (await fights).flatMap(entry => entry.fights.map(fight => ({ ...fight, layout: entry.alliance.join('') })));
   assert.ok(found.length >= 1, 'no large fight happened in any layout');
-  const list = found.map(fight => `${fight.layout} at ${fight.start.toFixed(0)} s: ${(Math.max(...fight.shares) * 100).toFixed(0)}%${fight.pursuit ? ' (pursuit)' : ''}`).join(', ');
-  const standing = found.filter(fight => !fight.pursuit);
+  const list = found.map(fight => `${fight.layout} at ${fight.start.toFixed(0)} s: ${(Math.max(...fight.shares) * 100).toFixed(0)}%${fight.pursuit ? ' (pursuit)' : ''}${fight.siege ? ' (siege)' : ''}`).join(', ');
+  const standing = found.filter(fight => !fight.pursuit && !fight.siege);
   assert.ok(standing.length >= STANDING_FIGHTS, `only ${standing.length} standing fights were scored (${list})`);
   for (const fight of standing) {
     // Measured (peak of the smaller side's share in 10 s, default Map without bridges): 100, 100, 100, 57, 100, 100 percent; the 57 is soldiers walking past a nearby footman to reach ranged priority targets or archers that step back. Real fights are messier than 20 against 20 (reinforcements
@@ -96,5 +103,5 @@ test('in a seeded four-seat AI match the large fights are fought: half of the sm
     const best = Math.max(...fight.shares);
     assert.ok(best >= 0.5, `layout ${fight.layout}, fight at ${fight.start.toFixed(0)} s (${fight.soldiers} soldiers): best share in 10 s was ${(best * 100).toFixed(0)}% (${list})`);
   }
-  for (const fight of found) assert.ok(fight.worstIdle <= 5, `layout ${fight.layout}, fight at ${fight.start.toFixed(0)} s${fight.pursuit ? ' (pursuit)' : ''}: a soldier idled ${fight.worstIdle.toFixed(1)} s`);
+  for (const fight of found.filter(fight => !fight.siege)) assert.ok(fight.worstIdle <= 5, `layout ${fight.layout}, fight at ${fight.start.toFixed(0)} s${fight.pursuit ? ' (pursuit)' : ''}: a soldier idled ${fight.worstIdle.toFixed(1)} s`);
 });
