@@ -1019,6 +1019,10 @@ const defaultBalance = {
     30
   ],
   "tuning": {
+    "terrain": {
+      "maxSlopeDegrees": 35,
+      "maxWaterDepth": 0.6
+    },
     "combat": {
       "chargeWedgeMultiplier": 2.4,
       "chargeOtherMultiplier": 1.8,

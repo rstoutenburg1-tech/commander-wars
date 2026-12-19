@@ -91,3 +91,5 @@ There is no symmetry check and no fairness check.
 - *Lanes derived from paths between bases.* Rejected for the same reason; the pathfinder already answers the question when it is asked.
 - *Keep cliffs and deep water as shapes drawn in the editor.* Rejected: a second, hand-kept copy of what the Landscape and the water already say.
 - *Send the Map from server to client.* Out of scope: both must already have it.
+
+- 2026-12-18 (owner decision): coded Maps keep export format version 1 until the Unreal exporter and reader change in #165; authored Map files are version 2. The terrain limits live in Balance as `tuning.terrain` (35 degrees, 0.6 m); a Map's own `limits` still override them.
