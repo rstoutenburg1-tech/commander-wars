@@ -1,4 +1,4 @@
-import { gateOpeningHalf, mapGate, mapLane, type MapDefinition } from '../maps';
+import { gateLineWidth, gateOpeningHalf, mapGate, type MapDefinition } from '../maps';
 import { allied, bodyFits, distance, freeGroundNear, localPlayer, moveOnMap, moveOnMapSteered, moveUnit, placeUnit, walkable, notify, spawn, type Gate, type GateMode, type Point, type Unit, type World } from '../core';
 import { afford, pay } from '../economy';
 import { hasUnitFlag, isTroopDefinition, statsFor } from '../units';
@@ -13,9 +13,9 @@ export function gateSide(site: number, p: Point, map: MapDefinition) {
  * its plane within the opening. A Map without gate walls has no opening to speak of, and the whole lane (plus a margin)
  * is the gate line.
  */
-const openingReach = (w: World, site: number) => gateOpeningHalf(w.map, site) ?? mapLane(w.map, site).width / 2 + 1.5;
+const openingReach = (w: World, site: number) => gateOpeningHalf(w.map, site) ?? gateLineWidth(w.map, site) / 2 + 1.5;
 // The gate line, for the line of sight: a closed gate seals its whole line, wall and opening, as before the walls were real.
-const lineReach = (w: World, site: number) => mapLane(w.map, site).width / 2 + 1.5;
+const lineReach = (w: World, site: number) => gateLineWidth(w.map, site) / 2 + 1.5;
 function closedGateAcross(w: World, a: Point, b: Point, ignore: number | number[] | undefined, reach: (w: World, site: number) => number): Unit | undefined {
   let nearest: Unit | undefined, best = Infinity;
   for (const g of w.gates) {
@@ -102,7 +102,7 @@ export function setGateMode(w: World, site: number, mode: GateMode, team = local
 }
 /** Whether a unit of the gate's owner or an ally is at the passage: standing in it, or close and heading through it. */
 function friendlyAtPassage(w: World, g: Gate, gate: Unit) {
-  const t = w.balance.tuning.gates, half = gateOpeningHalf(w.map, g.site) ?? mapLane(w.map, g.site).width / 2;
+  const t = w.balance.tuning.gates, half = gateOpeningHalf(w.map, g.site) ?? gateLineWidth(w.map, g.site) / 2;
   for (const u of w.units) {
     if (u.hp <= 0 || u.garrison !== undefined || !(isTroopDefinition(u.kind) || hasUnitFlag(u.kind, 'hero')) || !allied(w, u.team, g.owner)) continue;
     const d = distance(u, gate);

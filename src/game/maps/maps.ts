@@ -23,7 +23,13 @@ export interface MapTerritory {
   flagPositions: Point[];
   structures: MapStructureSite[];
 }
-export interface MapGate extends Point { territory: number; facingDegrees: number }
+export interface MapGate extends Point {
+  territory: number; facingDegrees: number;
+  /** Authored Maps (ADR 0012): the full width in metres of this Gate's gate line. A coded Map leaves it out and the lane's width is used. */
+  lineWidth?: number;
+}
+/** The full width of a gate line when a Gate does not say (an authored Map's Gate marker default). */
+export const DEFAULT_GATE_LINE_WIDTH = 60;
 export type Biome = 'temperate' | 'highland' | 'arid' | 'snow';
 export type TimeOfDay = 'dawn' | 'day' | 'dusk' | 'night';
 export type Weather = 'clear' | 'fog' | 'rain' | 'snow';
@@ -48,6 +54,8 @@ export const DEFAULT_ATMOSPHERE: Readonly<Atmosphere> = Object.freeze({ biome: '
 export interface MapFortification { territory: number; baseWall: Point[]; baseTowers: Point[]; gateWall: Point[][] }
 
 export interface MapDefinition {
+  /** 'authored' for a Map imported from an Unreal level (ADR 0012): it has no lanes and its playable ground is its walkable ground. Absent means coded. */
+  source?: 'coded' | 'authored';
   /** Optional fortification lines, one per Territory; the gate walls block movement. See MapFortification. */
   fortifications?: MapFortification[];
   /** Optional; see mapAtmosphere for the default. */
@@ -210,6 +218,13 @@ export function mapGate(map: MapDefinition, site: number): MapGate {
   const gate = map.gates.find(entry => entry.territory === site);
   if (!gate) throw new Error(`Map has no gate for territory ${site}`);
   return gate;
+}
+
+/** The full width of the gate line of a Territory's Gate: the Gate's own `lineWidth`, else the lane's width on a coded Map, else the default. Never throws for want of a lane. */
+export function gateLineWidth(map: MapDefinition, site: number): number {
+  const gate = map.gates.find(entry => entry.territory === site);
+  if (gate?.lineWidth !== undefined) return gate.lineWidth;
+  return map.lanes.find(entry => entry.territory === site)?.width ?? DEFAULT_GATE_LINE_WIDTH;
 }
 
 export function mapLane(map: MapDefinition, site: number): MapLane {

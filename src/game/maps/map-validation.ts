@@ -70,7 +70,7 @@ function crossing(map: MapDefinition, line: readonly Point[], territory: number)
   return undefined;
 }
 
-function checkFortifications(map: MapDefinition, problems: string[]) {
+export function checkFortifications(map: MapDefinition, problems: string[]) {
   for (const f of map.fortifications ?? []) {
     const who = `of Territory ${f.territory}`;
     const lines: [string, Point[]][] = [[`Base wall ${who}`, f.baseWall]];
@@ -132,7 +132,7 @@ function distanceToSegment(x: number, z: number, a: Point, b: Point) {
  * Water rules: nothing wet near a base wall or an outer Gate, every lane that meets deep water crosses it by a ford or
  * bridge wide enough for a regiment column, and no ford or bridge leads nowhere. Reads only the Terrain raster.
  */
-function checkWater(map: MapDefinition, problems: string[]) {
+export function checkWater(map: MapDefinition, problems: string[]) {
   const grid = terrainGrid(map);
   if (!grid) return;
   const at = (column: number, row: number) => grid.kinds[row * grid.columns + column];

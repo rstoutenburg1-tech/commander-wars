@@ -18,6 +18,7 @@
     "art:check": "tsx scripts/art/cli.ts check",
     "preview": "vite preview --host 127.0.0.1",
     "map:export": "tsx scripts/export-map.ts",
+    "map:import": "tsx scripts/import-map.ts",
     "obstacles:check": "tsx scripts/check-obstacles.ts",
     "protocol:transcripts": "tsx scripts/protocol-transcripts.ts",
     "test": "tsx --test --test-concurrency=1 tests/*.test.ts",

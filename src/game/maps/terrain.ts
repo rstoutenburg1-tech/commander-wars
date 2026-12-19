@@ -27,6 +27,13 @@ export interface MapRiver { name: string; points: MapRiverPoint[] }
  */
 export interface MapCrossing { kind: 'ford' | 'bridge'; territory: number; start: Point; end: Point; width: number }
 
+/** The limits that turn rasters into blocked ground (ADR 0012). A Map carries its own; a limit it leaves out takes the default below. */
+export interface TerrainLimits { maxSlopeDegrees: number; maxWaterDepth: number }
+export const DEFAULT_TERRAIN_LIMITS: Readonly<TerrainLimits> = Object.freeze({ maxSlopeDegrees: 35, maxWaterDepth: 0.6 });
+export function terrainLimits(terrain: MapTerrain): TerrainLimits {
+  return { ...DEFAULT_TERRAIN_LIMITS, ...terrain.limits };
+}
+
 export interface MapTerrain {
   /** Cell edge length in world units (metres at real scale). */
   cell: number;
@@ -35,6 +42,13 @@ export interface MapTerrain {
    * numbers; sample (i, j) sits at x = -half + i * cell, z = -half + j * cell. Omitted means flat at 0.
    */
   heights?: number[];
+  /**
+   * Authored Maps only (ADR 0012): the water surface height in metres at each corner, laid out like `heights`, or null where
+   * there is no water. With the heights it decides the cliff and deep water cells; see deriveRasterKinds.
+   */
+  waterSurface?: (number | null)[];
+  /** Authored Maps only: this Map's slope and water-depth limits. */
+  limits?: Partial<TerrainLimits>;
   /** Impassable water. */
   deepWater?: TerrainShape[];
   /** Impassable rock. */
@@ -59,6 +73,29 @@ export interface TerrainGrid {
   min: number;
   /** One code per cell, row-major: indexes into TERRAIN_KINDS. */
   kinds: Uint8Array;
+}
+
+/**
+ * Authored Maps: the kind of every cell from its four corners (ADR 0012). Slope is the angle of the plane through the cell
+ * (mean rise across it in x and z, combined); the cell is a cliff over the slope limit. Depth is the mean water surface minus
+ * the mean ground height, and a cell with a corner that has no water is dry; the cell is deep water over the depth limit.
+ * Cliffs win over water. Fords and bridges are painted after this and win over both.
+ */
+export function deriveRasterKinds(terrain: MapTerrain, columns: number, rows: number, cell: number): Uint8Array {
+  const kinds = new Uint8Array(columns * rows), heights = terrain.heights, water = terrain.waterSurface, limits = terrainLimits(terrain);
+  if (!heights) return kinds;
+  const stride = columns + 1, tanLimit = Math.tan(limits.maxSlopeDegrees * Math.PI / 180);
+  for (let row = 0; row < rows; row++) for (let column = 0; column < columns; column++) {
+    const i = row * stride + column;
+    const h00 = heights[i] ?? 0, h10 = heights[i + 1] ?? 0, h01 = heights[i + stride] ?? 0, h11 = heights[i + stride + 1] ?? 0;
+    const rise = Math.hypot((h10 + h11 - h00 - h01) / (2 * cell), (h01 + h11 - h00 - h10) / (2 * cell));
+    if (rise > tanLimit) { kinds[row * columns + column] = CLIFF; continue; }
+    if (!water) continue;
+    const w00 = water[i], w10 = water[i + 1], w01 = water[i + stride], w11 = water[i + stride + 1];
+    if (w00 == null || w10 == null || w01 == null || w11 == null) continue;
+    if ((w00 + w10 + w01 + w11) / 4 - (h00 + h10 + h01 + h11) / 4 > limits.maxWaterDepth) kinds[row * columns + column] = DEEP_WATER;
+  }
+  return kinds;
 }
 
 export const TERRAIN_KINDS: readonly TerrainKind[] = ['open', 'cliff', 'deepWater', 'ford', 'bridge'];
@@ -121,8 +158,11 @@ export function terrainGrid(map: MapDefinition): TerrainGrid | undefined {
   const cell = terrain.cell > 0 ? terrain.cell : 1;
   const columns = Math.max(1, Math.ceil(map.size.half * 2 / cell));
   const grid: TerrainGrid = { cell, columns, rows: columns, min: -map.size.half, kinds: new Uint8Array(columns * columns) };
-  paint(grid, terrain.deepWater, DEEP_WATER);
-  paint(grid, terrain.cliffs, CLIFF);
+  if (map.source === 'authored') grid.kinds.set(deriveRasterKinds(terrain, columns, columns, cell));
+  else {
+    paint(grid, terrain.deepWater, DEEP_WATER);
+    paint(grid, terrain.cliffs, CLIFF);
+  }
   paint(grid, terrain.fords, FORD);
   paint(grid, terrain.bridges, BRIDGE);
   rasters.set(terrain, { half: map.size.half, grid });
@@ -181,6 +221,6 @@ export function terrainBlockingKey(map: MapDefinition): string {
   const terrain = map.terrain;
   if (!terrain) return '';
   let key = blockingKeys.get(terrain);
-  if (key === undefined) { key = JSON.stringify([terrain.cell, terrain.deepWater, terrain.cliffs, terrain.fords, terrain.bridges]); blockingKeys.set(terrain, key); }
+  if (key === undefined) { key = JSON.stringify([terrain.cell, terrain.deepWater, terrain.cliffs, terrain.fords, terrain.bridges]) + (map.source === 'authored' ? JSON.stringify([terrain.heights, terrain.waterSurface, terrain.limits]) : ''); blockingKeys.set(terrain, key); }
   return key;
 }
