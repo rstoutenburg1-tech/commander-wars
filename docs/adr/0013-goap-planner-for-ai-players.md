@@ -113,7 +113,7 @@ The new AI sits behind a Balance switch (`rules.aiPlanner`, off by default) besi
 | Measure | Bar | Where it comes from |
 |---|---|---|
 | Win share, new against old | at least 50 percent of decided matches, and at least 45 percent in each difficulty | "at least as good" (spec #160); 45 allows noise on 13 matches |
-| Match length | every match finishes in the pacing window, 580 to 1250 s | ADR 0005 and ADR 0007; `tests/match-pacing.test.ts` bounds it at 450 to 1250 s today |
+| Match length | every match finishes in the pacing window, 580 to 1250 s | ADR 0005 and ADR 0007; the owner fixed 580 to 1250 s for this bar on 2026-12-18 (`tests/match-pacing.test.ts` still allows 450 to 1250 s) |
 | Refused actions | zero | the "same rules as a human" promise (spec #160) |
 | Stalled plans | zero beyond the monitor: no Task runs past its allowance without failing its Plan | the monitor above |
 | Failed Plans | at most one in ten Plans fails | proposal, to be checked on the first harness run |
@@ -143,5 +143,5 @@ How Regiments fight once ordered (#159); fog of war or scouting; new difficulty 
 - The spec says "the duplicate AI block in Balance is removed" and that the difficulty numbers that apply move in. `rules.ai` is not wholly dead: `defendRadius` is read by `ai.ts` and asserted by `tests/ai-balance.test.ts`, and `rules.ai.minAttackArmy` is asserted too. They must move, not vanish.
 - `applyAction` has no action that sets a production count to a value: only `roster` with delta of one (capped by `maxCycleUnits`), `production` interval only from `productionIntervals` and reserve at most `maxProductionReserve`. The AI's composition therefore takes several actions, and the fallback interval of 30 must be one of the allowed intervals (it is).
 - `GameAction` has no action that is "group Regiments into a force"; a force is only AI bookkeeping over `assign`. A force owns whole Regiments, and there are nine (`regimentCount`), two of them fixed today for rams and artillery (`tuning.ai.ramRegiment`, `artilleryRegiment`).
-- The spec says the match-length window is a given pacing window; the ADRs say 580 to 1250 s but `tests/match-pacing.test.ts` has `WINDOW = { min: 450, max: 1250 }`.
+- The spec says the match-length window is a given pacing window; the ADRs say 580 to 1250 s but `tests/match-pacing.test.ts` has `WINDOW = { min: 450, max: 1250 }`. The owner settled it on 2026-12-18: the bar uses 580 to 1250 s.
 - The spec is silent on: the numbers for search bounds, reaction delay, goal margin and task patience (given here as starting values); the Goal priority formulas (left to Balance and the harness); what happens to an AI-controlled seat that is allied with a human in a networked match (it is covered by the one new entry); and whether `aiState` must keep exactly the four names (kept).
