@@ -82,11 +82,18 @@ function routingOnly(w: World, seat: number, a: GameAction): boolean {
 // The server derives the seat from the connection rather than trusting a client.
 const ownKey = (object: object, key: unknown) => typeof key === 'string' && Object.hasOwn(object, key);
 const list = (value: unknown, max: number, valid: (value: unknown) => boolean): value is number[] => Array.isArray(value) && value.length <= max && value.every(valid);
-export function applyAction(w: World, seat: number, input: unknown): boolean {
+export function applyAction(w: World, seat: number, input: unknown): boolean { return dispatchAction(w, seat, input, false); }
+/**
+ * The entry for the rules' own AI player (#195, ADR 0013). It is `applyAction` for a seat whose controller is `ai`: every
+ * check of a human's action still runs, and it works in a networked World, where `applyAction` refuses any seat that is
+ * not human. A seat that is not an AI player is refused here.
+ */
+export function applyAiAction(w: World, seat: number, input: unknown): boolean { return dispatchAction(w, seat, input, true); }
+function dispatchAction(w: World, seat: number, input: unknown, ai: boolean): boolean {
   const index = (value: unknown, max: number = w.balance.rules.regimentCount) => Number.isInteger(value) && (value as number) >= 0 && (value as number) < max;
   const p = w.players[seat];
   if (!index(seat, 4) || !p || p.eliminated || p.controller === 'closed' || w.winner !== null || !input || typeof input !== 'object' || Array.isArray(input)) return false;
-  if (w.networked && p.controller !== 'human') return false;
+  if (ai ? p.controller !== 'ai' : w.networked && p.controller !== 'human') return false;
   const a = input as GameAction;
   if (typeof a.type !== 'string') return false;
   const selection = (ids: unknown) => list(ids, w.balance.rules.armyCap + 1, id => Number.isSafeInteger(id) && (id as number) > 0) &&

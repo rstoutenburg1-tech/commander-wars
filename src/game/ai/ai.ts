@@ -1,7 +1,7 @@
 import { hasUnitFlag, isArmyUnit, isSiegeEngine, isStructureUnit, isTroopDefinition, trainableTroopKinds, unitDefinition } from '../units';
 import { cast, dispatchSkillHooks, skillDefinitions, trainSkill, type SkillId } from '../abilities';
 import { hasTerritoryPanel, homeStructure, homeStructureForRole, playerStructureIncomeLevel, playerStructureLevel, playerStructureRoleLevel, STRUCTURES, structureForIncome, structureIdsForRole, setGateMode, buildTower, gatePosition, garrisonUnit, leaveTower, type StructureId, type StructureRole } from '../structures';
-import { distance, commandRegiment, enemies, projectWalkable, type Player, type Point, type Unit, type World } from '../core';
+import { applyAiAction, distance, enemies, projectWalkable, type GameAction, type Player, type Point, type Unit, type World } from '../core';
 import { cycleCost, resourceIncome, startKeepUpgrade, startStructureUpgrade, structureUpgradeSpec, unlocked, useSupport } from '../economy';
 import { startCraft } from '../items';
 import { inRoutingRegiment, isRouting } from '../combat';
@@ -11,6 +11,29 @@ const AI_SKILL_TRAINING_PROFILES = {
   cleaveOpening: ['cleave', 'martial', 'wind', 'rally', 'resilience', 'discipline', 'inspiration', 'ultimate'],
 } as const satisfies Record<string, readonly SkillId[]>;
 const AI_ABILITY_USE_ORDER: readonly SkillId[] = ['wind', 'rally', 'cleave'];
+
+/**
+ * The AI plays through the same actions as a human (#195, ADR 0013): production counts and reserve, Regiment
+ * membership, formation, engagement, priority and every order go through `applyAiAction` and its checks. The AI only sends
+ * what it expects to be accepted; an observer (tests) sees each action and whether it was, and a refusal there is a defect.
+ */
+type AiActionObserver = (seat: number, action: GameAction, accepted: boolean) => void;
+let aiActionObserver: AiActionObserver | undefined;
+export function observeAiActions(observer: AiActionObserver): () => void {
+  aiActionObserver = observer;
+  return () => { if (aiActionObserver === observer) aiActionObserver = undefined; };
+}
+function send(w: World, p: Player, action: GameAction): boolean {
+  const accepted = applyAiAction(w, p.id, action);
+  aiActionObserver?.(p.id, action, accepted);
+  return accepted;
+}
+/** Bring the wave's counts to `counts` with roster actions: fewer first, so that the wave never passes its cap on the way. */
+function setProduction(w: World, p: Player, counts: Record<string, number>) {
+  const kinds = Object.keys(counts);
+  for (const kind of kinds) for (let n = p.production.counts[kind] ?? 0; n > counts[kind]; n--) send(w, p, { type: 'roster', kind, delta: -1 });
+  for (const kind of kinds) for (let n = p.production.counts[kind] ?? 0; n < counts[kind]; n++) send(w, p, { type: 'roster', kind, delta: 1 });
+}
 
 function composition(w: World, p: Player, visible: Unit[]) {
   const tuning = w.balance.tuning.ai;
@@ -84,13 +107,17 @@ function nextStructure(w: World, p: Player, wave: ReturnType<typeof cycleCost>):
 
 function planEconomy(w: World, p: Player, visible: Unit[]) {
   const tuning = w.balance.tuning.ai;
-  p.production.counts = composition(w, p, visible);
+  const counts = composition(w, p, visible);
+  setProduction(w, p, counts);
   const wave = cycleCost(w, p), income = resourceIncome(w, p), structure = nextStructure(w, p, wave);
   const current = structure === 'base' ? p.tier : structure ? homeStructure(w, p.id, structure)?.level ?? 0 : 0;
   const saving = structure === 'base' ? w.balance.keepUpgrades[current + 1]?.cost
     : structure ? homeStructure(w, p.id, structure) && structureUpgradeSpec(w, homeStructure(w, p.id, structure)!, current + 1)?.cost : undefined;
-  p.production.reserve = Math.max(tuning.productionReserveFloor, saving?.gold ?? 0);
+  const reserve = Math.max(tuning.productionReserveFloor, saving?.gold ?? 0);
+  if (reserve !== p.production.reserve) send(w, p, { type: 'production', field: 'reserve', value: reserve });
   const sites = w.structures.filter(s => s.team === p.id && s.level > 0 && STRUCTURES[s.structure].producesTroops).length;
+  // Not a player action: the interval action restarts the wave timer, and this value flips between two numbers on most thinks,
+  // which would starve production (found in #195). The ticket's four writes do not include it; the planner (#199) decides.
   p.production.interval = !!p.keepUpgrade || p.gold < tuning.lowGoldProductionThreshold ||
     wave.gold * sites / w.balance.rules.spawnInterval > income.gold * tuning.productionIncomeSafetyFactor || wave.wood * sites / w.balance.rules.spawnInterval > income.wood || wave.ore * sites / w.balance.rules.spawnInterval > income.ore ? w.balance.tuning.ai.fallbackInterval : w.balance.rules.spawnInterval;
   // Save construction materials before repeating expensive troops; gold-only
@@ -99,9 +126,10 @@ function planEconomy(w: World, p: Player, visible: Unit[]) {
     const fallback = trainableTroopKinds().find(kind => hasUnitFlag(kind, 'frontline')) ?? trainableTroopKinds()[0];
     for (const resource of ['wood', 'ore'] as const) if (p[resource] < saving[resource] + wave[resource]) {
       for (const kind of trainableTroopKinds()) if (kind !== fallback && w.balance.troopCosts[kind][resource] > 0) {
-        p.production.counts[fallback] += p.production.counts[kind]; p.production.counts[kind] = 0;
+        counts[fallback] += counts[kind]; counts[kind] = 0;
       }
     }
+    setProduction(w, p, counts);
     if (structure === 'base') startKeepUpgrade(w, p.id);
     else if (structure) { const site = homeStructure(w, p.id, structure); if (site) startStructureUpgrade(w, p.id, site.id); }
   }
@@ -178,24 +206,30 @@ export function stepAI(w: World, dt: number) {
     p.aiState = retreat ? 'Recover' : threat ? 'Defend' : ready ? 'Attack' : 'Muster';
     if (!goal) continue;
     const march = siegeTrainGoal(w, army, goal === target && !threat && !retreat ? target : undefined) ?? goal;
-    if (hero) { hero.order = retreat ? 'retreat' : 'advance'; hero.target = undefined; hero.goal = { x: march.x, z: march.z }; }
+    if (hero) send(w, p, { type: 'order', ids: [hero.id], order: retreat ? 'retreat' : 'advance', point: { x: march.x, z: march.z } });
     const origin = hero ?? b, heading = Math.atan2(goal.x - origin.x, goal.z - origin.z);
     // Rams go with the assault in a Regiment of their own (it follows the army to its target and finds the gate in the way); artillery in another, kept back (#151).
     // A routing Regiment ignores orders until it rallies (#150): the AI leaves it and its soldiers alone.
-    for (const u of army) if (isTroopDefinition(u.kind) && !inRoutingRegiment(w, u) && !u.waiting) {
+    const assigned = new Map<number, number[]>();
+    for (const u of army) if (isTroopDefinition(u.kind) && !inRoutingRegiment(w, u) && !u.waiting && u.garrison === undefined) {
       const index = hasUnitFlag(u.kind, 'cavalry') ? 2 : hasUnitFlag(u.kind, 'frontline') ? 0 : hasUnitFlag(u.kind, 'ram') ? tuning.ramRegiment : hasUnitFlag(u.kind, 'artillery') ? tuning.artilleryRegiment : 1;
       // Fresh troops are never moved into a Routing Regiment (#180).
-      if (index === u.regiment || !isRouting(w.regiments.find(r => r.team === u.team && r.index === index))) u.regiment = index;
+      if (index !== u.regiment && !isRouting(w.regiments.find(r => r.team === u.team && r.index === index))) assigned.set(index, [...assigned.get(index) ?? [], u.id]);
     }
+    for (const [index, ids] of assigned) send(w, p, { type: 'assign', ids, index });
     for (const r of w.regiments.filter(r => r.team === p.id && !isRouting(r))) {
       // A long march goes in column (fastest, narrow); it shakes out into line when the target is near.
       const farAway = distance(origin, goal) > (r.formation === 'column' ? tuning.columnReleaseDistance : tuning.columnMarchDistance);
-      r.formation = r.index === 2 ? 'wedge' : threat && r.index === 0 ? 'wall' : !threat && !retreat && farAway ? 'column' : 'line';
-      r.engagement = r.index === 2 ? 'charge' : threat ? 'defensive' : 'aggressive';
-      r.priority = r.index === 2 ? 'ranged' : r.index === 1 && army.some(u => unitDefinition(u.kind).unlock === 'musketeerBarracksTier') ? 'knight' : 'closest';
+      const formation = r.index === 2 ? 'wedge' : threat && r.index === 0 ? 'wall' : !threat && !retreat && farAway ? 'column' : 'line';
+      const engagement = r.index === 2 ? 'charge' : threat ? 'defensive' : 'aggressive';
+      const priority = r.index === 2 ? 'ranged' : r.index === 1 && army.some(u => unitDefinition(u.kind).unlock === 'musketeerBarracksTier') ? 'knight' : 'closest';
+      // A setting is sent only when it changes: a formation or stance action also re-forms the Regiment and clears its targets.
+      if (formation !== r.formation) send(w, p, { type: 'formation', ids: [], regiments: [r.index], formation });
+      if (engagement !== r.engagement) send(w, p, { type: 'regimentSetting', indices: [r.index], field: 'engagement', value: engagement });
+      if (priority !== r.priority) send(w, p, { type: 'regimentSetting', indices: [r.index], field: 'priority', value: priority });
       const offset = retreat ? { x: 0, z: 0 } : r.index === tuning.artilleryRegiment ? { x: -Math.sin(heading) * tuning.artilleryRearOffset, z: -Math.cos(heading) * tuning.artilleryRearOffset } : r.index === 1 ? { x: -Math.sin(heading) * tuning.regimentOffset, z: -Math.cos(heading) * tuning.regimentOffset } : r.index === 2 ? { x: Math.cos(heading) * tuning.regimentOffset, z: -Math.sin(heading) * tuning.regimentOffset } : { x: 0, z: 0 };
       const base = r.index === tuning.ramRegiment ? goal : march;
-      commandRegiment(w, p.id, r.index, retreat ? 'retreat' : 'advance', { x: base.x + offset.x, z: base.z + offset.z });
+      send(w, p, { type: 'order', ids: [], regiments: [r.index], order: retreat ? 'retreat' : 'advance', point: { x: base.x + offset.x, z: base.z + offset.z } });
     }
   }
 }
