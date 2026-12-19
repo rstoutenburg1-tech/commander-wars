@@ -99,11 +99,20 @@ An order maps to a row of the Balance table `utility.stance`. F is forced (the o
 
 The doctrine then weights the allowed Behaviours (`utility.doctrineFit`; 0 forbids): `aggressive` favours engage, charge and pursue; `defensive` favours hold, shoot, stepback and defend and forbids charge and pursue; `charge` allows `charge` (only a Regiment with a mounted share) and favours engage.
 
-1. **An order is never overruled.** The scorer never returns a forbidden Behaviour and always returns the forced one. A Hold never advances; a Retreat always withdraws; a Move marches to its goal and fights nothing on the way, as today; an Attack stays on its target while it is alive and reachable.
+1. **An order is never overruled.** The scorer never returns a forbidden Behaviour and always returns the forced one. A Hold never advances; a Retreat always withdraws; a Move marches to its goal and starts no fight on the way, but a Regiment attacked on the march stops and fights back (amendment 1 below); an Attack stays on its target while it is alive and reachable.
 2. **A Hold stays held, also at home [Owner].** The spec's story 13 (a Hold is always obeyed) and its ticket #189 ("a Regiment at base with an enemy inside the walls engages it, whatever its last order short of Retreat") disagree. This ADR keeps the Hold: a Regiment on Hold at home does not leave its place, but its troops strike what comes within the Hold's reach, as they do today (`holdAwarenessBonus`). `defend` is allowed under Advance and Follow only. #189 is then to read "whatever its last order but Retreat, Hold and a Move not yet carried out".
 3. **An Attack is not given up [Owner].** The spec's story 6 (a Regiment that is losing falls back before it breaks) and story 15 (an Attack keeps the Regiment on its target while it is able) disagree for an Attack order. This ADR obeys the Attack: no `fallback` under it. An Advance, the order a right-click and the AI player give by default, leaves the Regiment the discretion. Rout is the one way off an Attack.
 4. **A new order takes effect at once.** It forces a decision on the next tick and waives the commit time (see Stability).
 5. **A Routing Regiment refuses orders as ADR 0010 and #158 have it.** The refusal, `reason: "routing"` and the recruits' waiting are unchanged.
+
+### Amendment 1: attacked on the march (owner, 2026-12-19)
+
+The owner decided: when a Regiment is marching and gets attacked, it stops marching and fights back; once it is fighting it can be routed. This replaces "fights nothing on the way" and closes the gap that a forced `march` could never lose to `rout`.
+
+- Under a Move, `march` is forced only while the Regiment is not attacked. Attacked means the rules state Engaged (a troop of the Regiment has been struck, ADR 0007).
+- While it is Engaged under a Move, the Move row reads: `engage` and `shoot` allowed against its attackers, `rout` and `rally` allowed, `march` not forced. It does not seek out enemies that have not attacked it.
+- This changes what the rules do today, so it is built behind its own switch and ticket (#217), after #186 and before #188.
+- Not decided by the owner yet: whether the Regiment takes up its Move again when the fight is over (this ADR assumes yes, once it is no longer Engaged), and whether a Regiment under a Retreat can rout (see #188).
 
 ## Scoring, determinism and stability
 
