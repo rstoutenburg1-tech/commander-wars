@@ -1,3 +1,4 @@
+import { BALANCES } from '../balance';
 import type { Point } from '../core';
 import type { MapDefinition } from './maps';
 
@@ -27,11 +28,11 @@ export interface MapRiver { name: string; points: MapRiverPoint[] }
  */
 export interface MapCrossing { kind: 'ford' | 'bridge'; territory: number; start: Point; end: Point; width: number }
 
-/** The limits that turn rasters into blocked ground (ADR 0012). A Map carries its own; a limit it leaves out takes the default below. */
+/** The limits that turn rasters into blocked ground (ADR 0012). A Map carries its own; a limit it leaves out comes from the default Balance (`tuning.terrain`). */
 export interface TerrainLimits { maxSlopeDegrees: number; maxWaterDepth: number }
-export const DEFAULT_TERRAIN_LIMITS: Readonly<TerrainLimits> = Object.freeze({ maxSlopeDegrees: 35, maxWaterDepth: 0.6 });
 export function terrainLimits(terrain: MapTerrain): TerrainLimits {
-  return { ...DEFAULT_TERRAIN_LIMITS, ...terrain.limits };
+  const { maxSlopeDegrees, maxWaterDepth } = BALANCES.default.tuning.terrain;
+  return { maxSlopeDegrees, maxWaterDepth, ...terrain.limits };
 }
 
 export interface MapTerrain {
