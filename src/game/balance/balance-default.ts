@@ -465,6 +465,154 @@ const defaultBalance = {
       "leash": 22
     }
   },
+  "utility": {
+    "inertiaBonus": 0.25,
+    "commitSeconds": 1.5,
+    "decisionTicks": 5,
+    "routBelow": 0,
+    "switches": {
+      "engageHold": false,
+      "shoot": false,
+      "routing": false,
+      "defendBase": false,
+      "pursue": false,
+      "regroupGarrison": false
+    },
+    "behaviours": [
+      {
+        "id": "hold",
+        "weight": 0.05,
+        "considerations": []
+      },
+      {
+        "id": "march",
+        "weight": 1,
+        "considerations": []
+      },
+      {
+        "id": "engage",
+        "weight": 1,
+        "considerations": []
+      },
+      {
+        "id": "charge",
+        "weight": 1,
+        "considerations": []
+      },
+      {
+        "id": "shoot",
+        "weight": 1,
+        "considerations": []
+      },
+      {
+        "id": "stepback",
+        "weight": 1,
+        "considerations": []
+      },
+      {
+        "id": "fallback",
+        "weight": 1,
+        "considerations": []
+      },
+      {
+        "id": "rout",
+        "weight": 1,
+        "considerations": []
+      },
+      {
+        "id": "rally",
+        "weight": 1,
+        "considerations": []
+      },
+      {
+        "id": "defend",
+        "weight": 1,
+        "considerations": []
+      },
+      {
+        "id": "pursue",
+        "weight": 1,
+        "considerations": []
+      },
+      {
+        "id": "regroup",
+        "weight": 1,
+        "considerations": []
+      },
+      {
+        "id": "garrison",
+        "weight": 1,
+        "considerations": []
+      }
+    ],
+    "stance": {
+      "move": {
+        "march": "forced",
+        "rout": "allowed",
+        "rally": "allowed"
+      },
+      "advance": {
+        "hold": "allowed",
+        "march": "allowed",
+        "engage": "allowed",
+        "charge": "allowed",
+        "shoot": "allowed",
+        "stepback": "allowed",
+        "fallback": "allowed",
+        "defend": "allowed",
+        "pursue": "allowed",
+        "regroup": "allowed",
+        "garrison": "allowed",
+        "rout": "allowed",
+        "rally": "allowed"
+      },
+      "hold": {
+        "hold": "allowed",
+        "shoot": "allowed",
+        "rout": "allowed",
+        "rally": "allowed"
+      },
+      "attack": {
+        "march": "allowed",
+        "charge": "allowed",
+        "shoot": "allowed",
+        "rout": "allowed",
+        "rally": "allowed"
+      },
+      "follow": {
+        "hold": "allowed",
+        "march": "allowed",
+        "shoot": "allowed",
+        "defend": "allowed",
+        "rout": "allowed",
+        "rally": "allowed"
+      },
+      "retreat": {
+        "fallback": "forced",
+        "rout": "allowed",
+        "rally": "allowed"
+      }
+    },
+    "doctrineFit": {
+      "aggressive": {
+        "engage": 1.5,
+        "charge": 1.5,
+        "pursue": 1.5
+      },
+      "defensive": {
+        "hold": 1.5,
+        "shoot": 1.5,
+        "stepback": 1.5,
+        "defend": 1.5,
+        "charge": 0,
+        "pursue": 0
+      },
+      "charge": {
+        "engage": 1.5,
+        "charge": 1.5
+      }
+    }
+  },
   "cohesion": {
     "casualtyLoss": 8,
     "heroDeathLoss": 35,
