@@ -1,7 +1,8 @@
-import type { Order, Point, Unit, World } from './types';
+import type { Order, Point, Regiment, StandingOrder, Unit, World } from './types';
+import { anyUtilitySwitch } from '../balance';
 import { hasUnitFlag, isArmyUnit, isTroopDefinition } from '../units';
 import { leaveTower } from '../structures';
-import { centroid, heroRegiment, inRoutingRegiment, isRouting, joinRegiment, leaveRegiment, ledHero, troopFormationSlots, updateRegimentGoals } from '../combat';
+import { centroid, formationMembers, heroRegiment, inRoutingRegiment, isRouting, joinRegiment, leaveRegiment, ledHero, troopFormationSlots, updateRegimentGoals } from '../combat';
 import { heroJoinIndex } from './selection';
 import { copyPoint } from './math';
 import { clearRoute, projectWalkable } from './navigation';
@@ -74,6 +75,38 @@ export function orderRegiment(w: World, team: number, index: number, order: Orde
     if (order === 'hold') u.goal = { x: u.x, z: u.z };
   }
   updateRegimentGoals(w, r);
+  recordStandingOrder(w, r);
+}
+/**
+ * The player's order is kept apart from what the Regiment is doing (ADR 0014, State), only while a Behaviour switch is on: a new order writes
+ * `Regiment.order`, clears the Behaviour (the standing order is the effective one again) and makes the Regiment decide on its next step with no commit time.
+ */
+export function recordStandingOrder(w: World, r: Regiment) {
+  if (!anyUtilitySwitch(w.balance.utility)) return;
+  r.order = { movement: r.movement, goal: copyPoint(r.goal), target: r.target, facing: r.facing, width: r.width, facingOrdered: r.facingOrdered };
+  r.behaviour = undefined; r.behaviourSince = undefined; r.redecide = true;
+}
+/**
+ * A Behaviour's effect (ADR 0014, "One path to the troops"): sets the Regiment's effective order, `movement`, `goal` and `target`, as an order does,
+ * for the formed troops and the joined hero only. Unlike `orderRegiment` it leaves the standing order alone and does not take troops the player
+ * detached back into the formation. The caller runs `updateRegimentGoals` (stepRegiments does, next).
+ */
+export function setEffectiveOrder(w: World, r: Regiment, order: Pick<StandingOrder, 'movement' | 'goal' | 'target' | 'facing' | 'width' | 'facingOrdered'>) {
+  const members = formationMembers(w, r);
+  clearMovementGroups(w, new Set(members.map(unit => unit.id)));
+  const troops = members.filter(unit => isTroopDefinition(unit.kind));
+  if (troops.length) r.anchor = centroid(troops);
+  r.march = undefined;
+  r.movement = order.movement;
+  r.target = order.target;
+  r.goal = order.movement === 'hold' ? { ...r.anchor } : copyPoint(order.goal);
+  r.width = order.width;
+  r.facingOrdered = order.facingOrdered;
+  if (order.movement !== 'hold' && order.movement !== 'follow') r.facing = order.facingOrdered && order.facing !== undefined ? order.facing : Math.atan2(r.goal.x - r.anchor.x, r.goal.z - r.anchor.z);
+  for (const u of members) {
+    u.order = order.movement; u.target = order.target; u.navigationStuck = undefined; u.marchProgress = undefined; clearRoute(u);
+    if (order.movement === 'hold') u.goal = { x: u.x, z: u.z };
+  }
 }
 /** The hero ordered together with Regiments (#143): it joins one on a move, advance or attack, keeps its place on a Hold given with its own Regiment, and leaves otherwise. */
 function placeHero(w: World, hero: Unit, team: number, order: Order, regiments: ReadonlySet<number>) {

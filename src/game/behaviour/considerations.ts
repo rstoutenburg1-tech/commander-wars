@@ -88,16 +88,22 @@ export function flankRearThreat(w: World, r: Regiment, view = regimentView(w, r)
   return total <= 0 ? 0 : behind / total;
 }
 
+/** The enemy troop or hero nearest to any of the Regiment's troops, with that distance (ties go to the first in `w.units` order); undefined with none or with no troops. */
+export function nearestEnemy(view: RegimentView, accept: (enemy: Unit) => boolean = () => true): { enemy: Unit; distance: number } | undefined {
+  let best: Unit | undefined, nearest = Infinity;
+  for (const e of view.enemies) if (accept(e)) for (const u of view.troops) { const d = distance(u, e); if (d < nearest) { nearest = d; best = e; } }
+  return best ? { enemy: best, distance: nearest } : undefined;
+}
+
 /**
  * Enemy proximity: the nearest enemy troop or hero to any of the Regiment's troops. 1 within the doctrine's `aggro`, falling
  * linearly to 0 at `proximityFactor` times its `leash`; 0 with no enemy. `aggro` and `leash` are read from Balance `doctrine`
  * (the Regiment's own engagement setting), the one place they are read for this.
  */
 export function enemyProximity(w: World, r: Regiment, view = regimentView(w, r)): number {
-  if (!view.troops.length) return 0;
-  let nearest = Infinity;
-  for (const e of view.enemies) for (const u of view.troops) { const d = distance(u, e); if (d < nearest) nearest = d; }
-  if (nearest === Infinity) return 0;
+  const found = nearestEnemy(view);
+  if (!found) return 0;
+  const nearest = found.distance;
   const { aggro, leash } = w.balance.doctrine[r.engagement];
   const far = w.balance.utility.considerations.proximityFactor * leash;
   if (nearest <= aggro) return 1;
@@ -169,17 +175,23 @@ export function underFireWithoutReply(w: World, r: Regiment, view = regimentView
   return hit / view.troops.length;
 }
 
-/** Every Consideration of this file for one Regiment, by name, for `Situation.considerations`. `peak` is as in `strengthLeft`. */
-export function evaluateConsiderations(w: World, r: Regiment, peak: number): Record<ConsiderationId, number> {
-  const view = regimentView(w, r);
-  return {
-    cohesion: cohesion(w, r),
-    strengthLeft: strengthLeft(w, r, peak, view),
-    forceRatio: forceRatio(w, r, view),
-    flankRearThreat: flankRearThreat(w, r, view),
-    enemyProximity: enemyProximity(w, r, view),
-    distanceToBase: distanceToBase(w, r, view),
-    heroNear: heroNear(w, r, view),
-    underFireWithoutReply: underFireWithoutReply(w, r, view),
+/**
+ * Every Consideration of this file for one Regiment, by name, for `Situation.considerations`. `peak` is as in `strengthLeft`. The decision loop
+ * passes the `view` it already built and `only`, the names its Behaviours use, so a decision computes each one it needs once and no more; with
+ * neither it returns all eight.
+ */
+export function evaluateConsiderations(w: World, r: Regiment, peak: number, view = regimentView(w, r), only?: ReadonlySet<string>): Record<ConsiderationId, number> {
+  const out: Record<string, number> = {};
+  const table: Record<ConsiderationId, () => number> = {
+    cohesion: () => cohesion(w, r),
+    strengthLeft: () => strengthLeft(w, r, peak, view),
+    forceRatio: () => forceRatio(w, r, view),
+    flankRearThreat: () => flankRearThreat(w, r, view),
+    enemyProximity: () => enemyProximity(w, r, view),
+    distanceToBase: () => distanceToBase(w, r, view),
+    heroNear: () => heroNear(w, r, view),
+    underFireWithoutReply: () => underFireWithoutReply(w, r, view),
   };
+  for (const id of CONSIDERATION_IDS) if (!only || only.has(id)) out[id] = table[id]();
+  return out as Record<ConsiderationId, number>;
 }

@@ -37,6 +37,10 @@ export interface UtilityBalance {
   commitSeconds: number;
   decisionTicks: number;
   routBelow: number;
+  /** Metres the nearest enemy must move from the goal an engaging Regiment is marching to before the goal follows it (#186): a route is worked out again for each new goal. */
+  engageRetarget: number;
+  /** Metres short of the nearest enemy that an engaging Regiment's centre is sent to, so its front rank meets the enemy instead of its whole block standing on it. */
+  engageStandoff: number;
   considerations: ConsiderationBalance;
   switches: Record<UtilitySwitch, boolean>;
   /** Scored in this order; an earlier Behaviour wins a tie. */
@@ -46,6 +50,9 @@ export interface UtilityBalance {
   /** Per doctrine, a weight for each Behaviour; one not named weighs 1, 0 forbids it. */
   doctrineFit: Record<StanceDoctrine, Partial<Record<BehaviourId, number>>>;
 }
+
+/** True when any Migration switch is on (ADR 0014): only then does a Regiment keep decision state, so a World with every switch off is exactly as before. */
+export const anyUtilitySwitch = (utility: Pick<UtilityBalance, 'switches'>): boolean => UTILITY_SWITCHES.some(name => utility.switches[name]);
 
 const fail = (path: string, problem: string): never => { throw new Error(`Balance ${path} ${problem}`); };
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -137,6 +144,8 @@ export function validateUtility(value: unknown): UtilityBalance {
     commitSeconds: number(raw.commitSeconds, 'utility.commitSeconds'),
     decisionTicks,
     routBelow: number(raw.routBelow, 'utility.routBelow', 0, 100),
+    engageRetarget: positive(raw.engageRetarget, 'utility.engageRetarget'),
+    engageStandoff: number(raw.engageStandoff, 'utility.engageStandoff'),
     considerations, switches: switchOut, behaviours, stance, doctrineFit,
   };
 }

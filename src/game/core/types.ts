@@ -3,7 +3,7 @@ import { type SkillId, type Ability } from '../abilities';
 import { type ItemId, type ItemSlot } from '../items';
 import type { Formation, Priority } from '../combat';
 import type { StructureId } from '../structures';
-import type { Balance } from '../balance';
+import type { Balance, BehaviourId } from '../balance';
 import type { MapDefinition } from '../maps';
 import type { MatchController, AIDifficulty, MatchSettings } from './match';
 export interface Point { x: number; z: number }
@@ -69,6 +69,8 @@ export interface Player {
   planner?: AiPlannerState;
 }
 export type Engagement = 'aggressive' | 'defensive' | 'charge';
+/** The player's standing order to a Regiment (ADR 0014, State): kept apart from `Regiment.movement`, `goal` and `target`, which a Behaviour may set (the effective order). */
+export interface StandingOrder { movement: Order; goal: Point; target?: number; facing: number; width?: number; facingOrdered?: boolean }
 export interface Regiment {
   team: number; index: number; formation: Formation; movement: Order;
   engagement: Engagement; priority: Priority; cohesion: number; facing: number; anchor: Point; goal: Point; target?: number;
@@ -90,6 +92,13 @@ export interface Regiment {
   routingQuietSince?: number;
   /** When a flank or rear hit from ranged fire last cost this Regiment Cohesion (#181): such hits cost at most once per Balance `cohesion.hitInterval`. */
   hitLossAt?: number;
+  /**
+   * Decision state of the Behaviour loop (#186, ADR 0014 "State"). Present only while a Balance `utility.switches` entry is on; with every
+   * switch off none of these is ever written, so the replay baseline and the wire fixtures are as before.
+   * `order` is the player's standing order; `behaviour` the Behaviour being done (absent: the standing order itself) and `behaviourSince`
+   * the time it began; `peak` the most troops the Regiment has had; `redecide` a new order, the hero's death or a blow to the rear since it last decided.
+   */
+  order?: StandingOrder; behaviour?: BehaviourId; behaviourSince?: number; peak?: number; redecide?: true;
 }
 export interface MovementGroup {
   id: number; team: number; memberIds: number[]; anchor: Point; goal: Point; facing: number;
@@ -108,6 +117,10 @@ export interface World {
   gameSpeed?: number;
   /** Debug only (#177): per-Regiment record of every Cohesion change with its cause. Absent in a normal run. See enableCohesionLedger. Never sent on the wire. */
   cohesionLedger?: Map<string, import('./cohesion').CohesionEntry[]>;
+  /** Steps simulated, for the Behaviour cadence (#186, ADR 0014): counted only while a Balance `utility.switches` entry is on. */
+  step?: number;
+  /** Debug only (#186): per-Regiment record of every decision with every Behaviour's score and Consideration values. Absent in a normal run. See enableDecisionLog. Never sent on the wire. */
+  decisionLog?: Map<string, import('../behaviour').DecisionEntry[]>;
 }
 /** The level's obstacles as polygons with the Keep Tier each waits for, the Map's own blockers, and what is solid now. */
 export interface ObstacleRules { base: Point[][]; entries: { polygon: Point[]; territory?: number; minTier?: number }[]; tiers: number[]; active: boolean[] }
