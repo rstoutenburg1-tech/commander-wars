@@ -37,7 +37,7 @@ import { baseIntruders, beatenEnemyNear, garrisonTroops, isBeaten, regroupPoint,
  *  - `pursue`: effective `advance` at the nearest Routing enemy troop, held within `utility.pursueLimit` of where the pursuit began (`Regiment.pursuit`); at the limit it scores 0 and `march` takes the Regiment back to its
  *    order. The pursuit is not begun again (`spent`) until no beaten enemy is near. A change to or from `pursue` is not held while Engaged: a Regiment that has just broken its enemy is Engaged by definition.
  * Switch `regroupGarrison` (#190) adds `regroup` and `garrison`, and scores `hold` and `march` too so that the group stands alone. Both are allowed under an Advance only.
- *  - `regroup`: with the Team's hero far (Hero far) and nothing urgent (no enemy near, no threat to the base, nothing in reach to strike: Strike near), only once the standing order is done (Order done). The standing goal becomes the point half `routing.heroRadius` short of the hero and the Regiment marches there and stays; it does not Join the hero (ADR 0008).
+ *  - `regroup`: with the Team's hero far (Hero far) and nothing urgent (no enemy near, no threat to the base, nothing in reach to strike: Strike near), only once the standing order is done (Order done), and only for an AI player's Regiment (#218). The standing goal becomes the point half `routing.heroRadius` short of the hero and the Regiment marches there and stays; it does not Join the hero (ADR 0008).
  *    Changes to or from it are not held while Engaged, since a Move's troops fight nothing.
  *  - `garrison`: troops of the kinds flagged `aiGarrison` within `tuning.gates.garrisonDistance` of an open gate tower go up with `garrisonUnit` (up to `gates.capacity`) when the base is threatened. The Regiment keeps the
  *    Behaviour it had (going up is done once, not a way of standing); the troops put up are in `Regiment.garrisoned` and come down with `leaveTower`, and rejoin the formation, `utility.garrisonQuiet` seconds after
@@ -172,7 +172,9 @@ function decideRegimentNow(w: World, r: Regiment, slot: number) {
   r.peak = Math.max(r.peak ?? 0, view.troops.length);
   if (enabled.has('pursue')) trackPursuit(w, r, view);
   // A Routing Regiment scores `rout` and `rally` only: it is left by `rally` alone (ADR 0014).
-  const table: UtilityBalance = { ...utility, behaviours: utility.behaviours.filter(b => enabled.has(b.id) && (!routingNow || b.id === 'rout' || b.id === 'rally')) };
+  // `regroup` is for AI players' Regiments only (owner decision of 2026-12-20, #218): a human player's Regiment stays at its standing goal.
+  const aiRegiment = w.players.find(p => p.id === r.team)?.controller === 'ai';
+  const table: UtilityBalance = { ...utility, behaviours: utility.behaviours.filter(b => enabled.has(b.id) && (b.id !== 'regroup' || aiRegiment) && (!routingNow || b.id === 'rout' || b.id === 'rally')) };
   const names = new Set(table.behaviours.flatMap(b => b.considerations.map(use => use.consideration)));
   const considerations = evaluateConsiderations(w, r, r.peak, view, names);
   const order = routingNow ? 'advance' : stanceOrder(w, r, utility);
