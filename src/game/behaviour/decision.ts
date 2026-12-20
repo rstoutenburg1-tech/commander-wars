@@ -3,7 +3,7 @@ import { distance, projectWalkable, setEffectiveOrder, type Regiment, type World
 import { isEngaged, isRouting, updateRegimentGoals } from '../combat';
 import { isTroopDefinition } from '../units';
 import { decide, type BehaviourScore, type Decision } from './scorer';
-import { evaluateConsiderations, nearestEnemy, regimentView } from './considerations';
+import { evaluateConsiderations, nearestEnemy, regimentView, stepBackPoint } from './considerations';
 
 /**
  * The decision loop of ADR 0014 (#186): a Regiment scores the Behaviours of the switch groups that are on, a few times a second, and does the best
@@ -11,15 +11,20 @@ import { evaluateConsiderations, nearestEnemy, regimentView } from './considerat
  * or a damage. With every Balance switch off `decideRegiment` returns at once: nothing is scored, nothing is written, the replay baseline is as before.
  *
  * Ported here (switch `engageHold`): `hold`, `march` and `engage`. `charge`, in the same group by the ADR's Migration table, is not scored yet.
+ * Switch `shoot` (#187) adds `shoot` and `stepback`, and scores `march` too so that the group stands on its own: a Regiment with nothing to shoot at carries out its order.
  *  - `march` carries out the player's order: the effective order is the standing order. It is also what the loop does most of the time.
  *  - `engage` marches the Regiment (effective `advance`) at the nearest enemy troop within the engage reach (where Enemy proximity is above 0); the standing
  *    order's goal is kept in `Regiment.order` to return to. Its troops still choose their own enemies in reach, as ADR 0007 has it.
  *  - `hold` is the floor: effective `hold` where it stands. Under a Hold order it is the only Behaviour the Stance allows.
+ *  - `shoot` (#187): effective `hold` where it stands; ranged troops fire at what is in range and do not walk after it. Under a Hold nothing changes; under an Attack
+ *    the order is kept (its troops already shoot their target from reach and an effective hold would drop the target).
+ *  - `stepback` (#187): effective `move` to the point `utility.stepBackDistance` behind the Regiment (away from the enemy that is closing), facing kept. While it is the
+ *    Behaviour and the Regiment has arrived, a new step is taken if the enemy is still closing; otherwise the next decision is `shoot` and it stands and fires.
  */
 export const SWITCH_BEHAVIOURS: Record<UtilitySwitch, readonly BehaviourId[]> = {
   engageHold: ['hold', 'march', 'engage'],
   attackedOnMarch: [], // no Behaviour of its own: it reads the `<order>Engaged` Stance row and lets `engage` and `hold` stop a marching Regiment (#217)
-  shoot: [], routing: [], defendBase: [], pursue: [], regroupGarrison: [],
+  shoot: ['march', 'shoot', 'stepback'], routing: [], defendBase: [], pursue: [], regroupGarrison: [],
 };
 
 /** The Behaviours scored now: those of every group whose switch is on. */
@@ -79,6 +84,20 @@ function restoreStanding(w: World, r: Regiment) {
  * A Regiment whose Cohesion reaches 0 is marked by `updateRouting` later in the same step, before it can act on a decision.
  */
 export function decideRegiment(w: World, r: Regiment, slot: number) {
+  if (!decisionObserver) return decideRegimentNow(w, r, slot);
+  const started = performance.now();
+  try { decideRegimentNow(w, r, slot); } finally { decisionObserver(performance.now() - started); }
+}
+
+/**
+ * An optional observer of the decision loop's cost (#187, for the fight harness): it is called with the milliseconds each `decideRegiment` call took. Set from outside
+ * (`observeDecisionTime(fn)`, `observeDecisionTime(undefined)` to stop); unset, which is always the case in the game and the server, the loop pays one test and
+ * writes no state. The observer must not touch the World.
+ */
+export function observeDecisionTime(observer: ((milliseconds: number) => void) | undefined) { decisionObserver = observer; }
+let decisionObserver: ((milliseconds: number) => void) | undefined;
+
+function decideRegimentNow(w: World, r: Regiment, slot: number) {
   const utility = w.balance.utility;
   if (!anyUtilitySwitch(utility)) return;
   const enabled = scoredBehaviours(utility);
@@ -105,7 +124,11 @@ export function decideRegiment(w: World, r: Regiment, slot: number) {
   // Behaviour it has, so it is not turned back to its order's goal with its flank to the enemy. The new Behaviour comes when the fight lapses (3 s with no enemy within 25 m).
   // One exception (#217): a Behaviour the Stance row has just forbidden ends at once (a Move's `march` when the Regiment is attacked), it is not kept.
   const previousForbidden = decision.scores.some(s => s.id === previous && s.mark === 'forbidden');
-  const held = previous !== undefined && decision.chosen !== null && decision.chosen !== previous && decision.reason !== 'forced' && isEngaged(r, w.time) && !previousForbidden;
+  // Another exception (#187): a ranged Regiment shooting is Engaged by its own reach (ADR 0007: contact is an enemy within weapon range), so it would never step back, or
+  // leave `shoot` when its target has gone out of range; changes to or from `shoot` and `stepback` are not held.
+  const ranged = (id: BehaviourId | null | undefined) => id === 'shoot' || id === 'stepback';
+  const held = previous !== undefined && decision.chosen !== null && decision.chosen !== previous && decision.reason !== 'forced' && isEngaged(r, w.time) && !previousForbidden
+    && !ranged(decision.chosen) && !ranged(previous);
   const chosen = held ? previous : decision.chosen;
   if (chosen) {
     const changed = chosen !== previous;
@@ -121,10 +144,16 @@ export function decideRegiment(w: World, r: Regiment, slot: number) {
         // Attacked on the march (#217): the Regiment stops where it is and fights its attackers. A Move's troops fight nothing, so the effective order becomes an Advance
         // to its own place (it does not go looking: the troops fight what is in reach, ADR 0007) and it keeps its facing. The Move comes back when the fight lapses.
         setEffectiveOrder(w, r, { movement: 'advance', goal: r.anchor, target: undefined, facing: r.facing, width: standing.width, facingOrdered: true });
-      }
+      } else if (changed && ranged(previous)) restoreStanding(w, r); // leaving shoot or stepback for a fight already on: back to the order, the troops fight on their own
     } else if (chosen === 'hold') {
       if (changed && standing.movement !== 'hold') { setEffectiveOrder(w, r, { movement: 'hold', goal: r.anchor, facing: standing.facing }); updateRegimentGoals(w, r, { reform: true }); }
-    } else if (changed && (previous === 'engage' || previous === 'hold' && standing.movement !== 'hold')) restoreStanding(w, r);
+    } else if (chosen === 'shoot') {
+      if (changed && standing.movement !== 'hold' && standing.movement !== 'attack' && r.movement !== 'hold') { setEffectiveOrder(w, r, { movement: 'hold', goal: r.anchor, facing: standing.facing }); updateRegimentGoals(w, r, { reform: true }); }
+    } else if (chosen === 'stepback') {
+      const arrived = distance(r.anchor, r.goal) <= w.balance.tuning.formations.movingDestinationThreshold;
+      const point = changed || arrived || r.movement !== 'move' ? stepBackPoint(w, r, view) : undefined;
+      if (point) setEffectiveOrder(w, r, { movement: 'move', goal: point, target: undefined, facing: r.facing, width: standing.width, facingOrdered: true });
+    } else if (changed && (previous === 'engage' || previous === 'stepback' || previous === 'shoot' && standing.movement !== 'hold' && standing.movement !== 'attack' || previous === 'hold' && standing.movement !== 'hold')) restoreStanding(w, r);
   }
   const log = w.decisionLog;
   if (log) {

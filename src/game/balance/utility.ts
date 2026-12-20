@@ -31,6 +31,8 @@ export interface ConsiderationBalance {
   heroFalloff: number;
   /** The share of a flank blow's enemy power that counts in the flank or rear threat (a rear blow counts in full). */
   flankThreatWeight: number;
+  /** Enemy closing (#187): a melee enemy this many metres (gap between bodies) from a ranged troop begins to count as closing; it counts in full just short of melee contact. */
+  closingRadius: number;
 }
 
 export interface UtilityBalance {
@@ -42,6 +44,8 @@ export interface UtilityBalance {
   engageRetarget: number;
   /** Metres short of the nearest enemy that an engaging Regiment's centre is sent to, so its front rank meets the enemy instead of its whole block standing on it. */
   engageStandoff: number;
+  /** Metres `stepback` moves a Regiment back (#187), and the distance behind it the Way back Consideration tests. */
+  stepBackDistance: number;
   considerations: ConsiderationBalance;
   switches: Record<UtilitySwitch, boolean>;
   /** Scored in this order; an earlier Behaviour wins a tie. */
@@ -133,13 +137,14 @@ export function validateUtility(value: unknown): UtilityBalance {
   const decisionTicks = number(raw.decisionTicks, 'utility.decisionTicks', 1);
   if (!Number.isInteger(decisionTicks)) fail('utility.decisionTicks', 'must be a whole number of at least 1');
   const c = record(raw.considerations, 'utility.considerations');
-  onlyKeys(c, ['forceRadius', 'proximityFactor', 'homeFalloff', 'heroFalloff', 'flankThreatWeight'], 'utility.considerations');
+  onlyKeys(c, ['forceRadius', 'proximityFactor', 'homeFalloff', 'heroFalloff', 'flankThreatWeight', 'closingRadius'], 'utility.considerations');
   const considerations: ConsiderationBalance = {
     forceRadius: positive(c.forceRadius, 'utility.considerations.forceRadius'),
     proximityFactor: number(c.proximityFactor, 'utility.considerations.proximityFactor', 1),
     homeFalloff: positive(c.homeFalloff, 'utility.considerations.homeFalloff'),
     heroFalloff: positive(c.heroFalloff, 'utility.considerations.heroFalloff'),
     flankThreatWeight: number(c.flankThreatWeight, 'utility.considerations.flankThreatWeight', 0, 1),
+    closingRadius: positive(c.closingRadius, 'utility.considerations.closingRadius'),
   };
   return {
     inertiaBonus: number(raw.inertiaBonus, 'utility.inertiaBonus'),
@@ -148,6 +153,7 @@ export function validateUtility(value: unknown): UtilityBalance {
     routBelow: number(raw.routBelow, 'utility.routBelow', 0, 100),
     engageRetarget: positive(raw.engageRetarget, 'utility.engageRetarget'),
     engageStandoff: number(raw.engageStandoff, 'utility.engageStandoff'),
+    stepBackDistance: positive(raw.stepBackDistance, 'utility.stepBackDistance'),
     considerations, switches: switchOut, behaviours, stance, doctrineFit,
   };
 }

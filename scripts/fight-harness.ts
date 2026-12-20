@@ -42,14 +42,14 @@ await Promise.all(Array.from({ length: Math.min(workers, jobs.length) }, async (
   while (next < jobs.length) {
     const index = next++, r = await runJob(jobs[index]);
     results[index] = r;
-    console.log(`[${++done}/${jobs.length}] ${r.side.padEnd(3)} ${r.variation.padEnd(52)} ${r.length.toFixed(0)} s ${r.finished ? '' : '(no winner) '}routs ${r.routs.length} changes/reg-min ${changesPerRegimentMinute(r).toFixed(2)} tick ${r.tick.meanMs.toFixed(3)}/${r.tick.maxMs.toFixed(1)} ms [${r.wallSeconds.toFixed(0)} s wall]`);
+    console.log(`[${++done}/${jobs.length}] ${r.side.padEnd(3)} ${r.variation.padEnd(52)} ${r.length.toFixed(0)} s ${r.finished ? '' : '(no winner) '}routs ${r.routs.length} changes/reg-min ${changesPerRegimentMinute(r).toFixed(2)} tick ${r.tick.meanMs.toFixed(3)}/${r.tick.maxMs.toFixed(1)} ms, decisions ${r.decision.meanMs.toFixed(4)}/${r.decision.maxMs.toFixed(2)} ms [${r.wallSeconds.toFixed(0)} s wall]`);
   }
 }));
 const oldResults = results.filter(r => r.side === 'old'), newResults = results.filter(r => r.side === 'new');
 const rows = comparisonRows(summariseSide(oldResults), summariseSide(newResults));
 const labels = { old: 'old (all off)', new: newLabel };
 console.log(`\n${renderConsoleTable(rows, labels)}\n`);
-console.log('Tick time is the wall-clock of one `step` (AI thinking, combat and the Behaviour loop together) and depends on machine load and the other workers; compare the sides run in the same session, not across runs.');
+console.log('Tick time is the wall-clock of one `step` (AI thinking, combat and the Behaviour loop together) and depends on machine load and the other workers; compare the sides run in the same session, not across runs. Decision time is the Behaviour loop alone in one tick (all Regiments), read from `observeDecisionTime`; the budget of ADR 0014 is 0.5 ms mean and 2 ms worst.');
 
 const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
 const meta = { generated: new Date().toISOString(), switches: groups, planner, matches: variations.length, seconds: limitSeconds, seed, workers, wallSeconds: (Date.now() - started) / 1000 };
@@ -63,7 +63,7 @@ Generated ${meta.generated}. New side: \`utility.switches\` ${groups.join(', ')}
 
 ${renderMarkdownTable(rows, labels)}
 
-Tick time is the wall-clock of one \`step\` (AI thinking, combat and the Behaviour loop together); it depends on machine load and on the other workers, so compare the two sides of one run, not runs. A rout length is seconds from the break to the rally or the Regiment's destruction.
+Tick time is the wall-clock of one \`step\` (AI thinking, combat and the Behaviour loop together); it depends on machine load and on the other workers, so compare the two sides of one run, not runs. Decision time is the Behaviour loop alone in one tick (all Regiments together; ADR 0014 proposes 0.5 ms mean, 2 ms worst). A rout length is seconds from the break to the rally or the Regiment's destruction.
 
 ## Per set-up (old / new)
 

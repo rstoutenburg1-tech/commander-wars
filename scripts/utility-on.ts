@@ -6,3 +6,7 @@ import defaultBalance from '../src/game/balance/balance-default';
 
 // `CW_ATTACKED_ON_MARCH=1` also turns `attackedOnMarch` on (#217), which needs `engageHold`: `CW_ATTACKED_ON_MARCH=1 pnpm test:utility`.
 if (process.env.CW_ATTACKED_ON_MARCH) (defaultBalance.utility.switches as { attackedOnMarch: boolean }).attackedOnMarch = true;
+
+// `CW_SHOOT=1` also turns `shoot` on (#187: shoot and stepback): `CW_ATTACKED_ON_MARCH=1 CW_SHOOT=1 pnpm test:utility` runs the suite with every built switch on;
+// `CW_SHOOT=1 pnpm test:utility` alone has `shoot` on beside `engageHold`.
+if (process.env.CW_SHOOT) (defaultBalance.utility.switches as { shoot: boolean }).shoot = true;

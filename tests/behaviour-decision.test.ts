@@ -135,7 +135,7 @@ test('a Move order marches and fights nothing on the way; an Attack stays on its
   assert.ok(decisionHistory(world, r0).filter(e => e.order === 'attack').every(e => e.chosen === 'march'));
 });
 
-test('the debug read-out gives every scored Behaviour its last score and its Consideration values', () => {
+test('the debug read-out gives every scored Behaviour its last score and its Consideration values', { skip: BALANCES.default.utility.switches.shoot && 'it lists the Behaviours of engageHold only; with shoot on, shoot and stepback are scored too (#187)' }, () => {
   const { world, r0 } = duel(30);
   assert.equal(lastDecision(world, r0), undefined, 'nothing before the first decision');
   run(world, 4);

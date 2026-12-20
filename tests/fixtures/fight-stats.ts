@@ -29,6 +29,8 @@ export interface FightResult {
   behaviourChanges: number; regimentMinutes: number;
   /** Wall-clock ms of one tick of `step` (includes AI thinking, combat and the Behaviour loop). */
   tick: { ticks: number; meanMs: number; p95Ms: number; maxMs: number };
+  /** Wall-clock ms the decision loop alone took in one tick (all Regiments together), from `observeDecisionTime` (#187): its mean per tick and its worst tick. */
+  decision: { meanMs: number; maxMs: number };
   wallSeconds: number;
 }
 
@@ -43,7 +45,7 @@ export const changesPerRegimentMinute = (r: Pick<FightResult, 'behaviourChanges'
 export interface SideSummary {
   matches: number; finished: number; meanLength: number;
   routs: number; routsPerMatch: number; meanRoutSeconds: number; medianRoutSeconds: number; maxRoutSeconds: number; openRouts: number; destroyedRouts: number;
-  changesPerRegimentMinute: number; meanTickMs: number; maxTickMs: number;
+  changesPerRegimentMinute: number; meanTickMs: number; maxTickMs: number; meanDecisionMs: number; maxDecisionMs: number;
 }
 /** The figures of one side over its matches. Rates are pooled (total changes over total Regiment-minutes), not a mean of per-match rates. */
 export function summariseSide(results: readonly FightResult[]): SideSummary {
@@ -56,6 +58,7 @@ export function summariseSide(results: readonly FightResult[]): SideSummary {
     openRouts: routs.filter(r => r.outcome === 'open').length, destroyedRouts: routs.filter(r => r.outcome === 'destroyed').length,
     changesPerRegimentMinute: minutes > 0 ? changes / minutes : 0,
     meanTickMs: mean(results.map(r => r.tick.meanMs)), maxTickMs: Math.max(0, ...results.map(r => r.tick.maxMs)),
+    meanDecisionMs: mean(results.map(r => r.decision.meanMs)), maxDecisionMs: Math.max(0, ...results.map(r => r.decision.maxMs)),
   };
 }
 
@@ -71,6 +74,7 @@ export function comparisonRows(old: SideSummary, now: SideSummary): TableRow[] {
     row('routs ended by destruction', old.destroyedRouts, now.destroyedRouts, 0), row('routs still going at match end', old.openRouts, now.openRouts, 0),
     row('Behaviour changes per Regiment per minute', old.changesPerRegimentMinute, now.changesPerRegimentMinute),
     row('tick time, mean of match means (ms, wall clock)', old.meanTickMs, now.meanTickMs, 3), row('tick time, worst tick (ms, wall clock)', old.maxTickMs, now.maxTickMs, 3),
+    row('decision time per tick, mean of match means (ms, wall clock)', old.meanDecisionMs, now.meanDecisionMs, 4), row('decision time per tick, worst tick (ms, wall clock)', old.maxDecisionMs, now.maxDecisionMs, 3),
   ];
 }
 

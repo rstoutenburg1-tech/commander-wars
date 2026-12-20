@@ -1,4 +1,4 @@
-import { allied, distance, enemies, type Point, type Regiment, type Unit, type World } from '../core';
+import { allied, bodyFits, connectedOnGround, distance, enemies, type Point, type Regiment, type Unit, type World } from '../core';
 import { hitSide, isHome, ledHero, regimentTroops } from '../combat';
 import { hasUnitFlag, isArmyUnit, isRangedTroopDefinition, statsFor } from '../units';
 
@@ -15,7 +15,7 @@ import { hasUnitFlag, isArmyUnit, isRangedTroopDefinition, statsFor } from '../u
  * and ammunition is dropped, since no kind has any (ADR 0014, "Considerations").
  */
 
-export const CONSIDERATION_IDS = ['cohesion', 'strengthLeft', 'forceRatio', 'flankRearThreat', 'enemyProximity', 'distanceToBase', 'heroNear', 'underFireWithoutReply'] as const;
+export const CONSIDERATION_IDS = ['cohesion', 'strengthLeft', 'forceRatio', 'flankRearThreat', 'enemyProximity', 'distanceToBase', 'heroNear', 'underFireWithoutReply', 'replyReady', 'rangedShare', 'enemyClosing', 'wayBack'] as const;
 export type ConsiderationId = typeof CONSIDERATION_IDS[number];
 
 const clamp01 = (x: number) => x < 0 ? 0 : x > 1 ? 1 : x;
@@ -175,10 +175,72 @@ export function underFireWithoutReply(w: World, r: Regiment, view = regimentView
   return hit / view.troops.length;
 }
 
+/** The ranged troops among a Regiment's troops (archers, musketeers: the `rangedTroop` flag; siege engines are not counted). */
+const rangedOf = (view: RegimentView) => view.troops.filter(u => isRangedTroopDefinition(u.kind));
+
+/** Ranged share (ADR 0014, `shoot` and `stepback`): 0 none of the Regiment's troops is ranged, 1 all are. */
+export function rangedShare(_w: World, _r: Regiment, view: RegimentView): number {
+  return view.troops.length ? rangedOf(view).length / view.troops.length : 0;
+}
+
+/** Reply ready (`shoot`): the share of the Regiment's ranged troops that have an enemy troop or hero in weapon range now. 0 when none has (or none is ranged), 1 when all do. */
+export function replyReady(w: World, _r: Regiment, view: RegimentView): number {
+  const ranged = rangedOf(view);
+  if (!ranged.length) return 0;
+  let ready = 0;
+  for (const u of ranged) {
+    const reach = weaponReach(w, u);
+    if (view.enemies.some(e => { const room = reach + statsFor(w, e.kind).radius; return Math.abs(u.x - e.x) <= room && Math.abs(u.z - e.z) <= room && canHit(w, u, e); })) ready++;
+  }
+  return ready / ranged.length;
+}
+
+/** Whether an enemy can come at ranged troops in melee: a melee troop, hero or engine that is not holding or retreating. Enemy archers and artillery do not close. */
+const closesInMelee = (e: Unit) => !isRangedTroopDefinition(e.kind) && !hasUnitFlag(e.kind, 'artillery') && e.order !== 'hold' && e.order !== 'retreat';
+
+/**
+ * Enemy closing (`stepback`): how near a melee enemy is to the Regiment's ranged troops, in the band between contact and `closingRadius`. 0 with none within
+ * `closingRadius` metres (the gap between bodies); rising linearly to 1 just short of melee contact; 0 again in contact, where it is too late to step back. 0 with no ranged troop.
+ */
+export function enemyClosing(w: World, _r: Regiment, view: RegimentView): number {
+  const ranged = rangedOf(view);
+  if (!ranged.length) return 0;
+  const far = w.balance.utility.considerations.closingRadius, contact = w.balance.tuning.combat.meleeReach + 0.5;
+  let nearest = Infinity;
+  for (const e of view.enemies) if (closesInMelee(e)) for (const u of ranged) { const gap = distance(u, e) - statsFor(w, e.kind).radius; if (gap < nearest) nearest = gap; }
+  if (nearest <= contact || nearest >= far) return 0;
+  return clamp01((far - nearest) / (far - contact));
+}
+
+/**
+ * The place `stepBackDistance` metres behind the Regiment's centre: directly away from the nearest enemy that can close with it (else against its facing).
+ * Undefined with no troops. It is the destination of `stepback` and the one point `wayBack` tests.
+ */
+export function stepBackPoint(w: World, r: Regiment, view: RegimentView): Point | undefined {
+  const centre = view.centre;
+  if (!centre) return undefined;
+  const found = nearestEnemy(view, closesInMelee);
+  let dx = -Math.sin(r.facing), dz = -Math.cos(r.facing);
+  if (found) { const gap = distance(centre, found.enemy); if (gap > 1e-6) { dx = (centre.x - found.enemy.x) / gap; dz = (centre.z - found.enemy.z) / gap; } }
+  const back = w.balance.utility.stepBackDistance;
+  return { x: centre.x + dx * back, z: centre.z + dz * back };
+}
+
+/**
+ * Way back (`stepback`): 0 shut, 1 clear. One test, no search: a body of the Regiment's widest troop fits at the step-back point (the query `slotGround` uses, `bodyFits`)
+ * and that point is on the same ground as the Regiment (`connectedOnGround`, so a wall or river between is shut). 0 with no troops.
+ */
+export function wayBack(w: World, r: Regiment, view: RegimentView): number {
+  const centre = view.centre, point = stepBackPoint(w, r, view);
+  if (!centre || !point) return 0;
+  const radius = Math.max(...view.troops.map(u => statsFor(w, u.kind).radius));
+  return bodyFits(point, radius, w.map, w.structures, w.units) && connectedOnGround(centre, point, w.map, w.structures, w.units) ? 1 : 0;
+}
+
 /**
  * Every Consideration of this file for one Regiment, by name, for `Situation.considerations`. `peak` is as in `strengthLeft`. The decision loop
  * passes the `view` it already built and `only`, the names its Behaviours use, so a decision computes each one it needs once and no more; with
- * neither it returns all eight.
+ * neither it returns all of them.
  */
 export function evaluateConsiderations(w: World, r: Regiment, peak: number, view = regimentView(w, r), only?: ReadonlySet<string>): Record<ConsiderationId, number> {
   const out: Record<string, number> = {};
@@ -191,6 +253,10 @@ export function evaluateConsiderations(w: World, r: Regiment, peak: number, view
     distanceToBase: () => distanceToBase(w, r, view),
     heroNear: () => heroNear(w, r, view),
     underFireWithoutReply: () => underFireWithoutReply(w, r, view),
+    replyReady: () => replyReady(w, r, view),
+    rangedShare: () => rangedShare(w, r, view),
+    enemyClosing: () => enemyClosing(w, r, view),
+    wayBack: () => wayBack(w, r, view),
   };
   for (const id of CONSIDERATION_IDS) if (!only || only.has(id)) out[id] = table[id]();
   return out as Record<ConsiderationId, number>;
