@@ -476,6 +476,8 @@ const defaultBalance = {
     "stepBackDistance": 8,
     "fallBackDistance": 15,
     "gateHoldDepth": 12,
+    "pursueLimit": 25,
+    "garrisonQuiet": 10,
     "considerations": {
       "forceRadius": 40,
       "proximityFactor": 3,
@@ -484,7 +486,8 @@ const defaultBalance = {
       "flankThreatWeight": 0.5,
       "closingRadius": 12,
       "defendRadius": 40,
-      "gateRadius": 25
+      "gateRadius": 25,
+      "pursueRadius": 50
     },
     "switches": {
       "engageHold": false,
@@ -726,18 +729,103 @@ const defaultBalance = {
       },
       {
         "id": "pursue",
-        "weight": 1,
-        "considerations": []
+        "weight": 2,
+        "considerations": [
+          {
+            "consideration": "beatenEnemyNear",
+            "curve": {
+              "kind": "linear",
+              "from": 0.8,
+              "to": 1
+            }
+          },
+          {
+            "consideration": "forceRatio",
+            "curve": {
+              "kind": "linear",
+              "from": 0.2,
+              "to": 0.45
+            }
+          },
+          {
+            "consideration": "pursuitSpent",
+            "curve": {
+              "kind": "linear",
+              "from": 0.8,
+              "to": 1,
+              "invert": true
+            }
+          }
+        ]
       },
       {
         "id": "regroup",
-        "weight": 1,
-        "considerations": []
+        "weight": 1.5,
+        "considerations": [
+          {
+            "consideration": "heroFar",
+            "curve": {
+              "kind": "linear",
+              "from": 0.25,
+              "to": 0.75
+            }
+          },
+          {
+            "consideration": "enemyProximity",
+            "curve": {
+              "kind": "linear",
+              "from": 0,
+              "to": 0.2,
+              "invert": true
+            }
+          },
+          {
+            "consideration": "baseThreat",
+            "curve": {
+              "kind": "linear",
+              "from": 0,
+              "to": 0.05,
+              "invert": true
+            }
+          },
+          {
+            "consideration": "strikeNear",
+            "curve": {
+              "kind": "linear",
+              "from": 0,
+              "to": 0.2,
+              "invert": true
+            }
+          },
+          {
+            "consideration": "orderDone",
+            "curve": {
+              "kind": "step",
+              "from": 0
+            }
+          }
+        ]
       },
       {
         "id": "garrison",
-        "weight": 1,
-        "considerations": []
+        "weight": 5,
+        "considerations": [
+          {
+            "consideration": "baseThreat",
+            "curve": {
+              "kind": "linear",
+              "from": 0,
+              "to": 0.05
+            }
+          },
+          {
+            "consideration": "towerOpen",
+            "curve": {
+              "kind": "step",
+              "from": 0
+            }
+          }
+        ]
       }
     ],
     "stance": {

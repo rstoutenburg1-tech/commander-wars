@@ -131,7 +131,8 @@ export function stepAI(w: World, dt: number) {
     const gateMode = threat && !retreat ? 'locked' : 'auto';
     if (gate.owner === p.id && gate.mode !== gateMode) setGateMode(w, p.id, gateMode, p.id);
     if (p.tier >= tuning.towerPrerequisiteTier && p.gold > tuning.towerGoldThreshold) buildTower(w, p.id, p.id);
-    for (const u of army) {
+    // With `utility.switches.regroupGarrison` on the Regiments' `garrison` Behaviour (ADR 0014, #190) puts troops up the tower and brings them down: one decider only.
+    if (!w.balance.utility.switches.regroupGarrison) for (const u of army) {
       if (!threat && u.garrison !== undefined) leaveTower(w, u);
       if (threat && hasUnitFlag(u.kind, 'aiGarrison')) garrisonUnit(w, p.id, u.id, p.id);
     }

@@ -270,7 +270,7 @@ test('every Consideration is 0 to 1, evaluateConsiderations has one entry for ea
 
 test('the Consideration numbers are Balance, validated; the doctrine numbers are not copied into them', () => {
   const block = BALANCES.default.utility.considerations;
-  assert.deepEqual(Object.keys(block).sort(), ['closingRadius', 'defendRadius', 'flankThreatWeight', 'forceRadius', 'gateRadius', 'heroFalloff', 'homeFalloff', 'proximityFactor']);
+  assert.deepEqual(Object.keys(block).sort(), ['closingRadius', 'defendRadius', 'flankThreatWeight', 'forceRadius', 'gateRadius', 'heroFalloff', 'homeFalloff', 'proximityFactor', 'pursueRadius']);
   const mutate = (change: (u: any) => void) => { const u = structuredClone(BALANCES.default.utility) as any; change(u); return () => validateUtility(u); };
   assert.throws(mutate(u => { delete u.considerations; }), /Balance utility\.considerations must be an object/);
   assert.throws(mutate(u => { u.considerations.forceRadius = 0; }), /utility\.considerations\.forceRadius must be greater than 0/);

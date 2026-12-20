@@ -99,6 +99,16 @@ export interface Regiment {
    * the time it began; `peak` the most troops the Regiment has had; `redecide` a new order, the hero's death or a blow to the rear since it last decided.
    */
   order?: StandingOrder; behaviour?: BehaviourId; behaviourSince?: number; peak?: number; redecide?: true;
+  /**
+   * Pursuit (#190, switch `pursue`): where the Regiment's centre was when it began to pursue a beaten enemy, and whether it has gone `utility.pursueLimit` from there.
+   * Kept after the pursuit ends, `spent`, until no beaten enemy is near any more, so that a Regiment called back to its order does not start again at once.
+   */
+  pursuit?: { from: Point; spent: boolean };
+  /**
+   * Garrison (#190, switch `regroupGarrison`): the ids of troops this Regiment's `garrison` Behaviour put up in the gate tower (a troop the player puts up or takes down by hand is not in it), and when
+   * an enemy was last inside the walls or at the Gate, for `utility.garrisonQuiet`.
+   */
+  garrisoned?: number[]; garrisonThreatAt?: number;
 }
 export interface MovementGroup {
   id: number; team: number; memberIds: number[]; anchor: Point; goal: Point; facing: number;

@@ -292,6 +292,8 @@
     "stepBackDistance": 8,
     "fallBackDistance": 15,
     "gateHoldDepth": 12,
+    "pursueLimit": 25,
+    "garrisonQuiet": 10,
     "considerations": {
       "forceRadius": 40,
       "proximityFactor": 3,
@@ -300,7 +302,8 @@
       "flankThreatWeight": 0.5,
       "closingRadius": 12,
       "defendRadius": 40,
-      "gateRadius": 25
+      "gateRadius": 25,
+      "pursueRadius": 50
     },
     "behaviours": [
       {
@@ -460,16 +463,77 @@
         ]
       },
       {
-        "weight": 1,
-        "considerations": []
+        "weight": 2,
+        "considerations": [
+          {
+            "curve": {
+              "from": 0.8,
+              "to": 1
+            }
+          },
+          {
+            "curve": {
+              "from": 0.2,
+              "to": 0.45
+            }
+          },
+          {
+            "curve": {
+              "from": 0.8,
+              "to": 1
+            }
+          }
+        ]
       },
       {
-        "weight": 1,
-        "considerations": []
+        "weight": 1.5,
+        "considerations": [
+          {
+            "curve": {
+              "from": 0.25,
+              "to": 0.75
+            }
+          },
+          {
+            "curve": {
+              "from": 0,
+              "to": 0.2
+            }
+          },
+          {
+            "curve": {
+              "from": 0,
+              "to": 0.05
+            }
+          },
+          {
+            "curve": {
+              "from": 0,
+              "to": 0.2
+            }
+          },
+          {
+            "curve": {
+              "from": 0
+            }
+          }
+        ]
       },
       {
-        "weight": 1,
-        "considerations": []
+        "weight": 5,
+        "considerations": [
+          {
+            "curve": {
+              "from": 0,
+              "to": 0.05
+            }
+          },
+          {
+            "curve": {
+              "from": 0
+            }
+          }
+        ]
       }
     ],
     "doctrineFit": {

@@ -1,8 +1,8 @@
 import { allied, bodyFits, connectedOnGround, distance, enemies, projectWalkable, type Point, type Regiment, type Unit, type World } from '../core';
-import { hitSide, isHome, isRouting, ledHero, rallyReading, regimentTroops } from '../combat';
-import { gatePosition } from '../structures';
+import { hitSide, inRoutingRegiment, isHome, isRouting, ledHero, rallyReading, regimentTroops } from '../combat';
+import { canGarrison, gatePosition } from '../structures';
 import { mapGate } from '../maps';
-import { hasUnitFlag, isArmyUnit, isRangedTroopDefinition, statsFor } from '../units';
+import { hasUnitFlag, isArmyUnit, isRangedTroopDefinition, isStructureUnit, isTroopDefinition, statsFor } from '../units';
 
 /**
  * The Considerations of ADR 0014 (#185): each input a Regiment weighs, worked out for one Regiment from the World as a number
@@ -17,7 +17,7 @@ import { hasUnitFlag, isArmyUnit, isRangedTroopDefinition, statsFor } from '../u
  * and ammunition is dropped, since no kind has any (ADR 0014, "Considerations").
  */
 
-export const CONSIDERATION_IDS = ['cohesion', 'strengthLeft', 'forceRatio', 'flankRearThreat', 'enemyProximity', 'distanceToBase', 'heroNear', 'underFireWithoutReply', 'replyReady', 'rangedShare', 'enemyClosing', 'wayBack', 'rallyReady', 'baseThreat'] as const;
+export const CONSIDERATION_IDS = ['cohesion', 'strengthLeft', 'forceRatio', 'flankRearThreat', 'enemyProximity', 'distanceToBase', 'heroNear', 'underFireWithoutReply', 'replyReady', 'rangedShare', 'enemyClosing', 'wayBack', 'rallyReady', 'baseThreat', 'beatenEnemyNear', 'pursuitSpent', 'heroFar', 'towerOpen', 'strikeNear', 'orderDone'] as const;
 export type ConsiderationId = typeof CONSIDERATION_IDS[number];
 
 const clamp01 = (x: number) => x < 0 ? 0 : x > 1 ? 1 : x;
@@ -100,10 +100,11 @@ export function nearestEnemy(view: RegimentView, accept: (enemy: Unit) => boolea
 /**
  * Enemy proximity: the nearest enemy troop or hero to any of the Regiment's troops. 1 within the doctrine's `aggro`, falling
  * linearly to 0 at `proximityFactor` times its `leash`; 0 with no enemy. `aggro` and `leash` are read from Balance `doctrine`
- * (the Regiment's own engagement setting), the one place they are read for this.
+ * (the Regiment's own engagement setting), the one place they are read for this. With the `pursue` switch on a Routing enemy is not counted (see `pursue`).
  */
 export function enemyProximity(w: World, r: Regiment, view = regimentView(w, r)): number {
-  const found = nearestEnemy(view);
+  // With `pursue` on (#190) a beaten enemy is pursued, not engaged: it is not "near" for `march` and `engage`, so `engage` cannot carry the Regiment past `pursueLimit` after a Routing enemy.
+  const found = nearestEnemy(view, w.balance.utility.switches.pursue ? e => !isBeaten(w, e) : undefined);
   if (!found) return 0;
   const nearest = found.distance;
   const { aggro, leash } = w.balance.doctrine[r.engagement];
@@ -321,6 +322,133 @@ export function defendAim(w: World, r: Regiment, view: RegimentView): DefendAim 
   return { kind: 'gate', point, facing: inward + Math.PI };
 }
 
+/** An enemy that is beaten: a troop of a Routing Regiment, or a hero Joined to one. */
+export function isBeaten(w: World, e: Unit): boolean {
+  return isTroopDefinition(e.kind) ? inRoutingRegiment(w, e) : w.regiments.some(r => r.team === e.team && r.hero === e.id && isRouting(r));
+}
+
+/**
+ * Beaten enemy near (`pursue`, #190): of the enemy power (troops and heroes, as Force ratio counts it) within `pursueRadius` of the Regiment's centre, the share that is Routing.
+ * 0 with no enemy near (or no troops), 0.5 when half the power is beaten, 1 when all of it is.
+ */
+export function beatenEnemyNear(w: World, r: Regiment, view = regimentView(w, r)): number {
+  const centre = view.centre;
+  if (!centre) return 0;
+  const radius = w.balance.utility.considerations.pursueRadius;
+  let total = 0, beaten = 0;
+  for (const e of view.enemies) {
+    if (distance(e, centre) > radius) continue;
+    const p = power(e);
+    total += p;
+    if (isBeaten(w, e)) beaten += p;
+  }
+  return total <= 0 ? 0 : beaten / total;
+}
+
+/**
+ * Pursuit spent (`pursue`, #190): 0 when no pursuit has begun, 1 when the Regiment's centre is `utility.pursueLimit` from where the pursuit began, or the pursuit has been called off
+ * (`Regiment.pursuit.spent`, kept until no beaten enemy is near), and the share of the limit between.
+ */
+export function pursuitSpent(w: World, r: Regiment, view = regimentView(w, r)): number {
+  const p = r.pursuit;
+  if (!p) return 0;
+  if (p.spent) return 1;
+  return view.centre ? clamp01(distance(view.centre, p.from) / w.balance.utility.pursueLimit) : 1;
+}
+
+/**
+ * Where `pursue` sends the Regiment: the nearest beaten enemy troop (to any of the Regiment's troops), with the point a Regiment's centre is sent to short of it by `engageStandoff`,
+ * held within `pursueLimit` of where the pursuit began (`from`, else the Regiment's centre now) so that the Regiment cannot go further than the limit. Undefined with none.
+ */
+export function pursuitAim(w: World, r: Regiment, view: RegimentView): { enemy: Unit; goal: Point } | undefined {
+  const found = nearestEnemy(view, e => isTroopDefinition(e.kind) && isBeaten(w, e)), centre = view.centre;
+  if (!found || !centre) return undefined;
+  const u = w.balance.utility, enemy = found.enemy, from = r.pursuit?.from ?? centre;
+  const gap = distance(r.anchor, enemy), back = gap > 0 ? Math.min(u.engageStandoff, gap) / gap : 0;
+  let goal = { x: enemy.x + (r.anchor.x - enemy.x) * back, z: enemy.z + (r.anchor.z - enemy.z) * back };
+  const reach = distance(from, goal);
+  if (reach > u.pursueLimit) goal = { x: from.x + (goal.x - from.x) / reach * u.pursueLimit, z: from.z + (goal.z - from.z) / reach * u.pursueLimit };
+  return { enemy, goal: projectWalkable(goal, w.map, w.structures, w.units, enemy) };
+}
+
+/**
+ * Hero far (`regroup`, #190): how far the Team's hero is from the Regiment, 0 when it is Joined to it or within `routing.heroRadius` of any of its troops, rising linearly to 1 at
+ * `heroFalloff` metres. 0 with no hero alive (a Regiment has nobody to regroup with) or no troops; Hero near is the other way about but reads 0 for no hero.
+ */
+export function heroFar(w: World, r: Regiment, view = regimentView(w, r)): number {
+  if (ledHero(w, r)) return 0;
+  const hero = w.units.find(u => u.team === r.team && u.hp > 0 && u.garrison === undefined && hasUnitFlag(u.kind, 'hero'));
+  if (!hero || !view.troops.length) return 0;
+  let nearest = Infinity;
+  for (const u of view.troops) { const d = distance(u, hero); if (d < nearest) nearest = d; }
+  const near = w.balance.routing.heroRadius, far = w.balance.utility.considerations.heroFalloff;
+  if (nearest <= near) return 0;
+  if (far <= near) return 1;
+  return clamp01((nearest - near) / (far - near));
+}
+
+/**
+ * Strike near (`regroup`, #190): the share of the Regiment's troops that have something to strike: a living enemy they have taken as their target, or an enemy Structure (a gate or a Keep: not
+ * counted by Enemy proximity) within the doctrine's `aggro` of them. 0 when none has, 1 when all do. A Regiment before a locked Gate or at a Keep is not idle, whatever its hero is doing.
+ */
+export function strikeNear(w: World, r: Regiment, view = regimentView(w, r)): number {
+  if (!view.troops.length) return 0;
+  const aggro = w.balance.doctrine[r.engagement].aggro;
+  const structures = w.units.filter(e => e.hp > 0 && isStructureUnit(e.kind) && enemies(w, r.team, e.team));
+  let busy = 0;
+  for (const u of view.troops) {
+    const target = u.target ?? u.autoTarget;
+    if (target !== undefined && w.units.some(e => e.id === target && e.hp > 0 && enemies(w, r.team, e.team)) || structures.some(e => distance(u, e) - statsFor(w, e.kind).radius <= aggro)) busy++;
+  }
+  return busy / view.troops.length;
+}
+
+/**
+ * Order done (`regroup`, #190): 1 when the Regiment's standing order has been carried out, else 0. The formation has arrived at the standing goal (`formations.movingDestinationThreshold`, the arrival
+ * test `stepback` and `fallback` use) and the order has no attack target. 0 for a Regiment that has no standing order yet or no troops.
+ */
+export function orderDone(w: World, r: Regiment, view = regimentView(w, r)): number {
+  const order = r.order;
+  if (!order || !view.troops.length || order.target !== undefined) return 0;
+  return distance(r.anchor, order.goal) <= w.balance.tuning.formations.movingDestinationThreshold ? 1 : 0;
+}
+
+/** The Team's hero when it is alive and on the ground (`regroup` goes to it). */
+export function teamHero(w: World, r: Regiment): Unit | undefined {
+  return w.units.find(u => u.team === r.team && u.hp > 0 && u.garrison === undefined && hasUnitFlag(u.kind, 'hero'));
+}
+
+/** The place `regroup` sends the Regiment: half `routing.heroRadius` short of the hero, on the line from it to the Regiment's centre, so that the troops end within the hero's radius. Undefined with no hero or troops. */
+export function regroupPoint(w: World, r: Regiment, view: RegimentView): Point | undefined {
+  const hero = teamHero(w, r), centre = view.centre;
+  if (!hero || !centre) return undefined;
+  const gap = distance(centre, hero), stop = w.balance.routing.heroRadius / 2, back = gap > stop ? stop / gap : 0;
+  return projectWalkable({ x: hero.x + (centre.x - hero.x) * back, z: hero.z + (centre.z - hero.z) * back }, w.map, w.structures, w.units, view.troops[0]);
+}
+
+/**
+ * The troops `garrison` would put up now, nearest the Gate first: troops of the Regiment of a kind flagged `aiGarrison` that may garrison and stand within `tuning.gates.garrisonDistance` of
+ * the Team's Gate, as many as the open places of its tower (`gates.capacity` less those taken). Empty with no Gate, no gate (the unit) left alive, no tower built or none open.
+ */
+export function garrisonTroops(w: World, r: Regiment, view: RegimentView): { site: number; troops: Unit[] } | undefined {
+  const g = w.gates.find(g => g.site === r.team), gate = g && w.units.find(u => u.id === g.id && u.hp > 0);
+  if (!g || !gate || !g.tower || g.owner !== r.team) return undefined;
+  const places = w.balance.gates.capacity - g.garrison.length, reach = w.balance.tuning.gates.garrisonDistance;
+  if (places <= 0) return undefined;
+  const troops = view.troops.filter(u => hasUnitFlag(u.kind, 'aiGarrison') && canGarrison(u) && distance(u, gate) <= reach)
+    .sort((a, b) => distance(a, gate) - distance(b, gate) || a.id - b.id).slice(0, places);
+  return troops.length ? { site: g.site, troops } : undefined;
+}
+
+/**
+ * Tower open (`garrison`, #190): 0 when there is no tower, it is full, or none of the Regiment's troops of a kind flagged `aiGarrison` is within `garrisonDistance` of it; otherwise the
+ * share of the tower's places (`gates.capacity`) that those troops would fill, so 1 when they would fill it.
+ */
+export function towerOpen(w: World, r: Regiment, view = regimentView(w, r)): number {
+  const plan = garrisonTroops(w, r, view);
+  return plan ? clamp01(plan.troops.length / w.balance.gates.capacity) : 0;
+}
+
 /**
  * Every Consideration of this file for one Regiment, by name, for `Situation.considerations`. `peak` is as in `strengthLeft`. The decision loop
  * passes the `view` it already built and `only`, the names its Behaviours use, so a decision computes each one it needs once and no more; with
@@ -343,6 +471,12 @@ export function evaluateConsiderations(w: World, r: Regiment, peak: number, view
     wayBack: () => wayBack(w, r, view),
     rallyReady: () => rallyReady(w, r, view),
     baseThreat: () => baseThreat(w, r, view),
+    beatenEnemyNear: () => beatenEnemyNear(w, r, view),
+    pursuitSpent: () => pursuitSpent(w, r, view),
+    heroFar: () => heroFar(w, r, view),
+    towerOpen: () => towerOpen(w, r, view),
+    strikeNear: () => strikeNear(w, r, view),
+    orderDone: () => orderDone(w, r, view),
   };
   for (const id of CONSIDERATION_IDS) if (!only || only.has(id)) out[id] = table[id]();
   return out as Record<ConsiderationId, number>;
