@@ -275,12 +275,12 @@ test('garrison: with the switch on the AI player does not garrison or dismount; 
 
 // ---- regroup -------------------------------------------------------------------------------------------------------------------------------------------------
 
-interface FieldOptions { switches?: Combo; order?: 'advance' | 'hold' | 'move' | 'follow'; heroAt?: Point; foes?: Point[]; goal?: Point }
+interface FieldOptions { human?: boolean; switches?: Combo; order?: 'advance' | 'hold' | 'move' | 'follow'; heroAt?: Point; foes?: Point[]; goal?: Point }
 /** Team 0's footmen in the open at MID under an order to stay put, their hero far off, nothing else. */
 function field(o: FieldOptions = {}) {
   const w = createWorld();
   w.aiEnabled = false;
-  for (const p of w.players) { p.production.interval = 0; p.autoTracking = true; }
+  for (const p of w.players) { p.production.interval = 0; p.autoTracking = true; p.controller = o.human ? 'human' : 'ai'; }
   w.units = w.units.filter(u => u.kind === 'base' || u.kind === 'gate');
   Object.assign(w.balance.utility.switches, { engageHold: false, attackedOnMarch: false, shoot: false, routing: false, defendBase: false, pursue: false, regroupGarrison: false }, o.switches ?? ALONE);
   enableDecisionLog(w);
@@ -362,6 +362,18 @@ for (const [name, switches] of COMBOS) {
       if (order === 'hold') assert.ok(distance(centre(mine), before) < 1, 'a Hold stays held');
     });
   }
+}
+
+for (const [name, switches] of COMBOS) {
+  test(`regroup: a human player's idle Regiment never regroups and stays at its standing goal (${name})`, () => {
+    const { w, r, mine, hero } = field({ switches, human: true });
+    const standing = { ...r.order!.goal }, start = centre(mine);
+    seconds(w, 120);
+    assert.ok(!chosen(w, r).includes('regroup'), `${chosen(w, r)}`);
+    assert.ok(distance(centre(mine), start) < 3, `it stayed: ${distance(centre(mine), start)}`);
+    assert.ok(distance(centre(mine), hero) > 60, 'and the hero is still far');
+    assert.deepEqual(r.order!.goal, standing, 'its standing goal is unchanged');
+  });
 }
 
 test('regroup: with no hero alive there is nobody to regroup with', () => {
