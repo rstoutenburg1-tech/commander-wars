@@ -477,6 +477,7 @@ const defaultBalance = {
     "fallBackDistance": 15,
     "gateHoldDepth": 12,
     "pursueLimit": 35,
+    "garrisonQuiet": 10,
     "considerations": {
       "forceRadius": 40,
       "proximityFactor": 3,
@@ -759,13 +760,65 @@ const defaultBalance = {
       },
       {
         "id": "regroup",
-        "weight": 1,
-        "considerations": []
+        "weight": 1.5,
+        "considerations": [
+          {
+            "consideration": "heroFar",
+            "curve": {
+              "kind": "linear",
+              "from": 0.25,
+              "to": 0.75
+            }
+          },
+          {
+            "consideration": "enemyProximity",
+            "curve": {
+              "kind": "linear",
+              "from": 0,
+              "to": 0.2,
+              "invert": true
+            }
+          },
+          {
+            "consideration": "baseThreat",
+            "curve": {
+              "kind": "linear",
+              "from": 0,
+              "to": 0.05,
+              "invert": true
+            }
+          },
+          {
+            "consideration": "strikeNear",
+            "curve": {
+              "kind": "linear",
+              "from": 0,
+              "to": 0.2,
+              "invert": true
+            }
+          }
+        ]
       },
       {
         "id": "garrison",
-        "weight": 1,
-        "considerations": []
+        "weight": 5,
+        "considerations": [
+          {
+            "consideration": "baseThreat",
+            "curve": {
+              "kind": "linear",
+              "from": 0,
+              "to": 0.05
+            }
+          },
+          {
+            "consideration": "towerOpen",
+            "curve": {
+              "kind": "step",
+              "from": 0
+            }
+          }
+        ]
       }
     ],
     "stance": {

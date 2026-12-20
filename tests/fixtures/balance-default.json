@@ -293,6 +293,7 @@
     "fallBackDistance": 15,
     "gateHoldDepth": 12,
     "pursueLimit": 35,
+    "garrisonQuiet": 10,
     "considerations": {
       "forceRadius": 40,
       "proximityFactor": 3,
@@ -485,12 +486,49 @@
         ]
       },
       {
-        "weight": 1,
-        "considerations": []
+        "weight": 1.5,
+        "considerations": [
+          {
+            "curve": {
+              "from": 0.25,
+              "to": 0.75
+            }
+          },
+          {
+            "curve": {
+              "from": 0,
+              "to": 0.2
+            }
+          },
+          {
+            "curve": {
+              "from": 0,
+              "to": 0.05
+            }
+          },
+          {
+            "curve": {
+              "from": 0,
+              "to": 0.2
+            }
+          }
+        ]
       },
       {
-        "weight": 1,
-        "considerations": []
+        "weight": 5,
+        "considerations": [
+          {
+            "curve": {
+              "from": 0,
+              "to": 0.05
+            }
+          },
+          {
+            "curve": {
+              "from": 0
+            }
+          }
+        ]
       }
     ],
     "doctrineFit": {

@@ -104,6 +104,11 @@ export interface Regiment {
    * Kept after the pursuit ends, `spent`, until no beaten enemy is near any more, so that a Regiment called back to its order does not start again at once.
    */
   pursuit?: { from: Point; spent: boolean };
+  /**
+   * Garrison (#190, switch `regroupGarrison`): the ids of troops this Regiment's `garrison` Behaviour put up in the gate tower (a troop the player puts up or takes down by hand is not in it), and when
+   * an enemy was last inside the walls or at the Gate, for `utility.garrisonQuiet`.
+   */
+  garrisoned?: number[]; garrisonThreatAt?: number;
 }
 export interface MovementGroup {
   id: number; team: number; memberIds: number[]; anchor: Point; goal: Point; facing: number;

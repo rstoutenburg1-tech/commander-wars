@@ -58,6 +58,8 @@ export interface UtilityBalance {
   gateHoldDepth: number;
   /** Metres from where a pursuit began at which the Regiment stops pursuing and goes back to its order (#190). */
   pursueLimit: number;
+  /** Seconds without an enemy inside the walls or at the Gate after which troops the `garrison` Behaviour put up come down (#190). */
+  garrisonQuiet: number;
   considerations: ConsiderationBalance;
   switches: Record<UtilitySwitch, boolean>;
   /** Scored in this order; an earlier Behaviour wins a tie. */
@@ -179,6 +181,7 @@ export function validateUtility(value: unknown): UtilityBalance {
     fallBackDistance: positive(raw.fallBackDistance, 'utility.fallBackDistance'),
     gateHoldDepth: number(raw.gateHoldDepth, 'utility.gateHoldDepth'),
     pursueLimit: positive(raw.pursueLimit, 'utility.pursueLimit'),
+    garrisonQuiet: number(raw.garrisonQuiet, 'utility.garrisonQuiet'),
     considerations, switches: switchOut, behaviours, stance, doctrineFit,
   };
 }
