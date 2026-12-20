@@ -17,10 +17,10 @@ test('rout length runs from the break to the rally or the destruction, and a rou
 
 test('a rally with no rout before it is ignored', () => assert.deepEqual(routLengths([{ time: 5, regiment: '0:0', kind: 'rally' }], 10), []));
 
-const result = (side: string, routSeconds: number[], changes: number, minutes: number, maxMs = 2): FightResult => ({
+const result = (side: string, routSeconds: number[], changes: number, minutes: number, maxMs = 2, decision = { meanMs: 0.1, maxMs: 0.5 }): FightResult => ({
   variation: 'v', side, layout: 'l', difficulties: [], length: 100, finished: true, winnerSeat: 0,
   routs: routSeconds.map((seconds, i) => ({ regiment: `0:${i}`, start: 0, end: seconds, seconds, outcome: 'rallied' as const })),
-  behaviourChanges: changes, regimentMinutes: minutes, tick: { ticks: 10, meanMs: 1, p95Ms: 1.5, maxMs }, wallSeconds: 1,
+  behaviourChanges: changes, regimentMinutes: minutes, tick: { ticks: 10, meanMs: 1, p95Ms: 1.5, maxMs }, decision, wallSeconds: 1,
 });
 
 test('a side summary pools routs and rates over its matches', () => {
@@ -50,4 +50,16 @@ test('set-ups are picked deterministically from a fixed list', () => {
   assert.equal(pickVariations(100).length, VARIATIONS.length);
   assert.equal(pickVariations(2, VARIATIONS.length)[0].name, VARIATIONS[0].name);
   assert.equal(new Set(VARIATIONS.map(v => v.name)).size, VARIATIONS.length);
+});
+
+test('decision time: the mean of the match means and the worst tick of any match, on its own rows beside the whole-step time (#187)', () => {
+  const s = summariseSide([result('new', [], 0, 1, 4, { meanMs: 0.2, maxMs: 1.5 }), result('new', [], 0, 1, 9, { meanMs: 0.4, maxMs: 3 })]);
+  assert.ok(Math.abs(s.meanDecisionMs - 0.3) < 1e-12); assert.equal(s.maxDecisionMs, 3);
+  assert.equal(s.maxTickMs, 9, 'the whole-step figures are unchanged');
+  assert.equal(summariseSide([]).meanDecisionMs, 0); assert.equal(summariseSide([]).maxDecisionMs, 0);
+  const rows = comparisonRows(summariseSide([result('old', [], 0, 1, 2, { meanMs: 0, maxMs: 0 })]), s);
+  const mean = rows.find(r => r.metric.startsWith('decision time per tick, mean'))!, worst = rows.find(r => r.metric.startsWith('decision time per tick, worst'))!;
+  assert.deepEqual([mean.old, mean.new, mean.delta], ['0.0000', '0.3000', '+0.3000']);
+  assert.deepEqual([worst.old, worst.new, worst.delta], ['0.000', '3.000', '+3.000']);
+  assert.match(renderConsoleTable(rows, { old: 'old', new: 'new' }), /decision time per tick, worst tick/);
 });

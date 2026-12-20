@@ -473,12 +473,14 @@ const defaultBalance = {
     "routBelow": 0,
     "engageRetarget": 8,
     "engageStandoff": 0,
+    "stepBackDistance": 8,
     "considerations": {
       "forceRadius": 40,
       "proximityFactor": 3,
       "homeFalloff": 60,
       "heroFalloff": 60,
-      "flankThreatWeight": 0.5
+      "flankThreatWeight": 0.5,
+      "closingRadius": 12
     },
     "switches": {
       "engageHold": false,
@@ -544,13 +546,58 @@ const defaultBalance = {
       },
       {
         "id": "shoot",
-        "weight": 1,
-        "considerations": []
+        "weight": 4,
+        "considerations": [
+          {
+            "consideration": "replyReady",
+            "curve": {
+              "kind": "linear"
+            }
+          },
+          {
+            "consideration": "rangedShare",
+            "curve": {
+              "kind": "linear",
+              "from": 0.3,
+              "to": 0.8
+            }
+          },
+          {
+            "consideration": "enemyClosing",
+            "curve": {
+              "kind": "linear",
+              "invert": true,
+              "floor": 0.5
+            }
+          }
+        ]
       },
       {
         "id": "stepback",
-        "weight": 1,
-        "considerations": []
+        "weight": 4,
+        "considerations": [
+          {
+            "consideration": "rangedShare",
+            "curve": {
+              "kind": "linear",
+              "from": 0.3,
+              "to": 0.8
+            }
+          },
+          {
+            "consideration": "enemyClosing",
+            "curve": {
+              "kind": "linear"
+            }
+          },
+          {
+            "consideration": "wayBack",
+            "curve": {
+              "kind": "step",
+              "from": 0
+            }
+          }
+        ]
       },
       {
         "id": "fallback",

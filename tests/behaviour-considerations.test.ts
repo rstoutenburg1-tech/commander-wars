@@ -5,7 +5,7 @@ import { hitSide, isHome } from '../src/game/combat';
 import { BALANCES, validateUtility } from '../src/game/balance';
 import {
   CONSIDERATION_IDS, cohesion, distanceToBase, enemyProximity, evaluateConsiderations, flankRearThreat, forceRatio, heroNear, homeGap, regimentView,
-  strengthLeft, underFireWithoutReply,
+  strengthLeft, underFireWithoutReply, enemyClosing, rangedShare, replyReady, stepBackPoint, wayBack,
 } from '../src/game/behaviour';
 
 // The Considerations of ADR 0014 (#185): each on a small hand-built World, with a value at each end of its range and one in the middle.
@@ -178,6 +178,84 @@ test('under fire without reply: ranged troops of ours answer a shooter within th
   assert.equal(underFireWithoutReply(w, r), 1, 'artillery outranges them: all under fire, no reply');
 });
 
+/** Seat 0's Regiment 0 of `ranged` archers and `melee` footmen in a block at x = -42..-34, facing +z (open ground, nothing else on the field). */
+function mixed(ranged: number, melee: number, at = -42) {
+  const f = field(0);
+  const troops = [
+    ...Array.from({ length: ranged }, (_, i) => spawn(f.w, 0, 'archer', { x: at + (i % 4) * 2.5, z: -Math.floor(i / 4) * 2.5 }, 0)),
+    ...Array.from({ length: melee }, (_, i) => spawn(f.w, 0, 'footman', { x: at + (i % 4) * 2.5, z: 3 + Math.floor(i / 4) * 2.5 }, 0)),
+  ];
+  return { ...f, troops };
+}
+const ahead = (w: World, r: Regiment, from: Unit, gap: number, kind: 'footman' | 'archer' | 'catapult' = 'footman') => spawn(w, 1, kind, { x: from.x, z: from.z + gap + w.balance.stats[kind].radius }, 0);
+
+test('ranged share: 0 with no archers, 1 with all, the share between; a catapult is not counted', () => {
+  const none = mixed(0, 6); assert.equal(rangedShare(none.w, none.r, regimentView(none.w, none.r)), 0);
+  const all = mixed(6, 0); assert.equal(rangedShare(all.w, all.r, regimentView(all.w, all.r)), 1);
+  const half = mixed(3, 3); near(rangedShare(half.w, half.r, regimentView(half.w, half.r)), 0.5);
+  const empty = field(0); assert.equal(rangedShare(empty.w, empty.r, regimentView(empty.w, empty.r)), 0, 'no troops');
+});
+
+test('reply ready: 0 with no enemy in weapon range or no ranged troop, 1 when every ranged troop has one, the share between', () => {
+  const { w, r, troops } = mixed(4, 2);
+  const view = () => regimentView(w, r);
+  assert.equal(replyReady(w, r, view()), 0, 'no enemy at all');
+  const range = troops[0].range;
+  const far = ahead(w, r, troops[0], range + 6);
+  assert.equal(replyReady(w, r, view()), 0, 'an enemy beyond every weapon');
+  far.hp = 0;
+  const foe = ahead(w, r, troops[0], range - 1);
+  foe.x = troops[0].x; foe.z = troops[0].z + range - 1;
+  const ready = replyReady(w, r, view());
+  assert.ok(ready > 0 && ready < 1, `only the archers near it can reply: ${ready}`);
+  // Bring every archer to within range of the enemy: all reply (the footmen do not count).
+  for (const u of troops.slice(0, 4)) { u.x = foe.x + (u.id % 3) - 1; u.z = foe.z - range + 1; }
+  assert.equal(replyReady(w, r, view()), 1);
+  const melee = mixed(0, 4); ahead(melee.w, melee.r, melee.troops[0], 1);
+  assert.equal(replyReady(melee.w, melee.r, regimentView(melee.w, melee.r)), 0, 'no ranged troop: nothing to reply with');
+  const two = mixed(4, 0), shot = spawn(two.w, 1, 'footman', { x: two.troops[0].x, z: two.troops[0].z + two.troops[0].range - 1 }, 0);
+  for (const u of two.troops.slice(2)) u.z = shot.z - 50;
+  near(replyReady(two.w, two.r, regimentView(two.w, two.r)), 0.5, 'two of four have one in range');
+});
+
+test('enemy closing: 0 with none near, a ramp up to 1 just short of melee contact, 0 in contact; archers, a holding enemy and a retreating one do not close', () => {
+  const { w, r, troops } = mixed(4, 0);
+  const view = () => regimentView(w, r), far = w.balance.utility.considerations.closingRadius, contact = w.balance.tuning.combat.meleeReach + 0.5;
+  assert.equal(enemyClosing(w, r, view()), 0, 'no enemy');
+  const foe = ahead(w, r, troops[0], far + 3); foe.order = 'advance';
+  assert.equal(enemyClosing(w, r, view()), 0, 'beyond closingRadius');
+  foe.z = troops[0].z + w.balance.stats.footman.radius + far; assert.equal(enemyClosing(w, r, view()), 0, 'at closingRadius exactly');
+  foe.z = troops[0].z + w.balance.stats.footman.radius + (far + contact) / 2; near(enemyClosing(w, r, view()), 0.5, 'half way between');
+  foe.z = troops[0].z + w.balance.stats.footman.radius + contact + 0.01; assert.ok(enemyClosing(w, r, view()) > 0.99, 'just short of contact');
+  foe.z = troops[0].z + w.balance.stats.footman.radius + contact; assert.equal(enemyClosing(w, r, view()), 0, 'in contact');
+  foe.z = troops[0].z + w.balance.stats.footman.radius + 6; const mid = enemyClosing(w, r, view()); assert.ok(mid > 0 && mid < 1);
+  foe.order = 'hold'; assert.equal(enemyClosing(w, r, view()), 0, 'an enemy on Hold is not closing');
+  foe.order = 'retreat'; assert.equal(enemyClosing(w, r, view()), 0, 'nor one retreating');
+  foe.hp = 0; ahead(w, r, troops[0], 6, 'archer').order = 'advance'; assert.equal(enemyClosing(w, r, view()), 0, 'an enemy archer does not come to melee');
+  const melee = mixed(0, 4); ahead(melee.w, melee.r, melee.troops[0], 6).order = 'advance';
+  assert.equal(enemyClosing(melee.w, melee.r, regimentView(melee.w, melee.r)), 0, 'no ranged troop to protect');
+});
+
+test('way back: 1 on open ground behind, 0 where the step back would leave open ground; the step is directly away from the nearest enemy that closes', () => {
+  const open = mixed(4, 0);
+  const foe = ahead(open.w, open.r, open.troops[0], 8); foe.order = 'advance';
+  const view = regimentView(open.w, open.r), centre = view.centre!, back = open.w.balance.utility.stepBackDistance;
+  const point = stepBackPoint(open.w, open.r, view)!;
+  near(distance(point, centre), back, 'stepBackDistance away');
+  assert.ok(distance(point, foe) > distance(centre, foe), 'away from the enemy');
+  near((point.x - centre.x) * (foe.z - centre.z) - (point.z - centre.z) * (foe.x - centre.x), 0, 'on the line through it');
+  assert.equal(wayBack(open.w, open.r, view), 1);
+  // Facing +z with no enemy that closes: the step is against the facing.
+  foe.hp = 0;
+  const calm = regimentView(open.w, open.r), p2 = stepBackPoint(open.w, open.r, calm)!;
+  near(p2.x, calm.centre!.x); near(p2.z, calm.centre!.z - back);
+  // At the edge of open ground (open ground ends at x = -99.5), with the enemy to the east, there is no way back.
+  const edge = mixed(4, 0, -97);
+  const east = spawn(edge.w, 1, 'footman', { x: -80, z: 0 }, 0); east.order = 'advance';
+  assert.equal(wayBack(edge.w, edge.r, regimentView(edge.w, edge.r)), 0, 'the point is off open ground');
+  assert.equal(wayBack(field(0).w, field(0).r, regimentView(field(0).w, field(0).r)), 0, 'no troops');
+});
+
 test('every Consideration is 0 to 1, evaluateConsiderations has one entry for each id, and the World is not written', () => {
   const { w, r } = field(10);
   foe(w, r, 3, 12); foe(w, r, 0, -14, 'archer');
@@ -192,7 +270,7 @@ test('every Consideration is 0 to 1, evaluateConsiderations has one entry for ea
 
 test('the Consideration numbers are Balance, validated; the doctrine numbers are not copied into them', () => {
   const block = BALANCES.default.utility.considerations;
-  assert.deepEqual(Object.keys(block).sort(), ['flankThreatWeight', 'forceRadius', 'heroFalloff', 'homeFalloff', 'proximityFactor']);
+  assert.deepEqual(Object.keys(block).sort(), ['closingRadius', 'flankThreatWeight', 'forceRadius', 'heroFalloff', 'homeFalloff', 'proximityFactor']);
   const mutate = (change: (u: any) => void) => { const u = structuredClone(BALANCES.default.utility) as any; change(u); return () => validateUtility(u); };
   assert.throws(mutate(u => { delete u.considerations; }), /Balance utility\.considerations must be an object/);
   assert.throws(mutate(u => { u.considerations.forceRadius = 0; }), /utility\.considerations\.forceRadius must be greater than 0/);

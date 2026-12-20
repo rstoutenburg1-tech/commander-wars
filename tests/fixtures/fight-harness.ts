@@ -1,13 +1,14 @@
 import { parentPort, workerData } from 'node:worker_threads';
 import { BALANCES, registerBalance, type Balance } from '../../src/game/balance';
+import { observeDecisionTime } from '../../src/game/behaviour';
 import { isRouting } from '../../src/game/combat';
 import { createWorld, defaultSettings, step, type World } from '../../src/game/core';
 import { isTroopDefinition } from '../../src/game/units';
-import { percentile, routLengths, type FightResult, type RoutEvent } from './fight-stats';
+import { mean, percentile, routLengths, type FightResult, type RoutEvent } from './fight-stats';
 
 // The fight harness (#191): plays seeded all-AI matches with the Behaviour switch groups of `utility.switches` off ("old") or on ("new"), and
-// measures routs, rout lengths and Behaviour changes by watching the World after every tick. It writes nothing into the World and adds no hook to the
-// rules. Driven by scripts/fight-harness.ts (not part of `pnpm test`).
+// measures routs, rout lengths and Behaviour changes by watching the World after every tick. It writes nothing into the World; its only touch on the rules is the inert
+// `observeDecisionTime` observer (#187), which times the decision loop and is unset outside a run. Driven by scripts/fight-harness.ts (not part of `pnpm test`).
 //
 // The rules hold no random number, so matches differ only by their set-up: the difficulty of each seat and the alliance layout. Both are chosen from
 // the fixed `VARIATIONS` list, so a run is the same list in the same order every time.
@@ -53,7 +54,8 @@ export function runFight(job: FightJob): FightResult {
   const wallStart = performance.now();
   const { variation } = job;
   const events: RoutEvent[] = [], routing = new Map<string, number>(), lastBehaviour = new Map<string, string>();
-  const tickMs: number[] = [];
+  const tickMs: number[] = [], decisionTickMs: number[] = [];
+  let decisionMs = 0;
   let changes = 0, regimentSeconds = 0, ticks = 0;
   const living = (w: World, team: number, index: number) => w.units.some(u => u.hp > 0 && !u.waiting && u.team === team && u.regiment === index && isTroopDefinition(u.kind));
   const settings = defaultSettings();
@@ -61,7 +63,7 @@ export function runFight(job: FightJob): FightResult {
   settings.balance = ensureFightBalance(job.groups, job.planner);
   const world: World = createWorld(settings);
   const observe = (stepMs: number) => {
-      tickMs.push(stepMs);
+      tickMs.push(stepMs); decisionTickMs.push(decisionMs);
       const seen = new Set<string>();
       for (const r of world.regiments) {
         const key = `${r.team}:${r.index}`;
@@ -77,7 +79,11 @@ export function runFight(job: FightJob): FightResult {
       for (const u of world.units) if (u.hp > 0 && !u.waiting && isTroopDefinition(u.kind)) present.add(`${u.team}:${u.regiment}`);
       regimentSeconds += present.size * 0.5;
   };
-  for (let tick = 0; tick < 20 * job.limitSeconds && world.winner === null; tick++) { const started = performance.now(); step(world, 0.05); observe(performance.now() - started); }
+  // The decision loop's own time per tick (#187): an observer that only adds up what `decideRegiment` reports; it writes nothing into the World.
+  observeDecisionTime(ms => { decisionMs += ms; });
+  try {
+    for (let tick = 0; tick < 20 * job.limitSeconds && world.winner === null; tick++) { decisionMs = 0; const started = performance.now(); step(world, 0.05); observe(performance.now() - started); }
+  } finally { observeDecisionTime(undefined); }
   const result = { time: world.time, winner: world.winner };
   const total = tickMs.reduce((a, b) => a + b, 0);
   return {
@@ -85,6 +91,7 @@ export function runFight(job: FightJob): FightResult {
     length: result.time, finished: result.winner !== null, winnerSeat: result.winner,
     routs: routLengths(events, result.time), behaviourChanges: changes, regimentMinutes: regimentSeconds / 60,
     tick: { ticks: tickMs.length, meanMs: tickMs.length ? total / tickMs.length : 0, p95Ms: percentile(tickMs, 0.95), maxMs: Math.max(0, ...tickMs) },
+    decision: { meanMs: mean(decisionTickMs), maxMs: Math.max(0, ...decisionTickMs) },
     wallSeconds: (performance.now() - wallStart) / 1000,
   };
 }
