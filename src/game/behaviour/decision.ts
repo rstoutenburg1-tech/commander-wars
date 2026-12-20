@@ -1,4 +1,4 @@
-import { anyUtilitySwitch, type BehaviourId, type StanceOrder, type UtilityBalance, type UtilitySwitch } from '../balance';
+import { anyUtilitySwitch, STANCE_ORDERS, type BehaviourId, type StanceOrder, type UtilityBalance, type UtilitySwitch } from '../balance';
 import { distance, projectWalkable, setEffectiveOrder, type Regiment, type World } from '../core';
 import { isEngaged, isRouting, updateRegimentGoals } from '../combat';
 import { isTroopDefinition } from '../units';
@@ -18,6 +18,7 @@ import { evaluateConsiderations, nearestEnemy, regimentView } from './considerat
  */
 export const SWITCH_BEHAVIOURS: Record<UtilitySwitch, readonly BehaviourId[]> = {
   engageHold: ['hold', 'march', 'engage'],
+  attackedOnMarch: [], // no Behaviour of its own: it reads the `<order>Engaged` Stance row and lets `engage` and `hold` stop a marching Regiment (#217)
   shoot: [], routing: [], defendBase: [], pursue: [], regroupGarrison: [],
 };
 
@@ -50,7 +51,16 @@ export function lastDecision(w: World, r: Pick<Regiment, 'team' | 'index'>): Dec
  * place; that is not done here (#186 keeps a Move as the rules have it, and the `move` row of `utility.stance` is data, so a later change to it is a Balance edit):
  * engaging from a finished Move would march it at enemies 3 leashes away, which the old code never does (tests/march-flank.test.ts, scenario c).
  */
-const stanceOrder = (r: Regiment): StanceOrder => r.order!.movement;
+/**
+ * With `attackedOnMarch` on (and `engageHold`, which it needs) a Regiment that is Engaged reads the row `<standing order>Engaged` if the Stance table has one
+ * (ADR 0014 amendment 1; today only `moveEngaged`): which orders are read differently while Engaged is Balance data, not a test on the order's name.
+ */
+function stanceOrder(w: World, r: Regiment, utility: Pick<UtilityBalance, 'switches'>): StanceOrder {
+  const standing = r.order!.movement;
+  if (!utility.switches.attackedOnMarch || !utility.switches.engageHold || !isEngaged(r, w.time)) return standing;
+  const engaged = `${standing}Engaged`;
+  return (STANCE_ORDERS as readonly string[]).includes(engaged) ? engaged as StanceOrder : standing;
+}
 
 /** Back to the player's order: the effective order is the standing order again. */
 function restoreStanding(w: World, r: Regiment) {
@@ -84,7 +94,7 @@ export function decideRegiment(w: World, r: Regiment, slot: number) {
   const table: UtilityBalance = { ...utility, behaviours: utility.behaviours.filter(b => enabled.has(b.id)) };
   const names = new Set(table.behaviours.flatMap(b => b.considerations.map(use => use.consideration)));
   const considerations = evaluateConsiderations(w, r, r.peak, view, names);
-  const order = stanceOrder(r);
+  const order = stanceOrder(w, r, utility);
   const decision = decide(table, {
     order, doctrine: r.engagement, considerations,
     current: r.behaviour, elapsed: r.behaviourSince === undefined ? undefined : w.time - r.behaviourSince, waiveCommit: r.redecide === true,
@@ -93,7 +103,9 @@ export function decideRegiment(w: World, r: Regiment, slot: number) {
   const previous = r.behaviour;
   // Engaged (ADR 0007) the troops fight on their own and the effects of `hold`, `march` and `engage` leave them to it (ADR 0014): a Regiment in a fight keeps the
   // Behaviour it has, so it is not turned back to its order's goal with its flank to the enemy. The new Behaviour comes when the fight lapses (3 s with no enemy within 25 m).
-  const held = previous !== undefined && decision.chosen !== null && decision.chosen !== previous && decision.reason !== 'forced' && isEngaged(r, w.time);
+  // One exception (#217): a Behaviour the Stance row has just forbidden ends at once (a Move's `march` when the Regiment is attacked), it is not kept.
+  const previousForbidden = decision.scores.some(s => s.id === previous && s.mark === 'forbidden');
+  const held = previous !== undefined && decision.chosen !== null && decision.chosen !== previous && decision.reason !== 'forced' && isEngaged(r, w.time) && !previousForbidden;
   const chosen = held ? previous : decision.chosen;
   if (chosen) {
     const changed = chosen !== previous;
@@ -105,6 +117,10 @@ export function decideRegiment(w: World, r: Regiment, slot: number) {
         const gap = distance(r.anchor, found.enemy), back = gap > 0 ? Math.min(utility.engageStandoff, gap) / gap : 0;
         const goal = projectWalkable({ x: found.enemy.x + (r.anchor.x - found.enemy.x) * back, z: found.enemy.z + (r.anchor.z - found.enemy.z) * back }, w.map, w.structures, w.units, found.enemy);
         setEffectiveOrder(w, r, { movement: 'advance', goal, target: undefined, facing: standing.facing, width: standing.width, facingOrdered: false });
+      } else if (changed && isEngaged(r, w.time) && r.movement === 'move') {
+        // Attacked on the march (#217): the Regiment stops where it is and fights its attackers. A Move's troops fight nothing, so the effective order becomes an Advance
+        // to its own place (it does not go looking: the troops fight what is in reach, ADR 0007) and it keeps its facing. The Move comes back when the fight lapses.
+        setEffectiveOrder(w, r, { movement: 'advance', goal: r.anchor, target: undefined, facing: r.facing, width: standing.width, facingOrdered: true });
       }
     } else if (chosen === 'hold') {
       if (changed && standing.movement !== 'hold') { setEffectiveOrder(w, r, { movement: 'hold', goal: r.anchor, facing: standing.facing }); updateRegimentGoals(w, r, { reform: true }); }

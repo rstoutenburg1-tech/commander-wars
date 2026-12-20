@@ -3,3 +3,6 @@
 import defaultBalance from '../src/game/balance/balance-default';
 
 (defaultBalance.utility.switches as { engageHold: boolean }).engageHold = true;
+
+// `CW_ATTACKED_ON_MARCH=1` also turns `attackedOnMarch` on (#217), which needs `engageHold`: `CW_ATTACKED_ON_MARCH=1 pnpm test:utility`.
+if (process.env.CW_ATTACKED_ON_MARCH) (defaultBalance.utility.switches as { attackedOnMarch: boolean }).attackedOnMarch = true;
