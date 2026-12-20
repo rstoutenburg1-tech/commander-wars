@@ -33,6 +33,10 @@ export interface ConsiderationBalance {
   flankThreatWeight: number;
   /** Enemy closing (#187): a melee enemy this many metres (gap between bodies) from a ranged troop begins to count as closing; it counts in full just short of melee contact. */
   closingRadius: number;
+  /** Base threat (#189): enemy troops within this many metres of the Keep, or inside the base square, are inside the walls. */
+  defendRadius: number;
+  /** Base threat (#189): enemy troops not inside the walls but within this many metres of the Gate are at the Gate. */
+  gateRadius: number;
 }
 
 export interface UtilityBalance {
@@ -48,6 +52,8 @@ export interface UtilityBalance {
   stepBackDistance: number;
   /** Metres `fallback` moves a losing Regiment toward home in one go (#188), formation kept; it is cut short at home. */
   fallBackDistance: number;
+  /** Metres inside the Gate (on its base side) where `defend` stands a Regiment when the enemy is at the Gate and not inside (#189). */
+  gateHoldDepth: number;
   considerations: ConsiderationBalance;
   switches: Record<UtilitySwitch, boolean>;
   /** Scored in this order; an earlier Behaviour wins a tie. */
@@ -146,7 +152,7 @@ export function validateUtility(value: unknown): UtilityBalance {
   const decisionTicks = number(raw.decisionTicks, 'utility.decisionTicks', 1);
   if (!Number.isInteger(decisionTicks)) fail('utility.decisionTicks', 'must be a whole number of at least 1');
   const c = record(raw.considerations, 'utility.considerations');
-  onlyKeys(c, ['forceRadius', 'proximityFactor', 'homeFalloff', 'heroFalloff', 'flankThreatWeight', 'closingRadius'], 'utility.considerations');
+  onlyKeys(c, ['forceRadius', 'proximityFactor', 'homeFalloff', 'heroFalloff', 'flankThreatWeight', 'closingRadius', 'defendRadius', 'gateRadius'], 'utility.considerations');
   const considerations: ConsiderationBalance = {
     forceRadius: positive(c.forceRadius, 'utility.considerations.forceRadius'),
     proximityFactor: number(c.proximityFactor, 'utility.considerations.proximityFactor', 1),
@@ -154,6 +160,8 @@ export function validateUtility(value: unknown): UtilityBalance {
     heroFalloff: positive(c.heroFalloff, 'utility.considerations.heroFalloff'),
     flankThreatWeight: number(c.flankThreatWeight, 'utility.considerations.flankThreatWeight', 0, 1),
     closingRadius: positive(c.closingRadius, 'utility.considerations.closingRadius'),
+    defendRadius: positive(c.defendRadius, 'utility.considerations.defendRadius'),
+    gateRadius: positive(c.gateRadius, 'utility.considerations.gateRadius'),
   };
   return {
     inertiaBonus: number(raw.inertiaBonus, 'utility.inertiaBonus'),
@@ -164,6 +172,7 @@ export function validateUtility(value: unknown): UtilityBalance {
     engageStandoff: number(raw.engageStandoff, 'utility.engageStandoff'),
     stepBackDistance: positive(raw.stepBackDistance, 'utility.stepBackDistance'),
     fallBackDistance: positive(raw.fallBackDistance, 'utility.fallBackDistance'),
+    gateHoldDepth: number(raw.gateHoldDepth, 'utility.gateHoldDepth'),
     considerations, switches: switchOut, behaviours, stance, doctrineFit,
   };
 }

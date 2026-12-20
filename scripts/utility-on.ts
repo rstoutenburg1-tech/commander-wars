@@ -14,3 +14,7 @@ if (process.env.CW_SHOOT) (defaultBalance.utility.switches as { shoot: boolean }
 // `CW_ROUTING=1` also turns `routing` on (#188: fallback, rout, rally): `CW_ATTACKED_ON_MARCH=1 CW_SHOOT=1 CW_ROUTING=1 pnpm test:utility` runs the suite with all four built switches on;
 // `CW_ROUTING=1 pnpm test:utility` alone has `routing` on beside `engageHold`.
 if (process.env.CW_ROUTING) (defaultBalance.utility.switches as { routing: boolean }).routing = true;
+
+// `CW_DEFEND_BASE=1` also turns `defendBase` on (#189: defend): `CW_ATTACKED_ON_MARCH=1 CW_SHOOT=1 CW_ROUTING=1 CW_DEFEND_BASE=1 pnpm test:utility` runs the suite with all five built switches on;
+// `CW_DEFEND_BASE=1 pnpm test:utility` alone has `defendBase` on beside `engageHold`.
+if (process.env.CW_DEFEND_BASE) (defaultBalance.utility.switches as { defendBase: boolean }).defendBase = true;
