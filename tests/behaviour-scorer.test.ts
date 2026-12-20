@@ -9,7 +9,7 @@ function toy(extra: Partial<UtilityBalance> = {}): UtilityBalance {
   return {
     inertiaBonus: 0.25, commitSeconds: 1.5, decisionTicks: 5, routBelow: 0,
     considerations: { forceRadius: 40, proximityFactor: 3, homeFalloff: 60, heroFalloff: 60, flankThreatWeight: 0.5 },
-    switches: { engageHold: false, shoot: false, routing: false, defendBase: false, pursue: false, regroupGarrison: false },
+    switches: { engageHold: false, attackedOnMarch: false, shoot: false, routing: false, defendBase: false, pursue: false, regroupGarrison: false },
     behaviours: [
       { id: 'hold', weight: 0.5, considerations: [] },
       { id: 'march', weight: 2, considerations: [{ consideration: 'a', curve: lin }, { consideration: 'b', curve: lin }] },
@@ -127,7 +127,7 @@ test('the same input gives the same output every time, and nothing is mutated', 
 test('the default Balance utility block validates and the default Stance matches ADR 0014', () => {
   const u = BALANCES.default.utility;
   assert.deepEqual(validateUtility(u), u);
-  assert.deepEqual(Object.values(u.switches), [false, false, false, false, false, false], 'every group switch is off');
+  assert.deepEqual(Object.values(u.switches), [false, false, false, false, false, false, false], 'every group switch is off');
   assert.deepEqual(u.behaviours.map(b => b.id), ['hold', 'march', 'engage', 'charge', 'shoot', 'stepback', 'fallback', 'rout', 'rally', 'defend', 'pursue', 'regroup', 'garrison']);
   assert.equal(u.stance.move.march, 'forced');
   assert.equal(u.stance.retreat.fallback, 'forced');

@@ -2,7 +2,8 @@
 
 export const BEHAVIOUR_IDS = ['hold', 'march', 'engage', 'charge', 'shoot', 'stepback', 'fallback', 'rout', 'rally', 'defend', 'pursue', 'regroup', 'garrison'] as const;
 export type BehaviourId = typeof BEHAVIOUR_IDS[number];
-export const STANCE_ORDERS = ['move', 'advance', 'hold', 'attack', 'follow', 'retreat'] as const;
+/** The Stance rows. `moveEngaged` (#217, ADR 0014 amendment 1) is the row read for a standing Move while the Regiment is Engaged, when the `attackedOnMarch` switch is on; the loop reads `<order>Engaged` when such a row exists. */
+export const STANCE_ORDERS = ['move', 'moveEngaged', 'advance', 'hold', 'attack', 'follow', 'retreat'] as const;
 export type StanceOrder = typeof STANCE_ORDERS[number];
 export const STANCE_DOCTRINES = ['aggressive', 'defensive', 'charge'] as const;
 export type StanceDoctrine = typeof STANCE_DOCTRINES[number];
@@ -10,7 +11,7 @@ export const STANCE_MARKS = ['forbidden', 'allowed', 'forced'] as const;
 export type StanceMark = typeof STANCE_MARKS[number];
 export const CURVE_KINDS = ['linear', 'step', 'quadratic', 'logistic'] as const;
 export type CurveKind = typeof CURVE_KINDS[number];
-export const UTILITY_SWITCHES = ['engageHold', 'shoot', 'routing', 'defendBase', 'pursue', 'regroupGarrison'] as const;
+export const UTILITY_SWITCHES = ['engageHold', 'attackedOnMarch', 'shoot', 'routing', 'defendBase', 'pursue', 'regroupGarrison'] as const;
 export type UtilitySwitch = typeof UTILITY_SWITCHES[number];
 
 /** A response curve. `linear` and `quadratic` use `from` (default 0) and `to` (default 1); `step` is 1 above `from`, else 0; `logistic` uses `midpoint` and `steepness`. */
@@ -91,6 +92,7 @@ export function validateUtility(value: unknown): UtilityBalance {
     if (typeof switches[name] !== 'boolean') fail(`utility.switches.${name}`, 'must be true or false');
     switchOut[name] = switches[name] as boolean;
   }
+  if (switchOut.attackedOnMarch && !switchOut.engageHold) fail('utility.switches.attackedOnMarch', 'needs utility.switches.engageHold to be on');
   if (!Array.isArray(raw.behaviours)) fail('utility.behaviours', 'must be a list');
   const seen = new Set<string>();
   const behaviours = (raw.behaviours as unknown[]).map((item, index): BehaviourSpec => {

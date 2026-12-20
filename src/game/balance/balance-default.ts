@@ -482,6 +482,7 @@ const defaultBalance = {
     },
     "switches": {
       "engageHold": false,
+      "attackedOnMarch": false,
       "shoot": false,
       "routing": false,
       "defendBase": false,
@@ -590,6 +591,13 @@ const defaultBalance = {
     "stance": {
       "move": {
         "march": "forced",
+        "rout": "allowed",
+        "rally": "allowed"
+      },
+      "moveEngaged": {
+        "hold": "allowed",
+        "engage": "allowed",
+        "shoot": "allowed",
         "rout": "allowed",
         "rally": "allowed"
       },

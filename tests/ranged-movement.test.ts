@@ -5,6 +5,7 @@ import { stepRegiments, setSelectionFormation, stepCombat, type Formation } from
 import { isRangedTroopDefinition, type TroopKind } from '../src/game/units';
 import { gatePosition, gateSide } from '../src/game/structures';
 import { MAPS } from '../src/game/maps';
+import { BALANCES } from '../src/game/balance';
 
 function setup() {
   const w = createWorld(); w.units = []; w.gates = []; w.aiEnabled = false;
@@ -108,7 +109,7 @@ test('a hero set to the old ranged style still closes to melee reach: it has no 
   assert.ok(closest < 3, `closed to ${closest.toFixed(1)} m`); assert.ok(enemy.hp < enemy.maxHp);
 });
 
-test('plain move interrupts ranged combat and reaches the clicked ground point', () => {
+test('plain move interrupts ranged combat and reaches the clicked ground point', { skip: BALANCES.default.utility.switches.attackedOnMarch && 'a Move that is attacked fights back with attackedOnMarch on (#217)' }, () => {
   const { w, ranged, enemy } = firingSetup('archer'); ranged.z = 16;
   // A wedge has no frontal cover and no flank penalty, so a hit does its plain damage (zero cohesion would now rout the target, #150).
   w.regiments.find(regiment => regiment.team === enemy.team && regiment.index === enemy.regiment)!.formation = 'wedge';

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { createWorld, spawn, commandRegiment, enableCohesionLedger, ledgerKey, step, type Point, type World } from '../src/game/core';
 import type { Kind } from '../src/game/units';
+import { BALANCES } from '../src/game/balance';
 
 // #174 follow-up: does a troop facing the way it walks (instead of its goal) change how much Cohesion a marching Regiment loses to flank and rear hits?
 // Scripted, no AI player: team 0 marches on a move order (which never fights back), team 1 attacks it. Default Map, default Balance, 20 ticks a second.
@@ -94,7 +95,8 @@ test('marchFaceMinStep huge (the walk test always fails, so the old fallback tow
   assert.equal(emulated.size, cases.length);
 });
 
-test('report: before and after', () => {
+const SWITCH_ON = BALANCES.default.utility.switches.attackedOnMarch; // the old numbers are the switch-off rule (#217)
+test('report: before and after', { skip: SWITCH_ON && 'the frozen numbers are the switch-off rules; see the #217 test' }, () => {
   const rows = cases.map(({ s, m, a }) => ({ s, m, a, now: results.get(key(s, m, a)) ?? runScenario(s, m, a) }));
   if (process.env.CW_MARCH_JSON) writeFileSync(process.env.CW_MARCH_JSON, JSON.stringify(Object.fromEntries(rows.map(r => [key(r.s, r.m, r.a), r.now])), null, 1));
   const line = (o: Outcome | undefined) => o ? `${o.total} (f${o.flank} r${o.rear} c${o.casualty} o${o.other}) lost${o.soldiersLost} rout ${o.routedAt ?? '-'}` : 'n/a';
@@ -110,6 +112,29 @@ test('report: before and after', () => {
     assert.ok(Math.abs(r.now.total - old.total) <= 2, `control ${r.m}/${r.a}: total ${old.total} -> ${r.now.total}`);
     assert.ok(Math.abs(r.now.soldiersLost - old.soldiersLost) <= 1, `control ${r.m}/${r.a}: soldiers lost ${old.soldiersLost} -> ${r.now.soldiersLost}`);
   }
+});
+
+// #217: the same scenarios with the switches `engageHold` and `attackedOnMarch` on (the marcher is attacked on the march and fights back). The scenarios above are
+// not changed and run with every switch off. Two columns: the scenario as it is (the marching team has no auto-tracking, so it stops but strikes nobody), and with its
+// troops fighting what is in reach (`autoTracking`, the default of a real match). Numbers: docs/march-flank-174.md, "Attacked on the march (#217)".
+const attackedOnMarch = (fight: boolean) => (w: World) => {
+  w.balance.utility.switches.engageHold = true;
+  w.balance.utility.switches.attackedOnMarch = true;
+  if (fight) w.players[0].autoTracking = true;
+};
+test('#217: the scenarios with attackedOnMarch on repeat exactly, and the report is printed', () => {
+  const stand = (s: Scenario, m: Kind, a: Kind) => runScenario(s, m, a, attackedOnMarch(false));
+  assert.deepEqual(stand(SCENARIOS[0], 'footman', 'footman'), stand(SCENARIOS[0], 'footman', 'footman'));
+  const line = (o: Outcome) => `${o.total} (f${o.flank} r${o.rear} c${o.casualty}) lost${o.soldiersLost} rout ${o.routedAt ?? '-'} arrived ${o.arrivedAt ?? '-'}`;
+  const out = ['scenario | marcher | attacker | switch off | on, marcher stands, strikes nobody | on, marcher fights back'];
+  const json: Record<string, unknown> = {};
+  for (const { s, m, a } of cases) {
+    const off = results.get(key(s, m, a)) ?? runScenario(s, m, a), stood = stand(s, m, a), fought = runScenario(s, m, a, attackedOnMarch(true));
+    out.push(`${s.id} | ${m} | ${a} | ${line(off)} | ${line(stood)} | ${line(fought)}`);
+    json[key(s, m, a)] = { off, stood, fought };
+  }
+  console.log(out.join('\n'));
+  if (process.env.CW_MARCH_ON_JSON) writeFileSync(process.env.CW_MARCH_ON_JSON, JSON.stringify(json, null, 1));
 });
 
 /** Frozen "before" numbers (old facing), from this file run unchanged on 69d7ddb^ (8723a24, the commit before #174's code change). */
