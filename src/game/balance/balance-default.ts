@@ -476,7 +476,7 @@ const defaultBalance = {
     "stepBackDistance": 8,
     "fallBackDistance": 15,
     "gateHoldDepth": 12,
-    "pursueLimit": 35,
+    "pursueLimit": 25,
     "garrisonQuiet": 10,
     "considerations": {
       "forceRadius": 40,
@@ -487,7 +487,7 @@ const defaultBalance = {
       "closingRadius": 12,
       "defendRadius": 40,
       "gateRadius": 25,
-      "pursueRadius": 45
+      "pursueRadius": 50
     },
     "switches": {
       "engageHold": false,
