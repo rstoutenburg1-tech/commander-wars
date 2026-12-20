@@ -46,6 +46,8 @@ export interface UtilityBalance {
   engageStandoff: number;
   /** Metres `stepback` moves a Regiment back (#187), and the distance behind it the Way back Consideration tests. */
   stepBackDistance: number;
+  /** Metres `fallback` moves a losing Regiment toward home in one go (#188), formation kept; it is cut short at home. */
+  fallBackDistance: number;
   considerations: ConsiderationBalance;
   switches: Record<UtilitySwitch, boolean>;
   /** Scored in this order; an earlier Behaviour wins a tie. */
@@ -116,6 +118,13 @@ export function validateUtility(value: unknown): UtilityBalance {
       }),
     };
   });
+  // Rout breaks only at Cohesion <= `routBelow` (ADR 0014): the Cohesion curve of `rout` is a step at that value, so the two cannot drift apart.
+  const routBelow = number(raw.routBelow, 'utility.routBelow', 0, 100);
+  const routSpec = behaviours.find(b => b.id === 'rout');
+  routSpec?.considerations.forEach((use, i) => {
+    if (use.consideration === 'cohesion' && use.curve.kind === 'step' && Math.abs((use.curve.from ?? 0) - routBelow / 100) > 1e-12)
+      fail(`utility.behaviours[${behaviours.indexOf(routSpec)}].considerations[${i}].curve.from`, `must be utility.routBelow / 100 (${routBelow / 100})`);
+  });
   const stanceRaw = record(raw.stance, 'utility.stance');
   onlyKeys(stanceRaw, STANCE_ORDERS, 'utility.stance');
   const stance = {} as UtilityBalance['stance'];
@@ -150,10 +159,11 @@ export function validateUtility(value: unknown): UtilityBalance {
     inertiaBonus: number(raw.inertiaBonus, 'utility.inertiaBonus'),
     commitSeconds: number(raw.commitSeconds, 'utility.commitSeconds'),
     decisionTicks,
-    routBelow: number(raw.routBelow, 'utility.routBelow', 0, 100),
+    routBelow,
     engageRetarget: positive(raw.engageRetarget, 'utility.engageRetarget'),
     engageStandoff: number(raw.engageStandoff, 'utility.engageStandoff'),
     stepBackDistance: positive(raw.stepBackDistance, 'utility.stepBackDistance'),
+    fallBackDistance: positive(raw.fallBackDistance, 'utility.fallBackDistance'),
     considerations, switches: switchOut, behaviours, stance, doctrineFit,
   };
 }

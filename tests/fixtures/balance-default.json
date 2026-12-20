@@ -290,6 +290,7 @@
     "engageRetarget": 8,
     "engageStandoff": 0,
     "stepBackDistance": 8,
+    "fallBackDistance": 15,
     "considerations": {
       "forceRadius": 40,
       "proximityFactor": 3,
@@ -370,16 +371,74 @@
         ]
       },
       {
-        "weight": 1,
-        "considerations": []
+        "weight": 4,
+        "considerations": [
+          {
+            "curve": {
+              "from": 0.1,
+              "to": 0.3
+            }
+          },
+          {
+            "curve": {
+              "from": 0.1,
+              "to": 0.35
+            }
+          },
+          {
+            "curve": {
+              "floor": 0.5
+            }
+          },
+          {
+            "curve": {
+              "from": 0.8,
+              "to": 1
+            }
+          }
+        ]
       },
       {
-        "weight": 1,
-        "considerations": []
+        "weight": 50,
+        "considerations": [
+          {
+            "curve": {
+              "from": 0
+            }
+          },
+          {
+            "curve": {
+              "floor": 0.5
+            }
+          },
+          {
+            "curve": {
+              "floor": 0.5
+            }
+          },
+          {
+            "curve": {
+              "from": 0.8,
+              "to": 1
+            }
+          },
+          {
+            "curve": {
+              "from": 0.5,
+              "to": 1
+            }
+          }
+        ]
       },
       {
-        "weight": 1,
-        "considerations": []
+        "weight": 100,
+        "considerations": [
+          {
+            "curve": {
+              "from": 0.999
+            }
+          }
+        ]
       },
       {
         "weight": 1,

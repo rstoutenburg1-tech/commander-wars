@@ -135,7 +135,7 @@ test('a Move order marches and fights nothing on the way; an Attack stays on its
   assert.ok(decisionHistory(world, r0).filter(e => e.order === 'attack').every(e => e.chosen === 'march'));
 });
 
-test('the debug read-out gives every scored Behaviour its last score and its Consideration values', { skip: BALANCES.default.utility.switches.shoot && 'it lists the Behaviours of engageHold only; with shoot on, shoot and stepback are scored too (#187)' }, () => {
+test('the debug read-out gives every scored Behaviour its last score and its Consideration values', { skip: (BALANCES.default.utility.switches.shoot || BALANCES.default.utility.switches.routing) && 'it lists the Behaviours of engageHold only; with shoot or routing on, their Behaviours are scored too (#187, #188)' }, () => {
   const { world, r0 } = duel(30);
   assert.equal(lastDecision(world, r0), undefined, 'nothing before the first decision');
   run(world, 4);
@@ -155,7 +155,7 @@ test('the peak strength is kept in the Regiment and strength left reads it', () 
   assert.equal(r0.peak, 10 + (world.units.some(u => u.team === 0 && u.kind === 'hero' && u.regiment === 0 && !u.tactical) ? 0 : 0));
 });
 
-test('a Routing Regiment is left to the old Routing code: the loop never overrides its Retreat', () => {
+test('a Routing Regiment is left to the old Routing code: the loop never overrides its Retreat', { skip: BALANCES.default.utility.switches.routing && 'with routing on the loop decides a Routing Regiment every step (#188); tests/behaviour-routing.test.ts' }, () => {
   const { world, r0 } = duel(60);
   run(world, 6);
   r0.cohesion = 0;

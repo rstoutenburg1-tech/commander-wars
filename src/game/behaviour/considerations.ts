@@ -1,5 +1,5 @@
-import { allied, bodyFits, connectedOnGround, distance, enemies, type Point, type Regiment, type Unit, type World } from '../core';
-import { hitSide, isHome, ledHero, regimentTroops } from '../combat';
+import { allied, bodyFits, connectedOnGround, distance, enemies, projectWalkable, type Point, type Regiment, type Unit, type World } from '../core';
+import { hitSide, isHome, isRouting, ledHero, rallyReading, regimentTroops } from '../combat';
 import { hasUnitFlag, isArmyUnit, isRangedTroopDefinition, statsFor } from '../units';
 
 /**
@@ -15,7 +15,7 @@ import { hasUnitFlag, isArmyUnit, isRangedTroopDefinition, statsFor } from '../u
  * and ammunition is dropped, since no kind has any (ADR 0014, "Considerations").
  */
 
-export const CONSIDERATION_IDS = ['cohesion', 'strengthLeft', 'forceRatio', 'flankRearThreat', 'enemyProximity', 'distanceToBase', 'heroNear', 'underFireWithoutReply', 'replyReady', 'rangedShare', 'enemyClosing', 'wayBack'] as const;
+export const CONSIDERATION_IDS = ['cohesion', 'strengthLeft', 'forceRatio', 'flankRearThreat', 'enemyProximity', 'distanceToBase', 'heroNear', 'underFireWithoutReply', 'replyReady', 'rangedShare', 'enemyClosing', 'wayBack', 'rallyReady'] as const;
 export type ConsiderationId = typeof CONSIDERATION_IDS[number];
 
 const clamp01 = (x: number) => x < 0 ? 0 : x > 1 ? 1 : x;
@@ -227,6 +227,19 @@ export function stepBackPoint(w: World, r: Regiment, view: RegimentView): Point 
 }
 
 /**
+ * The place `utility.fallBackDistance` metres from the Regiment's centre toward home (the Territory's muster point, where a Retreat order goes), or the muster point itself when it
+ * is nearer; walkable ground. Undefined with no troops or when the centre is on it. It is the destination of `fallback`.
+ */
+export function fallBackPoint(w: World, r: Regiment, view: RegimentView): Point | undefined {
+  const centre = view.centre, home = w.map.territories[r.team]?.rally;
+  if (!centre || !home) return undefined;
+  const gap = distance(centre, home);
+  if (gap < 1e-6) return undefined;
+  const step = Math.min(w.balance.utility.fallBackDistance, gap) / gap;
+  return projectWalkable({ x: centre.x + (home.x - centre.x) * step, z: centre.z + (home.z - centre.z) * step }, w.map, w.structures, w.units, view.troops[0]);
+}
+
+/**
  * Way back (`stepback`): 0 shut, 1 clear. One test, no search: a body of the Regiment's widest troop fits at the step-back point (the query `slotGround` uses, `bodyFits`)
  * and that point is on the same ground as the Regiment (`connectedOnGround`, so a wall or river between is shut). 0 with no troops.
  */
@@ -235,6 +248,21 @@ export function wayBack(w: World, r: Regiment, view: RegimentView): number {
   if (!centre || !point) return 0;
   const radius = Math.max(...view.troops.map(u => statsFor(w, u.kind).radius));
   return bodyFits(point, radius, w.map, w.structures, w.units) && connectedOnGround(centre, point, w.map, w.structures, w.units) ? 1 : 0;
+}
+
+/**
+ * Rally ready (`rally`, #188): 1 when a rally rule of ADR 0010 holds now, else a ramp below 1 toward the nearest of them; 0 for a Regiment that is neither Routing nor broken
+ * (Cohesion at or below `utility.routBelow`), so it costs nothing for the rest. For a Routing Regiment it is `rallyReading`, the rules of `routing.ts` as they stand: enough of the
+ * troops home (`routing.homeShare`), the rout older than `routing.maxSeconds`, or the quiet time (`rallySeconds`, `heroRallySeconds` with the hero near) with no enemy within `quietRadius`.
+ * A broken Regiment that has not run is ready at home (the share rule, or its centre home) or with the hero near (Hero near at 1): it does not rout (ADR 0014, "Routing becomes a Behaviour").
+ */
+export function rallyReady(w: World, r: Regiment, view = regimentView(w, r)): number {
+  const routing = isRouting(r);
+  if (!routing && r.cohesion > w.balance.utility.routBelow) return 0;
+  const reading = rallyReading(w, r);
+  if (reading.ready) return 1;
+  if (!routing && (distanceToBase(w, r, view) === 1 || heroNear(w, r, view) === 1)) return 1;
+  return reading.ramp < 0.99 ? reading.ramp : 0.99;
 }
 
 /**
@@ -257,6 +285,7 @@ export function evaluateConsiderations(w: World, r: Regiment, peak: number, view
     rangedShare: () => rangedShare(w, r, view),
     enemyClosing: () => enemyClosing(w, r, view),
     wayBack: () => wayBack(w, r, view),
+    rallyReady: () => rallyReady(w, r, view),
   };
   for (const id of CONSIDERATION_IDS) if (!only || only.has(id)) out[id] = table[id]();
   return out as Record<ConsiderationId, number>;

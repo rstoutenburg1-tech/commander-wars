@@ -127,16 +127,64 @@ export function markRecruits(w: World, r: Regiment, ids: ReadonlySet<number>) {
   for (const u of w.units) if (ids.has(u.id) && u.team === r.team && u.regiment === r.index && isTroopDefinition(u.kind)) { u.waiting = true; u.tactical = true; u.order = 'hold'; u.goal = { x: u.x, z: u.z }; }
 }
 
-function rally(w: World, r: Regiment, atBase: boolean, troops: readonly Unit[]) {
+/** How a rally ends: `base` faces the nearest enemy or Gate, `field` turns about, `stand` (a Regiment that broke but never ran, #188) keeps its facing. */
+export type RallyMode = 'base' | 'field' | 'stand';
+/** The step on which a Regiment rallied through the Behaviour loop (#188): `updateRouting` reads it so the rally step skips Cohesion recovery, as the old rally step did. */
+const rallyStep = new WeakMap<Regiment, number>();
+
+function rally(w: World, r: Regiment, mode: RallyMode, troops: readonly Unit[]) {
   delete r.routing; delete r.routingQuietSince; routedAt.delete(r);
   admitRecruits(w, r);
   changeCohesion(w, r, 'rally', { to: w.balance.routing.ralliedCohesion });
   // In the field it ran toward home on a heading set when it broke: it turns about and re-forms facing back the way it came.
   // At base it faces the nearest enemy or Gate instead.
-  const facing = (atBase ? baseFacing(w, r, troops) : undefined) ?? r.facing + Math.PI;
+  const facing = mode === 'stand' ? r.facing : (mode === 'base' ? baseFacing(w, r, troops) : undefined) ?? r.facing + Math.PI;
   orderRegiment(w, r.team, r.index, 'hold');
   r.facing = Math.atan2(Math.sin(facing), Math.cos(facing));
   updateRegimentGoals(w, r, { reform: true });
+}
+
+const livingTroops = (w: World, r: Regiment) => w.units.filter(u => u.hp > 0 && u.team === r.team && u.regiment === r.index && isTroopDefinition(u.kind) && !u.waiting);
+
+/**
+ * The rally rules of ADR 0010 and its amendments read for Regiment `r` without changing anything (#188, the Rally ready Consideration). `ready` is true when a rule holds
+ * now: enough of the troops home (`routing.homeShare`), the rout older than `routing.maxSeconds`, or the quiet time (`rallySeconds`, or `heroRallySeconds` with the hero near)
+ * with no enemy within `routing.quietRadius`. `ramp` is how near the nearest of the three is, 0 to 1 (1 only when ready); `atBase` is the home share rule.
+ * The quiet clock is read as `updateRouting` would set it this step (it does not write `routingQuietSince`). A Regiment that is not routing is read for home only
+ * (it has no rout clock and no quiet time).
+ */
+export function rallyReading(w: World, r: Regiment): { ready: boolean; ramp: number; atBase: boolean } {
+  const b = w.balance.routing;
+  const field = livingTroops(w, r).filter(u => u.garrison === undefined);
+  if (!field.length) return { ready: false, ramp: 0, atBase: false };
+  const home = field.filter(u => isHome(w, r.team, u)).length;
+  const atBase = home >= b.homeShare * field.length;
+  let ramp = b.homeShare > 0 ? home / (b.homeShare * field.length) : 1;
+  let ready = atBase;
+  if (isRouting(r)) {
+    const broke = routedAt.get(r) ?? w.time, age = w.time - broke;
+    if (age + 1e-9 >= b.maxSeconds) ready = true;
+    if (b.maxSeconds > 0 && age / b.maxSeconds > ramp) ramp = age / b.maxSeconds;
+    if (!enemyNear(w, r, field)) {
+      const quiet = w.time - (r.routingQuietSince ?? w.time), needed = heroNear(w, r, field) ? b.heroRallySeconds : b.rallySeconds;
+      if (quiet + 1e-9 >= needed) ready = true;
+      if (needed > 0 && quiet / needed > ramp) ramp = quiet / needed;
+    }
+  }
+  return { ready, ramp: ready ? 1 : ramp < 0 ? 0 : ramp, atBase };
+}
+
+/** The Behaviour `rout` (#188): the Regiment breaks as ADR 0010 has it. The caller (`decideRegiment`) keeps the standing order and sets the Behaviour. */
+export function startRout(w: World, r: Regiment) {
+  r.routing = true; routedAt.set(r, w.time);
+  changeCohesion(w, r, 'rout', { to: 0 });
+  orderRegiment(w, r.team, r.index, 'retreat');
+}
+
+/** The Behaviour `rally` (#188): the rally of ADR 0010. `stand` is for a Regiment that broke at home or beside its hero and never ran. The caller sets the Behaviour. */
+export function rallyRegiment(w: World, r: Regiment, mode: RallyMode) {
+  rally(w, r, mode, livingTroops(w, r).filter(u => u.garrison === undefined));
+  rallyStep.set(r, w.time);
 }
 
 /**
@@ -153,7 +201,10 @@ export function updateRouting(w: World, r: Regiment): boolean {
     return false;
   }
   const field = living.filter(u => u.garrison === undefined);
+  // With `utility.switches.routing` on the Behaviour loop is the only trigger and decides every rally (#188); this function only keeps the clock and the zero Cohesion of a Routing Regiment.
+  const behaviours = w.balance.utility.switches.routing;
   if (!isRouting(r)) {
+    if (behaviours) return rallyStep.get(r) === w.time;
     if (r.cohesion > 0 || !field.length) return false;
     r.routing = true; routedAt.set(r, w.time);
     changeCohesion(w, r, 'rout', { to: 0 });
@@ -161,13 +212,17 @@ export function updateRouting(w: World, r: Regiment): boolean {
   }
   if (r.cohesion !== 0) changeCohesion(w, r, 'rout', { to: 0 });
   const since = routedAt.get(r) ?? (routedAt.set(r, w.time), w.time);
+  if (behaviours) {
+    if (enemyNear(w, r, field)) delete r.routingQuietSince; else r.routingQuietSince ??= w.time;
+    return true;
+  }
   // Home: enough of the troops stand inside their own base. An enemy near does not delay it.
-  if (atHome(w, r, field)) { rally(w, r, true, field); return true; }
+  if (atHome(w, r, field)) { rally(w, r, 'base', field); return true; }
   // A rout never outlasts `routing.maxSeconds`: it ends where the Regiment stands.
-  if (w.time - since + 1e-9 >= w.balance.routing.maxSeconds) { rally(w, r, false, field); return true; }
+  if (w.time - since + 1e-9 >= w.balance.routing.maxSeconds) { rally(w, r, 'field', field); return true; }
   if (enemyNear(w, r, field)) { delete r.routingQuietSince; return true; }
   r.routingQuietSince ??= w.time;
   const needed = heroNear(w, r, field) ? w.balance.routing.heroRallySeconds : w.balance.routing.rallySeconds;
-  if (w.time - r.routingQuietSince + 1e-9 >= needed) rally(w, r, false, field);
+  if (w.time - r.routingQuietSince + 1e-9 >= needed) rally(w, r, 'field', field);
   return true;
 }

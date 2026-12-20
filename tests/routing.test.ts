@@ -9,6 +9,10 @@ import { WebSocket } from 'ws';
 import { RoomManager, type Room } from '../server/rooms.ts';
 import { PROTOCOL_VERSION, type ServerMessage } from '../src/network/protocol.ts';
 import { engagementWorld } from './fixtures/engagement-scenario';
+import { BALANCES } from '../src/game/balance';
+
+/** With `utility.switches.routing` on (#188, `CW_ROUTING=1 pnpm test:utility`) the `rout` Behaviour is the trigger and a Regiment at its base or beside its hero rallies at once instead of breaking (ADR 0014). */
+const routingOn = BALANCES.default.utility.switches.routing;
 
 // Routing (#150, ADR 0010): a Regiment whose cohesion reaches zero breaks and runs toward its Keep, ignoring orders, until it
 // rallies (a few seconds out of combat, sooner near its hero); routing troops take extra damage from behind.
@@ -116,7 +120,7 @@ test('without its hero near, a routing Regiment rallies after 6 s with no enemy 
   assert.equal(r.movement, 'move');
 });
 
-test('with its hero within 20 m (or in the Regiment) a routing Regiment rallies after 3 s', () => {
+test('with its hero within 20 m (or in the Regiment) a routing Regiment rallies after 3 s', { skip: routingOn && 'with routing on a Regiment that breaks beside its hero rallies at once and never runs (ADR 0014); the 3 s rule for a hero that arrives later is tested in tests/behaviour-routing.test.ts' }, () => {
   for (const offset of [0, 15]) {
     const { w, r, troops } = field(10);
     const centre = anchor(troops);
@@ -129,7 +133,9 @@ test('with its hero within 20 m (or in the Regiment) a routing Regiment rallies 
     assert.equal(r.routing, undefined, `hero ${offset} m away: still routing 3 s after breaking`);
     assert.ok(Math.abs(w.time - broke - w.balance.routing.heroRallySeconds) < 0.06);
   }
-  // A hero further than 20 m does not hurry it.
+});
+
+test('a hero further than 20 m does not hurry a routing Regiment', () => {
   const { w, r, troops } = field(10);
   const centre = anchor(troops), hero = spawn(w, 0, 'hero', { x: centre.x + 40, z: centre.z - 30 });
   hero.speed = 0;
@@ -270,6 +276,8 @@ test('the server answers an order or a card command for a routing Regiment with 
   try {
     const w = room.world!, r = regiment(w, 0, 0), troops = w.units.filter(u => u.team === 0 && u.kind === 'footman');
     w.balance.routing.homeShare = 2; // these troops start at home: this test is about refusing orders, so keep them Routing (#178)
+    // With `routing` on a Regiment at home does not break (ADR 0014), so they are put on open ground first.
+    for (const u of troops) { u.x = -40 + (u.id % 5) * 2; u.z = 0; u.goal = { x: u.x, z: u.z }; }
     r.cohesion = 0; wall += 50; manager['tickRoom'](room);
     assert.equal(r.routing, true);
     const refused = () => { const error = host.received.at(-1) as Extract<ServerMessage, { type: 'error' }> & { reason?: string }; assert.equal(error.type, 'error'); assert.equal(error.code, 'action-refused'); assert.equal(error.reason, 'routing'); };
@@ -353,7 +361,7 @@ test('routing soldiers pressed against their own base wall run round it, through
   for (const u of troops) assert.ok(distance(u, home) < 15, `a ${u.kind} stood ${distance(u, home).toFixed(0)} m from home after 60 s of routing, at ${u.x.toFixed(1)}, ${u.z.toFixed(1)}`);
 });
 
-test('a Regiment that routs lets its joined hero go: the hero stands and fights, and never joins a routing Regiment', () => {
+test('a Regiment that routs lets its joined hero go: the hero stands and fights, and never joins a routing Regiment', { skip: routingOn && 'with routing on a Regiment with its hero joined is beside its hero and rallies at once instead of breaking (ADR 0014); tests/behaviour-routing.test.ts covers it' }, () => {
   const { w, r, troops } = field(10);
   const centre = anchor(troops), hero = spawn(w, 0, 'hero', { x: centre.x, z: centre.z - 6 });
   assert.equal(applyAction(w, 0, { type: 'order', ids: [...troops.map(u => u.id), hero.id], regiments: [0], order: 'move', point: { x: -40, z: 30 } }), true);
