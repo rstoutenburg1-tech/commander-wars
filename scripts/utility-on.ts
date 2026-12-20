@@ -10,3 +10,7 @@ if (process.env.CW_ATTACKED_ON_MARCH) (defaultBalance.utility.switches as { atta
 // `CW_SHOOT=1` also turns `shoot` on (#187: shoot and stepback): `CW_ATTACKED_ON_MARCH=1 CW_SHOOT=1 pnpm test:utility` runs the suite with every built switch on;
 // `CW_SHOOT=1 pnpm test:utility` alone has `shoot` on beside `engageHold`.
 if (process.env.CW_SHOOT) (defaultBalance.utility.switches as { shoot: boolean }).shoot = true;
+
+// `CW_ROUTING=1` also turns `routing` on (#188: fallback, rout, rally): `CW_ATTACKED_ON_MARCH=1 CW_SHOOT=1 CW_ROUTING=1 pnpm test:utility` runs the suite with all four built switches on;
+// `CW_ROUTING=1 pnpm test:utility` alone has `routing` on beside `engageHold`.
+if (process.env.CW_ROUTING) (defaultBalance.utility.switches as { routing: boolean }).routing = true;

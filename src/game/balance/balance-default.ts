@@ -474,6 +474,7 @@ const defaultBalance = {
     "engageRetarget": 8,
     "engageStandoff": 0,
     "stepBackDistance": 8,
+    "fallBackDistance": 15,
     "considerations": {
       "forceRadius": 40,
       "proximityFactor": 3,
@@ -601,18 +602,103 @@ const defaultBalance = {
       },
       {
         "id": "fallback",
-        "weight": 1,
-        "considerations": []
+        "weight": 4,
+        "considerations": [
+          {
+            "consideration": "cohesion",
+            "curve": {
+              "kind": "linear",
+              "from": 0.1,
+              "to": 0.3,
+              "invert": true
+            }
+          },
+          {
+            "consideration": "forceRatio",
+            "curve": {
+              "kind": "linear",
+              "from": 0.1,
+              "to": 0.35,
+              "invert": true
+            }
+          },
+          {
+            "consideration": "flankRearThreat",
+            "curve": {
+              "kind": "linear",
+              "floor": 0.5
+            }
+          },
+          {
+            "consideration": "distanceToBase",
+            "curve": {
+              "kind": "linear",
+              "from": 0.8,
+              "to": 1,
+              "invert": true
+            }
+          }
+        ]
       },
       {
         "id": "rout",
-        "weight": 1,
-        "considerations": []
+        "weight": 50,
+        "considerations": [
+          {
+            "consideration": "cohesion",
+            "curve": {
+              "kind": "step",
+              "from": 0,
+              "invert": true
+            }
+          },
+          {
+            "consideration": "forceRatio",
+            "curve": {
+              "kind": "linear",
+              "invert": true,
+              "floor": 0.5
+            }
+          },
+          {
+            "consideration": "flankRearThreat",
+            "curve": {
+              "kind": "linear",
+              "floor": 0.5
+            }
+          },
+          {
+            "consideration": "distanceToBase",
+            "curve": {
+              "kind": "linear",
+              "from": 0.8,
+              "to": 1,
+              "invert": true
+            }
+          },
+          {
+            "consideration": "heroNear",
+            "curve": {
+              "kind": "linear",
+              "from": 0.5,
+              "to": 1,
+              "invert": true
+            }
+          }
+        ]
       },
       {
         "id": "rally",
-        "weight": 1,
-        "considerations": []
+        "weight": 100,
+        "considerations": [
+          {
+            "consideration": "rallyReady",
+            "curve": {
+              "kind": "step",
+              "from": 0.999
+            }
+          }
+        ]
       },
       {
         "id": "defend",
@@ -686,7 +772,6 @@ const defaultBalance = {
       },
       "retreat": {
         "fallback": "forced",
-        "rout": "allowed",
         "rally": "allowed"
       }
     },

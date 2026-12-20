@@ -46,12 +46,12 @@ test('report 2: Routing troops at their own Keep strike back at an enemy in reac
   const keep = w.units.find(u => u.team === 0 && u.kind === 'base')!, toward = w.map.territories[0].rally, gap = distance(keep, toward);
   // On the ground beside the Keep, well inside the home radius (the muster point itself lies 68 m out, in front of the wall's gap).
   const keepRally = { x: keep.x + (toward.x - keep.x) / gap * 12, z: keep.z + (toward.z - keep.z) / gap * 12 };
+  w.balance.routing.homeShare = 2; // the troops stand at home: without this they would rally at once; this test is about a Regiment that is still Routing
+  rout(w, r); // in the open first: with `routing` on, a Regiment that is already at home does not break (ADR 0014), so it is moved home once it runs
   troops.forEach((unit, i) => { unit.x = keepRally.x + (i % 3) * 1.5; unit.z = keepRally.z + Math.floor(i / 3) * 1.5; unit.goal = { x: unit.x, z: unit.z }; });
   // The Keep's own fire is taken out of it so only the troops can hurt the enemy.
   for (const base of w.units.filter(u => u.team === 0 && u.kind === 'base')) Object.assign(base, { damage: 0, attackTimer: OUT });
   const enemy = dummyEnemy(w, keepRally.x + 3, keepRally.z);
-  w.balance.routing.homeShare = 2; // the troops stand at home: without this they would rally at once; this test is about a Regiment that is still Routing
-  rout(w, r);
   assert.equal(r.routing, true);
   run(w, 8);
   assert.ok(enemy.hp < OUT, 'no Routing troop struck the enemy standing 3 m from them at their own Keep');
@@ -209,10 +209,10 @@ test('#180: a waiting recruit standing home does not rally a Regiment whose surv
 test('#179 follow-up: Routing troops standing at the Territory muster point strike any enemy in reach', () => {
   const { w, r, troops } = field(6, { x: 0, z: 0 });
   const muster = w.map.territories[0].rally;
+  w.balance.routing.homeShare = 2; // stay Routing
+  rout(w, r); // in the open first (with `routing` on a Regiment at home does not break), then moved to the muster point
   troops.forEach((unit, i) => { unit.x = muster.x + (i % 3) * 1.5; unit.z = muster.z + Math.floor(i / 3) * 1.5; unit.goal = { x: unit.x, z: unit.z }; });
   const enemy = dummyEnemy(w, muster.x + 3, muster.z);
-  w.balance.routing.homeShare = 2; // stay Routing
-  rout(w, r);
   run(w, 8);
   assert.ok(enemy.hp < OUT, 'no Routing troop at the muster point struck the enemy');
   // Beyond the muster radius they do not (no one is striking them, they keep running).

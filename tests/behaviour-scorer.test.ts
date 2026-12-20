@@ -135,7 +135,7 @@ test('the default Balance utility block validates and the default Stance matches
   assert.equal(u.stance.attack.fallback, undefined, 'an Attack is never given up');
   assert.equal(u.stance.follow.defend, 'allowed');
   assert.equal(u.stance.hold.defend, undefined, 'a Hold stays held at home');
-  for (const row of Object.values(u.stance)) assert.deepEqual([row.rout, row.rally], ['allowed', 'allowed']);
+  for (const [order, row] of Object.entries(u.stance)) assert.deepEqual([row.rout, row.rally], [order === 'retreat' ? undefined : 'allowed', 'allowed'], `${order}: a Regiment already retreating does not rout (owner, 2026-12-19, #188)`);
   assert.equal(u.doctrineFit.defensive.charge, 0);
   assert.equal(u.doctrineFit.defensive.pursue, 0);
 });

@@ -6,6 +6,8 @@ import { commandRegiment, createWorld, distance, spawn, step, type Point, type R
 import { statsFor } from '../src/game/units';
 import { BALANCES, validateUtility } from '../src/game/balance';
 
+const routingOn = BALANCES.default.utility.switches.routing;
+
 // #217 (ADR 0014, amendment 1): behind `utility.switches.attackedOnMarch` a Regiment under a Move that is attacked (Engaged, ADR 0007) stops and fights back,
 // can be routed while it fights, and takes up its Move again when the fight is over. These tests turn the switches on themselves; with them off a Move fights nothing.
 
@@ -101,7 +103,7 @@ test('the Move row while Engaged is data: with no Behaviour allowed in it, the R
   assert.equal(r.movement, 'move');
 });
 
-test('while it fights it loses Cohesion and routs as any Regiment does, by the old Routing code', () => {
+test('while it fights it loses Cohesion and routs as any Regiment does, by the old Routing code', { skip: routingOn && 'with routing on the loop decides a Routing Regiment (#188); tests/behaviour-routing.test.ts has the rout of a Move under the moveEngaged row' }, () => {
   const { w, r, marchers } = marchWorld({ marchers: 8, attackers: 12, attackerAt: { x: -45, z: 6 } });
   let fought = false, lowest = 100, routedAt: number | undefined, movementWhenRouted: string | undefined, decisionsWhenRouted = 0;
   for (let t = 0; t < 60 / DT && routedAt === undefined; t++) {
