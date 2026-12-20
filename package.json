@@ -22,6 +22,7 @@
     "obstacles:check": "tsx scripts/check-obstacles.ts",
     "cohesion:report": "tsx scripts/cohesion-report.ts",
     "ai:harness": "tsx scripts/ai-harness.ts",
+    "fights:harness": "tsx scripts/fight-harness.ts",
     "protocol:transcripts": "tsx scripts/protocol-transcripts.ts",
     "test": "tsx --test --test-concurrency=1 tests/*.test.ts",
     "test:soak": "node scripts/test-soak.mjs",
