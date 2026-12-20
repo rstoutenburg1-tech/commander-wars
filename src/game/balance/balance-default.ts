@@ -471,6 +471,8 @@ const defaultBalance = {
     "commitSeconds": 1.5,
     "decisionTicks": 5,
     "routBelow": 0,
+    "engageRetarget": 8,
+    "engageStandoff": 0,
     "considerations": {
       "forceRadius": 40,
       "proximityFactor": 3,
@@ -495,12 +497,44 @@ const defaultBalance = {
       {
         "id": "march",
         "weight": 1,
-        "considerations": []
+        "considerations": [
+          {
+            "consideration": "enemyProximity",
+            "curve": {
+              "kind": "linear",
+              "invert": true,
+              "floor": 0.15
+            }
+          }
+        ]
       },
       {
         "id": "engage",
         "weight": 1,
-        "considerations": []
+        "considerations": [
+          {
+            "consideration": "enemyProximity",
+            "curve": {
+              "kind": "linear"
+            }
+          },
+          {
+            "consideration": "forceRatio",
+            "curve": {
+              "kind": "linear",
+              "from": 0.15,
+              "to": 0.5
+            }
+          },
+          {
+            "consideration": "cohesion",
+            "curve": {
+              "kind": "linear",
+              "from": 0.2,
+              "to": 0.6
+            }
+          }
+        ]
       },
       {
         "id": "charge",
@@ -608,6 +642,7 @@ const defaultBalance = {
         "pursue": 1.5
       },
       "defensive": {
+        "engage": 0.1,
         "hold": 1.5,
         "shoot": 1.5,
         "stepback": 1.5,

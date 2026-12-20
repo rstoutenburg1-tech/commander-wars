@@ -4,7 +4,7 @@ import { ITEMS, buyConsumable, buyItem, equipItem, sellItem, startCraft, trainHe
 import { SUPPORT, type Support, startKeepUpgrade, startStructureUpgrade, unlocked, useSupport } from '../economy';
 import { hasUnitFlag, isArmyUnit, isTroopDefinition, type TroopKind } from '../units';
 import type { Engagement, Order, Point, World } from './types';
-import { command, commandRegiment, rejoinRegiment } from './commands';
+import { command, commandRegiment, recordStandingOrder, rejoinRegiment } from './commands';
 import { heroJoinIndex } from './selection';
 import { buildTower, garrisonUnit, leaveTower, repairGate, setGateMode, hasTerritoryPanel } from '../structures';
 import { enemies } from './match';
@@ -135,7 +135,7 @@ function dispatchAction(w: World, seat: number, input: unknown, ai: boolean): bo
       const r = w.regiments.find(r => r.team === seat && r.index === a.index)!;
       const following = troops.every(u => u.order === 'follow') && (!occupied || r.movement === 'follow');
       for (const u of troops) { u.regiment = a.index; u.tactical = !following; if (!following && u.order === 'follow') u.order = 'move'; }
-      if (!occupied) { r.anchor = { x: troops.reduce((s, u) => s + u.x, 0) / troops.length, z: troops.reduce((s, u) => s + u.z, 0) / troops.length }; r.goal = { ...r.anchor }; r.movement = following ? 'follow' : 'hold'; r.target = undefined; }
+      if (!occupied) { r.anchor = { x: troops.reduce((s, u) => s + u.x, 0) / troops.length, z: troops.reduce((s, u) => s + u.z, 0) / troops.length }; r.goal = { ...r.anchor }; r.movement = following ? 'follow' : 'hold'; r.target = undefined; recordStandingOrder(w, r); }
       return true;
     }
     case 'escort': {

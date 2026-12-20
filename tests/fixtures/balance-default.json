@@ -287,6 +287,8 @@
     "commitSeconds": 1.5,
     "decisionTicks": 5,
     "routBelow": 0,
+    "engageRetarget": 8,
+    "engageStandoff": 0,
     "considerations": {
       "forceRadius": 40,
       "proximityFactor": 3,
@@ -301,11 +303,31 @@
       },
       {
         "weight": 1,
-        "considerations": []
+        "considerations": [
+          {
+            "curve": {
+              "floor": 0.15
+            }
+          }
+        ]
       },
       {
         "weight": 1,
-        "considerations": []
+        "considerations": [
+          {},
+          {
+            "curve": {
+              "from": 0.15,
+              "to": 0.5
+            }
+          },
+          {
+            "curve": {
+              "from": 0.2,
+              "to": 0.6
+            }
+          }
+        ]
       },
       {
         "weight": 1,
@@ -355,6 +377,7 @@
         "pursue": 1.5
       },
       "defensive": {
+        "engage": 0.1,
         "hold": 1.5,
         "shoot": 1.5,
         "stepback": 1.5,

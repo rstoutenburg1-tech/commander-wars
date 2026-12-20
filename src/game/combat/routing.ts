@@ -1,5 +1,6 @@
 import { changeCohesion, distance, enemies, orderRegiment, type Point, type Regiment, type Unit, type World } from '../core';
 import { hasUnitFlag, isTroopDefinition, statsFor } from '../units';
+import { anyUtilitySwitch } from '../balance';
 import { updateRegimentGoals } from './regiment-movement';
 
 /**
@@ -36,6 +37,8 @@ export function formationBlow(w: World, r: Regiment, victim: Unit, attacker: Poi
   if (victim.waiting) return 1; // a waiting recruit is not Routing and has no formation to lose Cohesion in (#180)
   if (isRouting(r)) return hitSide(w, victim, attacker, victim.facing) === 'rear' ? w.balance.routing.rearDamageMultiplier : 1;
   const side = hitSide(w, victim, attacker, r.facing);
+  // A blow to the rear makes the Regiment decide again on its next step, with no commit time (ADR 0014, Stability); state only while a Behaviour switch is on.
+  if (side === 'rear' && anyUtilitySwitch(w.balance.utility)) r.redecide = true;
   // Fire from afar (arrows, muskets, tower, Keep and catapult shots, #181): it costs Cohesion only from within `cohesion.hitRange` of the struck troop, and at most once per `cohesion.hitInterval`.
   const c = w.balance.cohesion;
   if (side !== 'front' && ranged) {

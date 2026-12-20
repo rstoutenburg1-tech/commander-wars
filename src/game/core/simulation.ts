@@ -6,11 +6,13 @@ import { progressHero } from '../units';
 import { stepObjectives } from './objectives';
 import { stepGates } from '../structures';
 import { syncObstacles } from './world';
+import { anyUtilitySwitch } from '../balance';
 import { beginNavigationTick, endNavigationTick, refreshNavigationTick } from './navigation';
 export function step(w: World, dt: number) {
   if (w.paused || w.winner !== null) return;
   const effectsAtStart = new Set(w.effects);
   w.time += dt;
+  if (anyUtilitySwitch(w.balance.utility)) w.step = (w.step ?? 0) + 1;
   stepEconomy(w, dt);
   stepGates(w, dt);
   syncObstacles(w);

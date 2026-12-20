@@ -1,3 +1,4 @@
+import { anyUtilitySwitch } from '../balance';
 import { TEAMS, bodyFits, changeCohesion, noteFrom, clearRoute, compactSignature, copyPoint, distance, navigationSignature, moveUnit, notify, route, settleUnit, slotGround, spawn, walkable, allied, enemies, localPlayer, updateVictory, type Point, type Regiment, type World, type Unit } from '../core';
 import type { Priority } from './target-priorities';
 import { isTroopDefinition, refreshStats, hasUnitFlag, isRangedTroopDefinition, isSiegeEngine, isStructureUnit, statsFor, unitDefinition } from '../units';
@@ -86,6 +87,8 @@ export function kill(w: World, victim: Unit, attacker: Unit) {
     owner.level = Math.max(1, owner.level - w.balance.rules.hero.deathLevels); refreshStats(w, victim.team);
     owner.xp = 0;
     dispatchSkillHooks('onHeroDeath', (_id, hook) => hook(w, owner));
+    // The hero's death makes the Team's Regiments decide again on their next step, with no commit time (ADR 0014, Stability).
+    if (anyUtilitySwitch(w.balance.utility)) for (const r of w.regiments) if (r.team === victim.team) r.redecide = true;
     for (const r of w.regiments.filter(r => r.team === victim.team && distance(r.anchor, victim) <= w.balance.cohesion.heroDeathRadius)) changeCohesion(w, r, 'heroDeath', { by: -w.balance.cohesion.heroDeathLoss }, () => noteFrom(r, victim));
     notify(w, `${TEAMS[victim.team].name} commander fell. Respawning in ${owner.respawn}s.`);
   }
