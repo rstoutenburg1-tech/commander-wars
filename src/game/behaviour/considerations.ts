@@ -17,7 +17,7 @@ import { hasUnitFlag, isArmyUnit, isRangedTroopDefinition, isStructureUnit, isTr
  * and ammunition is dropped, since no kind has any (ADR 0014, "Considerations").
  */
 
-export const CONSIDERATION_IDS = ['cohesion', 'strengthLeft', 'forceRatio', 'flankRearThreat', 'enemyProximity', 'distanceToBase', 'heroNear', 'underFireWithoutReply', 'replyReady', 'rangedShare', 'enemyClosing', 'wayBack', 'rallyReady', 'baseThreat', 'beatenEnemyNear', 'pursuitSpent', 'heroFar', 'towerOpen', 'strikeNear'] as const;
+export const CONSIDERATION_IDS = ['cohesion', 'strengthLeft', 'forceRatio', 'flankRearThreat', 'enemyProximity', 'distanceToBase', 'heroNear', 'underFireWithoutReply', 'replyReady', 'rangedShare', 'enemyClosing', 'wayBack', 'rallyReady', 'baseThreat', 'beatenEnemyNear', 'pursuitSpent', 'heroFar', 'towerOpen', 'strikeNear', 'orderDone'] as const;
 export type ConsiderationId = typeof CONSIDERATION_IDS[number];
 
 const clamp01 = (x: number) => x < 0 ? 0 : x > 1 ? 1 : x;
@@ -403,6 +403,16 @@ export function strikeNear(w: World, r: Regiment, view = regimentView(w, r)): nu
   return busy / view.troops.length;
 }
 
+/**
+ * Order done (`regroup`, #190): 1 when the Regiment's standing order has been carried out, else 0. The formation has arrived at the standing goal (`formations.movingDestinationThreshold`, the arrival
+ * test `stepback` and `fallback` use) and the order has no attack target. 0 for a Regiment that has no standing order yet or no troops.
+ */
+export function orderDone(w: World, r: Regiment, view = regimentView(w, r)): number {
+  const order = r.order;
+  if (!order || !view.troops.length || order.target !== undefined) return 0;
+  return distance(r.anchor, order.goal) <= w.balance.tuning.formations.movingDestinationThreshold ? 1 : 0;
+}
+
 /** The Team's hero when it is alive and on the ground (`regroup` goes to it). */
 export function teamHero(w: World, r: Regiment): Unit | undefined {
   return w.units.find(u => u.team === r.team && u.hp > 0 && u.garrison === undefined && hasUnitFlag(u.kind, 'hero'));
@@ -466,6 +476,7 @@ export function evaluateConsiderations(w: World, r: Regiment, peak: number, view
     heroFar: () => heroFar(w, r, view),
     towerOpen: () => towerOpen(w, r, view),
     strikeNear: () => strikeNear(w, r, view),
+    orderDone: () => orderDone(w, r, view),
   };
   for (const id of CONSIDERATION_IDS) if (!only || only.has(id)) out[id] = table[id]();
   return out as Record<ConsiderationId, number>;

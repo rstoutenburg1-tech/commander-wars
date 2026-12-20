@@ -37,7 +37,7 @@ import { baseIntruders, beatenEnemyNear, garrisonTroops, isBeaten, regroupPoint,
  *  - `pursue`: effective `advance` at the nearest Routing enemy troop, held within `utility.pursueLimit` of where the pursuit began (`Regiment.pursuit`); at the limit it scores 0 and `march` takes the Regiment back to its
  *    order. The pursuit is not begun again (`spent`) until no beaten enemy is near. A change to or from `pursue` is not held while Engaged: a Regiment that has just broken its enemy is Engaged by definition.
  * Switch `regroupGarrison` (#190) adds `regroup` and `garrison`, and scores `hold` and `march` too so that the group stands alone. Both are allowed under an Advance only.
- *  - `regroup`: with the Team's hero far (Hero far) and nothing urgent (no enemy near, no threat to the base, nothing in reach to strike: Strike near), effective `move` to the point half `routing.heroRadius` short of the hero; it does not Join the hero (ADR 0008).
+ *  - `regroup`: with the Team's hero far (Hero far) and nothing urgent (no enemy near, no threat to the base, nothing in reach to strike: Strike near), only once the standing order is done (Order done). The standing goal becomes the point half `routing.heroRadius` short of the hero and the Regiment marches there and stays; it does not Join the hero (ADR 0008).
  *    Changes to or from it are not held while Engaged, since a Move's troops fight nothing.
  *  - `garrison`: troops of the kinds flagged `aiGarrison` within `tuning.gates.garrisonDistance` of an open gate tower go up with `garrisonUnit` (up to `gates.capacity`) when the base is threatened. The Regiment keeps the
  *    Behaviour it had (going up is done once, not a way of standing); the troops put up are in `Regiment.garrisoned` and come down with `leaveTower`, and rejoin the formation, `utility.garrisonQuiet` seconds after
@@ -237,9 +237,10 @@ function decideRegimentNow(w: World, r: Regiment, slot: number) {
       }
       r.garrisonThreatAt = w.time;
     } else if (chosen === 'regroup') {
+      // The order is done, so the Regiment goes to the hero once and stays (amendment 2): the standing goal becomes the place by the hero, and the march there is the order's own.
+      // Nothing pulls it back to the old goal, and `orderDone` keeps `regroup` from scoring on the way. A new order from the player or the AI replaces it as usual.
       const point = regroupPoint(w, r, view);
-      if (point && (changed || r.movement !== 'move' || distance(point, r.goal) > utility.engageRetarget))
-        setEffectiveOrder(w, r, { movement: 'move', goal: point, target: undefined, facing: r.facing, width: standing.width, facingOrdered: true });
+      if (point && changed) { standing.goal = point; standing.facingOrdered = false; setEffectiveOrder(w, r, standing); }
     } else if (chosen === 'pursue') {
       r.pursuit ??= { from: { ...view.centre! }, spent: false };
       const aim = pursuitAim(w, r, view);

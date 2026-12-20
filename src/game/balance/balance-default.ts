@@ -796,6 +796,13 @@ const defaultBalance = {
               "to": 0.2,
               "invert": true
             }
+          },
+          {
+            "consideration": "orderDone",
+            "curve": {
+              "kind": "step",
+              "from": 0
+            }
           }
         ]
       },
