@@ -475,13 +475,16 @@ const defaultBalance = {
     "engageStandoff": 0,
     "stepBackDistance": 8,
     "fallBackDistance": 15,
+    "gateHoldDepth": 12,
     "considerations": {
       "forceRadius": 40,
       "proximityFactor": 3,
       "homeFalloff": 60,
       "heroFalloff": 60,
       "flankThreatWeight": 0.5,
-      "closingRadius": 12
+      "closingRadius": 12,
+      "defendRadius": 40,
+      "gateRadius": 25
     },
     "switches": {
       "engageHold": false,
@@ -702,8 +705,24 @@ const defaultBalance = {
       },
       {
         "id": "defend",
-        "weight": 1,
-        "considerations": []
+        "weight": 3,
+        "considerations": [
+          {
+            "consideration": "baseThreat",
+            "curve": {
+              "kind": "linear",
+              "to": 0.25
+            }
+          },
+          {
+            "consideration": "distanceToBase",
+            "curve": {
+              "kind": "linear",
+              "from": 0.2,
+              "to": 0.6
+            }
+          }
+        ]
       },
       {
         "id": "pursue",

@@ -1,5 +1,7 @@
 import { allied, bodyFits, connectedOnGround, distance, enemies, projectWalkable, type Point, type Regiment, type Unit, type World } from '../core';
 import { hitSide, isHome, isRouting, ledHero, rallyReading, regimentTroops } from '../combat';
+import { gatePosition } from '../structures';
+import { mapGate } from '../maps';
 import { hasUnitFlag, isArmyUnit, isRangedTroopDefinition, statsFor } from '../units';
 
 /**
@@ -15,7 +17,7 @@ import { hasUnitFlag, isArmyUnit, isRangedTroopDefinition, statsFor } from '../u
  * and ammunition is dropped, since no kind has any (ADR 0014, "Considerations").
  */
 
-export const CONSIDERATION_IDS = ['cohesion', 'strengthLeft', 'forceRatio', 'flankRearThreat', 'enemyProximity', 'distanceToBase', 'heroNear', 'underFireWithoutReply', 'replyReady', 'rangedShare', 'enemyClosing', 'wayBack', 'rallyReady'] as const;
+export const CONSIDERATION_IDS = ['cohesion', 'strengthLeft', 'forceRatio', 'flankRearThreat', 'enemyProximity', 'distanceToBase', 'heroNear', 'underFireWithoutReply', 'replyReady', 'rangedShare', 'enemyClosing', 'wayBack', 'rallyReady', 'baseThreat'] as const;
 export type ConsiderationId = typeof CONSIDERATION_IDS[number];
 
 const clamp01 = (x: number) => x < 0 ? 0 : x > 1 ? 1 : x;
@@ -265,6 +267,60 @@ export function rallyReady(w: World, r: Regiment, view = regimentView(w, r)): nu
   return reading.ramp < 0.99 ? reading.ramp : 0.99;
 }
 
+/** The Keep of the Regiment's Team, or its Territory's base centre when it has fallen: the point `defendRadius` is measured from. */
+function keepPoint(w: World, team: number): Point | undefined { return w.units.find(u => u.team === team && u.kind === 'base' && u.hp > 0) ?? w.map.territories[team]?.base; }
+
+/** Enemy troops and heroes inside the walls of the Regiment's base (`isHome`, or within `defendRadius` of its Keep). */
+const insideWalls = (w: World, team: number, keep: Point | undefined, e: Unit) => isHome(w, team, e) || !!keep && distance(e, keep) <= w.balance.utility.considerations.defendRadius;
+
+/** The Gate's place for a Team (undefined on a Map with none for it). */
+function gateOf(w: World, team: number): Point | undefined { return w.map.gates.some(g => g.territory === team) ? gatePosition(team, w.map) : undefined; }
+
+/** The enemy troops and heroes that threaten the Regiment's base: `inside` the walls, and `atGate` (within `gateRadius` of the Gate, not inside). */
+export function baseIntruders(w: World, r: Regiment, view: RegimentView): { inside: Unit[]; atGate: Unit[] } {
+  const keep = keepPoint(w, r.team), gate = gateOf(w, r.team), radius = w.balance.utility.considerations.gateRadius;
+  const inside: Unit[] = [], atGate: Unit[] = [];
+  for (const e of view.enemies) {
+    if (insideWalls(w, r.team, keep, e)) inside.push(e);
+    else if (gate && distance(e, gate) <= radius) atGate.push(e);
+  }
+  return { inside, atGate };
+}
+
+/**
+ * Base threat (`defend`, #189): the enemy power inside the walls of the Regiment's base or at its Gate, over the Regiment's own power (hit points times damage), 0 to 1.
+ * 0 with no such enemy (or no troops), 0.5 when it is half the Regiment's power, 1 when it is as large as the Regiment's or larger. It does not ask where the Regiment is: that is Distance to base.
+ */
+export function baseThreat(w: World, r: Regiment, view = regimentView(w, r)): number {
+  if (!view.troops.length) return 0;
+  const { inside, atGate } = baseIntruders(w, r, view);
+  let foe = 0;
+  for (const e of inside) foe += power(e);
+  for (const e of atGate) foe += power(e);
+  if (foe <= 0) return 0;
+  let own = 0;
+  for (const u of view.troops) own += power(u);
+  return own <= 0 ? 1 : clamp01(foe / own);
+}
+
+/**
+ * What `defend` does now: an enemy inside the walls is engaged (the one nearest the Regiment's troops); with none inside and an enemy at the Gate the Regiment holds the Gate, at the place
+ * `utility.gateHoldDepth` metres inside it (on its base side), facing out along the lane. Undefined with neither, or with no Gate.
+ */
+export type DefendAim = { kind: 'intruder'; enemy: Unit } | { kind: 'gate'; point: Point; facing: number };
+export function defendAim(w: World, r: Regiment, view: RegimentView): DefendAim | undefined {
+  const { inside, atGate } = baseIntruders(w, r, view);
+  if (inside.length) {
+    const found = nearestEnemy({ ...view, enemies: inside });
+    if (found) return { kind: 'intruder', enemy: found.enemy };
+  }
+  const gate = gateOf(w, r.team);
+  if (!atGate.length || !gate) return undefined;
+  const inward = mapGate(w.map, r.team).facingDegrees * Math.PI / 180, depth = w.balance.utility.gateHoldDepth;
+  const point = projectWalkable({ x: gate.x + Math.sin(inward) * depth, z: gate.z + Math.cos(inward) * depth }, w.map, w.structures, w.units, view.troops[0]);
+  return { kind: 'gate', point, facing: inward + Math.PI };
+}
+
 /**
  * Every Consideration of this file for one Regiment, by name, for `Situation.considerations`. `peak` is as in `strengthLeft`. The decision loop
  * passes the `view` it already built and `only`, the names its Behaviours use, so a decision computes each one it needs once and no more; with
@@ -286,6 +342,7 @@ export function evaluateConsiderations(w: World, r: Regiment, peak: number, view
     enemyClosing: () => enemyClosing(w, r, view),
     wayBack: () => wayBack(w, r, view),
     rallyReady: () => rallyReady(w, r, view),
+    baseThreat: () => baseThreat(w, r, view),
   };
   for (const id of CONSIDERATION_IDS) if (!only || only.has(id)) out[id] = table[id]();
   return out as Record<ConsiderationId, number>;
