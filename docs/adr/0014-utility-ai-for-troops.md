@@ -86,7 +86,7 @@ Each is evaluated once per decision for one Regiment. Its troops are those of `r
 
 ## Stance
 
-An order maps to a row of the Balance table `utility.stance`. F is forced (the only Behaviour scored), A allowed, a dash forbidden. A Move that has been carried out is an Advance in place, as `combat.ts` already has it for a troop that arrives. Rout and Rally are allowed under every order but a Retreat (amendment 1 below), since a Routing Regiment ignores orders (ADR 0010).
+An order maps to a row of the Balance table `utility.stance`. F is forced (the only Behaviour scored), A allowed, a dash forbidden. A Move that has been carried out stays a Move: the Regiment stands where it arrived and starts no fight (amendment 2 below). Rout and Rally are allowed under every order but a Retreat (amendment 1 below), since a Routing Regiment ignores orders (ADR 0010).
 
 | Order | hold | march | engage | charge | shoot | stepback | fallback | defend | pursue | regroup | garrison |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -114,6 +114,11 @@ The owner decided: when a Regiment is marching and gets attacked, it stops march
 - This changes what the rules do today, so it is built behind its own switch and ticket (#217), after #186 and before #188.
 - When the fight is over (the Regiment is no longer Engaged) it takes up its Move again (owner, 2026-12-19).
 - **A Regiment that is already retreating does not rout** (owner, 2026-12-19). Under a Retreat, `fallback` stays forced and `rout` is forbidden; this is the one exception to "Rout and Rally are allowed under every order". Where this differs from what the rules do today it is built with Routing in #188, behind that ticket's switch.
+
+### Amendment 2: a finished Move, and how engage is carried out (owner, 2026-12-19)
+
+- **A Regiment that has finished a Move stays put.** It is not read as an Advance: it starts no fight and fights back only when attacked (amendment 1). A Move means "go there and stand"; an Advance is the order for "go there and fight". Found in #186: read as an Advance, a Regiment that had just arrived marched three leashes at an enemy.
+- **`engage` is an effective `advance` toward the nearest enemy troop,** not an `attack` on it. An Attack on one troop gives every soldier the same target and skips the individual target choice and queueing of ADR 0007.
 
 ## Scoring, determinism and stability
 
