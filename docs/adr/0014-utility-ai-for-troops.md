@@ -111,6 +111,7 @@ The owner decided: when a Regiment is marching and gets attacked, it stops march
 
 - Under a Move, `march` is forced only while the Regiment is not attacked. Attacked means the rules state Engaged (a troop of the Regiment has been struck, ADR 0007).
 - While it is Engaged under a Move, the Move row reads: `engage` and `shoot` allowed against its attackers, `rout` and `rally` allowed, `march` not forced. It does not seek out enemies that have not attacked it.
+- As built in #217: `hold` is also allowed in that row (Balance row `stance.moveEngaged`), so a Regiment too outnumbered to score `engage` still stops; the stop is an effective Advance to its own anchor, so troops strike what is in reach (ADR 0007); troops strike back only when their player has `autoTracking` on, as today; the Regiment may march up to one decision interval (0.25 s) after the first blow.
 - This changes what the rules do today, so it is built behind its own switch and ticket (#217), after #186 and before #188.
 - When the fight is over (the Regiment is no longer Engaged) it takes up its Move again (owner, 2026-12-19).
 - **A Regiment that is already retreating does not rout** (owner, 2026-12-19). Under a Retreat, `fallback` stays forced and `rout` is forbidden; this is the one exception to "Rout and Rally are allowed under every order". Where this differs from what the rules do today it is built with Routing in #188, behind that ticket's switch.
