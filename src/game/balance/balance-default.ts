@@ -476,6 +476,7 @@ const defaultBalance = {
     "stepBackDistance": 8,
     "fallBackDistance": 15,
     "gateHoldDepth": 12,
+    "pursueLimit": 35,
     "considerations": {
       "forceRadius": 40,
       "proximityFactor": 3,
@@ -484,7 +485,8 @@ const defaultBalance = {
       "flankThreatWeight": 0.5,
       "closingRadius": 12,
       "defendRadius": 40,
-      "gateRadius": 25
+      "gateRadius": 25,
+      "pursueRadius": 45
     },
     "switches": {
       "engageHold": false,
@@ -726,8 +728,34 @@ const defaultBalance = {
       },
       {
         "id": "pursue",
-        "weight": 1,
-        "considerations": []
+        "weight": 2,
+        "considerations": [
+          {
+            "consideration": "beatenEnemyNear",
+            "curve": {
+              "kind": "linear",
+              "from": 0.8,
+              "to": 1
+            }
+          },
+          {
+            "consideration": "forceRatio",
+            "curve": {
+              "kind": "linear",
+              "from": 0.2,
+              "to": 0.45
+            }
+          },
+          {
+            "consideration": "pursuitSpent",
+            "curve": {
+              "kind": "linear",
+              "from": 0.8,
+              "to": 1,
+              "invert": true
+            }
+          }
+        ]
       },
       {
         "id": "regroup",

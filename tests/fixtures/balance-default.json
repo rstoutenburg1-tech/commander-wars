@@ -292,6 +292,7 @@
     "stepBackDistance": 8,
     "fallBackDistance": 15,
     "gateHoldDepth": 12,
+    "pursueLimit": 35,
     "considerations": {
       "forceRadius": 40,
       "proximityFactor": 3,
@@ -300,7 +301,8 @@
       "flankThreatWeight": 0.5,
       "closingRadius": 12,
       "defendRadius": 40,
-      "gateRadius": 25
+      "gateRadius": 25,
+      "pursueRadius": 45
     },
     "behaviours": [
       {
@@ -460,8 +462,27 @@
         ]
       },
       {
-        "weight": 1,
-        "considerations": []
+        "weight": 2,
+        "considerations": [
+          {
+            "curve": {
+              "from": 0.8,
+              "to": 1
+            }
+          },
+          {
+            "curve": {
+              "from": 0.2,
+              "to": 0.45
+            }
+          },
+          {
+            "curve": {
+              "from": 0.8,
+              "to": 1
+            }
+          }
+        ]
       },
       {
         "weight": 1,

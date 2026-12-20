@@ -37,6 +37,8 @@ export interface ConsiderationBalance {
   defendRadius: number;
   /** Base threat (#189): enemy troops not inside the walls but within this many metres of the Gate are at the Gate. */
   gateRadius: number;
+  /** Beaten enemy near (#190): enemy troops within this many metres of the Regiment's centre count; Routing ones are the beaten. */
+  pursueRadius: number;
 }
 
 export interface UtilityBalance {
@@ -54,6 +56,8 @@ export interface UtilityBalance {
   fallBackDistance: number;
   /** Metres inside the Gate (on its base side) where `defend` stands a Regiment when the enemy is at the Gate and not inside (#189). */
   gateHoldDepth: number;
+  /** Metres from where a pursuit began at which the Regiment stops pursuing and goes back to its order (#190). */
+  pursueLimit: number;
   considerations: ConsiderationBalance;
   switches: Record<UtilitySwitch, boolean>;
   /** Scored in this order; an earlier Behaviour wins a tie. */
@@ -152,7 +156,7 @@ export function validateUtility(value: unknown): UtilityBalance {
   const decisionTicks = number(raw.decisionTicks, 'utility.decisionTicks', 1);
   if (!Number.isInteger(decisionTicks)) fail('utility.decisionTicks', 'must be a whole number of at least 1');
   const c = record(raw.considerations, 'utility.considerations');
-  onlyKeys(c, ['forceRadius', 'proximityFactor', 'homeFalloff', 'heroFalloff', 'flankThreatWeight', 'closingRadius', 'defendRadius', 'gateRadius'], 'utility.considerations');
+  onlyKeys(c, ['forceRadius', 'proximityFactor', 'homeFalloff', 'heroFalloff', 'flankThreatWeight', 'closingRadius', 'defendRadius', 'gateRadius', 'pursueRadius'], 'utility.considerations');
   const considerations: ConsiderationBalance = {
     forceRadius: positive(c.forceRadius, 'utility.considerations.forceRadius'),
     proximityFactor: number(c.proximityFactor, 'utility.considerations.proximityFactor', 1),
@@ -162,6 +166,7 @@ export function validateUtility(value: unknown): UtilityBalance {
     closingRadius: positive(c.closingRadius, 'utility.considerations.closingRadius'),
     defendRadius: positive(c.defendRadius, 'utility.considerations.defendRadius'),
     gateRadius: positive(c.gateRadius, 'utility.considerations.gateRadius'),
+    pursueRadius: positive(c.pursueRadius, 'utility.considerations.pursueRadius'),
   };
   return {
     inertiaBonus: number(raw.inertiaBonus, 'utility.inertiaBonus'),
@@ -173,6 +178,7 @@ export function validateUtility(value: unknown): UtilityBalance {
     stepBackDistance: positive(raw.stepBackDistance, 'utility.stepBackDistance'),
     fallBackDistance: positive(raw.fallBackDistance, 'utility.fallBackDistance'),
     gateHoldDepth: number(raw.gateHoldDepth, 'utility.gateHoldDepth'),
+    pursueLimit: positive(raw.pursueLimit, 'utility.pursueLimit'),
     considerations, switches: switchOut, behaviours, stance, doctrineFit,
   };
 }

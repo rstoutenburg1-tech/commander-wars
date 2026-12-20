@@ -84,7 +84,7 @@ export function orderRegiment(w: World, team: number, index: number, order: Orde
 export function recordStandingOrder(w: World, r: Regiment) {
   if (!anyUtilitySwitch(w.balance.utility)) return;
   r.order = { movement: r.movement, goal: copyPoint(r.goal), target: r.target, facing: r.facing, width: r.width, facingOrdered: r.facingOrdered };
-  r.behaviour = undefined; r.behaviourSince = undefined; r.redecide = true;
+  r.behaviour = undefined; r.behaviourSince = undefined; r.redecide = true; delete r.pursuit;
 }
 /**
  * A Behaviour's effect (ADR 0014, "One path to the troops"): sets the Regiment's effective order, `movement`, `goal` and `target`, as an order does,
