@@ -45,6 +45,10 @@ export interface UtilityBalance {
   inertiaBonus: number;
   commitSeconds: number;
   decisionTicks: number;
+  /** At most this many Regiments with troops (or a garrison) take their turn at the Behaviour loop in one step; the rest wait for the next steps (#220, ADR 0014 "Spread"). */
+  decisionsPerTick: number;
+  /** A Regiment put off is never kept waiting more than this many steps: past it, it decides whatever the cap says. */
+  decisionMaxWaitTicks: number;
   routBelow: number;
   /** Metres the nearest enemy must move from the goal an engaging Regiment is marching to before the goal follows it (#186): a route is worked out again for each new goal. */
   engageRetarget: number;
@@ -157,6 +161,10 @@ export function validateUtility(value: unknown): UtilityBalance {
   }
   const decisionTicks = number(raw.decisionTicks, 'utility.decisionTicks', 1);
   if (!Number.isInteger(decisionTicks)) fail('utility.decisionTicks', 'must be a whole number of at least 1');
+  const decisionsPerTick = number(raw.decisionsPerTick, 'utility.decisionsPerTick', 1);
+  if (!Number.isInteger(decisionsPerTick)) fail('utility.decisionsPerTick', 'must be a whole number of at least 1');
+  const decisionMaxWaitTicks = number(raw.decisionMaxWaitTicks, 'utility.decisionMaxWaitTicks', 1);
+  if (!Number.isInteger(decisionMaxWaitTicks)) fail('utility.decisionMaxWaitTicks', 'must be a whole number of at least 1');
   const c = record(raw.considerations, 'utility.considerations');
   onlyKeys(c, ['forceRadius', 'proximityFactor', 'homeFalloff', 'heroFalloff', 'flankThreatWeight', 'closingRadius', 'defendRadius', 'gateRadius', 'pursueRadius'], 'utility.considerations');
   const considerations: ConsiderationBalance = {
@@ -173,7 +181,7 @@ export function validateUtility(value: unknown): UtilityBalance {
   return {
     inertiaBonus: number(raw.inertiaBonus, 'utility.inertiaBonus'),
     commitSeconds: number(raw.commitSeconds, 'utility.commitSeconds'),
-    decisionTicks,
+    decisionTicks, decisionsPerTick, decisionMaxWaitTicks,
     routBelow,
     engageRetarget: positive(raw.engageRetarget, 'utility.engageRetarget'),
     engageStandoff: number(raw.engageStandoff, 'utility.engageStandoff'),
