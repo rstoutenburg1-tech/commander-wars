@@ -15,6 +15,7 @@ import { changesPerRegimentMinute, comparisonRows, parseGroups, renderConsoleTab
 //   --seed      where in the fixed list of set-ups to start (wraps); same arguments, same matches
 //   --workers   worker threads (default: half the cores, at most 4)
 //   --planner   both sides play with the planner Balance switch on (#199) as well
+//   --no-warm   do not play each new-side match a second time in the same worker (the warm worst-tick figure is then 0)
 //   --out       folder for <stamp>.json and <stamp>.md (default out/fights, git-ignored)
 const args = process.argv.slice(2);
 const option = (name: string) => { const at = args.indexOf(`--${name}`); return at >= 0 ? args[at + 1] : undefined; };
@@ -22,14 +23,14 @@ const known = Object.keys(BALANCES.default.utility.switches);
 let groups: string[];
 try { groups = parseGroups(option('switches') ?? 'engageHold', known); } catch (error) { console.error((error as Error).message); process.exit(2); }
 const matches = Number(option('matches') ?? 12), limitSeconds = Number(option('seconds') ?? 600), seed = Number(option('seed') ?? 0);
-const workers = Number(option('workers') ?? Math.max(1, Math.min(4, Math.floor(availableParallelism() / 2)))), outDir = option('out') ?? 'out/fights', planner = args.includes('--planner');
+const workers = Number(option('workers') ?? Math.max(1, Math.min(4, Math.floor(availableParallelism() / 2)))), outDir = option('out') ?? 'out/fights', planner = args.includes('--planner'), warm = !args.includes('--no-warm');
 if (!groups.length || !(matches >= 1) || !(limitSeconds > 0) || !(workers >= 1) || !Number.isInteger(seed)) { console.error('bad arguments; see the usage comment in scripts/fight-harness.ts'); process.exit(2); }
 
 const variations = pickVariations(matches, seed);
 if (variations.length < matches) console.log(`note: only ${VARIATIONS.length} distinct set-ups exist; playing ${variations.length} per side`);
 const newLabel = `new (${groups.join('+')})`;
 const jobs: FightJob[] = variations.flatMap(variation => [
-  { variation, side: 'old', groups: [], planner, limitSeconds }, { variation, side: 'new', groups, planner, limitSeconds },
+  { variation, side: 'old', groups: [], planner, limitSeconds }, { variation, side: 'new', groups, planner, limitSeconds, warm },
 ]);
 const results: FightResult[] = new Array(jobs.length);
 let next = 0, done = 0;
@@ -42,7 +43,7 @@ await Promise.all(Array.from({ length: Math.min(workers, jobs.length) }, async (
   while (next < jobs.length) {
     const index = next++, r = await runJob(jobs[index]);
     results[index] = r;
-    console.log(`[${++done}/${jobs.length}] ${r.side.padEnd(3)} ${r.variation.padEnd(52)} ${r.length.toFixed(0)} s ${r.finished ? '' : '(no winner) '}routs ${r.routs.length} changes/reg-min ${changesPerRegimentMinute(r).toFixed(2)} tick ${r.tick.meanMs.toFixed(3)}/${r.tick.maxMs.toFixed(1)} ms, decisions ${r.decision.meanMs.toFixed(4)}/${r.decision.maxMs.toFixed(2)} ms (worst at tick ${r.decision.worstTick}, ${r.decision.over2Ms} over 2 ms) [${r.wallSeconds.toFixed(0)} s wall]`);
+    console.log(`[${++done}/${jobs.length}] ${r.side.padEnd(3)} ${r.variation.padEnd(52)} ${r.length.toFixed(0)} s ${r.finished ? '' : '(no winner) '}routs ${r.routs.length} changes/reg-min ${changesPerRegimentMinute(r).toFixed(2)} tick ${r.tick.meanMs.toFixed(3)}/${r.tick.maxMs.toFixed(1)} ms, decisions ${r.decision.meanMs.toFixed(4)}/${r.decision.maxMs.toFixed(2)} ms (worst at tick ${r.decision.worstTick}, ${r.decision.over2Ms} over 2 ms, ${r.decision.over2Gc ?? '?'} with GC${r.decision.warm ? `; warm second play ${r.decision.warm.meanMs.toFixed(4)}/${r.decision.warm.maxMs.toFixed(2)} ms at tick ${r.decision.warm.worstTick}, ${r.decision.warm.over2Ms} over 2 ms, ${r.decision.warm.over2Gc ?? '?'} with GC` : ''}) [${r.wallSeconds.toFixed(0)} s wall]`);
   }
 }));
 const oldResults = results.filter(r => r.side === 'old'), newResults = results.filter(r => r.side === 'new');

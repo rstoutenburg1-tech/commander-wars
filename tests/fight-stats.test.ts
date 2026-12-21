@@ -74,3 +74,14 @@ test('the dearest Considerations are ranked by their pooled cost per tick (#220)
   assert.match(renderTopConsiderations(top, 2), /^enemyProximity 0\.3000 ms\/tick \(50%, dearest call 3\.000 ms\), forceRatio 0\.2500 ms\/tick/);
   assert.equal(renderTopConsiderations([]), 'none');
 });
+
+test('the warm figures sit beside the worst tick and pool over the matches that have a second play; ticks over 2 ms are counted with those that had a collection (#220)', () => {
+  const a = { ...result('new', [], 0, 1), decision: { meanMs: 0.4, maxMs: 6, worstTick: 0, over2Ms: 5, over2Gc: 2, warm: { meanMs: 0.3, maxMs: 2.5, worstTick: 9, over2Ms: 1, over2Gc: 1 } } };
+  const b = { ...result('new', [], 0, 1), decision: { meanMs: 0.5, maxMs: 4, worstTick: 3, over2Ms: 2, over2Gc: 0, warm: { meanMs: 0.2, maxMs: 1.8, worstTick: 5, over2Ms: 0 } } };
+  const s = summariseSide([a, b]);
+  assert.equal(s.maxDecisionMs, 6); assert.equal(s.maxWarmDecisionMs, 2.5); assert.ok(Math.abs(s.meanWarmDecisionMs - 0.25) < 1e-12);
+  assert.equal(s.over2Ms, 7); assert.equal(s.over2Gc, 2);
+  assert.equal(summariseSide([result('old', [], 0, 1)]).maxWarmDecisionMs, 0, 'no second play, no warm figure');
+  const rows = comparisonRows(summariseSide([result('old', [], 0, 1)]), s);
+  assert.deepEqual(rows.filter(r => /warm|garbage/.test(r.metric)).map(r => r.new), ['2.500', '0.2500', '2']);
+});

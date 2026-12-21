@@ -31,7 +31,11 @@ export interface FightResult {
   /** Wall-clock ms of one tick of `step` (includes AI thinking, combat and the Behaviour loop). */
   tick: { ticks: number; meanMs: number; p95Ms: number; maxMs: number };
   /** Wall-clock ms the decision loop alone took in one tick (all Regiments together), from `observeDecisionTime` (#187): its mean per tick and its worst tick. */
-  decision: { meanMs: number; maxMs: number; /** The tick (0 is the first) the worst decision time fell on, and how many ticks took more than 2 ms: where the worst ticks are, not a different measure of them (#220). */ worstTick: number; over2Ms: number };
+  decision: { meanMs: number; maxMs: number; /** The tick (0 is the first) the worst decision time fell on, and how many ticks took more than 2 ms: where the worst ticks are, not a different measure of them (#220). */ worstTick: number; over2Ms: number;
+    /** Ticks over 2 ms that had a garbage collection inside them (from `PerformanceObserver` 'gc' entries; absent when not observed). */ over2Gc?: number;
+    /** The same match played a second time in the same worker, so its code is warm (#220): the figures of that second play. Absent on the old side and with `--no-warm`. */
+    warm?: { meanMs: number; maxMs: number; worstTick: number; over2Ms: number; over2Gc?: number };
+    /** Wall-clock [start, end] of each tick over 2 ms, in `performance.now()` terms, kept only to match GC entries; removed before the result is reported. */ slow?: number[][] };
   /** Wall-clock cost of each Consideration (`view` is building the shared RegimentView) over the match (#220): total ms, calls and the dearest single call, from `observeConsiderationTime`. */
   considerations: Record<string, ConsiderationCost>;
   wallSeconds: number;
@@ -49,6 +53,10 @@ export interface SideSummary {
   matches: number; finished: number; meanLength: number;
   routs: number; routsPerMatch: number; meanRoutSeconds: number; medianRoutSeconds: number; maxRoutSeconds: number; openRouts: number; destroyedRouts: number;
   changesPerRegimentMinute: number; meanTickMs: number; maxTickMs: number; meanDecisionMs: number; maxDecisionMs: number;
+  /** Over the matches that have a warm second play: the mean of their means and their worst tick; zero with none. */
+  meanWarmDecisionMs: number; maxWarmDecisionMs: number;
+  /** Ticks over 2 ms in the first play, over all matches, and how many of them had a garbage collection inside. */
+  over2Ms: number; over2Gc: number;
   /** The Considerations by cost, dearest first (#220): ms per tick pooled over the side's matches, the share of the decision loop's time, and the dearest single call. */
   topConsiderations: { id: string; msPerTick: number; share: number; maxMs: number }[];
 }
@@ -80,6 +88,8 @@ export function summariseSide(results: readonly FightResult[]): SideSummary {
     changesPerRegimentMinute: minutes > 0 ? changes / minutes : 0,
     meanTickMs: mean(results.map(r => r.tick.meanMs)), maxTickMs: Math.max(0, ...results.map(r => r.tick.maxMs)),
     meanDecisionMs: mean(results.map(r => r.decision.meanMs)), maxDecisionMs: Math.max(0, ...results.map(r => r.decision.maxMs)),
+    meanWarmDecisionMs: mean(results.flatMap(r => r.decision.warm ? [r.decision.warm.meanMs] : [])), maxWarmDecisionMs: Math.max(0, ...results.map(r => r.decision.warm?.maxMs ?? 0)),
+    over2Ms: results.reduce((sum, r) => sum + r.decision.over2Ms, 0), over2Gc: results.reduce((sum, r) => sum + (r.decision.over2Gc ?? 0), 0),
     topConsiderations: rankConsiderations(results),
   };
 }
@@ -97,6 +107,8 @@ export function comparisonRows(old: SideSummary, now: SideSummary): TableRow[] {
     row('Behaviour changes per Regiment per minute', old.changesPerRegimentMinute, now.changesPerRegimentMinute),
     row('tick time, mean of match means (ms, wall clock)', old.meanTickMs, now.meanTickMs, 3), row('tick time, worst tick (ms, wall clock)', old.maxTickMs, now.maxTickMs, 3),
     row('decision time per tick, mean of match means (ms, wall clock)', old.meanDecisionMs, now.meanDecisionMs, 4), row('decision time per tick, worst tick (ms, wall clock)', old.maxDecisionMs, now.maxDecisionMs, 3),
+    row('decision time per tick, worst tick of a second play in the same worker, warm code (ms, wall clock)', old.maxWarmDecisionMs, now.maxWarmDecisionMs, 3), row('decision time per tick, mean of a second play, warm code (ms, wall clock)', old.meanWarmDecisionMs, now.meanWarmDecisionMs, 4),
+    row('ticks over 2 ms (decision time, first play, all matches)', old.over2Ms, now.over2Ms, 0), row('  of which with a garbage collection inside', old.over2Gc, now.over2Gc, 0),
   ];
 }
 
