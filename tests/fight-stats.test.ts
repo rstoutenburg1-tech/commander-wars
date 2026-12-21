@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { changesPerRegimentMinute, comparisonRows, parseGroups, renderConsoleTable, renderMarkdownTable, renderTopConsiderations, routLengths, summariseSide, type FightResult } from './fixtures/fight-stats';
-import { pickVariations, VARIATIONS } from './fixtures/fight-harness';
+import { applyOverride, pickExtended, pickVariations, VARIATIONS } from './fixtures/fight-harness';
+import { BALANCES } from '../src/game/balance';
+import { pacingFailures, spread, winnerCounts } from './fixtures/fight-stats';
 
 // Pure helpers of the fight harness (#191). No match is played here; the bulk run is `pnpm fights:harness`.
 
@@ -84,4 +86,42 @@ test('the warm figures sit beside the worst tick and pool over the matches that 
   assert.equal(summariseSide([result('old', [], 0, 1)]).maxWarmDecisionMs, 0, 'no second play, no warm figure');
   const rows = comparisonRows(summariseSide([result('old', [], 0, 1)]), s);
   assert.deepEqual(rows.filter(r => /warm|garbage/.test(r.metric)).map(r => r.new), ['2.500', '0.2500', '2']);
+});
+
+// The tuning pass (#221).
+
+test('spread gives the mean, the sample standard deviation, the minimum and the maximum', () => {
+  const s = spread([2, 4, 4, 4, 5, 5, 7, 9]);
+  assert.equal(s.n, 8); assert.equal(s.mean, 5); assert.equal(s.min, 2); assert.equal(s.max, 9); assert.ok(Math.abs(s.sd - Math.sqrt(32 / 7)) < 1e-12);
+  assert.deepEqual(spread([]), { n: 0, mean: 0, sd: 0, min: 0, max: 0 });
+  assert.equal(spread([3]).sd, 0);
+});
+
+test('the extended set-ups are 16 of each layout at 48, none repeats, and the first three are the four-normal-AI matches of the pacing test', () => {
+  const list = pickExtended(48);
+  assert.equal(list.length, 48); assert.equal(new Set(list.map(v => v.name)).size, 48);
+  for (const layout of ['free for all', 'neighbours allied', 'neighbours across the river allied']) assert.equal(list.filter(v => v.layout === layout).length, 16);
+  assert.deepEqual(list.slice(0, 3).map(v => v.difficulties.join()), Array(3).fill('normal,normal,normal,normal'));
+  assert.deepEqual(pickExtended(48), list, 'the same arguments pick the same matches');
+  assert.equal(pickExtended(1000).length, 243);
+});
+
+test('a match passes the pacing rules or names what it broke', () => {
+  const ok = { finished: true, length: 700, pacing: { firstDeath: 200, captures: 2, crossings: ['ford'], blocked: 0, longestRiverStall: 20 } };
+  assert.deepEqual(pacingFailures(ok), []);
+  assert.deepEqual(pacingFailures({ ...ok, length: 449 }), ['too short']);
+  assert.deepEqual(pacingFailures({ ...ok, length: 1251 }), ['too long']);
+  assert.deepEqual(pacingFailures({ ...ok, finished: false }), ['no winner']);
+  assert.deepEqual(pacingFailures({ ...ok, pacing: { ...ok.pacing, firstDeath: 450, captures: 0, crossings: [], blocked: 1, longestRiverStall: 90 } }), ['first death', 'no capture', 'no crossing', 'blocked terrain', 'river stall']);
+  assert.deepEqual(winnerCounts([{ winnerSeat: 2 }, { winnerSeat: null }, { winnerSeat: 2 }] as never), { none: 1, seats: [0, 0, 2, 0] });
+});
+
+test('an override sets one utility number by path, in a copy, and refuses a path that names nothing', () => {
+  const copy = structuredClone(BALANCES.default.utility);
+  applyOverride(copy, 'gateHoldDepth', 9); applyOverride(copy, 'considerations.pursueRadius', 61);
+  applyOverride(copy, 'behaviours.fallback.cohesion.curve.to', 0.4); applyOverride(copy, 'behaviours.defend.weight', 7);
+  assert.equal(copy.gateHoldDepth, 9); assert.equal(copy.considerations.pursueRadius, 61); assert.equal(copy.behaviours.find(b => b.id === 'defend')!.weight, 7);
+  assert.equal(copy.behaviours.find(b => b.id === 'fallback')!.considerations.find(c => c.consideration === 'cohesion')!.curve.to, 0.4);
+  assert.equal(BALANCES.default.utility.gateHoldDepth, 12, 'the registered Balance is untouched');
+  for (const bad of ['nothing', 'considerations.nothing', 'behaviours.nope.cohesion.curve.to', 'behaviours.fallback.nope.curve.to']) assert.throws(() => applyOverride(copy, bad, 1), bad);
 });
