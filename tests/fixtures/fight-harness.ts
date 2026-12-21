@@ -1,10 +1,10 @@
 import { parentPort, workerData } from 'node:worker_threads';
 import { BALANCES, registerBalance, type Balance } from '../../src/game/balance';
-import { observeDecisionTime } from '../../src/game/behaviour';
+import { observeConsiderationTime, observeDecisionTime } from '../../src/game/behaviour';
 import { isRouting } from '../../src/game/combat';
 import { createWorld, defaultSettings, step, type World } from '../../src/game/core';
 import { isTroopDefinition } from '../../src/game/units';
-import { mean, percentile, routLengths, type FightResult, type RoutEvent } from './fight-stats';
+import { mean, percentile, routLengths, type ConsiderationCost, type FightResult, type RoutEvent } from './fight-stats';
 
 // The fight harness (#191): plays seeded all-AI matches with the Behaviour switch groups of `utility.switches` off ("old") or on ("new"), and
 // measures routs, rout lengths and Behaviour changes by watching the World after every tick. It writes nothing into the World; its only touch on the rules is the inert
@@ -56,6 +56,7 @@ export function runFight(job: FightJob): FightResult {
   const events: RoutEvent[] = [], routing = new Map<string, number>(), lastBehaviour = new Map<string, string>();
   const tickMs: number[] = [], decisionTickMs: number[] = [];
   let decisionMs = 0;
+  const costs: Record<string, ConsiderationCost> = {};
   let changes = 0, regimentSeconds = 0, ticks = 0;
   const living = (w: World, team: number, index: number) => w.units.some(u => u.hp > 0 && !u.waiting && u.team === team && u.regiment === index && isTroopDefinition(u.kind));
   const settings = defaultSettings();
@@ -81,9 +82,11 @@ export function runFight(job: FightJob): FightResult {
   };
   // The decision loop's own time per tick (#187): an observer that only adds up what `decideRegiment` reports; it writes nothing into the World.
   observeDecisionTime(ms => { decisionMs += ms; });
+  // What each Consideration costs (#220): the sum, call count and dearest call per name; `view` is the shared RegimentView. Like the decision timer it writes nothing into the World.
+  observeConsiderationTime((id, ms) => { const c = costs[id] ??= { totalMs: 0, calls: 0, maxMs: 0 }; c.totalMs += ms; c.calls++; if (ms > c.maxMs) c.maxMs = ms; });
   try {
     for (let tick = 0; tick < 20 * job.limitSeconds && world.winner === null; tick++) { decisionMs = 0; const started = performance.now(); step(world, 0.05); observe(performance.now() - started); }
-  } finally { observeDecisionTime(undefined); }
+  } finally { observeDecisionTime(undefined); observeConsiderationTime(undefined); }
   const result = { time: world.time, winner: world.winner };
   const total = tickMs.reduce((a, b) => a + b, 0);
   return {
@@ -91,7 +94,8 @@ export function runFight(job: FightJob): FightResult {
     length: result.time, finished: result.winner !== null, winnerSeat: result.winner,
     routs: routLengths(events, result.time), behaviourChanges: changes, regimentMinutes: regimentSeconds / 60,
     tick: { ticks: tickMs.length, meanMs: tickMs.length ? total / tickMs.length : 0, p95Ms: percentile(tickMs, 0.95), maxMs: Math.max(0, ...tickMs) },
-    decision: { meanMs: mean(decisionTickMs), maxMs: Math.max(0, ...decisionTickMs) },
+    decision: { meanMs: mean(decisionTickMs), maxMs: Math.max(0, ...decisionTickMs), worstTick: decisionTickMs.indexOf(Math.max(0, ...decisionTickMs)), over2Ms: decisionTickMs.filter(ms => ms > 2).length },
+    considerations: costs,
     wallSeconds: (performance.now() - wallStart) / 1000,
   };
 }

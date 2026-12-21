@@ -3,7 +3,7 @@ import { availableParallelism } from 'node:os';
 import { Worker } from 'node:worker_threads';
 import { BALANCES } from '../src/game/balance';
 import { pickVariations, VARIATIONS, type FightJob } from '../tests/fixtures/fight-harness';
-import { changesPerRegimentMinute, comparisonRows, parseGroups, renderConsoleTable, renderMarkdownTable, summariseSide, type FightResult } from '../tests/fixtures/fight-stats';
+import { changesPerRegimentMinute, comparisonRows, parseGroups, renderConsoleTable, renderMarkdownTable, renderTopConsiderations, summariseSide, type FightResult } from '../tests/fixtures/fight-stats';
 
 // The fight harness (#191): plays seeded all-AI matches with the Behaviour switch groups off ("old") and on ("new") and prints old against new:
 // routs, rout lengths, Behaviour changes per Regiment per minute and tick time. Not part of `pnpm test`.
@@ -42,13 +42,15 @@ await Promise.all(Array.from({ length: Math.min(workers, jobs.length) }, async (
   while (next < jobs.length) {
     const index = next++, r = await runJob(jobs[index]);
     results[index] = r;
-    console.log(`[${++done}/${jobs.length}] ${r.side.padEnd(3)} ${r.variation.padEnd(52)} ${r.length.toFixed(0)} s ${r.finished ? '' : '(no winner) '}routs ${r.routs.length} changes/reg-min ${changesPerRegimentMinute(r).toFixed(2)} tick ${r.tick.meanMs.toFixed(3)}/${r.tick.maxMs.toFixed(1)} ms, decisions ${r.decision.meanMs.toFixed(4)}/${r.decision.maxMs.toFixed(2)} ms [${r.wallSeconds.toFixed(0)} s wall]`);
+    console.log(`[${++done}/${jobs.length}] ${r.side.padEnd(3)} ${r.variation.padEnd(52)} ${r.length.toFixed(0)} s ${r.finished ? '' : '(no winner) '}routs ${r.routs.length} changes/reg-min ${changesPerRegimentMinute(r).toFixed(2)} tick ${r.tick.meanMs.toFixed(3)}/${r.tick.maxMs.toFixed(1)} ms, decisions ${r.decision.meanMs.toFixed(4)}/${r.decision.maxMs.toFixed(2)} ms (worst at tick ${r.decision.worstTick}, ${r.decision.over2Ms} over 2 ms) [${r.wallSeconds.toFixed(0)} s wall]`);
   }
 }));
 const oldResults = results.filter(r => r.side === 'old'), newResults = results.filter(r => r.side === 'new');
-const rows = comparisonRows(summariseSide(oldResults), summariseSide(newResults));
+const oldSummary = summariseSide(oldResults), newSummary = summariseSide(newResults), rows = comparisonRows(oldSummary, newSummary);
+const topLine = `Dearest Considerations on the new side (ms per tick, share of the Consideration time; \`view\` is building the shared RegimentView): ${renderTopConsiderations(newSummary.topConsiderations)}`;
 const labels = { old: 'old (all off)', new: newLabel };
 console.log(`\n${renderConsoleTable(rows, labels)}\n`);
+console.log(`${topLine}\n`);
 console.log('Tick time is the wall-clock of one `step` (AI thinking, combat and the Behaviour loop together) and depends on machine load and the other workers; compare the sides run in the same session, not across runs. Decision time is the Behaviour loop alone in one tick (all Regiments), read from `observeDecisionTime`; the budget of ADR 0014 is 0.5 ms mean and 2 ms worst.');
 
 const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
@@ -62,6 +64,8 @@ const markdown = `# Fight harness results (#191)
 Generated ${meta.generated}. New side: \`utility.switches\` ${groups.join(', ')} on; old side: all off${planner ? '; planner on for both' : ''}. ${variations.length} set-ups, each played once per side, limit ${limitSeconds} s of match time, seed ${seed}. Matches differ only by alliance layout and per-seat difficulty (the rules hold no random number), so the run repeats exactly except for wall-clock figures.
 
 ${renderMarkdownTable(rows, labels)}
+
+${topLine}
 
 Tick time is the wall-clock of one \`step\` (AI thinking, combat and the Behaviour loop together); it depends on machine load and on the other workers, so compare the two sides of one run, not runs. Decision time is the Behaviour loop alone in one tick (all Regiments together; ADR 0014 proposes 0.5 ms mean, 2 ms worst). A rout length is seconds from the break to the rally or the Regiment's destruction.
 

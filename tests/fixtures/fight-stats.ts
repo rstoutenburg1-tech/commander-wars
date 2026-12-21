@@ -20,6 +20,7 @@ export function routLengths(events: readonly RoutEvent[], endTime: number): Rout
   return out.sort((a, b) => a.start - b.start);
 }
 
+export interface ConsiderationCost { totalMs: number; calls: number; maxMs: number }
 /** What one match reports. Wall-clock fields depend on machine load; everything else repeats exactly. */
 export interface FightResult {
   variation: string; side: string; layout: string; difficulties: string[];
@@ -30,7 +31,9 @@ export interface FightResult {
   /** Wall-clock ms of one tick of `step` (includes AI thinking, combat and the Behaviour loop). */
   tick: { ticks: number; meanMs: number; p95Ms: number; maxMs: number };
   /** Wall-clock ms the decision loop alone took in one tick (all Regiments together), from `observeDecisionTime` (#187): its mean per tick and its worst tick. */
-  decision: { meanMs: number; maxMs: number };
+  decision: { meanMs: number; maxMs: number; /** The tick (0 is the first) the worst decision time fell on, and how many ticks took more than 2 ms: where the worst ticks are, not a different measure of them (#220). */ worstTick: number; over2Ms: number };
+  /** Wall-clock cost of each Consideration (`view` is building the shared RegimentView) over the match (#220): total ms, calls and the dearest single call, from `observeConsiderationTime`. */
+  considerations: Record<string, ConsiderationCost>;
   wallSeconds: number;
 }
 
@@ -46,6 +49,24 @@ export interface SideSummary {
   matches: number; finished: number; meanLength: number;
   routs: number; routsPerMatch: number; meanRoutSeconds: number; medianRoutSeconds: number; maxRoutSeconds: number; openRouts: number; destroyedRouts: number;
   changesPerRegimentMinute: number; meanTickMs: number; maxTickMs: number; meanDecisionMs: number; maxDecisionMs: number;
+  /** The Considerations by cost, dearest first (#220): ms per tick pooled over the side's matches, the share of the decision loop's time, and the dearest single call. */
+  topConsiderations: { id: string; msPerTick: number; share: number; maxMs: number }[];
+}
+
+/** Pools the Consideration costs of a side's matches and ranks them by total time. `msPerTick` is the total over all the side's ticks (every tick of every match counts, as the decision mean does). */
+export function rankConsiderations(results: readonly FightResult[]): SideSummary['topConsiderations'] {
+  const total = new Map<string, ConsiderationCost>();
+  for (const r of results) for (const [id, c] of Object.entries(r.considerations ?? {})) {
+    const t = total.get(id) ?? { totalMs: 0, calls: 0, maxMs: 0 };
+    t.totalMs += c.totalMs; t.calls += c.calls; t.maxMs = Math.max(t.maxMs, c.maxMs); total.set(id, t);
+  }
+  const ticks = results.reduce((sum, r) => sum + r.tick.ticks, 0), all = [...total.values()].reduce((sum, c) => sum + c.totalMs, 0);
+  return [...total.entries()].map(([id, c]) => ({ id, msPerTick: ticks ? c.totalMs / ticks : 0, share: all > 0 ? c.totalMs / all : 0, maxMs: c.maxMs }))
+    .sort((a, b) => b.msPerTick - a.msPerTick || (a.id < b.id ? -1 : 1));
+}
+/** The top `count` Considerations as one line: "enemyProximity 0.210 ms/tick (31%, worst call 2.1 ms), ...". */
+export function renderTopConsiderations(top: SideSummary['topConsiderations'], count = 3): string {
+  return top.slice(0, count).map(c => `${c.id} ${c.msPerTick.toFixed(4)} ms/tick (${(c.share * 100).toFixed(0)}%, dearest call ${c.maxMs.toFixed(3)} ms)`).join(', ') || 'none';
 }
 /** The figures of one side over its matches. Rates are pooled (total changes over total Regiment-minutes), not a mean of per-match rates. */
 export function summariseSide(results: readonly FightResult[]): SideSummary {
@@ -59,6 +80,7 @@ export function summariseSide(results: readonly FightResult[]): SideSummary {
     changesPerRegimentMinute: minutes > 0 ? changes / minutes : 0,
     meanTickMs: mean(results.map(r => r.tick.meanMs)), maxTickMs: Math.max(0, ...results.map(r => r.tick.maxMs)),
     meanDecisionMs: mean(results.map(r => r.decision.meanMs)), maxDecisionMs: Math.max(0, ...results.map(r => r.decision.maxMs)),
+    topConsiderations: rankConsiderations(results),
   };
 }
 

@@ -73,8 +73,19 @@ export function assignSlotIndices(troops: readonly Unit[]) {
 const bySlot = (a: Unit, b: Unit) => formationRole(a.kind) - formationRole(b.kind) || (a.slotIndex ?? Infinity) - (b.slotIndex ?? Infinity) || a.id - b.id;
 
 export function regimentTroops(w: World, r: Regiment) {
-  return w.units.filter(u => u.hp > 0 && u.team === r.team && u.regiment === r.index && isTroopDefinition(u.kind) && u.garrison === undefined && !u.tactical)
-    .sort(bySlot);
+  const troops: Unit[] = [];
+  for (const u of w.units) if (u.hp > 0 && u.team === r.team && u.regiment === r.index && isTroopDefinition(u.kind) && u.garrison === undefined && !u.tactical) troops.push(u);
+  return sortTroops(troops);
+}
+/** `troops` in formation order (`bySlot`) as a new array, or `troops` itself when it has fewer than two. */
+export function sortTroops(troops: Unit[]): Unit[] {
+  if (troops.length < 2) return troops;
+  // Sorted by `bySlot`, with each kind's formation role looked up once instead of on every comparison (#220: this sort was most of the cost of a Regiment's decision). The order is a total one
+  // (the id ends it), so the result is exactly the one `troops.sort(bySlot)` gives.
+  const roles = new Map<string, number>();
+  const keyed = troops.map(unit => { let role = roles.get(unit.kind); if (role === undefined) roles.set(unit.kind, role = formationRole(unit.kind)); return { unit, role }; });
+  keyed.sort((a, b) => a.role - b.role || (a.unit.slotIndex ?? Infinity) - (b.unit.slotIndex ?? Infinity) || a.unit.id - b.unit.id);
+  return keyed.map(entry => entry.unit);
 }
 
 /**

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { changesPerRegimentMinute, comparisonRows, parseGroups, renderConsoleTable, renderMarkdownTable, routLengths, summariseSide, type FightResult } from './fixtures/fight-stats';
+import { changesPerRegimentMinute, comparisonRows, parseGroups, renderConsoleTable, renderMarkdownTable, renderTopConsiderations, routLengths, summariseSide, type FightResult } from './fixtures/fight-stats';
 import { pickVariations, VARIATIONS } from './fixtures/fight-harness';
 
 // Pure helpers of the fight harness (#191). No match is played here; the bulk run is `pnpm fights:harness`.
@@ -17,10 +17,10 @@ test('rout length runs from the break to the rally or the destruction, and a rou
 
 test('a rally with no rout before it is ignored', () => assert.deepEqual(routLengths([{ time: 5, regiment: '0:0', kind: 'rally' }], 10), []));
 
-const result = (side: string, routSeconds: number[], changes: number, minutes: number, maxMs = 2, decision = { meanMs: 0.1, maxMs: 0.5 }): FightResult => ({
+const result = (side: string, routSeconds: number[], changes: number, minutes: number, maxMs = 2, decision = { meanMs: 0.1, maxMs: 0.5, worstTick: 0, over2Ms: 0 }): FightResult => ({
   variation: 'v', side, layout: 'l', difficulties: [], length: 100, finished: true, winnerSeat: 0,
   routs: routSeconds.map((seconds, i) => ({ regiment: `0:${i}`, start: 0, end: seconds, seconds, outcome: 'rallied' as const })),
-  behaviourChanges: changes, regimentMinutes: minutes, tick: { ticks: 10, meanMs: 1, p95Ms: 1.5, maxMs }, decision, wallSeconds: 1,
+  behaviourChanges: changes, regimentMinutes: minutes, tick: { ticks: 10, meanMs: 1, p95Ms: 1.5, maxMs }, decision, considerations: {}, wallSeconds: 1,
 });
 
 test('a side summary pools routs and rates over its matches', () => {
@@ -53,13 +53,24 @@ test('set-ups are picked deterministically from a fixed list', () => {
 });
 
 test('decision time: the mean of the match means and the worst tick of any match, on its own rows beside the whole-step time (#187)', () => {
-  const s = summariseSide([result('new', [], 0, 1, 4, { meanMs: 0.2, maxMs: 1.5 }), result('new', [], 0, 1, 9, { meanMs: 0.4, maxMs: 3 })]);
+  const s = summariseSide([result('new', [], 0, 1, 4, { meanMs: 0.2, maxMs: 1.5, worstTick: 0, over2Ms: 0 }), result('new', [], 0, 1, 9, { meanMs: 0.4, maxMs: 3, worstTick: 7, over2Ms: 2 })]);
   assert.ok(Math.abs(s.meanDecisionMs - 0.3) < 1e-12); assert.equal(s.maxDecisionMs, 3);
   assert.equal(s.maxTickMs, 9, 'the whole-step figures are unchanged');
   assert.equal(summariseSide([]).meanDecisionMs, 0); assert.equal(summariseSide([]).maxDecisionMs, 0);
-  const rows = comparisonRows(summariseSide([result('old', [], 0, 1, 2, { meanMs: 0, maxMs: 0 })]), s);
+  const rows = comparisonRows(summariseSide([result('old', [], 0, 1, 2, { meanMs: 0, maxMs: 0, worstTick: 0, over2Ms: 0 })]), s);
   const mean = rows.find(r => r.metric.startsWith('decision time per tick, mean'))!, worst = rows.find(r => r.metric.startsWith('decision time per tick, worst'))!;
   assert.deepEqual([mean.old, mean.new, mean.delta], ['0.0000', '0.3000', '+0.3000']);
   assert.deepEqual([worst.old, worst.new, worst.delta], ['0.000', '3.000', '+3.000']);
   assert.match(renderConsoleTable(rows, { old: 'old', new: 'new' }), /decision time per tick, worst tick/);
+});
+
+test('the dearest Considerations are ranked by their pooled cost per tick (#220)', () => {
+  const a = { ...result('new', [], 0, 1), considerations: { forceRatio: { totalMs: 2, calls: 4, maxMs: 1 }, enemyProximity: { totalMs: 6, calls: 4, maxMs: 3 }, view: { totalMs: 1, calls: 4, maxMs: 0.5 } } };
+  const b = { ...result('new', [], 0, 1), considerations: { forceRatio: { totalMs: 3, calls: 4, maxMs: 2 }, cohesion: { totalMs: 0, calls: 4, maxMs: 0 } } };
+  const top = summariseSide([a, b]).topConsiderations; // 20 ticks over the two matches, 12 ms in all
+  assert.deepEqual(top.map(c => c.id), ['enemyProximity', 'forceRatio', 'view', 'cohesion']);
+  assert.ok(Math.abs(top[0].msPerTick - 0.3) < 1e-12); assert.ok(Math.abs(top[1].msPerTick - 0.25) < 1e-12);
+  assert.ok(Math.abs(top[0].share - 0.5) < 1e-12); assert.equal(top[1].maxMs, 2);
+  assert.match(renderTopConsiderations(top, 2), /^enemyProximity 0\.3000 ms\/tick \(50%, dearest call 3\.000 ms\), forceRatio 0\.2500 ms\/tick/);
+  assert.equal(renderTopConsiderations([]), 'none');
 });

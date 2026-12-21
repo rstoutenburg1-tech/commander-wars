@@ -4,7 +4,7 @@ import { isEngaged, isRouting, rallyReading, rallyRegiment, startRout, updateReg
 import { isTroopDefinition } from '../units';
 import { garrisonUnit, leaveTower } from '../structures';
 import { decide, type BehaviourScore, type Decision } from './scorer';
-import { baseIntruders, beatenEnemyNear, garrisonTroops, isBeaten, regroupPoint, evaluateConsiderations, defendAim, fallBackPoint, nearestEnemy, pursuitAim, regimentView, stepBackPoint } from './considerations';
+import { invalidateDecisionPass, baseIntruders, beatenEnemyNear, garrisonTroops, isBeaten, regroupPoint, evaluateConsiderations, defendAim, fallBackPoint, nearestEnemy, pursuitAim, regimentView, stepBackPoint } from './considerations';
 
 /**
  * The decision loop of ADR 0014 (#186): a Regiment scores the Behaviours of the switch groups that are on, a few times a second, and does the best
@@ -51,6 +51,17 @@ export const SWITCH_BEHAVIOURS: Record<UtilitySwitch, readonly BehaviourId[]> = 
   attackedOnMarch: [], // no Behaviour of its own: it reads the `<order>Engaged` Stance row and lets `engage` and `hold` stop a marching Regiment (#217)
   shoot: ['march', 'shoot', 'stepback'], routing: ['hold', 'march', 'fallback', 'rout', 'rally'], defendBase: ['hold', 'march', 'defend'], pursue: ['hold', 'march', 'pursue'], regroupGarrison: ['hold', 'march', 'regroup', 'garrison'],
 };
+
+const SWITCH_NAMES = Object.keys(SWITCH_BEHAVIOURS) as UtilitySwitch[];
+const scoredByMask = new Map<number, Set<BehaviourId>>();
+/** `scoredBehaviours` for the decision loop (#220): the Set is built once for each combination of switches (read from `utility.switches` each time) and shared, never changed. */
+function scoredNow(utility: Pick<UtilityBalance, 'switches'>): ReadonlySet<BehaviourId> {
+  let mask = 0;
+  for (let i = 0; i < SWITCH_NAMES.length; i++) if (utility.switches[SWITCH_NAMES[i]]) mask |= 1 << i;
+  let set = scoredByMask.get(mask);
+  if (!set) scoredByMask.set(mask, set = scoredBehaviours(utility));
+  return set;
+}
 
 /** The Behaviours scored now: those of every group whose switch is on. */
 export function scoredBehaviours(utility: Pick<UtilityBalance, 'switches'>): Set<BehaviourId> {
@@ -119,6 +130,7 @@ function releaseGarrison(w: World, r: Regiment, view: ReturnType<typeof regiment
   const allowed = utility.stance[r.order?.movement ?? r.movement].garrison !== undefined;
   if (allowed && w.time - (r.garrisonThreatAt ?? w.time) < utility.garrisonQuiet - 1e-9) return;
   for (const id of up) { const u = w.units.find(unit => unit.id === id); if (u) leaveTower(w, u); }
+  invalidateDecisionPass(w);
   rejoinRegiment(w, r.team, new Set(up));
   delete r.garrisoned; delete r.garrisonThreatAt;
 }
@@ -156,7 +168,7 @@ let decisionObserver: ((milliseconds: number) => void) | undefined;
 function decideRegimentNow(w: World, r: Regiment, slot: number) {
   const utility = w.balance.utility;
   if (!anyUtilitySwitch(utility)) return;
-  const enabled = scoredBehaviours(utility);
+  const enabled = scoredNow(utility);
   const routingOn = utility.switches.routing;
   if (!enabled.size || isRouting(r) && !routingOn) return;
   // With `routing` on, a Routing Regiment decides every step (its rally clocks are read every step, ADR 0014 "Cadence") and so does one at `routBelow` that is not already retreating.
@@ -235,6 +247,7 @@ function decideRegimentNow(w: World, r: Regiment, slot: number) {
       const plan = garrisonTroops(w, r, view);
       if (plan) {
         const put = plan.troops.filter(u => garrisonUnit(w, plan.site, u.id, r.team)).map(u => u.id);
+        invalidateDecisionPass(w);
         if (put.length) r.garrisoned = [...(r.garrisoned ?? []), ...put];
       }
       r.garrisonThreatAt = w.time;
