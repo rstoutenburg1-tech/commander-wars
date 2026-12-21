@@ -557,7 +557,8 @@ function nearestGeometryPoint(p: Point, map: MapDefinition, grid: NavGrid, compo
   someBlockerInBox(map, p.x - BLOCKER_PROJECTION_REACH, p.x + BLOCKER_PROJECTION_REACH, p.z - BLOCKER_PROJECTION_REACH, p.z + BLOCKER_PROJECTION_REACH, polygon => { near.push(polygon); return false; });
   return nearestGeometryPointAmong(p, map, grid, component, near) ?? nearestGeometryPointAmong(p, map, grid, component, blockers);
 }
-function nearestGeometryPointAmong(p: Point, map: MapDefinition, grid: NavGrid, component: number | undefined, blockers: readonly Point[][]): Point | undefined {
+/** The projection before #220, kept as the reference the fast one is tested against (and compared with over whole matches). */
+function nearestGeometryPointAmongReference(p: Point, map: MapDefinition, grid: NavGrid, component: number | undefined, blockers: readonly Point[][]): Point | undefined {
   const candidates: Point[] = [];
   const consider = (candidate: Point) => {
     if (!walkableWithPlacements(candidate, map, grid.placements)) return;
@@ -607,6 +608,134 @@ function nearestGeometryPointAmong(p: Point, map: MapDefinition, grid: NavGrid, 
     const nearbyCell = nearestWalkableCell(candidate, grid, component), cell = cellPoint(grid, nearbyCell);
     if (component !== undefined && grid.component[nearbyCell] !== component) continue;
     if (distance(candidate, cell) <= CELL_SIZE * 1.5 && geometrySegmentWalkable(candidate, cell, map, grid.placements)) return candidate;
+  }
+  return undefined;
+}
+// Which projection runs: the fast one, the reference, or both with a throw on any difference (tests and a debug comparison over whole matches).
+let projectionMode: 'fast' | 'reference' | 'both' = 'fast';
+export function setProjectionModeForTests(mode: 'fast' | 'reference' | 'both') { projectionMode = mode; }
+function nearestGeometryPointAmong(p: Point, map: MapDefinition, grid: NavGrid, component: number | undefined, blockers: readonly Point[][]): Point | undefined {
+  if (projectionMode === 'fast') return nearestGeometryPointAmongFast(p, map, grid, component, blockers);
+  const reference = nearestGeometryPointAmongReference(p, map, grid, component, blockers);
+  if (projectionMode === 'both') {
+    const fast = nearestGeometryPointAmongFast(p, map, grid, component, blockers);
+    if (!(reference === undefined ? fast === undefined : fast !== undefined && Object.is(fast.x, reference.x) && Object.is(fast.z, reference.z))) throw new Error(`projection differs at ${p.x},${p.z}: ${JSON.stringify(fast)} against ${JSON.stringify(reference)}`);
+  }
+  return reference;
+}
+// Candidate points of one projection, in scratch arrays reused between calls (a projection runs for every blocked formation slot of a burst).
+let candX = new Float64Array(256), candZ = new Float64Array(256), candD = new Float64Array(256), candOrder = new Int32Array(256), candCount = 0;
+function addCandidate(x: number, z: number, px: number, pz: number) {
+  if (candCount === candX.length) {
+    const size = candCount * 2, nx = new Float64Array(size), nz = new Float64Array(size), nd = new Float64Array(size), no = new Int32Array(size);
+    nx.set(candX); nz.set(candZ); nd.set(candD); no.set(candOrder); candX = nx; candZ = nz; candD = nd; candOrder = no;
+  }
+  candX[candCount] = x; candZ[candCount] = z; candD[candCount] = Math.hypot(x - px, z - pz); candOrder[candCount] = candCount; candCount++;
+}
+/** The reference's order: nearer first, then smaller x, then smaller z (equal points are the same point, so their order cannot show). */
+function candidateBefore(i: number, j: number) {
+  return (candD[i] - candD[j] || candX[i] - candX[j] || candZ[i] - candZ[j]) < 0;
+}
+/**
+ * The same answer as the reference, found without testing every candidate (#220). The reference keeps the candidates that stand on walkable ground
+ * (the dear test: it asks every footprint), sorts them and returns the first whose nearest open cell is close and in line of sight. The test of one
+ * candidate does not depend on the others, so the candidates are put in the same order first and tested only as far as the first that passes.
+ */
+let segX = 0, segZ = 0;
+/** `projectSegment` without the result object: the nearest point of the segment a-b to (px, pz), left in segX, segZ (same arithmetic). */
+function projectSegmentInto(px: number, pz: number, a: Point, b: Point) {
+  const dx = b.x - a.x, dz = b.z - a.z;
+  const t = clamp(((px - a.x) * dx + (pz - a.z) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+  segX = a.x + dx * t; segZ = a.z + dz * t;
+}
+function addRect(left: number, right: number, top: number, bottom: number, px: number, pz: number) {
+  addCandidate(clamp(px, left + PROJECTION_CLEARANCE, right - PROJECTION_CLEARANCE), clamp(pz, top + PROJECTION_CLEARANCE, bottom - PROJECTION_CLEARANCE), px, pz);
+}
+function nearestGeometryPointAmongFast(p: Point, map: MapDefinition, grid: NavGrid, component: number | undefined, blockers: readonly Point[][]): Point | undefined {
+  candCount = 0;
+  const px = p.x, pz = p.z;
+  if (authoredMap(map)) addRect(-map.size.half, map.size.half, -map.size.half, map.size.half, px, pz);
+  addRect(map.arena.x - map.arena.half, map.arena.x + map.arena.half, map.arena.z - map.arena.half, map.arena.z + map.arena.half, px, pz);
+  for (const { base } of map.territories) addRect(base.x - base.half, base.x + base.half, base.z - base.half, base.z + base.half, px, pz);
+  for (const lane of map.lanes) {
+    const q = projectSegment(p, lane.from, lane.to), dx = px - q.x, dz = pz - q.z, d = Math.hypot(dx, dz);
+    const radius = Math.max(0, lane.width / 2 - PROJECTION_CLEARANCE);
+    if (d > 1e-6) addCandidate(q.x + dx / d * radius, q.z + dz / d * radius, px, pz);
+    else {
+      const length = Math.hypot(lane.to.x - lane.from.x, lane.to.z - lane.from.z) || 1;
+      const nx = -(lane.to.z - lane.from.z) / length, nz = (lane.to.x - lane.from.x) / length;
+      addCandidate(q.x + nx * radius, q.z + nz * radius, px, pz);
+      addCandidate(q.x - nx * radius, q.z - nz * radius, px, pz);
+    }
+  }
+  for (let set = 0; set < 2; set++) {
+    const polygons = set === 0 ? map.ravines : blockers;
+    for (let k = 0; k < polygons.length; k++) {
+      const polygon = polygons[k];
+      for (let i = 0; i < polygon.length; i++) {
+        const a = polygon[i], b = polygon[(i + 1) % polygon.length];
+        projectSegmentInto(px, pz, a, b);
+        const qx = segX, qz = segZ, dx = px - qx, dz = pz - qz, d = Math.hypot(dx, dz);
+        if (d > 1e-6) {
+          addCandidate(qx + dx / d * PROJECTION_CLEARANCE, qz + dz / d * PROJECTION_CLEARANCE, px, pz);
+          addCandidate(qx - dx / d * PROJECTION_CLEARANCE, qz - dz / d * PROJECTION_CLEARANCE, px, pz);
+        } else {
+          const length = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+          const nx = -(b.z - a.z) / length, nz = (b.x - a.x) / length;
+          addCandidate(qx + nx * PROJECTION_CLEARANCE, qz + nz * PROJECTION_CLEARANCE, px, pz);
+          addCandidate(qx - nx * PROJECTION_CLEARANCE, qz - nz * PROJECTION_CLEARANCE, px, pz);
+        }
+      }
+    }
+  }
+  const placements = grid.placements;
+  // The shapes other than Structure footprints first: if one of them is a valid answer at distance d, a footprint whose every candidate is farther than d cannot come before it.
+  const first = firstValidCandidate(p, map, grid, component, placements);
+  if (placements.length === 0) return first?.point;
+  const bound = first ? first.distance * (1 + 1e-9) + 1e-9 : Infinity, before = candCount;
+  for (let k = 0; k < placements.length; k++) {
+    const { x, z, halfWidth, halfDepth } = placements[k];
+    if (bound !== Infinity) {
+      // Every candidate of this footprint lies in its box grown by the clearance, so none is nearer than that box.
+      const gx = Math.max(0, Math.abs(px - x) - halfWidth - PROJECTION_CLEARANCE), gz = Math.max(0, Math.abs(pz - z) - halfDepth - PROJECTION_CLEARANCE);
+      if (Math.hypot(gx, gz) * (1 - 1e-9) - 1e-9 > bound) continue;
+    }
+    const left = x - halfWidth, right = x + halfWidth, top = z - halfDepth, bottom = z + halfDepth;
+    addCandidate(left - PROJECTION_CLEARANCE, clamp(pz, top, bottom), px, pz);
+    addCandidate(right + PROJECTION_CLEARANCE, clamp(pz, top, bottom), px, pz);
+    addCandidate(clamp(px, left, right), top - PROJECTION_CLEARANCE, px, pz);
+    addCandidate(clamp(px, left, right), bottom + PROJECTION_CLEARANCE, px, pz);
+  }
+  if (candCount === before) return first?.point;
+  return firstValidCandidate(p, map, grid, component, placements)?.point;
+}
+const testPoint: Point = { x: 0, z: 0 };
+/** The first candidate, in the reference's order, that stands on walkable ground with an open cell close by and in line of sight; tested one at a time, only as far as the first that passes. */
+function firstValidCandidate(p: Point, map: MapDefinition, grid: NavGrid, component: number | undefined, placements: readonly Placement[]): { point: Point; distance: number } | undefined {
+  const count = candCount;
+  for (let i = 0; i < count; i++) candOrder[i] = i;
+  // The first few in order by selection; the rest, if a search goes that far, by sorting what is left.
+  const SELECTED = 8;
+  let sorted = false, remaining: number[] | undefined;
+  for (let rank = 0; rank < count; rank++) {
+    let at: number;
+    if (rank < SELECTED) {
+      let best = rank;
+      for (let i = rank + 1; i < count; i++) if (candidateBefore(candOrder[i], candOrder[best])) best = i;
+      const swap = candOrder[rank]; candOrder[rank] = candOrder[best]; candOrder[best] = swap;
+      at = candOrder[rank];
+    } else {
+      if (!sorted) {
+        remaining = Array.from(candOrder.subarray(rank, count)).sort((a, b) => candD[a] - candD[b] || candX[a] - candX[b] || candZ[a] - candZ[b]);
+        sorted = true;
+      }
+      at = remaining![rank - SELECTED];
+    }
+    const candidate = testPoint; candidate.x = candX[at]; candidate.z = candZ[at];
+    if (!walkableWithPlacements(candidate, map, placements)) continue;
+    const nearbyCell = nearestWalkableCell(candidate, grid, component), cell = cellPoint(grid, nearbyCell);
+    if (component !== undefined && grid.component[nearbyCell] !== component) continue;
+    if (distance(candidate, cell) <= CELL_SIZE * 1.5 && geometrySegmentWalkable(candidate, cell, map, placements)) return { point: { x: candidate.x, z: candidate.z }, distance: candD[at] };
   }
   return undefined;
 }
@@ -667,6 +796,21 @@ export function connectedOnGround(a: Point, b: Point, map: MapDefinition, struct
   const grid = runtimeGrid(map, structures, units), left = componentAt(a, grid);
   return left >= 0 && left === componentAt(b, grid);
 }
+const blockerIds = new WeakMap<object, number>();
+let nextBlockerId = 1;
+/**
+ * What a ground query that starts from `from` depends on besides its own arguments (#220): the grid as it stands (it changes with every Structure, Gate and footprint unit that comes or goes), the blocking
+ * shapes of the Map (the projection reads them directly, and they are replaced when an obstacle becomes active) and the component `from` is on (the Map's main ground with no `from`).
+ * The same arguments with the same key give the same answer. Undefined when `from` is on no component: its answer then depends on where exactly it stands, so it is not remembered.
+ */
+export function groundQueryKey(from: Point | undefined, map: MapDefinition, structures: readonly Structure[], units: readonly Unit[]): string | undefined {
+  const grid = runtimeGrid(map, structures, units), blockers = mapBlockers(map);
+  let id = blockerIds.get(blockers);
+  if (id === undefined) blockerIds.set(blockers, id = nextBlockerId++);
+  const component = from ? componentAt(from, grid) : grid.mainComponent;
+  return component >= 0 ? `${grid.key}.${id}.${blockers.length}.${component}` : undefined;
+}
+export function projectionModeIsFast() { return projectionMode === 'fast'; }
 export function walkable(p: Point, map: MapDefinition, structures: readonly Structure[], units: readonly Unit[]) {
   return walkableOnGrid(p, map, runtimeGrid(map, structures, units));
 }

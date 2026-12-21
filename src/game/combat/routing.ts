@@ -2,6 +2,7 @@ import { changeCohesion, distance, enemies, orderRegiment, type Point, type Regi
 import { hasUnitFlag, isTroopDefinition, statsFor } from '../units';
 import { anyUtilitySwitch } from '../balance';
 import { updateRegimentGoals } from './regiment-movement';
+import { invalidateDecisionPass } from '../behaviour';
 
 /**
  * Routing (#150, ADR 0010). A Regiment whose cohesion reaches zero breaks: it drops its formation and runs toward its own
@@ -121,6 +122,7 @@ export function routingSelfDefence(w: World, u: Unit, candidates: readonly Unit[
 /** The recruits that waited out the rout are plain members again: the hold order and re-form that follow give them their slots (#180). */
 function admitRecruits(w: World, r: Regiment) {
   for (const u of w.units) if (u.waiting && u.team === r.team && u.regiment === r.index) { delete u.waiting; u.tactical = false; u.autoTarget = undefined; u.target = undefined; }
+  invalidateDecisionPass(w); // who is waiting, and so who is a troop or an enemy, has changed under a Behaviour pass (#220)
 }
 /** Marks the troops of a wave raised into Regiment `r` as waiting recruits (#180). Call when `r` is Routing. */
 export function markRecruits(w: World, r: Regiment, ids: ReadonlySet<number>) {

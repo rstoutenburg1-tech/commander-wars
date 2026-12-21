@@ -7,7 +7,7 @@ import { inMerchantZone } from '../items';
 import { dispatchSkillHooks } from '../abilities';
 import { isEngaged } from './engagement';
 import { isRouting, updateRouting } from './routing';
-import { decideRegiment } from '../behaviour';
+import { beginDecisionPass, decideRegiment, endDecisionPass } from '../behaviour';
 export function gatherArmy(w: World, team = localPlayer(w)) {
   for (const r of w.regiments.filter(r => r.team === team)) {
     commandRegiment(w, team, r.index, 'follow');
@@ -24,6 +24,11 @@ export function setSelectionFormation(w: World, ids: Set<number>, formation: For
   for (const r of selectedRegiments(w, ids, activeIndex, team)) if (!isRouting(r)) { r.formation = formation; updateRegimentGoals(w, r, { reform: true }); }
 }
 export function stepRegiments(w: World, dt: number) {
+  // The Behaviour loop shares what it reads of the World between Regiments for this one pass (#220).
+  beginDecisionPass(w);
+  try { stepRegimentsNow(w, dt); } finally { endDecisionPass(w); }
+}
+function stepRegimentsNow(w: World, dt: number) {
   const byId = new Map(w.units.map(u => [u.id, u]));
   for (const [slot, r] of w.regiments.entries()) {
     // The Behaviour loop (ADR 0014): after stepAI, before this Regiment's own goals update. Nothing happens with every Balance switch off.

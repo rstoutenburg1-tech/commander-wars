@@ -1,6 +1,6 @@
 import { isStructureUnit, statsFor, unitDefinition } from '../units';
 import { blockingGate } from '../structures';
-import { bodyFits, connectedOnGround, projectWalkable, walkable } from './navigation';
+import { bodyFits, connectedOnGround, groundQueryKey, projectionModeIsFast, projectWalkable, walkable } from './navigation';
 import { clamp, distance } from './math';
 import type { Point, Unit, World } from './types';
 
@@ -131,5 +131,21 @@ export function settleUnit(w: World, unit: Unit): boolean {
 export function slotGround(w: World, p: Point, unit: Unit, structureRoom?: number): Point {
   const radius = statsFor(w, unit.kind).radius, room = structureRoom ?? radius;
   if (bodyFits(p, radius, w.map, w.structures, w.units, room)) return p;
+  // A slot in a wall or rock asks the same question again each time its Regiment re-forms (nine blocked slots in ten in a match repeat an earlier one), and the search for the nearest open ground is the dearest
+  // thing a re-form does (#220). The answer depends only on the arguments and what `groundQueryKey` names, so it is remembered under that key; any change of the grid or the blockers is a new key.
+  const key = groundQueryKey(unit, w.map, w.structures, w.units);
+  if (key === undefined) return searchSlotGround(w, p, unit, radius, room);
+  const full = `${key}|${p.x}|${p.z}|${radius}|${room}`, remembered = slotGroundMemory.get(full);
+  if (remembered) {
+    if (!projectionModeIsFast()) { const again = searchSlotGround(w, p, unit, radius, room); if (!Object.is(again.x, remembered.x) || !Object.is(again.z, remembered.z)) throw new Error(`slot memory differs at ${p.x},${p.z}`); }
+    return { x: remembered.x, z: remembered.z };
+  }
+  const found = searchSlotGround(w, p, unit, radius, room);
+  if (slotGroundMemory.size >= SLOT_MEMORY_LIMIT) slotGroundMemory.clear();
+  slotGroundMemory.set(full, { x: found.x, z: found.z });
+  return found;
+}
+const SLOT_MEMORY_LIMIT = 20000, slotGroundMemory = new Map<string, Point>();
+function searchSlotGround(w: World, p: Point, unit: Unit, radius: number, room: number): Point {
   return freeGroundNear(w, p, radius, unit, room) ?? projectWalkable(p, w.map, w.structures, w.units, unit);
 }
