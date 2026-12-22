@@ -470,6 +470,8 @@ const defaultBalance = {
     "inertiaBonus": 0.25,
     "commitSeconds": 1.5,
     "decisionTicks": 5,
+    "decisionsPerTick": 3,
+    "decisionMaxWaitTicks": 6,
     "routBelow": 0,
     "engageRetarget": 8,
     "engageStandoff": 0,

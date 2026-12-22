@@ -111,6 +111,14 @@ function troopsOf(w: World, r: Regiment): Unit[] {
   return list ? sortTroops(list.length < 2 ? [...list] : list) : [];
 }
 
+/** True when the Regiment has a troop on the field (read from the decision pass's one scan when there is a pass). */
+export function hasTroops(w: World, r: Regiment): boolean {
+  const pass = passFor(w);
+  if (!pass) return regimentTroops(w, r).length > 0;
+  troopsOf(w, r);
+  return (pass.troops!.get(r.team)?.get(r.index)?.length ?? 0) > 0;
+}
+
 export function regimentView(w: World, r: Regiment): RegimentView {
   if (!considerationObserver) return buildView(w, r);
   const started = performance.now();
