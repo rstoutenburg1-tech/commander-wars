@@ -649,7 +649,7 @@ export function stepCombat(w: World, dt: number) {
     });
     candidates.sort((a, b) => distance(p.u, a) - distance(p.u, b) || a.id - b.id);
     const radius = statsFor(w, p.u.kind).radius;
-    let fallback: { t: Unit; slot: Slot & { point: Point } } | undefined;
+    let fallback: { t: Unit; slot: Slot & { point: Point } } | undefined, open = false;
     for (const t of candidates.slice(0, 24)) {
       let entry = books.get(t.id);
       if (!entry) { entry = { book: new SlotBook({ x: t.x, z: t.z, radius: statsFor(w, t.kind).radius }, slotTune, false), list: [] }; books.set(t.id, entry); }
@@ -667,10 +667,13 @@ export function stepCombat(w: World, dt: number) {
         continue;
       }
       if (fallback) books.get(fallback.t.id)!.book.release(fallback.slot);
-      fallback = { t, slot };
+      fallback = { t, slot }; open = true;
       break;
     }
-    if (fallback) {
+    // Every way shut by bodies: a soldier that already has a place to swing from keeps its enemy and sidesteps for it. Taking the other one would only find that way
+    // shut on the next tick too, and turn it back: the two (and the sidestep) alternated every tick and it never got anywhere (#192).
+    if (fallback && !open && p.slot!.ring === 0) books.get(fallback.t.id)!.book.release(fallback.slot);
+    else if (fallback) {
       const { t, slot } = fallback;
       p.enemy = t; p.d = distance(p.u, t) - statsFor(w, t.kind).radius; p.slot = slot;
       p.u.autoTarget = t.id; p.u.autoTargetAnchor = copyPoint(p.u.goal); setClaim(p.u, t.id);
@@ -710,18 +713,28 @@ export function stepCombat(w: World, dt: number) {
     // soldier or send it the long way round); try the other side, else head straight on.
     // Bodies count too (#212): of the two sides, the one with no body on the way out and none between the waypoint and the place; a side that leads into the
     // row of strikers it is meant to get round (or shuts the soldier in again) is taken only when neither is clear.
+    const viaOn = (way: number) => ({ x: u.x + perp.x * way * 6, z: u.z + perp.z * way * 6 });
+    const groundOpen = (way: number) => {
+      if (blockingGate(w, u, viaOn(way))) return false;
+      for (let along = 2; along <= 6; along += 2) if (!bodyFits({ x: u.x + perp.x * way * along, z: u.z + perp.z * way * along }, radius, w.map, w.structures, w.units)) return false;
+      return true;
+    };
+    // It keeps the side it chose for this enemy while that way is open, ground and first step (#192): which side has no body on it changes with every step it takes, and choosing
+    // again each tick sent it to and fro on the spot.
+    const kept = u.sidestep?.target === p.enemy!.id ? u.sidestep.side : undefined;
+    if (kept !== undefined && groundOpen(kept) && !firstStepShut(u, viaOn(kept), radius)) { p.via = viaOn(kept); continue; }
+    const first = kept === undefined ? side : -kept; // the side that closed is tried last
     for (const clear of [true, false]) {
-      for (const way of [side, -side]) {
-        const via = { x: u.x + perp.x * way * 6, z: u.z + perp.z * way * 6 };
-        if (blockingGate(w, u, via)) continue;
-        let open = true;
-        for (let along = 2; open && along <= 6; along += 2) open = bodyFits({ x: u.x + perp.x * way * along, z: u.z + perp.z * way * along }, radius, w.map, w.structures, w.units);
-        if (open && clear && (runBlocked(u, via, u, radius) || runBlocked(via, goal, u, radius))) open = false;
-        if (open) { p.via = via; break; }
+      for (const way of [first, -first]) {
+        const via = viaOn(way);
+        if (!groundOpen(way) || clear && (runBlocked(u, via, u, radius) || runBlocked(via, goal, u, radius))) continue;
+        p.via = via; u.sidestep = { side: way, target: p.enemy!.id }; break;
       }
       if (p.via) break;
     }
   }
+  // In reach, its way clear, no enemy or no open side: it is not going round any more.
+  for (const p of plans) if (p.u.sidestep && (!p.via || p.u.sidestep.target !== p.enemy?.id)) delete p.u.sidestep;
   const holding = new Set<number>();
   const turnLimit = w.balance.tuning.steering.turnRate * dt;
   const advance = (p: Plan, slotGoal?: Point, nudge = false) => {
@@ -770,12 +783,12 @@ export function stepCombat(w: World, dt: number) {
     const pursuit = enemy && !definition.flags.ram && (d < attackRange + 8 || inRoutingRegiment(w, enemy));
     if ((pursuit || isRouting(r) && !u.waiting) && stepsIntoCrowd(w, steeringHash, u, before, !pursuit)) {
       moveUnit(w, u, before);
-      // An engaged soldier boxed in by its own men tries a step to either side of the way it was going rather than stand (#140), as soon as it is
-      // half a metre out of reach: with bodies kept off walls (#142) a second rank could otherwise stand pinned behind the first. So does a
+      // An engaged soldier boxed in by its own men tries a step to either side of the way it was going rather than stand (#140), however little it is
+      // out of reach (#192; inside half a metre it stood frozen for good): with bodies kept off walls (#142) a second rank could otherwise stand pinned behind the first. So does a
       // routing one, or it would stand behind the body in its way for good (#150).
       // The step is a moveUnit like any other (#142): only to ground its whole body fits on, never through a closed Gate.
       const bodyRadius = steeringHash.radii.get(u.id);
-      if (amount > 0 && bodyRadius !== undefined && (isRouting(r) && !u.waiting || p.fighting && d > attackRange + 0.5)) {
+      if (amount > 0 && bodyRadius !== undefined && (isRouting(r) && !u.waiting || p.fighting && d > attackRange + 1e-6)) {
         const heading = Math.atan2(target.x - before.x, target.z - before.z), room = siegeRoom(enemy, bodyRadius);
         for (const turn of [Math.PI / 4, -Math.PI / 4, Math.PI / 2, -Math.PI / 2]) {
           const candidate = { x: before.x + Math.sin(heading + turn) * amount, z: before.z + Math.cos(heading + turn) * amount };

@@ -17,6 +17,8 @@ export interface Unit extends Point {
   navigationStuck?: { goal: Point; ticks: number };
   navigationRoute?: { target: Point; points: Point[]; signature: string };
   marchProgress?: { signature: string; offset: number };
+  /** The side on which an engaged soldier goes round the bodies in its way, and the enemy it does it for (#192, `stepCombat`); absent when it is not going round. Server side only: not in the snapshot. */
+  sidestep?: { side: number; target: number };
   /** The soldier's place in its regiment's formation, counted from the front among soldiers of the same weapon role (melee or ranged). Fixed for as long as the soldier lives; only a death behind it or a recruit can move it (#132). */
   slotIndex?: number;
   movementGroup?: number;

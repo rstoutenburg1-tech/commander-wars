@@ -1151,7 +1151,9 @@ function moveOnGrid(a: Point, destination: Point, amount: number, map: MapDefini
   if (!walkableOnGrid(a, map, grid)) Object.assign(a, projectStartingPoint(a, map, grid));
   if (distance(a, destination) < 0.05) return;
   let cached = isUnitPoint(a) ? a.navigationRoute : transientRoutes.get(a);
-  if (!cached || cached.signature !== grid.signature || distance(cached.target, destination) > 1.5) {
+  // A route is kept while the destination moves a little, but not by a unit that already stands at its end: it would stay on the old place for good (#192).
+  const spent = !!cached && cached.points.length === 1 && distance(a, cached.points[0]) < 0.05 && distance(cached.target, destination) > 0.05;
+  if (!cached || spent || cached.signature !== grid.signature || distance(cached.target, destination) > 1.5) {
     const points = routeOnGrid(a, destination, map, grid);
     cached = { target: copyPoint(destination), points: points.map((p, index) => fit && index < points.length - 1 ? copyPoint(fit(p)) : copyPoint(p)), signature: grid.signature };
     if (isUnitPoint(a)) a.navigationRoute = cached;
