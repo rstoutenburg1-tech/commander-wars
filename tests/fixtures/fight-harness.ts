@@ -4,6 +4,7 @@ import { BALANCES, registerBalance, type Balance } from '../../src/game/balance'
 import { observeConsiderationTime, observeDecisionTime } from '../../src/game/behaviour';
 import { isRouting } from '../../src/game/combat';
 import { createWorld, defaultSettings, step, type World } from '../../src/game/core';
+import { terrainBlocksAt, terrainKindAt } from '../../src/game/maps';
 import { isTroopDefinition } from '../../src/game/units';
 import { mean, percentile, routLengths, type ConsiderationCost, type FightResult, type RoutEvent } from './fight-stats';
 
@@ -33,18 +34,54 @@ export function pickVariations(count: number, seed = 0): Variation[] {
   return Array.from({ length: Math.min(count, n) }, (_, i) => VARIATIONS[(((seed + i) % n) + n) % n]);
 }
 
+const DIFFICULTY_ORDER: DifficultyName[] = ['easy', 'normal', 'hard'];
+/**
+ * The extended set-ups of the tuning pass (#221): a layout with any of the 81 difficulty combinations of the four seats (3 layouts, 243 set-ups in all). The rules hold no random number,
+ * so these are the "several seeds for each match-up": the same layout with another seat strong or weak is another match. Layouts take turns (so 48 is 16 of each), and the combination
+ * steps by 7 (coprime to 81, so none repeats within a layout) from 40, which is four normal seats: the set-ups of tests/match-pacing.test.ts come first. `seed` shifts the start.
+ */
+export function pickExtended(count: number, seed = 0): Variation[] {
+  const layouts = Object.keys(LAYOUTS);
+  return Array.from({ length: Math.min(count, layouts.length * 81) }, (_, i) => {
+    const layout = layouts[i % layouts.length], code = (((40 + seed + 7 * Math.floor(i / layouts.length)) % 81) + 81) % 81;
+    const difficulties = [0, 1, 2, 3].map(seat => DIFFICULTY_ORDER[Math.floor(code / 3 ** seat) % 3]);
+    return { name: `${layout} / ${difficulties.map(d => d[0]).join('')}`, layout, alliance: LAYOUTS[layout], pattern: difficulties.join('-'), difficulties };
+  });
+}
+
 export interface FightJob { variation: Variation; side: string; groups: string[]; planner: boolean; limitSeconds: number;
+  /** Balance `utility` numbers set for this run (#221): a dotted path from `utility` (`gateHoldDepth`, `considerations.pursueRadius`, `behaviours.fallback.cohesion.curve.to`, `behaviours.defend.weight`) and its value. */ overrides?: Record<string, number>;
   /** Play the match a second time in the same worker once the first is done, and report that second play's decision time as the warm figure (#220). */ warm?: boolean }
 
 /** The name of the Balance for a set of switch groups, registered once per process: the default Balance with exactly those groups on. */
-export function ensureFightBalance(groups: readonly string[], planner: boolean): string {
-  if (!groups.length && !planner) return 'default';
-  const name = `fights:${[...groups].sort().join('+') || 'none'}${planner ? ':planner' : ''}`;
+/** Sets one number of a `utility` block by dotted path; a Consideration's curve is reached as `behaviours.<id>.<consideration>.curve.<field>`. Throws on a path that names nothing. */
+export function applyOverride(utility: Balance['utility'], path: string, value: number): void {
+  const parts = path.split('.');
+  let node: Record<string, unknown> = utility as unknown as Record<string, unknown>;
+  if (parts[0] === 'behaviours') {
+    const spec = utility.behaviours.find(b => b.id === parts[1]);
+    if (!spec) throw new Error(`No Behaviour in override ${path}`);
+    if (parts[2] === 'weight' && parts.length === 3) { spec.weight = value; return; }
+    const use = spec.considerations.find(c => c.consideration === parts[2]);
+    if (!use) throw new Error(`No Consideration in override ${path}`);
+    node = use as unknown as Record<string, unknown>; parts.splice(0, 3);
+  }
+  for (const part of parts.slice(0, -1)) { const next = node[part]; if (typeof next !== 'object' || next === null) throw new Error(`Bad override path ${path}`); node = next as Record<string, unknown>; }
+  const last = parts[parts.length - 1];
+  if (parts.length === 0 || (typeof node[last] !== 'number' && !(parts.includes('curve') || parts[0] === 'curve'))) throw new Error(`Unknown override ${path}`);
+  node[last] = value;
+}
+
+export function ensureFightBalance(groups: readonly string[], planner: boolean, overrides: Record<string, number> = {}): string {
+  const keys = Object.keys(overrides).sort();
+  if (!groups.length && !planner && !keys.length) return 'default';
+  const name = `fights:${[...groups].sort().join('+') || 'none'}${planner ? ':planner' : ''}${keys.map(k => `:${k}=${overrides[k]}`).join('')}`;
   if (!Object.hasOwn(BALANCES, name)) {
     const copy = structuredClone(BALANCES.default) as Balance;
     const switches = copy.utility.switches as Record<string, boolean>;
     for (const group of groups) { if (!(group in switches)) throw new Error(`Unknown switch group: ${group}`); switches[group] = true; }
     if (planner) copy.rules.aiPlanner = true as never;
+    for (const key of keys) applyOverride(copy.utility, key, overrides[key]);
     registerBalance(name, copy);
   }
   return name;
@@ -60,10 +97,14 @@ export function runFight(job: FightJob): FightResult {
   let decisionMs = 0;
   const costs: Record<string, ConsiderationCost> = {};
   let changes = 0, regimentSeconds = 0, ticks = 0;
+  // The pacing measures of tests/fixtures/pacing-match.ts, read the same way every 0.5 s (#221), so a match is judged by the pacing test's own rules.
+  const NEAR_RIVER = 4, crossings = new Set<string>(), dwell = new Map<number, { x: number; z: number; since: number }>(), seenIds = new Set<number>();
+  let firstDeath = -1, captures = 0, blocked = 0, longestStall = 0, owners: (number | null)[] | undefined;
+  const atRiver = (w: World, x: number, z: number) => { const kind = terrainKindAt(w.map, x, z); return kind === 'ford' || kind === 'bridge' || [[NEAR_RIVER, 0], [-NEAR_RIVER, 0], [0, NEAR_RIVER], [0, -NEAR_RIVER]].some(([dx, dz]) => terrainBlocksAt(w.map, x + dx, z + dz)); };
   const living = (w: World, team: number, index: number) => w.units.some(u => u.hp > 0 && !u.waiting && u.team === team && u.regiment === index && isTroopDefinition(u.kind));
   const settings = defaultSettings();
   settings.slots.forEach((slot, seat) => { slot.controller = 'ai'; slot.difficulty = variation.difficulties[seat]; slot.alliance = variation.alliance[seat]; });
-  settings.balance = ensureFightBalance(job.groups, job.planner);
+  settings.balance = ensureFightBalance(job.groups, job.planner, job.overrides);
   const world: World = createWorld(settings);
   const observe = (stepMs: number) => {
       tickMs.push(stepMs); decisionTickMs.push(decisionMs);
@@ -80,6 +121,20 @@ export function runFight(job: FightJob): FightResult {
       if (ticks++ % SAMPLE !== 0) return;
       const present = new Set<string>();
       for (const u of world.units) if (u.hp > 0 && !u.waiting && isTroopDefinition(u.kind)) present.add(`${u.team}:${u.regiment}`);
+      const alive = new Set<number>();
+      for (const u of world.units) {
+        if (u.hp <= 0 || ['base', 'gate', 'boss'].includes(u.kind)) continue;
+        alive.add(u.id); seenIds.add(u.id);
+        if (terrainBlocksAt(world.map, u.x, u.z)) blocked++;
+        const kind = terrainKindAt(world.map, u.x, u.z);
+        if (kind === 'ford' || kind === 'bridge') crossings.add(kind);
+        if (!atRiver(world, u.x, u.z)) { dwell.delete(u.id); continue; }
+        const mark = dwell.get(u.id);
+        if (!mark || Math.hypot(u.x - mark.x, u.z - mark.z) > 3) dwell.set(u.id, { x: u.x, z: u.z, since: world.time }); else longestStall = Math.max(longestStall, world.time - mark.since);
+      }
+      if (firstDeath < 0) for (const id of seenIds) if (!alive.has(id)) { firstDeath = world.time; break; }
+      owners ??= world.territories.map(t => t.owner);
+      world.territories.forEach((t, i) => { if (t.kind !== 'home' && t.owner !== null && owners![i] !== t.owner) captures++; owners![i] = t.owner; });
       regimentSeconds += present.size * 0.5;
   };
   // The decision loop's own time per tick (#187): an observer that only adds up what `decideRegiment` reports; it writes nothing into the World.
@@ -98,6 +153,7 @@ export function runFight(job: FightJob): FightResult {
     tick: { ticks: tickMs.length, meanMs: tickMs.length ? total / tickMs.length : 0, p95Ms: percentile(tickMs, 0.95), maxMs: Math.max(0, ...tickMs) },
     decision: { meanMs: mean(decisionTickMs), maxMs: Math.max(0, ...decisionTickMs), worstTick: decisionTickMs.indexOf(Math.max(0, ...decisionTickMs)), over2Ms: decisionTickMs.filter(ms => ms > 2).length, slow },
     considerations: costs,
+    pacing: { firstDeath, captures, crossings: [...crossings].sort(), blocked, longestRiverStall: longestStall },
     wallSeconds: (performance.now() - wallStart) / 1000,
   };
 }

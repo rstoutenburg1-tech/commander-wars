@@ -38,6 +38,8 @@ export interface FightResult {
     /** Wall-clock [start, end] of each tick over 2 ms, in `performance.now()` terms, kept only to match GC entries; removed before the result is reported. */ slow?: number[][] };
   /** Wall-clock cost of each Consideration (`view` is building the shared RegimentView) over the match (#220): total ms, calls and the dearest single call, from `observeConsiderationTime`. */
   considerations: Record<string, ConsiderationCost>;
+  /** The measures of the pacing test (tests/match-pacing.test.ts), read the same way (#221). Absent in results written before #221. */
+  pacing?: { firstDeath: number; captures: number; crossings: string[]; blocked: number; longestRiverStall: number };
   wallSeconds: number;
 }
 
@@ -133,4 +135,59 @@ export function parseGroups(text: string | undefined, known: readonly string[]):
   const unknown = groups.filter(g => !known.includes(g));
   if (unknown.length) throw new Error(`Unknown switch group(s): ${unknown.join(', ')}. Known: ${known.join(', ')}`);
   return [...new Set(groups)];
+}
+
+// The tuning pass (#221): spread over many matches, and the pacing test's own pass rule applied to one match.
+
+export interface Spread { n: number; mean: number; sd: number; min: number; max: number }
+/** Mean, sample standard deviation (n - 1), minimum and maximum. */
+export function spread(values: readonly number[]): Spread {
+  const n = values.length, m = mean(values);
+  return { n, mean: m, sd: n > 1 ? Math.sqrt(values.reduce((sum, v) => sum + (v - m) ** 2, 0) / (n - 1)) : 0, min: n ? Math.min(...values) : 0, max: n ? Math.max(...values) : 0 };
+}
+
+/** The window of tests/match-pacing.test.ts, restated here for the harness (the test file runs matches on import, so the harness cannot import it). */
+export const PACING_WINDOW = { min: 450, max: 1250, firstDeathBefore: 450, stallBelow: 90 };
+/** What a match breaks of the pacing test's rules: a winner, a length inside the window, a first death in time, a Territory captured, a ford or bridge used, nothing in blocked Terrain, no unit idle at a river. Empty means it passes. */
+export function pacingFailures(r: Pick<FightResult, 'finished' | 'length' | 'pacing'>): string[] {
+  const p = r.pacing, out: string[] = [];
+  if (!r.finished) out.push('no winner');
+  if (r.length < PACING_WINDOW.min) out.push('too short'); else if (r.length > PACING_WINDOW.max) out.push('too long');
+  if (!p) return [...out, 'no pacing data'];
+  if (!(p.firstDeath > 0 && p.firstDeath < PACING_WINDOW.firstDeathBefore)) out.push('first death');
+  if (p.captures < 1) out.push('no capture');
+  if (!p.crossings.length) out.push('no crossing');
+  if (p.blocked !== 0) out.push('blocked terrain');
+  if (!(p.longestRiverStall < PACING_WINDOW.stallBelow)) out.push('river stall');
+  return out;
+}
+
+/** Per-match measures a side is judged by, as spread over its matches. Rout figures are per match (counts and the longest rout in the match). */
+export function sideSpreads(results: readonly FightResult[]): { metric: string; spread: Spread }[] {
+  const per = (f: (r: FightResult) => number) => spread(results.map(f));
+  return [
+    { metric: 'match length (s)', spread: per(r => r.length) },
+    { metric: 'routs per match', spread: per(r => r.routs.length) },
+    { metric: 'longest rout in a match (s)', spread: per(r => Math.max(0, ...r.routs.map(x => x.seconds))) },
+    { metric: 'mean rout length in a match (s, matches with a rout)', spread: spread(results.filter(r => r.routs.length).map(r => mean(r.routs.map(x => x.seconds)))) },
+    { metric: 'Behaviour changes per Regiment-minute', spread: per(changesPerRegimentMinute) },
+    { metric: 'first death (s)', spread: per(r => r.pacing?.firstDeath ?? 0) },
+    { metric: 'Territory captures', spread: per(r => r.pacing?.captures ?? 0) },
+    { metric: 'longest idle at a river (s)', spread: per(r => r.pacing?.longestRiverStall ?? 0) },
+    { metric: 'units in blocked Terrain (samples)', spread: per(r => r.pacing?.blocked ?? 0) },
+  ];
+}
+/** Winners: how many matches ended with no winner, and how many each seat (Team) won; a layout with allies makes a winning seat a winning side. */
+export function winnerCounts(results: readonly FightResult[]): { none: number; seats: number[] } {
+  const seats = [0, 0, 0, 0];
+  let none = 0;
+  for (const r of results) { if (r.winnerSeat === null || r.winnerSeat === undefined) none++; else seats[r.winnerSeat] = (seats[r.winnerSeat] ?? 0) + 1; }
+  return { none, seats };
+}
+export function renderSpreadTable(results: readonly FightResult[]): string {
+  const rows = sideSpreads(results).map(({ metric, spread: s }) => `| ${metric} | ${s.n} | ${f(s.mean, 2)} | ${f(s.sd, 2)} | ${f(s.min, 2)} | ${f(s.max, 2)} |`);
+  const w = winnerCounts(results), fails = results.map(r => ({ r, why: pacingFailures(r) })).filter(x => x.why.length);
+  const passing = results.length - fails.length;
+  return [`| Measure | n | mean | sd | min | max |`, '|---|---:|---:|---:|---:|---:|', ...rows, '',
+    `Winners by seat 0..3: ${w.seats.join(' / ')}; no winner: ${w.none}. Pacing rules passed by ${passing} of ${results.length} matches${fails.length ? `; failed: ${fails.map(x => `${x.r.variation} (${x.why.join(', ')})`).join('; ')}` : ''}.`].join('\n');
 }
