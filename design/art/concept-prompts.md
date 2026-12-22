@@ -728,3 +728,219 @@ One fortified stone tower at its second level, the stage between the two towers 
 
 Sky-blue cloth (#3FA9F5) with a bone-white trim band, plain with no emblem, is the only saturated colour; roofs, walls, doors and timber are never blue. Everything is muted and low in saturation: ash-grey stone, weathered grey-brown timber, dark slate, dull iron. Gritty and worn but sound and orderly: mud splashed up the lower part, soot stains, paler replacement timbers, moss on the shaded side. Painted over realistic materials, true-to-life scale and proportions. Not cartoon, not toy-like, not a diorama on a raised base, not fairy-tale, no saturated fantasy colours. No people, no scale figure, no animals, no trees, no flames, no smoke, no text, no labels, no numbers, no arrows, no captions, no watermark, no logos, and nothing else in the image.
 ```
+
+## 55. Building site level 0 model sheet (square, 1:1)
+
+```
+Generate an image: square 1:1 concept design sheet for a grounded late-medieval war game set around the year 1500, a modelling reference for a 3D model and not a game screenshot. Exactly one object, whole and uncropped, centred and filling about 80 percent of the frame, standing on a plain, flat, pale grey-brown ground under soft, even, overcast daylight with only a faint contact shadow, against a plain light grey backdrop. It is seen from a three-quarter view about 35 degrees above. Use the reference image only for the painting style, the materials and the design language; paint only the one object described here.
+
+One unbuilt building site, a staked-out plot where nothing has been raised yet: a rectangular plot of trampled bare earth about 16 metres across, marked out at its corners and edges by rough timber stakes joined with a taut cord, with a low rubble-and-timber footing line just begun along one side. On it stand a half-built timber frame of four tall posts and two cross-beams (no walls and no roof), a lashed timber scaffold with a ladder against the frame, a stack of sawn lumber on bearers, a pile of rough-cut grey stone blocks, a small heap of sand and a timber trestle with a mallet. It is flat and open with nothing over about 5 metres tall, so that it could stand on any building's plot. One small sky-blue pennant flies from a tall stake at one corner.
+
+Sky-blue cloth (#3FA9F5) with a bone-white trim band, plain with no emblem, is the only saturated colour; roofs, walls, doors and timber are never blue. Everything is muted and low in saturation: ash-grey stone, weathered grey-brown timber, dark slate, dull iron. Gritty and worn but sound and orderly: mud splashed up the lower part, soot stains, paler replacement timbers, moss on the shaded side. Painted over realistic materials, true-to-life scale and proportions. Not cartoon, not toy-like, not a diorama on a raised base, not fairy-tale, no saturated fantasy colours. No people, no scale figure, no animals, no trees, no flames, no smoke, no text, no labels, no numbers, no arrows, no captions, no watermark, no logos, and nothing else in the image.
+```
+
+## 56. Keep level 1 timber model sheet (square, 1:1)
+
+```
+Generate an image: square 1:1 concept design sheet for a grounded late-medieval war game set around the year 1500, a modelling reference for a 3D model and not a game screenshot. Exactly one object, whole and uncropped, centred and filling about 80 percent of the frame, standing on a plain, flat, pale grey-brown ground under soft, even, overcast daylight with only a faint contact shadow, against a plain light grey backdrop. It is seen from a three-quarter view about 35 degrees above. Use the reference image only for the painting style, the materials and the design language; paint only the one object described here.
+
+One timber keep at its first level, the stage below the stone tower in the reference image: a motte-and-bailey style timber hall-keep, a tall square tower of heavy squared oak logs and plank, about 16 metres tall including its roof, raised on a low earth-and-timber plinth, with a projecting upper storey and a covered timber fighting gallery around the top under a steep weathered plank-shingle roof, a few narrow slits for windows, a timber stair up to a heavy plank door with iron bands, and a timber forebuilding with a lean-to roof against its base. Round it are stacked barrels and crates, a woodpile, a small timber well-head and a short run of timber rail fence around part of the yard. There is no stone in the walls (only a stone footing course at the ground) and no turrets. It stands on its own flat patch of packed earth about 22 metres across with an irregular edge, at ground level with no raised slab. One sky-blue banner flies from a pole on the roof and one sky-blue cloth hangs above the door.
+
+Sky-blue cloth (#3FA9F5) with a bone-white trim band, plain with no emblem, is the only saturated colour; roofs, walls, doors and timber are never blue. Everything is muted and low in saturation: ash-grey stone, weathered grey-brown timber, dark slate, dull iron. Gritty and worn but sound and orderly: mud splashed up the lower part, soot stains, paler replacement timbers, moss on the shaded side. Painted over realistic materials, true-to-life scale and proportions. Not cartoon, not toy-like, not a diorama on a raised base, not fairy-tale, no saturated fantasy colours. No people, no scale figure, no animals, no trees, no flames, no smoke, no text, no labels, no numbers, no arrows, no captions, no watermark, no logos, and nothing else in the image.
+```
+
+## 57. Icon sheet A commands (square, 1:1)
+
+```
+Generate an image: one square 1:1 sheet holding a strict grid of 4 columns by 4 rows of equal square cells, separated by a clear gap of plain near-black, for a set of painted command icons for a grounded late-medieval war game. Each cell holds exactly one icon: one bold object, a painted miniature lit from the upper left and seen straight on, on a desaturated near-black vignette background (#16181B) that fills the whole cell. The object has a bold readable silhouette that still reads at 48 pixels and fills about 65 percent of the cell, centred, with safe padding. One consistent painting style in every cell. Muted palette only: ash stone, dull iron, weathered timber, bone-white (#E8E2D4), with one single brass (#C9A24A) or steel highlight per icon and no other saturated colour. No frame, no border, no bevel, no text, no letters, no numbers, no captions, no watermark. Bold arrows are allowed where described.
+
+The sixteen icons in order, left to right, top to bottom:
+1. Move: an iron-shod boot print with a bold bone-white arrow pointing up and to the right.
+2. Stop: a raised steel gauntlet with an open palm facing the viewer.
+3. Hold position: a heavy round shield with a brass boss planted upright in the ground.
+4. Attack-move: one longsword angled forward with a bold bone-white arrow pointing the same way behind it.
+5. Formation: a three by three block of nine small round shields seen from above in neat ranks.
+6. Retreat: a bold bone-white U-turn arrow curling backwards, with a dropped spear beneath it.
+7. Escort the hero: a regal steel helm with a brass crown rim between two upright spears.
+8. Engagement stance: a steel gauntlet gripping a sword hilt, the blade half drawn from a leather scabbard.
+9. Target priority: a round archery target with a single arrow stuck in the centre, brass rings.
+10. Rejoin: three bone-white arrows converging inward on to a small war banner on a pole.
+11. Ability: a four-pointed brass star with a white glowing core.
+12. Panel: a closed leather-bound book with a brass clasp.
+13. Upgrade structure: a smith's hammer with a bold bone-white upward arrow above it.
+14. Upgrade keep: a small stone keep tower with a bold bone-white upward arrow above it.
+15. Troop: an iron kettle helmet crossed with a pike.
+16. Support: a wooden supply cart loaded with sacks and a barrel.
+```
+
+## 58. Icon sheet B card buttons (square, 1:1)
+
+```
+Generate an image: one square 1:1 sheet holding a strict grid of 4 columns by 4 rows of equal square cells, separated by a clear gap of plain near-black, for a set of painted icons for a grounded late-medieval war game. Each cell holds exactly one icon: one bold object, a painted miniature lit from the upper left and seen straight on, on a desaturated near-black vignette background (#16181B) that fills the whole cell. The object has a bold readable silhouette that still reads at 48 pixels and fills about 65 percent of the cell, centred, with safe padding. One consistent painting style in every cell. Muted palette only: ash stone, dull iron, weathered timber, bone-white (#E8E2D4), with one single brass (#C9A24A) or steel highlight per icon and no other saturated colour. No frame, no border, no bevel, no text, no letters, no numbers, no captions, no watermark. Bold arrows are allowed where described.
+
+The sixteen icons in order, left to right, top to bottom:
+1. Open the gate: a raised iron portcullis in a stone arch.
+2. Territory regiment: a war banner on a pole planted on a small hill of earth.
+3. Battle line: five small round shields side by side in one straight horizontal row, seen from the front.
+4. Shield wall: a tight double rank of tall overlapping shields with spear tips poking up behind them.
+5. Cavalry wedge: a V-shaped triangle of lance points and helmets, the apex pointing up.
+6. Hero panel: a steel crown resting on a longsword laid across it.
+7. Production panel: a canvas army tent with a small pennon on top.
+8. Workshop panel: an iron anvil with a hammer lying on it.
+9. Gate panel: a closed double timber gate with iron straps and a heavy bar across it.
+10. Territory panel: a rolled parchment map with a brass flag pin stuck in it.
+11. Upgrade keep: a keep tower with a bold bone-white upward arrow, and a new tier of battlements being added to its top.
+12. Upgrade structure: a stack of cut stone blocks with a bold bone-white upward arrow above it.
+13. Resupply: a leather quiver of arrows beside a sack of grain and a loaf of bread.
+14. Siege: a timber trebuchet.
+15. Neutral fallback: a plain faceted steel diamond with a brass rim.
+16. Leave this cell completely empty, plain near-black.
+```
+
+## 59. Icon sheet C abilities and troops (square, 1:1)
+
+```
+Generate an image: one square 1:1 sheet holding a strict grid of 4 columns by 4 rows of equal square cells, separated by a clear gap of plain near-black, for a set of painted icons for a grounded late-medieval war game. Each cell holds exactly one icon: one bold object, a painted miniature lit from the upper left and seen straight on, on a desaturated near-black vignette background (#16181B) that fills the whole cell. The object has a bold readable silhouette that still reads at 48 pixels and fills about 65 percent of the cell, centred, with safe padding. One consistent painting style in every cell. Muted palette only: ash stone, dull iron, weathered timber, bone-white (#E8E2D4), with one single brass (#C9A24A) or steel highlight per icon and no other saturated colour. No frame, no border, no bevel, no text, no letters, no numbers, no captions, no watermark. The icons for active abilities (1, 4, 6, 7, 9, 10) carry a soft white glowing core; the others carry none.
+
+The sixteen icons in order, left to right, top to bottom:
+1. Rally: a tattered war banner on a pole streaming forward in wind, brass finial.
+2. Discipline: a closed iron helmet with a brass buckled chin strap.
+3. Command aura: a steel helm crowned by a brass laurel wreath with fine rays spreading outward.
+4. Sweeping strike: a longsword with a wide curved bone-white slash arc sweeping around it.
+5. Martial training: a longsword resting on a whetstone with a few small sparks.
+6. War cry: a curved brass war horn with three bone-white chevron shock waves leaving its bell.
+7. Second wind: a bone-white wind swirl curling around a small green herb sprig.
+8. Resilience: a riveted iron breastplate with a brass rim.
+9. Stand fast: a large kite shield planted in the ground with a glowing steel edge.
+10. Commander's resolve: a radiant white starburst behind a crossed sword and steel crown.
+11. Footman: a short sword and a round shield.
+12. Archer: a longbow with one nocked arrow.
+13. Musketeer: a long matchlock musket with a smouldering match cord.
+14. Knight: a steel great helm with a short plume and a couched lance behind it.
+15. Leave this cell completely empty, plain near-black.
+16. Leave this cell completely empty, plain near-black.
+```
+
+## 60. Icon sheet D structures (square, 1:1)
+
+```
+Generate an image: one square 1:1 sheet holding a strict grid of 3 columns by 2 rows of equal square cells, separated by a clear gap of plain near-black, for a set of painted structure emblems for a grounded late-medieval war game. Each cell holds exactly one emblem: one small building or site in three-quarter view from slightly above, a painted miniature lit from the upper left, on a desaturated near-black vignette background (#16181B) that fills the whole cell. A bold readable silhouette that still reads at 48 pixels, filling about 70 percent of the cell, centred, with safe padding. One consistent painting style in every cell. Muted palette only: ash stone, weathered grey-brown timber, dull iron, bone-white (#E8E2D4), with one single brass (#C9A24A) highlight and no other saturated colour. No banners or flags, no people, no frame, no border, no text, no letters, no numbers, no captions, no watermark.
+
+The six cells in order, left to right, top to bottom:
+1. Barracks: a long timber hall with a steep shingle roof and a weapon rack at its door.
+2. Workshop: a timber smithy with a stone chimney, an anvil and a grindstone in front.
+3. Gold mine: a dark rock outcrop with a timber-braced tunnel mouth, a windlass and a few ore baskets, a small glint of brass.
+4. Lumber camp: a plank shelter with a pile of rough logs and a chopping block with an axe.
+5. Quarry: a stepped block of pale grey rock with a sledge, iron levers and rough-cut blocks.
+6. Leave this cell completely empty, plain near-black.
+```
+
+## 61. Icon sheet E resources (square, 1:1)
+
+```
+Generate an image: one square 1:1 sheet holding a strict grid of 4 columns by 2 rows of equal square cells, for a set of simple, clean painted resource icons for a grounded late-medieval war game, each on a perfectly flat solid pure magenta background (#FF00FF) with no gradient, no shadow on the background and no vignette. Each cell holds exactly one object, painted, lit from the upper left, with a bold clear silhouette that reads at 32 pixels, filling about 70 percent of the cell, centred, with a thin dark outline around the object so its edge is crisp against the magenta. Muted palette; the object itself never uses magenta or pink. No frame, no border, no text, no letters, no numbers, no captions, no watermark.
+
+The eight cells in order, left to right, top to bottom:
+1. Gold: a stack of three thick brass-gold coins (#C9A24A), plain with no marking.
+2. Wood: two short rough logs with pale cut ends, bundled.
+3. Ore: a lump of dark grey rock with a few steel-blue metallic veins.
+4. Experience: a single bone-white open-ended scroll with a brass seal.
+5. Mana: a small round glass flask holding a glowing blue liquid (#5A78D6).
+6. Income: a small brass-bound coin purse with one coin falling into it.
+7. Clock: a round brass-framed pocket hourglass, simple, with bone-white sand.
+8. Leave this cell completely empty, plain magenta.
+```
+
+## 62. Portrait sheet A hero footman archer musketeer (square, 1:1)
+
+```
+Generate an image: one square 1:1 sheet of a strict grid of 2 columns by 2 rows of equal square cells, separated by a clear gap of plain near-black, holding four painted head-and-shoulders character portraits for a grounded late-medieval war game. Reference image 1 is the Hero, reference image 2 the Footman, reference image 3 the Musketeer; paint each portrait to match its reference's armour, helmet and face exactly. Each portrait is a bust, the head and shoulders, three-quarter view facing slightly left, lit from the upper left, painted in a realistic painterly style, on a dark desaturated near-black vignette background (#16181B) that fills the whole cell. The face is clearly visible, the figure fills the cell with safe padding. Muted palette: steel, iron, leather, bone-white (#E8E2D4), one brass highlight. Any cloth (cape, sash, surcoat) is painted flat plain mid-grey (#808080) with a bone-white trim, with no emblem, no heraldic beast and no team colour. No frame, no border, no text, no letters, no numbers, no captions, no watermark.
+
+The four portraits in order, left to right, top to bottom:
+1. Hero: the same bearded commander in the same regal crenellated helm and fur-trimmed pauldrons as reference image 1.
+2. Footman: the same infantryman and helmet as reference image 2, with a plain round shield edge visible at one shoulder.
+3. Archer: a lean archer in a kettle hat and a padded jack, a longbow stave rising behind one shoulder and a leather quiver of arrows over the other shoulder, in the same style and armour materials as the Footman.
+4. Musketeer: the same gunner and hat as reference image 3, with the long musket barrel rising behind one shoulder.
+```
+
+## 63. Portrait sheet B knight golem keep gate (square, 1:1)
+
+```
+Generate an image: one square 1:1 sheet of a strict grid of 2 columns by 2 rows of equal square cells, separated by a clear gap of plain near-black, holding four painted portraits for a grounded late-medieval war game. Reference image 1 is the Knight and reference image 2 the Iron Golem; paint those two to match their references' armour and design exactly. Each portrait is lit from the upper left, painted in a realistic painterly style, on a dark desaturated near-black vignette background (#16181B) that fills the whole cell, the subject filling the cell with safe padding. Muted palette: steel, iron, stone, timber, bone-white (#E8E2D4), one brass highlight. Any cloth is painted flat plain mid-grey (#808080) with a bone-white trim, with no emblem, no heraldic beast and no team colour. Reference image 3 shows the style of the timber keep. No frame, no border, no text, no letters, no numbers, no captions, no watermark.
+
+The four portraits in order, left to right, top to bottom:
+1. Knight: a head-and-shoulders bust, three-quarter view facing slightly left, of the armoured knight as reference image 1.
+2. Iron Golem: a head-and-shoulders bust, three-quarter view, of the huge iron golem as reference image 2, with only a faint dull orange glow in the seams between its plates.
+3. Keep: the whole building, a fortified stone tower keep of weathered ash-grey stone with four round corner turrets and a timber gallery, a heavy iron-banded door, in three-quarter view, with plain grey cloth banners.
+4. Gate: the whole building, a stone gatehouse with a raised iron portcullis between two round towers, a timber drawbridge door, in three-quarter view.
+```
+
+## 64. Base dressing props sheet A, camp (square, 1:1)
+
+```
+Generate an image: square 1:1 modelling-reference sheet for a grounded late-medieval war game set around the year 1500, not a game screenshot. Exactly four separate small static props, each whole and uncropped, arranged in a 2 by 2 grid with wide empty space between them and around the edges, each filling about 70 percent of its quarter of the image, all at the same scale unit. Plain flat light grey backdrop and plain flat ground colour, soft even overcast light, no cast shadows beyond a faint contact shadow. Each prop is seen from a three-quarter view about 35 degrees above, stands directly on the ground with no base slab or diorama plinth. Use the reference image only for the painting style, materials and design language; paint only the four props described here.
+
+Top left: one soldier's canvas ridge tent, about 3 metres long and 2.5 metres high, of undyed bone-coloured linen over a ridge pole and two A-frame end poles, with taut guy ropes pegged out with short wooden stakes and one front flap tied open to show a dark interior. Top right: one two-wheeled wooden hand cart for supplies, about 2.5 metres long, with two spoked wooden wheels with iron tyres, a plank bed with low side rails, two long shafts resting on the ground at the front, and three burlap sacks and a coil of rope lying in the bed. Bottom left: one cluster of stacked crates and barrels about 2.5 metres wide, three oak barrels with iron hoops and a stack of four plank crates, one barrel lying on its side. Bottom right: one fodder stack, a heap of five rectangular straw bales stacked in a small pyramid, with a wooden pitchfork stuck into the top bale.
+
+Weathered grey-brown wood, rope, undyed canvas and dull iron, all muted and low in saturation with no saturated colour anywhere. Gritty and worn but sound: mud splashed on the lower parts, stains, patched canvas. Painted over realistic materials, true-to-life proportions. Not cartoon, not toy-like, not fairy-tale. No people, no animals, no flames, no smoke, no text, no labels, no numbers, no arrows, no captions, no watermark, no logos, and nothing else in the image.
+```
+
+## 65. Base dressing props sheet B, post and yard (square, 1:1)
+
+```
+Generate an image: square 1:1 modelling-reference sheet for a grounded late-medieval war game set around the year 1500, not a game screenshot. Exactly four separate small static props, each whole and uncropped, arranged in a 2 by 2 grid with wide empty space between them and around the edges, each filling about 70 percent of its quarter of the image, all at the same scale unit. Plain flat light grey backdrop and plain flat ground colour, soft even overcast light, no cast shadows beyond a faint contact shadow. Each prop is seen from a three-quarter view about 35 degrees above, stands directly on the ground with no base slab or diorama plinth. Use the reference image only for the painting style, materials and design language; paint only the four props described here.
+
+Top left: one standing iron brazier on a tripod, about 1.4 metres tall: three straight dark iron legs bound together at the top, holding a wide shallow iron fire bowl, empty, unlit, with a little old grey ash and a few charred sticks inside, no flame and no smoke. Top right: one tall banner pole about 3 metres tall, a straight weathered wooden pole with a small iron finial, and from a horizontal crossbar at the top hangs one long rectangular banner of plain flat sky-blue cloth (#3FA9F5) with a narrow bone-white trim band along its edges, no emblem, no pattern, no lettering, hanging straight and flat. Bottom left: one open timber weapon rack about 2 metres wide, a low plank frame with two posts and a crossbar, holding six upright spears with iron heads and three round wooden shields leaning against the frame, shields of plain weathered wood with iron bosses and no painted design. Bottom right: one training dummy, a straw-stuffed sack torso with a sack head tied on a stout wooden post about 1.8 metres tall with a short crosspiece for arms, with a few straw tufts poking out and rope bindings.
+
+The sky-blue banner cloth is the only saturated colour, and it is a clear flat region. Everything else is weathered grey-brown wood, rope, burlap, straw and dull dark iron, muted and low in saturation. Gritty and worn but sound. Painted over realistic materials, true-to-life proportions. Not cartoon, not toy-like, not fairy-tale. No people, no animals, no flames, no smoke, no text, no labels, no numbers, no arrows, no captions, no watermark, no logos, and nothing else in the image.
+```
+
+## 66. Base dressing props sheet C, shelters and work (square, 1:1)
+
+```
+Generate an image: square 1:1 modelling-reference sheet for a grounded late-medieval war game set around the year 1500, not a game screenshot. Exactly four separate small static props, each whole and uncropped, arranged in a 2 by 2 grid with wide empty space between them and around the edges, each filling about 70 percent of its quarter of the image, all at the same scale unit. Plain flat light grey backdrop and plain flat ground colour, soft even overcast light, no cast shadows beyond a faint contact shadow. Each prop is seen from a three-quarter view about 35 degrees above, stands directly on the ground with no base slab or diorama plinth. Use the reference image only for the painting style, materials and design language; paint only the four props described here.
+
+Top left: one open-sided market stall about 3 metres wide, four rough timber posts under a shallow pitched roof of overlapping weathered planks, with a plank counter along the front and a couple of empty wooden crates and a bare shelf at the back, open on all sides. Top right: one woodpile shelter, a small lean-to of three posts and a sloping plank roof about 2.5 metres wide, with split logs stacked neatly under it and more logs in a short stack beside it, and in front a round chopping block with a hand axe stuck in it. Bottom left: one small wooden watch platform, a rough timber lookout about 5 metres tall, four slightly leaning legs with cross-bracing, a plank platform with a low rail and a ladder up one side, open and without a roof. Bottom right: one laundry line, two rough wooden posts about 2.2 metres tall about 3 metres apart with a rope strung between them and four pieces of undyed bone and oatmeal coloured linen cloth hanging from it, no bright colours.
+
+Weathered grey-brown wood, rope, undyed linen and dull iron, all muted and low in saturation with no saturated colour anywhere. Gritty and worn but sound. Painted over realistic materials, true-to-life proportions. Not cartoon, not toy-like, not fairy-tale. No people, no animals, no flames, no smoke, no text, no labels, no numbers, no arrows, no captions, no watermark, no logos, and nothing else in the image.
+```
+
+## 67. Gate level 1 timber model sheet (square, 1:1)
+
+```
+Generate an image: square 1:1 concept design sheet for a grounded late-medieval war game set around the year 1500, a modelling reference for a 3D model and not a game screenshot. Exactly one object, whole and uncropped, centred and filling about 85 percent of the frame, standing on a plain, flat, pale grey-brown ground under soft, even, overcast daylight with only a faint contact shadow, against a plain light grey backdrop. It is seen from the front, nearly straight on and only about 15 degrees above, so the whole width of the gate and its door show. Use the reference image only for the painting style, the materials and the design language; paint only the one object described here.
+
+One timber gatehouse at its first level, a palisade gate: two square flanking watchtowers of heavy upright sharpened logs and plank, each about 9 metres tall with a covered fighting platform and a steep weathered plank-shingle roof, joined across the top of the opening by a timber fighting walkway on heavy beams. The whole gate is about 16 metres wide, 4 to 5 metres deep front to back, and stands on bare packed earth with no slab. A clear opening 10 metres wide runs straight through it between two flanking towers; the towers stand entirely to the left and right of that opening, each about 3 metres wide, so nothing of either tower overhangs the opening. In the middle of the opening stands one wide double door, about 8 metres wide and 4.5 metres high, made of two equal plain plank leaves meeting at a central seam, with iron straps and hinges, set between a plain post on each side that is about 1 metre wide; the door is closed, flat and plain, with nothing hanging over it, and a straight horizontal beam spans above it. Behind and above the door the passage is open and hollow, so the doorway is a real through-passage and not a solid block. No stone in the structure except a low stone footing course. One sky-blue pennant flies from the top of each tower.
+
+Sky-blue cloth (#3FA9F5) with a bone-white trim band, plain with no emblem, is the only saturated colour; roofs, walls, doors and timber are never blue. Everything is muted and low in saturation: ash-grey stone, weathered grey-brown timber, dark slate, dull iron. Gritty and worn but sound and orderly: mud splashed up the lower part, soot stains, paler replacement timbers, moss on the shaded side. Painted over realistic materials, true-to-life scale and proportions. Not cartoon, not toy-like, not a diorama on a raised base, not fairy-tale, no saturated fantasy colours. No people, no scale figure, no animals, no trees, no flames, no smoke, no text, no labels, no numbers, no arrows, no captions, no watermark, no logos, and nothing else in the image.
+```
+
+## 68. Gate level 2 timber and stone model sheet (square, 1:1)
+
+```
+Generate an image: square 1:1 concept design sheet for a grounded late-medieval war game set around the year 1500, a modelling reference for a 3D model and not a game screenshot. Exactly one object, whole and uncropped, centred and filling about 85 percent of the frame, standing on a plain, flat, pale grey-brown ground under soft, even, overcast daylight with only a faint contact shadow, against a plain light grey backdrop. It is seen from the front, nearly straight on and only about 15 degrees above, so the whole width of the gate and its door show. Use the reference image only for the painting style, the materials and the design language; paint only the one object described here.
+
+One gatehouse at its second level, timber on a stone base: two square flanking towers, each about 10 metres tall, with a lower half of ash-grey rough-laid stone and an upper half of timber with a covered fighting gallery under a steep plank-shingle roof, joined across the top of the opening by a timber fighting walkway on heavy beams. The whole gate is about 16 metres wide, 4 to 5 metres deep front to back, and stands on bare packed earth with no slab. A clear opening 10 metres wide runs straight through it between two flanking towers; the towers stand entirely to the left and right of that opening, each about 3 metres wide, so nothing of either tower overhangs the opening. In the middle of the opening stands one wide double door, about 8 metres wide and 4.5 metres high, made of two equal plain plank leaves meeting at a central seam, with iron straps and hinges, set between a plain post on each side that is about 1 metre wide; the door is closed, flat and plain, with nothing hanging over it, and a straight horizontal beam spans above it. Behind and above the door the passage is open and hollow, so the doorway is a real through-passage and not a solid block. The door posts are stone. One sky-blue pennant flies from the top of each tower.
+
+Sky-blue cloth (#3FA9F5) with a bone-white trim band, plain with no emblem, is the only saturated colour; roofs, walls, doors and timber are never blue. Everything is muted and low in saturation: ash-grey stone, weathered grey-brown timber, dark slate, dull iron. Gritty and worn but sound and orderly: mud splashed up the lower part, soot stains, paler replacement timbers, moss on the shaded side. Painted over realistic materials, true-to-life scale and proportions. Not cartoon, not toy-like, not a diorama on a raised base, not fairy-tale, no saturated fantasy colours. No people, no scale figure, no animals, no trees, no flames, no smoke, no text, no labels, no numbers, no arrows, no captions, no watermark, no logos, and nothing else in the image.
+```
+
+## 69. Gate level 3 stone model sheet (square, 1:1)
+
+```
+Generate an image: square 1:1 concept design sheet for a grounded late-medieval war game set around the year 1500, a modelling reference for a 3D model and not a game screenshot. Exactly one object, whole and uncropped, centred and filling about 85 percent of the frame, standing on a plain, flat, pale grey-brown ground under soft, even, overcast daylight with only a faint contact shadow, against a plain light grey backdrop. It is seen from the front, nearly straight on and only about 15 degrees above, so the whole width of the gate and its door show. Use the reference image only for the painting style, the materials and the design language; paint only the one object described here.
+
+One stone gatehouse at its third level: two square flanking towers of weathered ash-grey dressed stone, each about 11 metres tall, with narrow arrow slits and crenellated tops, joined across the top of the opening by a stone parapet walk on a flat stone lintel. The whole gate is about 16 metres wide, 4 to 5 metres deep front to back, and stands on bare packed earth with no slab. A clear opening 10 metres wide runs straight through it between two flanking towers; the towers stand entirely to the left and right of that opening, each about 3 metres wide, so nothing of either tower overhangs the opening. In the middle of the opening stands one wide double door, about 8 metres wide and 4.5 metres high, made of two equal plain plank leaves meeting at a central seam, with iron straps and hinges, set between a plain post on each side that is about 1 metre wide; the door is closed, flat and plain, with nothing hanging over it, and a straight horizontal beam spans above it. Behind and above the door the passage is open and hollow, so the doorway is a real through-passage and not a solid block. The door posts are stone and the door itself stays heavy oak planks with iron straps. One sky-blue pennant flies from the top of each tower.
+
+Sky-blue cloth (#3FA9F5) with a bone-white trim band, plain with no emblem, is the only saturated colour; roofs, walls, doors and timber are never blue. Everything is muted and low in saturation: ash-grey stone, weathered grey-brown timber, dark slate, dull iron. Gritty and worn but sound and orderly: mud splashed up the lower part, soot stains, paler replacement timbers, moss on the shaded side. Painted over realistic materials, true-to-life scale and proportions. Not cartoon, not toy-like, not a diorama on a raised base, not fairy-tale, no saturated fantasy colours. No people, no scale figure, no animals, no trees, no flames, no smoke, no text, no labels, no numbers, no arrows, no captions, no watermark, no logos, and nothing else in the image.
+```
+
+## 70. Footman shield model sheet (square, 1:1)
+
+```
+Generate an image: square 1:1 concept design sheet for a grounded late-medieval war game set around the year 1500, a modelling reference for a 3D model and not a game screenshot. Exactly one object, whole and uncropped, centred and filling about 80 percent of the frame, shown floating upright against a plain light grey backdrop under soft, even, overcast light, with no ground and no cast shadow. It is seen straight on from the front, with the shield very slightly turned so the thickness of its edge shows a little. Use the reference image only for the painting style, the materials and the design language; paint only the one object described here.
+
+One footman's round wooden shield, about 0.9 metres across, a shallow dished disc of edge-glued planks with a thin rawhide-bound rim and a small plain iron boss in the centre. The whole broad face of the shield is painted one flat, even, plain mid-grey (#808080) with no emblem, no pattern, no wood grain showing, no wear marks and no shading variation across it, and a narrow bone-white band runs round the edge just inside the rim. Only the rim edge and the boss are not grey.
+
+The flat mid-grey face is the only large colour; the rim leather, boss and wood edge are muted dark brown and dull iron. Painted over realistic materials, true-to-life scale and proportions. Not cartoon, not toy-like, not fairy-tale. No hand, no arm, no person, no flames, no smoke, no text, no labels, no numbers, no arrows, no captions, no watermark, no logos, and nothing else in the image.
+```
