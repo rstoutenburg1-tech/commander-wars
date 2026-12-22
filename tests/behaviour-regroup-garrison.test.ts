@@ -3,22 +3,15 @@ import test from 'node:test';
 import { decisionHistory, enableDecisionLog, evaluateConsiderations, garrisonTroops, heroFar, regimentView, orderDone, regroupPoint, strikeNear, towerOpen } from '../src/game/behaviour';
 import { commandRegiment, createWorld, distance, spawn, step, type Point, type Regiment, type Unit, type World } from '../src/game/core';
 import { gatePosition } from '../src/game/structures';
-import { BALANCES, validateUtility, type UtilitySwitch } from '../src/game/balance';
+import { BALANCES, validateUtility } from '../src/game/balance';
 
-// #190 (ADR 0014): behind `utility.switches.regroupGarrison` a Regiment under an Advance regroups with its hero when the hero is far and nothing is urgent (`regroup`), and troops of the kinds
-// flagged `aiGarrison` man an open gate tower when the base is threatened and come down `garrisonQuiet` seconds after it is not (`garrison`), with no AI player placing them. The Gate and
-// gate-tower tests run both ways with `CW_REGROUP_GARRISON=1 pnpm test:utility`.
+// #190 (ADR 0014): a Regiment under an Advance regroups with its hero when the hero is far and nothing is urgent (`regroup`), and troops of the kinds
+// flagged `aiGarrison` man an open gate tower when the base is threatened and come down `garrisonQuiet` seconds after it is not (`garrison`), with no AI player placing them.
 
 const DT = 0.05;
 const run = (w: World, steps: number) => { for (let i = 0; i < steps; i++) step(w, DT); };
 const seconds = (w: World, s: number) => run(w, Math.round(s / DT));
 const near = (actual: number, expected: number, message?: string) => assert.ok(Math.abs(actual - expected) < 1e-9, `${message ?? ''} expected ${expected}, got ${actual}`);
-
-type Combo = Partial<Record<UtilitySwitch, boolean>>;
-const ALONE: Combo = { regroupGarrison: true };
-const WITH_ENGAGE: Combo = { engageHold: true, regroupGarrison: true };
-const ALL: Combo = { engageHold: true, attackedOnMarch: true, shoot: true, routing: true, defendBase: true, pursue: true, regroupGarrison: true };
-const COMBOS: [string, Combo][] = [['regroupGarrison alone', ALONE], ['with engageHold', WITH_ENGAGE], ['all seven on', ALL]];
 
 const KEEP = { x: -240, z: 240 };
 const AT_HOME = { x: -205, z: 205 };
@@ -30,7 +23,7 @@ const MID = { x: -40, z: 0 };
 const centre = (units: Unit[]): Point => { const alive = units.filter(u => u.hp > 0 && u.garrison === undefined); return { x: alive.reduce((s, u) => s + u.x, 0) / alive.length, z: alive.reduce((s, u) => s + u.z, 0) / alive.length }; };
 const chosen = (w: World, r: Regiment) => decisionHistory(w, r).map(e => e.chosen);
 
-interface BaseOptions { switches?: Combo; order?: 'advance' | 'hold' | 'move' | 'follow' | 'retreat' | 'attack'; archers?: number; footmen?: number; at?: Point; foes?: Point[]; tower?: boolean; ai?: boolean }
+interface BaseOptions { order?: 'advance' | 'hold' | 'move' | 'follow' | 'retreat' | 'attack'; archers?: number; footmen?: number; at?: Point; foes?: Point[]; tower?: boolean; ai?: boolean }
 /**
  * Team 0 at its base: `archers` archers and `footmen` footmen in Regiment 0 near the Gate (inside the 17 m of the tower's reach), a built gate tower, the enemy footmen at `foes`
  * (made unable to move or strike, with hit points to last). The AI player of team 0 is off unless `ai`; no hero, no field troops.
@@ -40,7 +33,6 @@ function base(o: BaseOptions = {}) {
   w.aiEnabled = !!o.ai;
   for (const p of w.players) { p.production.interval = 0; p.autoTracking = true; if (!o.ai) p.controller = 'human'; }
   w.units = w.units.filter(u => u.kind === 'base' || u.kind === 'gate');
-  Object.assign(w.balance.utility.switches, { engageHold: false, attackedOnMarch: false, shoot: false, routing: false, defendBase: false, pursue: false, regroupGarrison: false }, o.switches ?? ALONE);
   enableDecisionLog(w);
   const g = w.gates.find(x => x.site === 0)!;
   g.tower = o.tower !== false;
@@ -59,9 +51,8 @@ function base(o: BaseOptions = {}) {
   return { w, r, g, mine, foes, archers: mine.filter(u => u.kind === 'archer'), footmen: mine.filter(u => u.kind === 'footman') };
 }
 
-test('Balance: regroupGarrison is off by default, stands alone, its numbers are validated and only an Advance allows either Behaviour', { skip: BALANCES.default.utility.switches.regroupGarrison && 'run with the switch off' }, () => {
+test('Balance: the numbers of garrison and regroup are validated and only an Advance allows either Behaviour', () => {
   const u = BALANCES.default.utility;
-  assert.equal(u.switches.regroupGarrison, false);
   assert.equal(u.garrisonQuiet, 10);
   const names = (id: string) => u.behaviours.find(b => b.id === id)!.considerations.map(c => c.consideration);
   assert.deepEqual(names('regroup'), ['heroFar', 'enemyProximity', 'baseThreat', 'strikeNear', 'orderDone']);
@@ -70,8 +61,6 @@ test('Balance: regroupGarrison is off by default, stands alone, its numbers are 
     assert.equal(u.stance.advance[id], 'allowed');
     for (const order of ['move', 'moveEngaged', 'hold', 'attack', 'follow', 'retreat'] as const) assert.equal(u.stance[order][id], undefined, `no ${id} under ${order}`);
   }
-  const on = structuredClone(u); on.switches.regroupGarrison = true;
-  assert.doesNotThrow(() => validateUtility(on), 'the group needs no other switch');
   const bad = (change: (x: any) => void) => { const copy = structuredClone(u) as any; change(copy); return () => validateUtility(copy); };
   assert.throws(bad(x => { x.garrisonQuiet = -1; }), /utility\.garrisonQuiet must be a number of at least 0/);
   assert.throws(bad(x => { delete x.garrisonQuiet; }), /utility\.garrisonQuiet/);
@@ -172,60 +161,58 @@ test('Hero far and Tower open are among the evaluated Considerations and stay in
 
 // ---- garrison ------------------------------------------------------------------------------------------------------------------------------------------------
 
-for (const [name, switches] of COMBOS) {
-  test(`garrison: archers man the open tower when the base is threatened, with no AI player placing them, and come down garrisonQuiet seconds after it is not (${name})`, () => {
-    const { w, g, archers, footmen, foes } = base({ switches, ai: true, foes: [INSIDE] });
-    const reg = () => w.regiments.find(x => x.team === 0 && x.index === archers[0].regiment)!; // the AI player moves archers into its Regiment 1
-    // The AI player of team 0 is on: with the switch on it must not be the one that places them.
-    w.players[0].controller = 'ai'; w.players[0].aiTimer = 0;
-    w.players.forEach(p => { if (p.id !== 0) p.eliminated = true; });
-    let first: number | undefined;
-    for (let i = 0; i < 12 / DT && first === undefined; i++) { step(w, DT); if (g.garrison.length) first = w.time; }
-    assert.ok(first !== undefined, `the base is threatened and the tower is open: ${chosen(w, reg())}`);
-    seconds(w, 2);
-    assert.equal(g.garrison.length, 3, 'up to gates.capacity');
-    for (const id of g.garrison) assert.ok(archers.some(a => a.id === id), 'archers, nobody else');
-    assert.ok(footmen.every(u => u.garrison === undefined), 'footmen are not of a kind flagged aiGarrison');
-    assert.deepEqual([...(reg().garrisoned ?? [])].sort(), [...g.garrison].sort(), 'it is the Regiment that put them up');
-    assert.ok(chosen(w, reg()).includes('garrison'));
-    // The enemy goes: they stay for garrisonQuiet seconds without a threat, then come down and rejoin the formation.
-    foes[0].hp = 0;
-    const gone = w.time;
-    seconds(w, w.balance.utility.garrisonQuiet - 2);
-    assert.equal(g.garrison.length, 3, 'still up before the quiet time is over');
-    let down: number | undefined;
-    for (let i = 0; i < 8 / DT && down === undefined; i++) { step(w, DT); if (!g.garrison.length) down = w.time; }
-    assert.ok(down !== undefined, 'they came down');
-    assert.ok(down! - gone >= w.balance.utility.garrisonQuiet - 0.3, `after the quiet time: ${down! - gone}`);
-    assert.ok(down! - gone < w.balance.utility.garrisonQuiet + 1.5, `and soon after it: ${down! - gone}`);
-    assert.ok(archers.every(u => u.garrison === undefined && u.tactical === false), 'out of the tower and back in the formation');
-    assert.equal(reg().garrisoned, undefined);
-  });
+test(`garrison: archers man the open tower when the base is threatened, with no AI player placing them, and come down garrisonQuiet seconds after it is not`, () => {
+  const { w, g, archers, footmen, foes } = base({ ai: true, foes: [INSIDE] });
+  const reg = () => w.regiments.find(x => x.team === 0 && x.index === archers[0].regiment)!; // the AI player moves archers into its Regiment 1
+  // The AI player of team 0 is on: it must not be the one that places them.
+  w.players[0].controller = 'ai'; w.players[0].aiTimer = 0;
+  w.players.forEach(p => { if (p.id !== 0) p.eliminated = true; });
+  let first: number | undefined;
+  for (let i = 0; i < 12 / DT && first === undefined; i++) { step(w, DT); if (g.garrison.length) first = w.time; }
+  assert.ok(first !== undefined, `the base is threatened and the tower is open: ${chosen(w, reg())}`);
+  seconds(w, 2);
+  assert.equal(g.garrison.length, 3, 'up to gates.capacity');
+  for (const id of g.garrison) assert.ok(archers.some(a => a.id === id), 'archers, nobody else');
+  assert.ok(footmen.every(u => u.garrison === undefined), 'footmen are not of a kind flagged aiGarrison');
+  assert.deepEqual([...(reg().garrisoned ?? [])].sort(), [...g.garrison].sort(), 'it is the Regiment that put them up');
+  assert.ok(chosen(w, reg()).includes('garrison'));
+  // The enemy goes: they stay for garrisonQuiet seconds without a threat, then come down and rejoin the formation.
+  foes[0].hp = 0;
+  const gone = w.time;
+  seconds(w, w.balance.utility.garrisonQuiet - 2);
+  assert.equal(g.garrison.length, 3, 'still up before the quiet time is over');
+  let down: number | undefined;
+  for (let i = 0; i < 8 / DT && down === undefined; i++) { step(w, DT); if (!g.garrison.length) down = w.time; }
+  assert.ok(down !== undefined, 'they came down');
+  assert.ok(down! - gone >= w.balance.utility.garrisonQuiet - 0.3, `after the quiet time: ${down! - gone}`);
+  assert.ok(down! - gone < w.balance.utility.garrisonQuiet + 1.5, `and soon after it: ${down! - gone}`);
+  assert.ok(archers.every(u => u.garrison === undefined && u.tactical === false), 'out of the tower and back in the formation');
+  assert.equal(reg().garrisoned, undefined);
+});
 
-  test(`garrison: with no tower built, or no archer in reach, nobody goes up (${name})`, () => {
-    const noTower = base({ switches, tower: false, foes: [INSIDE] });
-    seconds(noTower.w, 6);
-    assert.equal(noTower.g.garrison.length, 0);
-    assert.ok(!chosen(noTower.w, noTower.r).includes('garrison'));
-    const far = base({ switches, foes: [INSIDE], at: AT_HOME });
-    seconds(far.w, 3);
-    assert.equal(far.g.garrison.length, 0, 'the Regiment is not within reach of the tower');
-  });
+test(`garrison: with no tower built, or no archer in reach, nobody goes up`, () => {
+  const noTower = base({ tower: false, foes: [INSIDE] });
+  seconds(noTower.w, 6);
+  assert.equal(noTower.g.garrison.length, 0);
+  assert.ok(!chosen(noTower.w, noTower.r).includes('garrison'));
+  const far = base({ foes: [INSIDE], at: AT_HOME });
+  seconds(far.w, 3);
+  assert.equal(far.g.garrison.length, 0, 'the Regiment is not within reach of the tower');
+});
 
-  test(`garrison: no threat to the base means nobody goes up (${name})`, () => {
-    const { w, g } = base({ switches, foes: [FAR_OUT] });
+test(`garrison: no threat to the base means nobody goes up`, () => {
+  const { w, g } = base({ foes: [FAR_OUT] });
+  seconds(w, 6);
+  assert.equal(g.garrison.length, 0);
+});
+
+for (const order of ['hold', 'move', 'attack', 'retreat', 'follow'] as const) {
+  test(`garrison: never under a ${order} order`, () => {
+    const { w, r, g } = base({ order, foes: [INSIDE] });
     seconds(w, 6);
-    assert.equal(g.garrison.length, 0);
+    assert.equal(g.garrison.length, 0, `${chosen(w, r)}`);
+    assert.ok(!chosen(w, r).includes('garrison'));
   });
-
-  for (const order of ['hold', 'move', 'attack', 'retreat', 'follow'] as const) {
-    test(`garrison: never under a ${order} order (${name})`, () => {
-      const { w, r, g } = base({ switches, order, foes: [INSIDE] });
-      seconds(w, 6);
-      assert.equal(g.garrison.length, 0, `${chosen(w, r)}`);
-      assert.ok(!chosen(w, r).includes('garrison'));
-    });
-  }
 }
 
 test('garrison: a standing order that stops allowing it brings the troops down at once, and a troop the player took down by hand stays detached', () => {
@@ -256,33 +243,26 @@ test('garrison: a standing order that stops allowing it brings the troops down a
   assert.ok(!second.r.garrisoned?.includes(unit.id));
 });
 
-test('garrison: with the switch on the AI player does not garrison or dismount; with it off the AI player does, as before', () => {
-  const off = base({ switches: {}, ai: true, foes: [INSIDE] });
-  off.w.players[0].controller = 'ai';
-  off.w.players.forEach(p => { if (p.id !== 0) p.eliminated = true; });
-  off.w.players[0].aiTimer = 0;
-  seconds(off.w, 3);
-  assert.ok(off.g.garrison.length > 0, 'the AI player puts archers up when the base is threatened');
-  const on = base({ switches: ALONE, ai: true, foes: [INSIDE] });
+test('garrison: the AI player neither garrisons nor dismounts; the Behaviour does', () => {
+  const on = base({ ai: true, foes: [INSIDE] });
   on.w.players[0].controller = 'ai';
   on.w.players.forEach(p => { if (p.id !== 0) p.eliminated = true; });
   on.w.players[0].aiTimer = 0;
   // The Behaviour is made unable to score (weight 0), so that anyone up the tower would be the AI player's doing: nobody is.
   on.w.balance.utility.behaviours.find(b => b.id === 'garrison')!.weight = 0;
   seconds(on.w, 3);
-  assert.equal(on.g.garrison.length, 0, 'the AI player placed nobody while the switch is on');
+  assert.equal(on.g.garrison.length, 0, 'the AI player placed nobody');
 });
 
 // ---- regroup -------------------------------------------------------------------------------------------------------------------------------------------------
 
-interface FieldOptions { human?: boolean; switches?: Combo; order?: 'advance' | 'hold' | 'move' | 'follow'; heroAt?: Point; foes?: Point[]; goal?: Point }
+interface FieldOptions { human?: boolean; order?: 'advance' | 'hold' | 'move' | 'follow'; heroAt?: Point; foes?: Point[]; goal?: Point }
 /** Team 0's footmen in the open at MID under an order to stay put, their hero far off, nothing else. */
 function field(o: FieldOptions = {}) {
   const w = createWorld();
   w.aiEnabled = false;
   for (const p of w.players) { p.production.interval = 0; p.autoTracking = true; p.controller = o.human ? 'human' : 'ai'; }
   w.units = w.units.filter(u => u.kind === 'base' || u.kind === 'gate');
-  Object.assign(w.balance.utility.switches, { engageHold: false, attackedOnMarch: false, shoot: false, routing: false, defendBase: false, pursue: false, regroupGarrison: false }, o.switches ?? ALONE);
   enableDecisionLog(w);
   const mine = Array.from({ length: 8 }, (_, i) => spawn(w, 0, 'footman', { x: MID.x + (i % 4) * 2, z: MID.z + Math.floor(i / 4) * 2 }, 0));
   const heroAt = o.heroAt ?? { x: MID.x, z: MID.z + 90 };
@@ -298,83 +278,79 @@ function field(o: FieldOptions = {}) {
   return { w, r, mine, hero, foes };
 }
 
-for (const [name, switches] of COMBOS) {
-  test(`regroup: an idle Regiment (its order done) whose hero is far goes to the hero once and stays, without Joining it (${name})`, () => {
-    const { w, r, mine, hero } = field({ switches });
-    const start = distance(centre(mine), hero);
-    let entered = 0, previous: string | undefined;
-    for (let i = 0; i < 60 / DT; i++) { step(w, DT); if (r.behaviour === 'regroup' && previous !== 'regroup') entered++; previous = r.behaviour; }
-    assert.ok(chosen(w, r).includes('regroup'), `${chosen(w, r)}`);
-    assert.ok(distance(centre(mine), hero) < start - 55, `it went to the hero: ${start} to ${distance(centre(mine), hero)}`);
-    assert.ok(distance(centre(mine), hero) <= w.balance.routing.heroRadius + 6, `beside it: ${distance(centre(mine), hero)}`);
-    assert.equal(r.hero, undefined, 'it did not Join the hero (ADR 0008)');
-    assert.equal(r.order?.movement, 'advance', 'the standing order is still an Advance');
-    assert.ok(distance(r.order!.goal, hero) < w.balance.routing.heroRadius, 'its standing goal is now the place by the hero');
-    // No yo-yo: it stays there for the rest of 120 s.
-    const placed = centre(mine);
-    for (let i = 0; i < 60 / DT; i++) { step(w, DT); if (r.behaviour === 'regroup' && previous !== 'regroup') entered++; previous = r.behaviour; }
-    assert.ok(distance(centre(mine), placed) < 3, `it stayed: ${distance(centre(mine), placed)}`);
-    assert.ok(entered <= 1, `regroup began ${entered} times`);
-  });
+test(`regroup: an idle Regiment (its order done) whose hero is far goes to the hero once and stays, without Joining it`, () => {
+  const { w, r, mine, hero } = field();
+  const start = distance(centre(mine), hero);
+  let entered = 0, previous: string | undefined;
+  for (let i = 0; i < 60 / DT; i++) { step(w, DT); if (r.behaviour === 'regroup' && previous !== 'regroup') entered++; previous = r.behaviour; }
+  assert.ok(chosen(w, r).includes('regroup'), `${chosen(w, r)}`);
+  assert.ok(distance(centre(mine), hero) < start - 55, `it went to the hero: ${start} to ${distance(centre(mine), hero)}`);
+  assert.ok(distance(centre(mine), hero) <= w.balance.routing.heroRadius + 6, `beside it: ${distance(centre(mine), hero)}`);
+  assert.equal(r.hero, undefined, 'it did not Join the hero (ADR 0008)');
+  assert.equal(r.order?.movement, 'advance', 'the standing order is still an Advance');
+  assert.ok(distance(r.order!.goal, hero) < w.balance.routing.heroRadius, 'its standing goal is now the place by the hero');
+  // No yo-yo: it stays there for the rest of 120 s.
+  const placed = centre(mine);
+  for (let i = 0; i < 60 / DT; i++) { step(w, DT); if (r.behaviour === 'regroup' && previous !== 'regroup') entered++; previous = r.behaviour; }
+  assert.ok(distance(centre(mine), placed) < 3, `it stayed: ${distance(centre(mine), placed)}`);
+  assert.ok(entered <= 1, `regroup began ${entered} times`);
+});
 
-  test(`regroup: a Regiment on its way to an Advance goal is never pulled off it; it regroups only once there, and then stays (${name})`, () => {
-    const goal = { x: MID.x, z: MID.z - 70 };
-    const { w, r, mine, hero } = field({ switches, goal });
-    let arrived = false, entered = 0, previous: string | undefined;
-    for (let i = 0; i < 120 / DT; i++) {
-      step(w, DT);
-      if (distance(centre(mine), goal) < 4) arrived = true;
-      if (r.behaviour === 'regroup') assert.ok(arrived, `regroup chosen at ${w.time.toFixed(1)} s before the goal was reached: ${JSON.stringify(centre(mine))}`);
-      if (r.behaviour === 'regroup' && previous !== 'regroup') entered++;
-      previous = r.behaviour;
-    }
-    assert.ok(arrived, 'it reached its Advance goal');
-    assert.ok(entered <= 1, `no oscillation: regroup began ${entered} times in 120 s`);
-    assert.ok(distance(centre(mine), hero) <= w.balance.routing.heroRadius + 6, `and then it went to the far hero: ${distance(centre(mine), hero)}`);
-    assert.equal(r.hero, undefined);
-  });
-
-  test(`regroup: a new Advance order replaces the regroup goal and is carried out (${name})`, () => {
-    const { w, r, mine } = field({ switches });
-    seconds(w, 40);
-    assert.ok(chosen(w, r).includes('regroup'));
-    const goal = { x: MID.x + 30, z: MID.z - 60 };
-    commandRegiment(w, 0, 0, 'advance', goal);
-    seconds(w, 70);
-    assert.ok(distance(centre(mine), goal) < 8, `${JSON.stringify(centre(mine))}`);
-  });
-
-  test(`regroup: not with an enemy near, and not with the hero already near (${name})`, () => {
-    const enemy = field({ switches, foes: [{ x: MID.x, z: MID.z + 30 }] });
-    seconds(enemy.w, 6);
-    assert.ok(!chosen(enemy.w, enemy.r).includes('regroup'), `an enemy 30 m away is urgent: ${chosen(enemy.w, enemy.r)}`);
-    const nearHero = field({ switches, heroAt: { x: MID.x + 3, z: MID.z + 8 } });
-    seconds(nearHero.w, 4);
-    assert.ok(!chosen(nearHero.w, nearHero.r).includes('regroup'));
-  });
-
-  for (const order of ['hold', 'move', 'follow'] as const) {
-    test(`regroup: never under a ${order} order (${name})`, () => {
-      const { w, r, mine } = field({ switches, order });
-      const before = centre(mine);
-      seconds(w, 6);
-      assert.ok(!chosen(w, r).includes('regroup'), `${chosen(w, r)}`);
-      if (order === 'hold') assert.ok(distance(centre(mine), before) < 1, 'a Hold stays held');
-    });
+test(`regroup: a Regiment on its way to an Advance goal is never pulled off it; it regroups only once there, and then stays`, () => {
+  const goal = { x: MID.x, z: MID.z - 70 };
+  const { w, r, mine, hero } = field({ goal });
+  let arrived = false, entered = 0, previous: string | undefined;
+  for (let i = 0; i < 120 / DT; i++) {
+    step(w, DT);
+    if (distance(centre(mine), goal) < 4) arrived = true;
+    if (r.behaviour === 'regroup') assert.ok(arrived, `regroup chosen at ${w.time.toFixed(1)} s before the goal was reached: ${JSON.stringify(centre(mine))}`);
+    if (r.behaviour === 'regroup' && previous !== 'regroup') entered++;
+    previous = r.behaviour;
   }
-}
+  assert.ok(arrived, 'it reached its Advance goal');
+  assert.ok(entered <= 1, `no oscillation: regroup began ${entered} times in 120 s`);
+  assert.ok(distance(centre(mine), hero) <= w.balance.routing.heroRadius + 6, `and then it went to the far hero: ${distance(centre(mine), hero)}`);
+  assert.equal(r.hero, undefined);
+});
 
-for (const [name, switches] of COMBOS) {
-  test(`regroup: a human player's idle Regiment never regroups and stays at its standing goal (${name})`, () => {
-    const { w, r, mine, hero } = field({ switches, human: true });
-    const standing = { ...r.order!.goal }, start = centre(mine);
-    seconds(w, 120);
+test(`regroup: a new Advance order replaces the regroup goal and is carried out`, () => {
+  const { w, r, mine } = field();
+  seconds(w, 40);
+  assert.ok(chosen(w, r).includes('regroup'));
+  const goal = { x: MID.x + 30, z: MID.z - 60 };
+  commandRegiment(w, 0, 0, 'advance', goal);
+  seconds(w, 70);
+  assert.ok(distance(centre(mine), goal) < 8, `${JSON.stringify(centre(mine))}`);
+});
+
+test(`regroup: not with an enemy near, and not with the hero already near`, () => {
+  const enemy = field({ foes: [{ x: MID.x, z: MID.z + 30 }] });
+  seconds(enemy.w, 6);
+  assert.ok(!chosen(enemy.w, enemy.r).includes('regroup'), `an enemy 30 m away is urgent: ${chosen(enemy.w, enemy.r)}`);
+  const nearHero = field({ heroAt: { x: MID.x + 3, z: MID.z + 8 } });
+  seconds(nearHero.w, 4);
+  assert.ok(!chosen(nearHero.w, nearHero.r).includes('regroup'));
+});
+
+for (const order of ['hold', 'move', 'follow'] as const) {
+  test(`regroup: never under a ${order} order`, () => {
+    const { w, r, mine } = field({ order });
+    const before = centre(mine);
+    seconds(w, 6);
     assert.ok(!chosen(w, r).includes('regroup'), `${chosen(w, r)}`);
-    assert.ok(distance(centre(mine), start) < 3, `it stayed: ${distance(centre(mine), start)}`);
-    assert.ok(distance(centre(mine), hero) > 60, 'and the hero is still far');
-    assert.deepEqual(r.order!.goal, standing, 'its standing goal is unchanged');
+    if (order === 'hold') assert.ok(distance(centre(mine), before) < 1, 'a Hold stays held');
   });
 }
+
+test(`regroup: a human player's idle Regiment never regroups and stays at its standing goal`, () => {
+  const { w, r, mine, hero } = field({ human: true });
+  const standing = { ...r.order!.goal }, start = centre(mine);
+  seconds(w, 120);
+  assert.ok(!chosen(w, r).includes('regroup'), `${chosen(w, r)}`);
+  assert.ok(distance(centre(mine), start) < 3, `it stayed: ${distance(centre(mine), start)}`);
+  assert.ok(distance(centre(mine), hero) > 60, 'and the hero is still far');
+  assert.deepEqual(r.order!.goal, standing, 'its standing goal is unchanged');
+});
 
 test('regroup: with no hero alive there is nobody to regroup with', () => {
   const { w, r, hero } = field();
@@ -383,23 +359,10 @@ test('regroup: with no hero alive there is nobody to regroup with', () => {
   assert.ok(!chosen(w, r).includes('regroup'));
 });
 
-// ---- Existing behaviour is untouched when the group is off ----------------------------------------------------------------------------------------------------
-
-test('with every switch off nothing is scored and no Regiment keeps garrison state', { skip: Object.values(BALANCES.default.utility.switches).some(Boolean) && 'a switch is on for this run' }, () => {
-  const { w, r, g } = base({ switches: {}, foes: [INSIDE] });
-  seconds(w, 4);
-  assert.deepEqual(chosen(w, r), []);
-  assert.equal(r.garrisoned, undefined);
-  assert.equal(r.garrisonThreatAt, undefined);
-  assert.equal(g.garrison.length, 0);
-  void KEEP; void GATE;
-});
-
 // ---- The AI player ---------------------------------------------------------------------------------------------------------------------------------------------
 
-test('AI player: with every switch on, regroup is chosen only for a Regiment whose order is done, and AI Regiments still reach their Advance goals', () => {
+test('AI player: regroup is chosen only for a Regiment whose order is done, and AI Regiments still reach their Advance goals', () => {
   const w = createWorld();
-  Object.assign(w.balance.utility.switches, ALL);
   const log = enableDecisionLog(w);
   const reached = new Set<string>();
   let regroups = 0, undone = 0;

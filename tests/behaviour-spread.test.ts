@@ -6,10 +6,9 @@ import { commandRegiment, createWorld, defaultSettings, step, type Regiment, typ
 
 // #220 (ADR 0014 amendment "Spread"): at most `utility.decisionsPerTick` Regiments with troops take their turn at the Behaviour loop in one step; the others wait in a fixed order.
 
-/** A 4-seat match, seat 0 a human player, with `engageHold` on. */
+/** A 4-seat match, seat 0 a human player. */
 function match(cap: number, maxWait: number): World {
   const w = createWorld(defaultSettings());
-  w.balance.utility.switches.engageHold = true;
   w.balance.utility.decisionsPerTick = cap; w.balance.utility.decisionMaxWaitTicks = maxWait;
   return w;
 }
@@ -78,11 +77,3 @@ test('the same seed gives the same result twice, with the spread on', () => {
   assert.equal(digest(a), digest(b));
 });
 
-test('with every switch off the cap does nothing: no Regiment is ever deferred and no step is counted', () => {
-  const w = createWorld(defaultSettings());
-  for (const k of Object.keys(w.balance.utility.switches)) (w.balance.utility.switches as Record<string, boolean>)[k] = false;
-  w.balance.utility.decisionsPerTick = 1;
-  run(w, 100);
-  assert.equal(w.step, undefined);
-  for (const r of w.regiments) assert.equal('deferredSince' in r, false);
-});

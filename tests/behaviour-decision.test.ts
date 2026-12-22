@@ -3,33 +3,20 @@ import test from 'node:test';
 import { decisionHistory, enableDecisionLog, lastDecision } from '../src/game/behaviour';
 import { formationBlow, isRouting, kill } from '../src/game/combat';
 import { commandRegiment, distance, spawn, step, type Regiment, type World } from '../src/game/core';
-import { BALANCES } from '../src/game/balance';
 import { engagementWorld } from './fixtures/engagement-scenario';
 
-// #186 (ADR 0014): the decision loop with the `engageHold` switch on. Tests state a situation and check the Behaviour a player would see.
+// #186 (ADR 0014): the decision loop. Tests state a situation and check the Behaviour a player would see.
 
-const on = (w: World) => { w.balance.utility.switches.engageHold = true; return w; };
 const regiment = (w: World, team: number, index = 0) => w.regiments.find(r => r.team === team && r.index === index)!;
 const run = (w: World, steps: number) => { for (let i = 0; i < steps; i++) step(w, 0.05); };
-/** Two Regiments `gap` metres apart on open ground; the switch is on and both are ordered again so their standing orders are recorded. */
+/** Two Regiments `gap` metres apart on open ground; both are ordered again so their standing orders are recorded. */
 function duel(gap: number, order: 'advance' | 'hold' = 'advance') {
   const { world, sides } = engagementWorld('line', 'footman', 10, gap);
-  on(world);
   enableDecisionLog(world);
   commandRegiment(world, 0, 0, order, order === 'advance' ? { x: -40, z: gap * 2 } : undefined);
   commandRegiment(world, 1, 0, 'hold');
   return { world, sides, r0: regiment(world, 0), r1: regiment(world, 1) };
 }
-
-test('with every switch off nothing is scored and no decision state is written', { skip: BALANCES.default.utility.switches.engageHold && 'run with the switch on (pnpm test:utility)' }, () => {
-  const { world } = engagementWorld('line', 'footman', 10, 40);
-  world.balance.utility.switches.engageHold = false;
-  const log = enableDecisionLog(world);
-  run(world, 60);
-  assert.equal(world.step, undefined);
-  assert.equal(log.size, 0);
-  for (const r of world.regiments) for (const key of ['order', 'behaviour', 'behaviourSince', 'peak', 'redecide'] as const) assert.equal(key in r, false, `${key} on Regiment ${r.team}:${r.index}`);
-});
 
 test('Regiments decide every decisionTicks steps, staggered by their place in w.regiments, and on their first turn', () => {
   const { world, r0 } = duel(60);
@@ -135,16 +122,17 @@ test('a Move order marches and fights nothing on the way; an Attack stays on its
   assert.ok(decisionHistory(world, r0).filter(e => e.order === 'attack').every(e => e.chosen === 'march'));
 });
 
-test('the debug read-out gives every scored Behaviour its last score and its Consideration values', { skip: (BALANCES.default.utility.switches.shoot || BALANCES.default.utility.switches.routing || BALANCES.default.utility.switches.defendBase || BALANCES.default.utility.switches.pursue || BALANCES.default.utility.switches.regroupGarrison) && 'it lists the Behaviours of engageHold only; with shoot, routing, defendBase, pursue or regroupGarrison on, their Behaviours are scored too (#187, #188, #189, #190)' }, () => {
+test('the debug read-out gives every scored Behaviour its last score and its Consideration values', () => {
   const { world, r0 } = duel(30);
   assert.equal(lastDecision(world, r0), undefined, 'nothing before the first decision');
   run(world, 4);
   const d = lastDecision(world, r0)!;
-  assert.deepEqual(d.scores.map(s => s.id), ['hold', 'march', 'engage'], 'the Behaviours of the group, in table order');
+  const scored = ['hold', 'march', 'engage', 'shoot', 'stepback', 'fallback', 'rout', 'rally', 'defend', 'pursue', 'garrison'];
+  assert.deepEqual(d.scores.map(s => s.id), scored, 'every Behaviour in table order, but charge (not built) and regroup (AI players only, #218)');
   const engage = d.scores.find(s => s.id === 'engage')!;
   assert.deepEqual(engage.values.map(v => v.consideration), ['enemyProximity', 'forceRatio', 'cohesion']);
   for (const v of engage.values) assert.ok(v.raw >= 0 && v.raw <= 1 && v.curved >= 0 && v.curved <= 1);
-  assert.ok(Object.keys(d.considerations).sort().join() === 'cohesion,enemyProximity,forceRatio');
+  assert.deepEqual(Object.keys(d.considerations).sort(), [...new Set(world.balance.utility.behaviours.filter(b => scored.includes(b.id)).flatMap(b => b.considerations.map(c => c.consideration)))].sort(), 'the union of their Considerations, each once');
   assert.equal(d.scores.find(s => s.id === 'hold')!.score, world.balance.utility.behaviours[0].weight * (world.balance.utility.doctrineFit.aggressive.hold ?? 1));
   assert.ok(typeof d.time === 'number' && d.step > 0);
 });
@@ -155,7 +143,7 @@ test('the peak strength is kept in the Regiment and strength left reads it', () 
   assert.equal(r0.peak, 10 + (world.units.some(u => u.team === 0 && u.kind === 'hero' && u.regiment === 0 && !u.tactical) ? 0 : 0));
 });
 
-test('a Routing Regiment is left to the old Routing code: the loop never overrides its Retreat', { skip: BALANCES.default.utility.switches.routing && 'with routing on the loop decides a Routing Regiment every step (#188); tests/behaviour-routing.test.ts' }, () => {
+test('a Routing Regiment decides on every step, scores rout and rally only, and stays on its Retreat until it rallies', () => {
   const { world, r0 } = duel(60);
   run(world, 6);
   r0.cohesion = 0;
@@ -163,7 +151,9 @@ test('a Routing Regiment is left to the old Routing code: the loop never overrid
   assert.ok(isRouting(r0), 'it broke');
   const history = decisionHistory(world, r0).length;
   run(world, 20 * 2);
-  assert.equal(decisionHistory(world, r0).length, history, 'no decision while Routing');
+  const since = decisionHistory(world, r0).slice(history);
+  assert.equal(since.length, 20 * 2, 'a decision every step while Routing');
+  assert.ok(since.every(entry => entry.scores.map(s => s.id).join() === 'rout,rally'));
   assert.equal(r0.movement, 'retreat');
 });
 

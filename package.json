@@ -26,7 +26,6 @@
     "protocol:transcripts": "tsx scripts/protocol-transcripts.ts",
     "test": "tsx --test --test-concurrency=1 tests/*.test.ts",
     "test:soak": "node scripts/test-soak.mjs",
-    "test:utility": "tsx --import ./scripts/utility-on.ts --test --test-concurrency=1 tests/*.test.ts",
     "test:browser": "node tests/browser/run-browser.mjs"
   },
   "dependencies": {

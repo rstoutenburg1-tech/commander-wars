@@ -3,14 +3,12 @@ import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { createWorld, spawn, commandRegiment, enableCohesionLedger, ledgerKey, step, type Point, type World } from '../src/game/core';
 import type { Kind } from '../src/game/units';
-import { BALANCES } from '../src/game/balance';
 
 // #174 follow-up: does a troop facing the way it walks (instead of its goal) change how much Cohesion a marching Regiment loses to flank and rear hits?
-// Scripted, no AI player: team 0 marches on a move order (which never fights back), team 1 attacks it. Default Map, default Balance, 20 ticks a second.
+// Scripted, no AI player: team 0 marches on a move order, team 1 attacks it. Default Map, default Balance, 20 ticks a second.
 // Findings and the before/after table: docs/march-flank-174.md.
-//
-// "Before" numbers (the old facing, code of 69d7ddb^, the commit before #174) are frozen in OLD below; they were produced by running this same file,
-// unchanged, in a temporary worktree of that commit with CW_MARCH_JSON set. `CW_MARCH_JSON=<file>` writes this run's numbers as JSON.
+// The frozen numbers of the old facing were taken under the old rules (a Move fought nothing) and went with them (#192); they are in that document.
+// `CW_MARCH_JSON=<file>` writes this run's numbers as JSON.
 
 interface Scenario { id: string; label: string; from: Point; goal: Point; attackerAt: Point; attackerGoal?: Point; seconds: number }
 const SCENARIOS: Scenario[] = [
@@ -90,69 +88,20 @@ for (const { s, m, a } of cases) {
 }
 
 test('marchFaceMinStep huge (the walk test always fails, so the old fallback toward the move goal is taken) is only an emulation of the old facing; reported for comparison', () => {
-  // Not an assertion about the rules: the emulated old facing (toward the move goal after the step) is printed beside the frozen real numbers.
+  // Not an assertion about the rules: the emulated old facing (toward the move goal after the step) is printed beside the real numbers.
   for (const { s, m, a } of cases) emulated.set(key(s, m, a), runScenario(s, m, a, w => { w.balance.tuning.steering.marchFaceMinStep = 1e9; }));
   assert.equal(emulated.size, cases.length);
 });
 
-const SWITCH_ON = BALANCES.default.utility.switches.attackedOnMarch; // the old numbers are the switch-off rule (#217)
-test('report: before and after', { skip: SWITCH_ON && 'the frozen numbers are the switch-off rules; see the #217 test' }, () => {
-  const rows = cases.map(({ s, m, a }) => ({ s, m, a, now: results.get(key(s, m, a)) ?? runScenario(s, m, a) }));
-  if (process.env.CW_MARCH_JSON) writeFileSync(process.env.CW_MARCH_JSON, JSON.stringify(Object.fromEntries(rows.map(r => [key(r.s, r.m, r.a), r.now])), null, 1));
-  const line = (o: Outcome | undefined) => o ? `${o.total} (f${o.flank} r${o.rear} c${o.casualty} o${o.other}) lost${o.soldiersLost} rout ${o.routedAt ?? '-'}` : 'n/a';
-  const out = ['scenario | marcher | attacker | before | after | emulated old (marchFaceMinStep 1e9) | facing off goal after, walk off goal (deg) | arrived'];
-  for (const r of rows) out.push(`${r.s.id} | ${r.m} | ${r.a} | ${line(OLD[key(r.s, r.m, r.a)])} | ${line(r.now)} | ${line(emulated.get(key(r.s, r.m, r.a)))} | ${r.now.facingOffGoal}, ${r.now.walkOffGoal} | ${r.now.arrivedAt ?? '-'}`);
+// ADR 0014 amendment 1 (#217): the marcher is attacked on the march, stops and fights back. In the scenarios above the marching team has no auto-tracking, so it stops
+// but strikes nobody; the second column has its troops fighting what is in reach (`autoTracking`, the default of a real match). Numbers: docs/march-flank-174.md.
+test('report: the marcher that stands and the one that fights back', () => {
+  const rows = cases.map(({ s, m, a }) => ({ s, m, a, stood: results.get(key(s, m, a)) ?? runScenario(s, m, a), fought: runScenario(s, m, a, w => { w.players[0].autoTracking = true; }) }));
+  if (process.env.CW_MARCH_JSON) writeFileSync(process.env.CW_MARCH_JSON, JSON.stringify(Object.fromEntries(rows.map(r => [key(r.s, r.m, r.a), { stood: r.stood, fought: r.fought }])), null, 1));
+  const line = (o: Outcome | undefined) => o ? `${o.total} (f${o.flank} r${o.rear} c${o.casualty} o${o.other}) lost${o.soldiersLost} rout ${o.routedAt ?? '-'} arrived ${o.arrivedAt ?? '-'}` : 'n/a';
+  const out = ['scenario | marcher | attacker | stands, strikes nobody | fights back | stands, emulated old facing (marchFaceMinStep 1e9) | facing off goal, walk off goal (deg)'];
+  for (const r of rows) out.push(`${r.s.id} | ${r.m} | ${r.a} | ${line(r.stood)} | ${line(r.fought)} | ${line(emulated.get(key(r.s, r.m, r.a)))} | ${r.stood.facingOffGoal}, ${r.stood.walkOffGoal}`);
   console.log(out.join('\n'));
   // Scenario (d) really is the bend: the way the troops walk and the bearing to their own place differ by tens of degrees on average.
-  for (const r of rows.filter(r => r.s.id === 'd-bend')) assert.ok(r.now.walkOffGoal > 10, `bend ${r.m}/${r.a}: walk off goal only ${r.now.walkOffGoal} degrees`);
-  // Control (c): the march toward the attacker is unchanged between the old and the new facing, within a stated tolerance of 2 Cohesion points in total and 1 soldier.
-  for (const r of rows.filter(r => r.s.id === 'c-front')) {
-    const old = OLD[key(r.s, r.m, r.a)];
-    if (!old) continue;
-    assert.ok(Math.abs(r.now.total - old.total) <= 2, `control ${r.m}/${r.a}: total ${old.total} -> ${r.now.total}`);
-    assert.ok(Math.abs(r.now.soldiersLost - old.soldiersLost) <= 1, `control ${r.m}/${r.a}: soldiers lost ${old.soldiersLost} -> ${r.now.soldiersLost}`);
-  }
+  for (const r of rows.filter(r => r.s.id === 'd-bend')) assert.ok(r.stood.walkOffGoal > 10, `bend ${r.m}/${r.a}: walk off goal only ${r.stood.walkOffGoal} degrees`);
 });
-
-// #217: the same scenarios with the switches `engageHold` and `attackedOnMarch` on (the marcher is attacked on the march and fights back). The scenarios above are
-// not changed and run with every switch off. Two columns: the scenario as it is (the marching team has no auto-tracking, so it stops but strikes nobody), and with its
-// troops fighting what is in reach (`autoTracking`, the default of a real match). Numbers: docs/march-flank-174.md, "Attacked on the march (#217)".
-const attackedOnMarch = (fight: boolean) => (w: World) => {
-  w.balance.utility.switches.engageHold = true;
-  w.balance.utility.switches.attackedOnMarch = true;
-  if (fight) w.players[0].autoTracking = true;
-};
-test('#217: the scenarios with attackedOnMarch on repeat exactly, and the report is printed', () => {
-  const stand = (s: Scenario, m: Kind, a: Kind) => runScenario(s, m, a, attackedOnMarch(false));
-  assert.deepEqual(stand(SCENARIOS[0], 'footman', 'footman'), stand(SCENARIOS[0], 'footman', 'footman'));
-  const line = (o: Outcome) => `${o.total} (f${o.flank} r${o.rear} c${o.casualty}) lost${o.soldiersLost} rout ${o.routedAt ?? '-'} arrived ${o.arrivedAt ?? '-'}`;
-  const out = ['scenario | marcher | attacker | switch off | on, marcher stands, strikes nobody | on, marcher fights back'];
-  const json: Record<string, unknown> = {};
-  for (const { s, m, a } of cases) {
-    const off = results.get(key(s, m, a)) ?? runScenario(s, m, a), stood = stand(s, m, a), fought = runScenario(s, m, a, attackedOnMarch(true));
-    out.push(`${s.id} | ${m} | ${a} | ${line(off)} | ${line(stood)} | ${line(fought)}`);
-    json[key(s, m, a)] = { off, stood, fought };
-  }
-  console.log(out.join('\n'));
-  if (process.env.CW_MARCH_ON_JSON) writeFileSync(process.env.CW_MARCH_ON_JSON, JSON.stringify(json, null, 1));
-});
-
-/** Frozen "before" numbers (old facing), from this file run unchanged on 69d7ddb^ (8723a24, the commit before #174's code change). */
-const OLD: Record<string, Outcome> = {
-  'a-side|footman|footman': { total: 100, flank: 2, rear: 98, casualty: 0, other: 0, soldiersLost: 0, arrivedAt: 60.4, routedAt: 77.7, routedBy: "rearHit", facingOffGoal: 0.427, walkOffGoal: 2.389 },
-  'a-side|footman|archer': { total: 2.5, flank: 1, rear: 1.5, casualty: 0, other: 0, soldiersLost: 0, arrivedAt: 58.8, routedAt: null, routedBy: null, facingOffGoal: 0.115, walkOffGoal: 1.762 },
-  'a-side|archer|footman': { total: 100, flank: 1, rear: 90, casualty: 9, other: 0, soldiersLost: 3, arrivedAt: 43.65, routedAt: 60.15, routedBy: "casualty", facingOffGoal: 0.367, walkOffGoal: 2.712 },
-  'a-side|archer|archer': { total: 1, flank: 1, rear: 0, casualty: 0, other: 0, soldiersLost: 0, arrivedAt: 42.75, routedAt: null, routedBy: null, facingOffGoal: 0.158, walkOffGoal: 1.782 },
-  'b-rear|footman|footman': { total: 95.5, flank: 0.5, rear: 87, casualty: 8, other: 0, soldiersLost: 1, arrivedAt: 58.8, routedAt: null, routedBy: null, facingOffGoal: 0.129, walkOffGoal: 1.847 },
-  'b-rear|footman|archer': { total: 1.5, flank: 0, rear: 1.5, casualty: 0, other: 0, soldiersLost: 0, arrivedAt: 58.8, routedAt: null, routedBy: null, facingOffGoal: 0.115, walkOffGoal: 1.762 },
-  'b-rear|archer|footman': { total: 90, flank: 0, rear: 90, casualty: 0, other: 0, soldiersLost: 0, arrivedAt: 42.75, routedAt: null, routedBy: null, facingOffGoal: 0.158, walkOffGoal: 1.782 },
-  'b-rear|archer|archer': { total: 1.5, flank: 0, rear: 1.5, casualty: 0, other: 0, soldiersLost: 0, arrivedAt: 42.75, routedAt: null, routedBy: null, facingOffGoal: 0.158, walkOffGoal: 1.782 },
-  'c-front|footman|footman': { total: 100, flank: 0, rear: 100, casualty: 0, other: 0, soldiersLost: 3, arrivedAt: 43.7, routedAt: 60.45, routedBy: "rearHit", facingOffGoal: 0.444, walkOffGoal: 3.316 },
-  'c-front|footman|archer': { total: 0, flank: 0, rear: 0, casualty: 0, other: 0, soldiersLost: 0, arrivedAt: 42.1, routedAt: null, routedBy: null, facingOffGoal: 0.162, walkOffGoal: 2.468 },
-  'c-front|archer|footman': { total: 100, flank: 1.5, rear: 82.5, casualty: 16, other: 0, soldiersLost: 4, arrivedAt: 32.6, routedAt: 50.2, routedBy: "rearHit", facingOffGoal: 0.474, walkOffGoal: 2.649 },
-  'c-front|archer|archer': { total: 0, flank: 0, rear: 0, casualty: 0, other: 0, soldiersLost: 0, arrivedAt: 30.65, routedAt: null, routedBy: null, facingOffGoal: 0.223, walkOffGoal: 2.496 },
-  'd-bend|footman|footman': { total: 1.5, flank: 0, rear: 1.5, casualty: 0, other: 0, soldiersLost: 0, arrivedAt: null, routedAt: null, routedBy: null, facingOffGoal: 0.108, walkOffGoal: 23.343 },
-  'd-bend|footman|archer': { total: 11, flank: 1.5, rear: 1.5, casualty: 8, other: 0, soldiersLost: 1, arrivedAt: null, routedAt: null, routedBy: null, facingOffGoal: 0.114, walkOffGoal: 22.313 },
-  'd-bend|archer|footman': { total: 100, flank: 3.5, rear: 66, casualty: 30.5, other: 0, soldiersLost: 5, arrivedAt: null, routedAt: 84.25, routedBy: "casualty", facingOffGoal: 0.231, walkOffGoal: 23.666 },
-  'd-bend|archer|archer': { total: 10.5, flank: 1, rear: 1.5, casualty: 8, other: 0, soldiersLost: 1, arrivedAt: null, routedAt: null, routedBy: null, facingOffGoal: 0.157, walkOffGoal: 22.536 },
-};

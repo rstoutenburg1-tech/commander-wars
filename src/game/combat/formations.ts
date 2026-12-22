@@ -32,7 +32,7 @@ function stepRegimentsNow(w: World, dt: number) {
   planDecisions(w);
   const byId = new Map(w.units.map(u => [u.id, u]));
   for (const [slot, r] of w.regiments.entries()) {
-    // The Behaviour loop (ADR 0014): after stepAI, before this Regiment's own goals update. Nothing happens with every Balance switch off.
+    // The Behaviour loop (ADR 0014): after stepAI, before this Regiment's own goals update.
     decideRegiment(w, r, slot);
     const troops = updateRegimentGoals(w, r);
     // Cohesion at zero breaks the Regiment before any recovery; a routing Regiment's cohesion stays at zero until it rallies (#150, routing.ts).

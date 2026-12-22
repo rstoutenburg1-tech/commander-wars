@@ -1,11 +1,10 @@
 import { changeCohesion, distance, enemies, orderRegiment, type Point, type Regiment, type Unit, type World } from '../core';
 import { hasUnitFlag, isTroopDefinition, statsFor } from '../units';
-import { anyUtilitySwitch } from '../balance';
 import { updateRegimentGoals } from './regiment-movement';
 import { invalidateDecisionPass } from '../behaviour';
 
 /**
- * Routing (#150, ADR 0010). A Regiment whose cohesion reaches zero breaks: it drops its formation and runs toward its own
+ * Routing (#150, ADR 0010). A Regiment whose cohesion reaches zero breaks (the trigger is the `rout` Behaviour, ADR 0014): it drops its formation and runs toward its own
  * Keep on an ordinary Retreat order (the normal path, at the Retreat order's speed), refuses orders and fights no one, until
  * it rallies: `routing.rallySeconds` with no enemy within `routing.quietRadius` of any of its soldiers, or
  * `routing.heroRallySeconds` when its hero is within `routing.heroRadius` of one of them. It then holds where it stands,
@@ -38,8 +37,8 @@ export function formationBlow(w: World, r: Regiment, victim: Unit, attacker: Poi
   if (victim.waiting) return 1; // a waiting recruit is not Routing and has no formation to lose Cohesion in (#180)
   if (isRouting(r)) return hitSide(w, victim, attacker, victim.facing) === 'rear' ? w.balance.routing.rearDamageMultiplier : 1;
   const side = hitSide(w, victim, attacker, r.facing);
-  // A blow to the rear makes the Regiment decide again on its next step, with no commit time (ADR 0014, Stability); state only while a Behaviour switch is on.
-  if (side === 'rear' && anyUtilitySwitch(w.balance.utility)) r.redecide = true;
+  // A blow to the rear makes the Regiment decide again on its next step, with no commit time (ADR 0014, Stability).
+  if (side === 'rear') r.redecide = true;
   // Fire from afar (arrows, muskets, tower, Keep and catapult shots, #181): it costs Cohesion only from within `cohesion.hitRange` of the struck troop, and at most once per `cohesion.hitInterval`.
   const c = w.balance.cohesion;
   if (side !== 'front' && ranged) {
@@ -83,9 +82,6 @@ export function isHome(w: World, team: number, p: Point): boolean {
   const keep = w.units.find(u => u.team === team && u.kind === 'base' && u.hp > 0) ?? territory?.base;
   return !!keep && distance(p, keep) <= w.balance.routing.homeRadius;
 }
-/** True when at least `routing.homeShare` of the troops stand home. */
-const atHome = (w: World, r: Regiment, troops: readonly Unit[]) => troops.length > 0 && troops.filter(u => isHome(w, r.team, u)).length >= w.balance.routing.homeShare * troops.length;
-
 /** The heading a Regiment rallied at base takes: toward the nearest enemy within the quiet radius, else the nearest own Gate; undefined when there is neither. */
 function baseFacing(w: World, r: Regiment, troops: readonly Unit[]): number | undefined {
   const centre = { x: troops.reduce((sum, u) => sum + u.x, 0) / troops.length, z: troops.reduce((sum, u) => sum + u.z, 0) / troops.length };
@@ -131,7 +127,7 @@ export function markRecruits(w: World, r: Regiment, ids: ReadonlySet<number>) {
 
 /** How a rally ends: `base` faces the nearest enemy or Gate, `field` turns about, `stand` (a Regiment that broke but never ran, #188) keeps its facing. */
 export type RallyMode = 'base' | 'field' | 'stand';
-/** The step on which a Regiment rallied through the Behaviour loop (#188): `updateRouting` reads it so the rally step skips Cohesion recovery, as the old rally step did. */
+/** The step on which a Regiment rallied through the Behaviour loop (#188): `updateRouting` reads it so the rally step skips Cohesion recovery, so a rally sets it exactly. */
 const rallyStep = new WeakMap<Regiment, number>();
 
 function rally(w: World, r: Regiment, mode: RallyMode, troops: readonly Unit[]) {
@@ -191,40 +187,21 @@ export function rallyRegiment(w: World, r: Regiment, mode: RallyMode) {
 
 /**
  * One tick of the routing rule for Regiment `r`, before its cohesion update (stepRegiments). Returns true while it is routing
- * and on the tick it rallies: then its cohesion is set, not updated.
+ * and on the tick it rallied: then its cohesion is set, not updated. It starts and ends no rout (#192): the Behaviours `rout` and `rally` do
+ * (ADR 0014); this keeps the quiet clock and the zero Cohesion of a Routing Regiment.
  * A routing or zero-cohesion Regiment with no soldier left stops routing, holds and is set to the rallied cohesion, so its
  * next recruits do not break the moment they arrive.
  */
 export function updateRouting(w: World, r: Regiment): boolean {
-  const living = w.units.filter(u => u.hp > 0 && u.team === r.team && u.regiment === r.index && isTroopDefinition(u.kind) && !u.waiting);
+  const living = livingTroops(w, r);
   if (!living.length) {
     if (isRouting(r)) { delete r.routing; delete r.routingQuietSince; routedAt.delete(r); admitRecruits(w, r); orderRegiment(w, r.team, r.index, 'hold'); }
     if (r.cohesion <= 0) changeCohesion(w, r, 'rally', { to: w.balance.routing.ralliedCohesion });
     return false;
   }
-  const field = living.filter(u => u.garrison === undefined);
-  // With `utility.switches.routing` on the Behaviour loop is the only trigger and decides every rally (#188); this function only keeps the clock and the zero Cohesion of a Routing Regiment.
-  const behaviours = w.balance.utility.switches.routing;
-  if (!isRouting(r)) {
-    if (behaviours) return rallyStep.get(r) === w.time;
-    if (r.cohesion > 0 || !field.length) return false;
-    r.routing = true; routedAt.set(r, w.time);
-    changeCohesion(w, r, 'rout', { to: 0 });
-    orderRegiment(w, r.team, r.index, 'retreat');
-  }
+  if (!isRouting(r)) return rallyStep.get(r) === w.time;
   if (r.cohesion !== 0) changeCohesion(w, r, 'rout', { to: 0 });
-  const since = routedAt.get(r) ?? (routedAt.set(r, w.time), w.time);
-  if (behaviours) {
-    if (enemyNear(w, r, field)) delete r.routingQuietSince; else r.routingQuietSince ??= w.time;
-    return true;
-  }
-  // Home: enough of the troops stand inside their own base. An enemy near does not delay it.
-  if (atHome(w, r, field)) { rally(w, r, 'base', field); return true; }
-  // A rout never outlasts `routing.maxSeconds`: it ends where the Regiment stands.
-  if (w.time - since + 1e-9 >= w.balance.routing.maxSeconds) { rally(w, r, 'field', field); return true; }
-  if (enemyNear(w, r, field)) { delete r.routingQuietSince; return true; }
-  r.routingQuietSince ??= w.time;
-  const needed = heroNear(w, r, field) ? w.balance.routing.heroRallySeconds : w.balance.routing.rallySeconds;
-  if (w.time - r.routingQuietSince + 1e-9 >= needed) rally(w, r, 'field', field);
+  if (!routedAt.has(r)) routedAt.set(r, w.time);
+  if (enemyNear(w, r, living.filter(u => u.garrison === undefined))) delete r.routingQuietSince; else r.routingQuietSince ??= w.time;
   return true;
 }

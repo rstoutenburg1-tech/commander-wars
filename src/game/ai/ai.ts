@@ -1,6 +1,6 @@
 import { hasUnitFlag, isArmyUnit, isSiegeEngine, isStructureUnit, isTroopDefinition, trainableTroopKinds, unitDefinition } from '../units';
 import { cast, dispatchSkillHooks, skillDefinitions, trainSkill, type SkillId } from '../abilities';
-import { hasTerritoryPanel, homeStructure, homeStructureForRole, playerStructureIncomeLevel, playerStructureLevel, playerStructureRoleLevel, STRUCTURES, structureForIncome, structureIdsForRole, setGateMode, buildTower, gatePosition, garrisonUnit, leaveTower, type StructureId, type StructureRole } from '../structures';
+import { hasTerritoryPanel, homeStructure, homeStructureForRole, playerStructureIncomeLevel, playerStructureLevel, playerStructureRoleLevel, STRUCTURES, structureForIncome, structureIdsForRole, setGateMode, buildTower, gatePosition, type StructureId, type StructureRole } from '../structures';
 import { distance, enemies, projectWalkable, type Player, type Point, type Unit, type World } from '../core';
 import { composition, send, setProduction } from './ai-support';
 import { thinkEconomy } from './economy-plan';
@@ -131,11 +131,6 @@ export function stepAI(w: World, dt: number) {
     const gateMode = threat && !retreat ? 'locked' : 'auto';
     if (gate.owner === p.id && gate.mode !== gateMode) setGateMode(w, p.id, gateMode, p.id);
     if (p.tier >= tuning.towerPrerequisiteTier && p.gold > tuning.towerGoldThreshold) buildTower(w, p.id, p.id);
-    // With `utility.switches.regroupGarrison` on the Regiments' `garrison` Behaviour (ADR 0014, #190) puts troops up the tower and brings them down: one decider only.
-    if (!w.balance.utility.switches.regroupGarrison) for (const u of army) {
-      if (!threat && u.garrison !== undefined) leaveTower(w, u);
-      if (threat && hasUnitFlag(u.kind, 'aiGarrison')) garrisonUnit(w, p.id, u.id, p.id);
-    }
     const capturedBuildOrder: StructureId[] = ['goldmine', 'forest', 'quarry', 'barracks'];
     for (const t of w.territories.filter(t => hasTerritoryPanel(w, t.site) && t.owner === p.id)) {
       const sites = w.structures.filter(s => s.site === t.site && s.team === p.id);

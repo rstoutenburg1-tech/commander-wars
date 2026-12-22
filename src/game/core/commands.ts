@@ -1,5 +1,4 @@
 import type { Order, Point, Regiment, StandingOrder, Unit, World } from './types';
-import { anyUtilitySwitch } from '../balance';
 import { hasUnitFlag, isArmyUnit, isTroopDefinition } from '../units';
 import { leaveTower } from '../structures';
 import { centroid, formationMembers, heroRegiment, inRoutingRegiment, isRouting, joinRegiment, leaveRegiment, ledHero, troopFormationSlots, updateRegimentGoals } from '../combat';
@@ -78,11 +77,10 @@ export function orderRegiment(w: World, team: number, index: number, order: Orde
   recordStandingOrder(w, r);
 }
 /**
- * The player's order is kept apart from what the Regiment is doing (ADR 0014, State), only while a Behaviour switch is on: a new order writes
+ * The player's order is kept apart from what the Regiment is doing (ADR 0014, State): a new order writes
  * `Regiment.order`, clears the Behaviour (the standing order is the effective one again) and makes the Regiment decide on its next step with no commit time.
  */
 export function recordStandingOrder(w: World, r: Regiment) {
-  if (!anyUtilitySwitch(w.balance.utility)) return;
   r.order = { movement: r.movement, goal: copyPoint(r.goal), target: r.target, facing: r.facing, width: r.width, facingOrdered: r.facingOrdered };
   r.behaviour = undefined; r.behaviourSince = undefined; r.redecide = true; delete r.pursuit;
 }
