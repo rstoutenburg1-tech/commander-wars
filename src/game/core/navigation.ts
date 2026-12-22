@@ -517,7 +517,8 @@ function walkableOnGrid(p: Point, map: MapDefinition, grid: NavGrid) {
   if (!walkableGeometry(p, map)) return false;
   return !grid.footprintCells[index] || !occupies(p, grid.placements);
 }
-function nearestWalkableCell(p: Point, grid: NavGrid, component?: number): number {
+/** The search before #220b, kept as the reference: every ring scanned the whole square and skipped the inside. */
+function nearestWalkableCellReference(p: Point, grid: NavGrid, component?: number): number {
   const origin = cellAt(grid, p);
   let best = -1, bestDistance = Infinity;
   const maxRadius = Math.max(grid.columns, grid.rows);
@@ -536,6 +537,46 @@ function nearestWalkableCell(p: Point, grid: NavGrid, component?: number): numbe
       if (nextDistance * nextDistance > bestDistance) return best;
     }
     if (left === 0 && right === grid.columns - 1 && top === 0 && bottom === grid.rows - 1) break;
+  }
+  return best >= 0 ? best : cellAt(grid, { x: 0, z: 0 }).index;
+}
+function nearestWalkableCell(p: Point, grid: NavGrid, component?: number): number {
+  if (projectionMode === 'fast') return nearestWalkableCellFast(p, grid, component);
+  const reference = nearestWalkableCellReference(p, grid, component);
+  if (projectionMode === 'both') { const fast = nearestWalkableCellFast(p, grid, component); if (fast !== reference) throw new Error(`nearest walkable cell differs at ${p.x},${p.z}: ${fast} against ${reference}`); }
+  return reference;
+}
+/**
+ * The same cell as the reference, visiting only the cells on each ring (#220b): a point far from open ground (a formation slot deep in rock, or off the Map) used to scan the whole
+ * square of every ring, a cost that grew with the cube of the distance. The best cell is the smallest squared distance, then the smallest index, whatever order the ring is walked in.
+ */
+function nearestWalkableCellFast(p: Point, grid: NavGrid, component?: number): number {
+  const origin = cellAt(grid, p), { columns, rows, walkable, component: components } = grid;
+  let best = -1, bestDistance = Infinity;
+  const maxRadius = Math.max(columns, rows), min = grid.min, ox = origin.x, oz = origin.z;
+  for (let radius = 0; radius < maxRadius; radius++) {
+    const left = Math.max(0, ox - radius), right = Math.min(columns - 1, ox + radius);
+    const top = Math.max(0, oz - radius), bottom = Math.min(rows - 1, oz + radius);
+    // The ring as up to four runs of cells: its top and bottom rows, then its left and right columns without their corners.
+    for (let run = radius === 0 ? 3 : 0; run < 4; run++) {
+      let x0: number, x1: number, z0: number, z1: number;
+      if (radius === 0) { x0 = x1 = ox; z0 = z1 = oz; }
+      else if (run === 0) { if (oz - radius < 0) continue; x0 = left; x1 = right; z0 = z1 = oz - radius; }
+      else if (run === 1) { if (oz + radius > rows - 1) continue; x0 = left; x1 = right; z0 = z1 = oz + radius; }
+      else if (run === 2) { if (ox - radius < 0) continue; x0 = x1 = ox - radius; z0 = Math.max(top, oz - radius + 1); z1 = Math.min(bottom, oz + radius - 1); }
+      else { if (ox + radius > columns - 1) continue; x0 = x1 = ox + radius; z0 = Math.max(top, oz - radius + 1); z1 = Math.min(bottom, oz + radius - 1); }
+      for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
+        const index = z * columns + x;
+        if (!walkable[index] || component !== undefined && components[index] !== component) continue;
+        const dx = min + (x + 0.5) * CELL_SIZE - p.x, dz = min + (z + 0.5) * CELL_SIZE - p.z, squared = dx * dx + dz * dz;
+        if (squared < bestDistance || squared === bestDistance && index < best) { best = index; bestDistance = squared; }
+      }
+    }
+    if (best >= 0) {
+      const nextDistance = Math.max(0, radius + 0.5) * CELL_SIZE;
+      if (nextDistance * nextDistance > bestDistance) return best;
+    }
+    if (left === 0 && right === columns - 1 && top === 0 && bottom === rows - 1) break;
   }
   return best >= 0 ? best : cellAt(grid, { x: 0, z: 0 }).index;
 }

@@ -95,3 +95,13 @@ test('slotGround remembers its answer without changing it: the first and the rep
   w.map.obstacles = [...w.map.obstacles, [{ x: -3, z: -3 }, { x: 3, z: -3 }, { x: 3, z: 3 }, { x: -3, z: 3 }]];
   ask(1500);
 });
+
+test('the ring-only nearest walkable cell (#220b) equals the reference: in "both" mode a played match, with paths and slot projections, never throws', t => {
+  t.after(() => setProjectionModeForTests('fast'));
+  setProjectionModeForTests('both');
+  const w = createWorld(undefined, { obstacles: { version: 1, map: 'default', obstacles: rocks } });
+  for (let i = 0; i < 1200; i++) step(w, 0.05);
+  const random = seeded(41);
+  // Points far out in rock, water and off the Map, where the search must walk many rings, and near the edge of the grid.
+  for (let i = 0; i < 400; i++) projectWalkable({ x: (random() * 2 - 1) * 400, z: (random() * 2 - 1) * 400 }, w.map, w.structures, w.units);
+});

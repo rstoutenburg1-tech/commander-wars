@@ -4,7 +4,7 @@ import { isEngaged, isRouting, rallyReading, rallyRegiment, startRout, updateReg
 import { isTroopDefinition } from '../units';
 import { garrisonUnit, leaveTower } from '../structures';
 import { decide, type BehaviourScore, type Decision } from './scorer';
-import { invalidateDecisionPass, baseIntruders, beatenEnemyNear, garrisonTroops, isBeaten, regroupPoint, evaluateConsiderations, defendAim, fallBackPoint, nearestEnemy, pursuitAim, regimentView, stepBackPoint } from './considerations';
+import { invalidateDecisionPass, baseIntruders, beatenEnemyNear, garrisonTroops, isBeaten, regroupPoint, evaluateConsiderations, defendAim, fallBackPoint, nearestEnemy, pursuitAim, hasTroops, regimentView, stepBackPoint } from './considerations';
 
 /**
  * The decision loop of ADR 0014 (#186): a Regiment scores the Behaviours of the switch groups that are on, a few times a second, and does the best
@@ -165,6 +165,45 @@ export function decideRegiment(w: World, r: Regiment, slot: number) {
 export function observeDecisionTime(observer: ((milliseconds: number) => void) | undefined) { decisionObserver = observer; }
 let decisionObserver: ((milliseconds: number) => void) | undefined;
 
+/**
+ * The spread of the burst decisions (#220, ADR 0014 amendment "Spread"). Before the Regiments take their turns in a step, those that are due and have something to do (troops or a
+ * garrison) are counted; at most `utility.decisionsPerTick` of them decide in this step and the rest are put off to the next, in this order: a Regiment that has waited
+ * `utility.decisionMaxWaitTicks` steps (always, the cap does not hold it), then a human player's Regiment with a new order or a blow taken (a player's order never waits behind the
+ * AI's), then the longest waiting (the first step it was put off), then the Regiment's place in `w.regiments`. A Routing or broken Regiment is never put off. A Regiment put off keeps its
+ * Behaviour and order and, with `redecide` still set if it was, decides at the first step the order allows. No clock and no random number is read.
+ */
+let turnPlan: { w: World; deferred: Set<Regiment> } | undefined;
+export function endDecisionPlan(w: World) { if (turnPlan?.w === w) turnPlan = undefined; }
+export function planDecisions(w: World) {
+  turnPlan = undefined;
+  const utility = w.balance.utility;
+  if (!anyUtilitySwitch(utility) || !scoredNow(utility).size) return;
+  const step = w.step ?? 0, routingOn = utility.switches.routing;
+  const candidates: { r: Regiment; slot: number; since: number; rank: number }[] = [];
+  for (const [slot, r] of w.regiments.entries()) {
+    const routingNow = routingOn && isRouting(r), broken = routingOn && !routingNow && r.cohesion <= utility.routBelow && r.order?.movement !== 'retreat';
+    if (routingNow || broken || isRouting(r)) continue;
+    const due = r.redecide === true || r.behaviour === undefined || r.deferredSince !== undefined || (step + slot) % utility.decisionTicks === 0;
+    if (!due || !(r.garrisoned?.length || hasTroops(w, r))) continue;
+    const since = r.deferredSince ?? step, expired = step - since >= utility.decisionMaxWaitTicks;
+    const human = r.redecide === true && w.players.find(p => p.id === r.team)?.controller === 'human';
+    candidates.push({ r, slot, since, rank: expired ? 0 : human ? 1 : 2 });
+  }
+  if (candidates.length <= utility.decisionsPerTick) return;
+  candidates.sort((a, b) => a.rank - b.rank || a.since - b.since || a.slot - b.slot);
+  const deferred = new Set<Regiment>();
+  for (let i = 0; i < candidates.length; i++) {
+    const c = candidates[i];
+    if (i < utility.decisionsPerTick || c.rank === 0) continue;
+    deferred.add(c.r);
+    c.r.deferredSince ??= step;
+  }
+  if (deferred.size) turnPlan = { w, deferred };
+}
+/** An optional observer of how long each deferred decision waited, in steps, and whether it was a human player's new order or blow (for the harness and tests; writes nothing). */
+export function observeDecisionDelay(observer: ((ticks: number, human: boolean) => void) | undefined) { delayObserver = observer; }
+let delayObserver: ((ticks: number, human: boolean) => void) | undefined;
+
 function decideRegimentNow(w: World, r: Regiment, slot: number) {
   const utility = w.balance.utility;
   if (!anyUtilitySwitch(utility)) return;
@@ -173,8 +212,14 @@ function decideRegimentNow(w: World, r: Regiment, slot: number) {
   if (!enabled.size || isRouting(r) && !routingOn) return;
   // With `routing` on, a Routing Regiment decides every step (its rally clocks are read every step, ADR 0014 "Cadence") and so does one at `routBelow` that is not already retreating.
   const routingNow = routingOn && isRouting(r), broken = routingOn && !routingNow && r.cohesion <= utility.routBelow && r.order?.movement !== 'retreat';
-  const due = r.redecide === true || r.behaviour === undefined || routingNow || broken || ((w.step ?? 0) + slot) % utility.decisionTicks === 0;
+  const due = r.redecide === true || r.behaviour === undefined || routingNow || broken || r.deferredSince !== undefined || ((w.step ?? 0) + slot) % utility.decisionTicks === 0;
   if (!due) return;
+  // Too many Regiments are due this step: this one waits for a later step, keeping its Behaviour and its order until then (`planDecisions`).
+  if (turnPlan?.w === w && turnPlan.deferred.has(r)) return;
+  if (r.deferredSince !== undefined) {
+    if (delayObserver) delayObserver((w.step ?? 0) - r.deferredSince, r.redecide === true && w.players.find(p => p.id === r.team)?.controller === 'human');
+    delete r.deferredSince;
+  } else if (delayObserver && (r.redecide === true || r.behaviour === undefined) && hasTroops(w, r)) delayObserver(0, r.redecide === true && w.players.find(p => p.id === r.team)?.controller === 'human');
   const view = regimentView(w, r);
   if (enabled.has('garrison') && r.garrisoned?.length) releaseGarrison(w, r, view, utility);
   if (!view.troops.length && !routingNow && !broken) { delete r.redecide; return; }

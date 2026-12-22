@@ -99,6 +99,8 @@ export interface Regiment {
    * the time it began; `peak` the most troops the Regiment has had; `redecide` a new order, the hero's death or a blow to the rear since it last decided.
    */
   order?: StandingOrder; behaviour?: BehaviourId; behaviourSince?: number; peak?: number; redecide?: true;
+  /** The step on which this Regiment's turn at the Behaviour loop was first put off because too many Regiments were due at once (#220, ADR 0014 amendment "Spread"); removed when it decides. */
+  deferredSince?: number;
   /**
    * Pursuit (#190, switch `pursue`): where the Regiment's centre was when it began to pursue a beaten enemy, and whether it has gone `utility.pursueLimit` from there.
    * Kept after the pursuit ends, `spent`, until no beaten enemy is near any more, so that a Regiment called back to its order does not start again at once.

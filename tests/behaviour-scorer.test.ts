@@ -7,7 +7,7 @@ const lin: CurveSpec = { kind: 'linear' };
 /** A toy table: three Behaviours, an Advance row that allows all, a Hold row that allows only `hold`. */
 function toy(extra: Partial<UtilityBalance> = {}): UtilityBalance {
   return {
-    inertiaBonus: 0.25, commitSeconds: 1.5, decisionTicks: 5, routBelow: 0,
+    inertiaBonus: 0.25, commitSeconds: 1.5, decisionTicks: 5, decisionsPerTick: 3, decisionMaxWaitTicks: 6, routBelow: 0,
     considerations: { forceRadius: 40, proximityFactor: 3, homeFalloff: 60, heroFalloff: 60, flankThreatWeight: 0.5 },
     switches: { engageHold: false, attackedOnMarch: false, shoot: false, routing: false, defendBase: false, pursue: false, regroupGarrison: false },
     behaviours: [
