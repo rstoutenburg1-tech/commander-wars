@@ -1,6 +1,6 @@
 import { hasUnitFlag, isArmyUnit, isSiegeEngine, isStructureUnit, isTroopDefinition, trainableTroopKinds, unitDefinition } from '../units';
 import { cast, dispatchSkillHooks, skillDefinitions, trainSkill, type SkillId } from '../abilities';
-import { hasTerritoryPanel, homeStructure, homeStructureForRole, playerStructureIncomeLevel, playerStructureLevel, playerStructureRoleLevel, STRUCTURES, structureForIncome, structureIdsForRole, setGateMode, buildTower, gatePosition, garrisonUnit, leaveTower, type StructureId, type StructureRole } from '../structures';
+import { hasTerritoryPanel, homeStructure, homeStructureForRole, playerStructureIncomeLevel, playerStructureLevel, playerStructureRoleLevel, STRUCTURES, structureForIncome, structureIdsForRole, setGateMode, buildTower, gatePosition, type StructureId, type StructureRole } from '../structures';
 import { distance, enemies, projectWalkable, type Player, type Point, type Unit, type World } from '../core';
 import { composition, send, setProduction } from './ai-support';
 import { thinkEconomy } from './economy-plan';
@@ -103,6 +103,8 @@ function siegeTrainGoal(w: World, army: readonly Unit[], target: Unit | undefine
 
 export function stepAI(w: World, dt: number) {
   if (!w.aiEnabled) return;
+  // A human may change the settings of a seat: an AI that takes it over (again) starts with no plan given.
+  for (const r of w.regiments) if (r.aiSituation !== undefined && w.players[r.team].controller !== 'ai') delete r.aiSituation;
   for (const p of w.players.filter(p => p.controller === 'ai')) {
     if (p.eliminated || (p.aiTimer -= dt) > 0) continue;
     const difficulty = w.balance.aiDifficulties[p.difficulty], numbers = difficulty, tuning = w.balance.tuning.ai, planner = w.balance.rules.aiPlanner;
@@ -131,11 +133,6 @@ export function stepAI(w: World, dt: number) {
     const gateMode = threat && !retreat ? 'locked' : 'auto';
     if (gate.owner === p.id && gate.mode !== gateMode) setGateMode(w, p.id, gateMode, p.id);
     if (p.tier >= tuning.towerPrerequisiteTier && p.gold > tuning.towerGoldThreshold) buildTower(w, p.id, p.id);
-    // With `utility.switches.regroupGarrison` on the Regiments' `garrison` Behaviour (ADR 0014, #190) puts troops up the tower and brings them down: one decider only.
-    if (!w.balance.utility.switches.regroupGarrison) for (const u of army) {
-      if (!threat && u.garrison !== undefined) leaveTower(w, u);
-      if (threat && hasUnitFlag(u.kind, 'aiGarrison')) garrisonUnit(w, p.id, u.id, p.id);
-    }
     const capturedBuildOrder: StructureId[] = ['goldmine', 'forest', 'quarry', 'barracks'];
     for (const t of w.territories.filter(t => hasTerritoryPanel(w, t.site) && t.owner === p.id)) {
       const sites = w.structures.filter(s => s.site === t.site && s.team === p.id);
@@ -169,15 +166,20 @@ export function stepAI(w: World, dt: number) {
     for (const [index, ids] of assigned) send(w, p, { type: 'assign', ids, index });
     for (const r of w.regiments.filter(r => r.team === p.id && !isRouting(r))) {
       // A long march goes in column (fastest, narrow); it shakes out into line when the target is near.
-      const farAway = distance(origin, goal) > (r.formation === 'column' ? tuning.columnReleaseDistance : tuning.columnMarchDistance);
-      const formation = r.index === 2 ? 'wedge' : threat && r.index === 0 ? 'wall' : !threat && !retreat && farAway ? 'column' : 'line';
-      const engagement = r.index === 2 ? 'charge' : threat ? 'defensive' : 'aggressive';
-      const priority = r.index === 2 ? 'ranged' : r.index === 1 && army.some(u => unitDefinition(u.kind).unlock === 'musketeerBarracksTier') ? 'knight' : 'closest';
-      // A setting is sent only when it changes: a formation or stance action also re-forms the Regiment and clears its targets.
-      if (formation !== r.formation) send(w, p, { type: 'formation', ids: [], regiments: [r.index], formation });
-      // Known exception to #195, left for the planner's forces (#200; the economy planner of #199 does not command Regiments): the regimentSetting action clears the auto-target of every soldier of the seat;
-      // sent on each threat flip it left the neighbours-allied match without a winner by 1500 s (615 s as a direct write).
-      r.engagement = engagement; r.priority = priority;
+      const longMarch = !threat && !retreat && distance(origin, goal) > (r.formation === 'column' ? tuning.columnReleaseDistance : tuning.columnMarchDistance);
+      const musketeers = r.index === 1 && army.some(u => unitDefinition(u.kind).unlock === 'musketeerBarracksTier');
+      // Formation, engagement and priority are settings (ADR 0014, "The AI player", #192): given once when the situation they follow from changes, not on every think.
+      const situation = [retreat && 'retreat', threat && 'threat', longMarch && 'march', goal === target && !threat && 'assault', musketeers && 'musketeers'].filter(Boolean).join(' ');
+      if (situation !== r.aiSituation) {
+        const formation = r.index === 2 ? 'wedge' : threat && r.index === 0 ? 'wall' : longMarch ? 'column' : 'line';
+        // A formation action also re-forms the Regiment, so it is sent only when the formation differs.
+        if (formation !== r.formation) send(w, p, { type: 'formation', ids: [], regiments: [r.index], formation });
+        // Known exception to #195, left for the planner's forces (#200; the economy planner of #199 does not command Regiments): the regimentSetting action clears the auto-target of every soldier of the seat;
+        // sent on each threat flip it left the neighbours-allied match without a winner by 1500 s (615 s as a direct write).
+        r.engagement = r.index === 2 ? 'charge' : threat ? 'defensive' : 'aggressive';
+        r.priority = r.index === 2 ? 'ranged' : musketeers ? 'knight' : 'closest';
+        r.aiSituation = situation;
+      }
       const offset = retreat ? { x: 0, z: 0 } : r.index === tuning.artilleryRegiment ? { x: -Math.sin(heading) * tuning.artilleryRearOffset, z: -Math.cos(heading) * tuning.artilleryRearOffset } : r.index === 1 ? { x: -Math.sin(heading) * tuning.regimentOffset, z: -Math.cos(heading) * tuning.regimentOffset } : r.index === 2 ? { x: Math.cos(heading) * tuning.regimentOffset, z: -Math.sin(heading) * tuning.regimentOffset } : { x: 0, z: 0 };
       const base = r.index === tuning.ramRegiment ? goal : march;
       send(w, p, { type: 'order', ids: [], regiments: [r.index], order: retreat ? 'retreat' : 'advance', point: { x: base.x + offset.x, z: base.z + offset.z } });

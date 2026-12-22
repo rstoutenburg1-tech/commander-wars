@@ -5,21 +5,20 @@ import { isEngaged } from '../src/game/combat';
 import { commandRegiment, createWorld, distance, spawn, step, type Point, type Regiment, type World } from '../src/game/core';
 import { BALANCES, validateUtility } from '../src/game/balance';
 
-// #187 (ADR 0014): behind `utility.switches.shoot`, ranged troops keep shooting from where they stand while they can (`shoot`) and a Regiment steps back in order when
-// a melee enemy closes (`stepback`). These tests turn the switches on themselves. The Considerations are tested in tests/behaviour-considerations.test.ts.
+// #187 (ADR 0014): ranged troops keep shooting from where they stand while they can (`shoot`) and a Regiment steps back in order when
+// a melee enemy closes (`stepback`). The Considerations are tested in tests/behaviour-considerations.test.ts.
 
 const DT = 0.05;
 const run = (w: World, steps: number) => { for (let i = 0; i < steps; i++) step(w, DT); };
 const seconds = (w: World, s: number) => run(w, Math.round(s / DT));
 
-interface Options { order?: 'advance' | 'hold' | 'move'; archers?: number; footmen?: number; at?: Point; foeAt?: Point; foes?: number; engageHold?: boolean; attackedOnMarch?: boolean; shoot?: boolean; goal?: Point }
+interface Options { order?: 'advance' | 'hold' | 'move'; archers?: number; footmen?: number; at?: Point; foeAt?: Point; foes?: number; goal?: Point }
 /** Team 0's archers (and any footmen) in a block at `at`; team 1's footmen advance on them from `foeAt`. No AI player, no hero, no field troops. */
 function skirmish(o: Options = {}) {
   const w = createWorld();
   w.aiEnabled = false;
   for (const p of w.players) { p.production.interval = 0; p.autoTracking = true; }
   w.units = w.units.filter(u => u.kind === 'base' || u.kind === 'gate');
-  Object.assign(w.balance.utility.switches, { engageHold: o.engageHold ?? true, attackedOnMarch: o.attackedOnMarch ?? false, shoot: o.shoot ?? true });
   enableDecisionLog(w);
   const at = o.at ?? { x: -42, z: 0 }, foeAt = o.foeAt ?? { x: -42, z: 45 };
   const archers = Array.from({ length: o.archers ?? 8 }, (_, i) => spawn(w, 0, 'archer', { x: at.x + (i % 4) * 2.5, z: at.z - Math.floor(i / 4) * 2.5 }));
@@ -34,16 +33,13 @@ function skirmish(o: Options = {}) {
 const chosen = (w: World, r: Regiment) => decisionHistory(w, r).map(e => e.chosen);
 const foeHealth = (foes: { hp: number }[]) => foes.reduce((sum, u) => sum + Math.max(0, u.hp), 0);
 
-test('Balance: the shoot switch is off by default, stands alone, and its numbers are validated', { skip: BALANCES.default.utility.switches.shoot && 'run with the switch on (CW_SHOOT=1 pnpm test:utility)' }, () => {
+test('Balance: the numbers of shoot and stepback are validated', () => {
   const u = BALANCES.default.utility;
-  assert.equal(u.switches.shoot, false);
   assert.equal(u.stepBackDistance, 8);
   assert.equal(u.considerations.closingRadius, 12);
   const names = (id: string) => u.behaviours.find(b => b.id === id)!.considerations.map(c => c.consideration);
   assert.deepEqual(names('shoot'), ['replyReady', 'rangedShare', 'enemyClosing']);
   assert.deepEqual(names('stepback'), ['rangedShare', 'enemyClosing', 'wayBack']);
-  const on = structuredClone(u); on.switches.shoot = true;
-  assert.doesNotThrow(() => validateUtility(on), 'the group needs no other switch');
   const bad = (change: (u: any) => void) => { const copy = structuredClone(u) as any; change(copy); return () => validateUtility(copy); };
   assert.throws(bad(x => { x.stepBackDistance = 0; }), /utility\.stepBackDistance must be greater than 0/);
   assert.throws(bad(x => { delete x.stepBackDistance; }), /utility\.stepBackDistance/);
@@ -117,18 +113,9 @@ test('an Attack is kept: a ranged Regiment on an Attack shoots its target and do
   assert.ok(foes[0].hp < foes[0].maxHp);
 });
 
-test('with only the earlier switches on, a ranged Regiment never takes up shoot or stepback', () => {
-  const { w, r } = skirmish({ shoot: false, attackedOnMarch: true });
-  seconds(w, 40);
-  assert.ok(decisionHistory(w, r).length > 20);
-  assert.ok(chosen(w, r).every(id => id !== 'shoot' && id !== 'stepback'), `chose ${[...new Set(chosen(w, r))]}`);
-  const entry = lastDecision(w, r)!;
-  assert.ok(!entry.scores.some(s => s.id === 'shoot' || s.id === 'stepback'), 'they are not scored');
-});
-
-test('a ranged Regiment attacked on the march shoots back (both earlier switches and this one on)', () => {
+test('a ranged Regiment attacked on the march shoots back', () => {
   const goal = { x: 70, z: 0 }, from = { x: -70, z: 0 };
-  const { w, r, foes } = skirmish({ order: 'move', attackedOnMarch: true, at: from, goal, foeAt: { x: -45, z: 16 }, archers: 8 });
+  const { w, r, foes } = skirmish({ order: 'move', at: from, goal, foeAt: { x: -45, z: 16 }, archers: 8 });
   let shotBack = false, stood: Point | undefined;
   for (let t = 0; t < 40 / DT; t++) {
     step(w, DT);
@@ -140,18 +127,6 @@ test('a ranged Regiment attacked on the march shoots back (both earlier switches
   assert.equal(r.order!.movement, 'move', 'its Move is the standing order');
   assert.ok(foes.some(u => u.hp < u.maxHp), 'the attackers were hurt by arrows');
   assert.ok(stood !== undefined && stood.x > from.x, 'it had marched some way first');
-});
-
-test('the group stands on its own: with engageHold off a ranged Regiment still shoots and steps back, and a melee one marches', () => {
-  const { w, r, foes } = skirmish({ engageHold: false, attackedOnMarch: false });
-  seconds(w, 40);
-  const ids = new Set(chosen(w, r));
-  assert.ok(ids.has('shoot'), `chose ${[...ids]}`);
-  assert.ok([...ids].every(id => id === 'march' || id === 'shoot' || id === 'stepback'), `chose ${[...ids]}`);
-  assert.ok(foeHealth(foes) < foes.length * foes[0].maxHp);
-  const melee = skirmish({ engageHold: false, attackedOnMarch: false, archers: 0, footmen: 8 });
-  seconds(melee.w, 20);
-  assert.ok(chosen(melee.w, melee.r).every(id => id === 'march'), 'a Regiment with nothing to shoot with carries out its order');
 });
 
 test('the same fight twice gives the same decisions, tick for tick', () => {

@@ -12,15 +12,17 @@ import { cloneMap, MAPS } from '../game/maps';
  */
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 type JsonObject = { [key: string]: Json };
-export type WorldSnapshot = Omit<World, 'balance' | 'map' | 'obstacleRules'>;
+export type WorldSnapshot = Omit<World, 'balance' | 'map' | 'obstacleRules' | 'step'>;
+/** A Regiment as clients get it. Of the Behaviour state (ADR 0014) `behaviour` is for display; `order` and `behaviourSince` are what the client's movement prediction needs to run the same loop (#192); the rest stays here. */
+function wireRegiment({ aiSituation: _situation, peak: _peak, redecide: _redecide, deferredSince: _deferred, pursuit: _pursuit, garrisoned: _garrisoned, garrisonThreatAt: _threat, ...regiment }: World['regiments'][number]) {
+  return regiment.march ? { ...regiment, march: { ...regiment.march, points: [] } } : regiment;
+}
 export function worldSnapshot(world: World): WorldSnapshot {
-  const { balance: _balance, map: _map, obstacleRules: _obstacleRules, ...snapshot } = world; // obstacle rules are server-side only: thousands of entries would exceed the client's message limit
+  const { balance: _balance, map: _map, obstacleRules: _obstacleRules, step: _step, ...snapshot } = world; // obstacle rules are server-side only: thousands of entries would exceed the client's message limit
   return {
     ...snapshot,
     units: snapshot.units.map(({ navigationRoute: _route, ...unit }) => unit),
-    regiments: snapshot.regiments.map(regiment => regiment.march
-      ? { ...regiment, march: { ...regiment.march, points: [] } }
-      : regiment),
+    regiments: snapshot.regiments.map(wireRegiment),
     movementGroups: snapshot.movementGroups.map(group => ({ ...group, points: [] })),
   };
 }

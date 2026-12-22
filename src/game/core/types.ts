@@ -93,8 +93,7 @@ export interface Regiment {
   /** When a flank or rear hit from ranged fire last cost this Regiment Cohesion (#181): such hits cost at most once per Balance `cohesion.hitInterval`. */
   hitLossAt?: number;
   /**
-   * Decision state of the Behaviour loop (#186, ADR 0014 "State"). Present only while a Balance `utility.switches` entry is on; with every
-   * switch off none of these is ever written, so the replay baseline and the wire fixtures are as before.
+   * Decision state of the Behaviour loop (#186, ADR 0014 "State").
    * `order` is the player's standing order; `behaviour` the Behaviour being done (absent: the standing order itself) and `behaviourSince`
    * the time it began; `peak` the most troops the Regiment has had; `redecide` a new order, the hero's death or a blow to the rear since it last decided.
    */
@@ -102,15 +101,17 @@ export interface Regiment {
   /** The step on which this Regiment's turn at the Behaviour loop was first put off because too many Regiments were due at once (#220, ADR 0014 amendment "Spread"); removed when it decides. */
   deferredSince?: number;
   /**
-   * Pursuit (#190, switch `pursue`): where the Regiment's centre was when it began to pursue a beaten enemy, and whether it has gone `utility.pursueLimit` from there.
+   * Pursuit (#190): where the Regiment's centre was when it began to pursue a beaten enemy, and whether it has gone `utility.pursueLimit` from there.
    * Kept after the pursuit ends, `spent`, until no beaten enemy is near any more, so that a Regiment called back to its order does not start again at once.
    */
   pursuit?: { from: Point; spent: boolean };
   /**
-   * Garrison (#190, switch `regroupGarrison`): the ids of troops this Regiment's `garrison` Behaviour put up in the gate tower (a troop the player puts up or takes down by hand is not in it), and when
+   * Garrison (#190): the ids of troops this Regiment's `garrison` Behaviour put up in the gate tower (a troop the player puts up or takes down by hand is not in it), and when
    * an enemy was last inside the walls or at the Gate, for `utility.garrisonQuiet`.
    */
   garrisoned?: number[]; garrisonThreatAt?: number;
+  /** The situation in which the AI player last gave this Regiment its formation, engagement and priority (#192); it gives them again only when that changes. Server side only: not in the snapshot. */
+  aiSituation?: string;
 }
 export interface MovementGroup {
   id: number; team: number; memberIds: number[]; anchor: Point; goal: Point; facing: number;
@@ -129,7 +130,7 @@ export interface World {
   gameSpeed?: number;
   /** Debug only (#177): per-Regiment record of every Cohesion change with its cause. Absent in a normal run. See enableCohesionLedger. Never sent on the wire. */
   cohesionLedger?: Map<string, import('./cohesion').CohesionEntry[]>;
-  /** Steps simulated, for the Behaviour cadence (#186, ADR 0014): counted only while a Balance `utility.switches` entry is on. */
+  /** Steps simulated, for the Behaviour cadence (#186, ADR 0014). */
   step?: number;
   /** Debug only (#186): per-Regiment record of every decision with every Behaviour's score and Consideration values. Absent in a normal run. See enableDecisionLog. Never sent on the wire. */
   decisionLog?: Map<string, import('../behaviour').DecisionEntry[]>;

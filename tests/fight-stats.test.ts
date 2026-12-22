@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { changesPerRegimentMinute, comparisonRows, parseGroups, renderConsoleTable, renderMarkdownTable, renderTopConsiderations, routLengths, summariseSide, type FightResult } from './fixtures/fight-stats';
-import { applyOverride, pickExtended, pickVariations, VARIATIONS } from './fixtures/fight-harness';
+import { changesPerRegimentMinute, renderConsoleTable, renderMarkdownTable, renderTopConsiderations, routLengths, summarise, summaryRows, type FightResult } from './fixtures/fight-stats';
+import { applyOverride, ensureFightBalance, pickExtended, pickVariations, VARIATIONS } from './fixtures/fight-harness';
 import { BALANCES } from '../src/game/balance';
 import { pacingFailures, spread, winnerCounts } from './fixtures/fight-stats';
 
@@ -19,32 +19,25 @@ test('rout length runs from the break to the rally or the destruction, and a rou
 
 test('a rally with no rout before it is ignored', () => assert.deepEqual(routLengths([{ time: 5, regiment: '0:0', kind: 'rally' }], 10), []));
 
-const result = (side: string, routSeconds: number[], changes: number, minutes: number, maxMs = 2, decision = { meanMs: 0.1, maxMs: 0.5, worstTick: 0, over2Ms: 0 }): FightResult => ({
-  variation: 'v', side, layout: 'l', difficulties: [], length: 100, finished: true, winnerSeat: 0,
+const result = (routSeconds: number[], changes: number, minutes: number, maxMs = 2, decision = { meanMs: 0.1, maxMs: 0.5, worstTick: 0, over2Ms: 0 }): FightResult => ({
+  variation: 'v', layout: 'l', difficulties: [], length: 100, finished: true, winnerSeat: 0,
   routs: routSeconds.map((seconds, i) => ({ regiment: `0:${i}`, start: 0, end: seconds, seconds, outcome: 'rallied' as const })),
   behaviourChanges: changes, regimentMinutes: minutes, tick: { ticks: 10, meanMs: 1, p95Ms: 1.5, maxMs }, decision, considerations: {}, wallSeconds: 1,
 });
 
 test('a side summary pools routs and rates over its matches', () => {
-  const s = summariseSide([result('new', [10, 30], 6, 3, 4), result('new', [50], 0, 1, 9)]);
+  const s = summarise([result([10, 30], 6, 3, 4), result([50], 0, 1, 9)]);
   assert.equal(s.routs, 3); assert.equal(s.routsPerMatch, 1.5); assert.equal(s.meanRoutSeconds, 30); assert.equal(s.medianRoutSeconds, 30); assert.equal(s.maxRoutSeconds, 50);
   assert.equal(s.changesPerRegimentMinute, 1.5); assert.equal(s.maxTickMs, 9);
-  assert.equal(changesPerRegimentMinute(result('x', [], 5, 0)), 0);
-  assert.equal(summariseSide([]).routs, 0);
+  assert.equal(changesPerRegimentMinute(result([], 5, 0)), 0);
+  assert.equal(summarise([]).routs, 0);
 });
 
-test('the tables put old beside new with the difference', () => {
-  const rows = comparisonRows(summariseSide([result('old', [10], 0, 2)]), summariseSide([result('new', [30, 30], 4, 2)]));
-  const routs = rows.find(r => r.metric === 'routs (total)')!;
-  assert.deepEqual([routs.old, routs.new, routs.delta], ['1', '2', '+1']);
-  assert.match(renderConsoleTable(rows, { old: 'old', new: 'new (engageHold)' }), /routs \(total\)\s+1\s+2\s+\+1/);
-  assert.match(renderMarkdownTable(rows, { old: 'old', new: 'new' }), /\| routs \(total\) \| 1 \| 2 \| \+1 \|/);
-});
-
-test('switch groups are checked against the names the Balance has, and all means all', () => {
-  assert.deepEqual(parseGroups('engageHold, shoot', ['engageHold', 'shoot', 'pursue']), ['engageHold', 'shoot']);
-  assert.deepEqual(parseGroups('all', ['a', 'b']), ['a', 'b']);
-  assert.throws(() => parseGroups('nope', ['a']), /Unknown switch group/);
+test('the tables have one row for each figure', () => {
+  const rows = summaryRows(summarise([result([30, 30], 4, 2)]));
+  assert.equal(rows.find(r => r.metric === 'routs (total)')!.value, '2');
+  assert.match(renderConsoleTable(rows), /routs \(total\)\s+2/);
+  assert.match(renderMarkdownTable(rows), /\| routs \(total\) \| 2 \|/);
 });
 
 test('set-ups are picked deterministically from a fixed list', () => {
@@ -55,21 +48,20 @@ test('set-ups are picked deterministically from a fixed list', () => {
 });
 
 test('decision time: the mean of the match means and the worst tick of any match, on its own rows beside the whole-step time (#187)', () => {
-  const s = summariseSide([result('new', [], 0, 1, 4, { meanMs: 0.2, maxMs: 1.5, worstTick: 0, over2Ms: 0 }), result('new', [], 0, 1, 9, { meanMs: 0.4, maxMs: 3, worstTick: 7, over2Ms: 2 })]);
+  const s = summarise([result([], 0, 1, 4, { meanMs: 0.2, maxMs: 1.5, worstTick: 0, over2Ms: 0 }), result([], 0, 1, 9, { meanMs: 0.4, maxMs: 3, worstTick: 7, over2Ms: 2 })]);
   assert.ok(Math.abs(s.meanDecisionMs - 0.3) < 1e-12); assert.equal(s.maxDecisionMs, 3);
   assert.equal(s.maxTickMs, 9, 'the whole-step figures are unchanged');
-  assert.equal(summariseSide([]).meanDecisionMs, 0); assert.equal(summariseSide([]).maxDecisionMs, 0);
-  const rows = comparisonRows(summariseSide([result('old', [], 0, 1, 2, { meanMs: 0, maxMs: 0, worstTick: 0, over2Ms: 0 })]), s);
-  const mean = rows.find(r => r.metric.startsWith('decision time per tick, mean'))!, worst = rows.find(r => r.metric.startsWith('decision time per tick, worst'))!;
-  assert.deepEqual([mean.old, mean.new, mean.delta], ['0.0000', '0.3000', '+0.3000']);
-  assert.deepEqual([worst.old, worst.new, worst.delta], ['0.000', '3.000', '+3.000']);
-  assert.match(renderConsoleTable(rows, { old: 'old', new: 'new' }), /decision time per tick, worst tick/);
+  assert.equal(summarise([]).meanDecisionMs, 0); assert.equal(summarise([]).maxDecisionMs, 0);
+  const rows = summaryRows(s);
+  assert.equal(rows.find(r => r.metric.startsWith('decision time per tick, mean'))!.value, '0.3000');
+  assert.equal(rows.find(r => r.metric.startsWith('decision time per tick, worst'))!.value, '3.000');
+  assert.match(renderConsoleTable(rows), /decision time per tick, worst tick/);
 });
 
 test('the dearest Considerations are ranked by their pooled cost per tick (#220)', () => {
-  const a = { ...result('new', [], 0, 1), considerations: { forceRatio: { totalMs: 2, calls: 4, maxMs: 1 }, enemyProximity: { totalMs: 6, calls: 4, maxMs: 3 }, view: { totalMs: 1, calls: 4, maxMs: 0.5 } } };
-  const b = { ...result('new', [], 0, 1), considerations: { forceRatio: { totalMs: 3, calls: 4, maxMs: 2 }, cohesion: { totalMs: 0, calls: 4, maxMs: 0 } } };
-  const top = summariseSide([a, b]).topConsiderations; // 20 ticks over the two matches, 12 ms in all
+  const a = { ...result([], 0, 1), considerations: { forceRatio: { totalMs: 2, calls: 4, maxMs: 1 }, enemyProximity: { totalMs: 6, calls: 4, maxMs: 3 }, view: { totalMs: 1, calls: 4, maxMs: 0.5 } } };
+  const b = { ...result([], 0, 1), considerations: { forceRatio: { totalMs: 3, calls: 4, maxMs: 2 }, cohesion: { totalMs: 0, calls: 4, maxMs: 0 } } };
+  const top = summarise([a, b]).topConsiderations; // 20 ticks over the two matches, 12 ms in all
   assert.deepEqual(top.map(c => c.id), ['enemyProximity', 'forceRatio', 'view', 'cohesion']);
   assert.ok(Math.abs(top[0].msPerTick - 0.3) < 1e-12); assert.ok(Math.abs(top[1].msPerTick - 0.25) < 1e-12);
   assert.ok(Math.abs(top[0].share - 0.5) < 1e-12); assert.equal(top[1].maxMs, 2);
@@ -78,14 +70,14 @@ test('the dearest Considerations are ranked by their pooled cost per tick (#220)
 });
 
 test('the warm figures sit beside the worst tick and pool over the matches that have a second play; ticks over 2 ms are counted with those that had a collection (#220)', () => {
-  const a = { ...result('new', [], 0, 1), decision: { meanMs: 0.4, maxMs: 6, worstTick: 0, over2Ms: 5, over2Gc: 2, warm: { meanMs: 0.3, maxMs: 2.5, worstTick: 9, over2Ms: 1, over2Gc: 1 } } };
-  const b = { ...result('new', [], 0, 1), decision: { meanMs: 0.5, maxMs: 4, worstTick: 3, over2Ms: 2, over2Gc: 0, warm: { meanMs: 0.2, maxMs: 1.8, worstTick: 5, over2Ms: 0 } } };
-  const s = summariseSide([a, b]);
+  const a = { ...result([], 0, 1), decision: { meanMs: 0.4, maxMs: 6, worstTick: 0, over2Ms: 5, over2Gc: 2, warm: { meanMs: 0.3, maxMs: 2.5, worstTick: 9, over2Ms: 1, over2Gc: 1 } } };
+  const b = { ...result([], 0, 1), decision: { meanMs: 0.5, maxMs: 4, worstTick: 3, over2Ms: 2, over2Gc: 0, warm: { meanMs: 0.2, maxMs: 1.8, worstTick: 5, over2Ms: 0 } } };
+  const s = summarise([a, b]);
   assert.equal(s.maxDecisionMs, 6); assert.equal(s.maxWarmDecisionMs, 2.5); assert.ok(Math.abs(s.meanWarmDecisionMs - 0.25) < 1e-12);
   assert.equal(s.over2Ms, 7); assert.equal(s.over2Gc, 2);
-  assert.equal(summariseSide([result('old', [], 0, 1)]).maxWarmDecisionMs, 0, 'no second play, no warm figure');
-  const rows = comparisonRows(summariseSide([result('old', [], 0, 1)]), s);
-  assert.deepEqual(rows.filter(r => /warm|garbage/.test(r.metric)).map(r => r.new), ['2.500', '0.2500', '2']);
+  assert.equal(summarise([result([], 0, 1)]).maxWarmDecisionMs, 0, 'no second play, no warm figure');
+  const rows = summaryRows(s);
+  assert.deepEqual(rows.filter(r => /warm|garbage/.test(r.metric)).map(r => r.value), ['2.500', '0.2500', '2']);
 });
 
 // The tuning pass (#221).
@@ -114,6 +106,13 @@ test('a match passes the pacing rules or names what it broke', () => {
   assert.deepEqual(pacingFailures({ ...ok, finished: false }), ['no winner']);
   assert.deepEqual(pacingFailures({ ...ok, pacing: { ...ok.pacing, firstDeath: 450, captures: 0, crossings: [], blocked: 1, longestRiverStall: 90 } }), ['first death', 'no capture', 'no crossing', 'blocked terrain', 'river stall']);
   assert.deepEqual(winnerCounts([{ winnerSeat: 2 }, { winnerSeat: null }, { winnerSeat: 2 }] as never), { none: 1, seats: [0, 0, 2, 0] });
+});
+
+test('the Balance of a run is the default one unless a number or the planner is set, and then a registered copy', () => {
+  assert.equal(ensureFightBalance(false), 'default');
+  const name = ensureFightBalance(false, { gateHoldDepth: 9 });
+  assert.equal(BALANCES[name].utility.gateHoldDepth, 9); assert.equal(ensureFightBalance(false, { gateHoldDepth: 9 }), name, 'registered once');
+  assert.equal(BALANCES.default.utility.gateHoldDepth, 12);
 });
 
 test('an override sets one utility number by path, in a copy, and refuses a path that names nothing', () => {

@@ -2,6 +2,8 @@
 
 Follow-up to #174, asked before the Utility AI work (ADR 0014) tunes Cohesion. Test: `tests/march-flank.test.ts` (scripted, no AI player, default Map and Balance).
 
+> Since #192 there is one rule: a Move that is attacked stops and fights back. The "before" and "off" columns below are history and can no longer be run; the test keeps the "stands" and "fights" columns.
+
 ## Verdict
 
 **The same, to the last decimal, in all 16 runs.** Facing the way a troop walks instead of toward its own place does not change how much Cohesion a marching Regiment loses to flank and rear hits, nor soldiers lost, nor when it routs.

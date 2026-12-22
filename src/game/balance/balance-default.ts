@@ -491,15 +491,6 @@ const defaultBalance = {
       "gateRadius": 25,
       "pursueRadius": 50
     },
-    "switches": {
-      "engageHold": false,
-      "attackedOnMarch": false,
-      "shoot": false,
-      "routing": false,
-      "defendBase": false,
-      "pursue": false,
-      "regroupGarrison": false
-    },
     "behaviours": [
       {
         "id": "hold",

@@ -4,6 +4,7 @@ Result: the starting values stay. `gateHoldDepth` 12, `pursueLimit` 25, `conside
 
 Measured 2026-12-21 with the fight harness on the default Map, after the spread of the burst decisions (#220): 48 matches per setting, all seven switches on, one value changed at a time, 1500 s limit:
 `pnpm fights:harness --switches all --extended --matches 48 --side new --no-warm --seconds 1500 --set gateHoldDepth=9`.
+(Since #192 the switches and the old side are gone: drop `--switches all` and `--side new`; the "Old behaviour" row can no longer be measured.)
 The rules hold no random number, so the 48 matches are the three alliance layouts with different mixes of seat difficulty, not seeds. Results do not depend on the worker count.
 
 ## Pass rule (owner, 2026-12-21)

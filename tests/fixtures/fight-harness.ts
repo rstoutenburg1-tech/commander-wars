@@ -8,7 +8,7 @@ import { terrainBlocksAt, terrainKindAt } from '../../src/game/maps';
 import { isTroopDefinition } from '../../src/game/units';
 import { mean, percentile, routLengths, type ConsiderationCost, type FightResult, type RoutEvent } from './fight-stats';
 
-// The fight harness (#191): plays seeded all-AI matches with the Behaviour switch groups of `utility.switches` off ("old") or on ("new"), and
+// The fight harness (#191): plays seeded all-AI matches and
 // measures routs, rout lengths and Behaviour changes by watching the World after every tick. It writes nothing into the World; its only touch on the rules is the inert
 // `observeDecisionTime` observer (#187), which times the decision loop and is unset outside a run. Driven by scripts/fight-harness.ts (not part of `pnpm test`).
 //
@@ -49,11 +49,10 @@ export function pickExtended(count: number, seed = 0): Variation[] {
   });
 }
 
-export interface FightJob { variation: Variation; side: string; groups: string[]; planner: boolean; limitSeconds: number;
+export interface FightJob { variation: Variation; planner: boolean; limitSeconds: number;
   /** Balance `utility` numbers set for this run (#221): a dotted path from `utility` (`gateHoldDepth`, `considerations.pursueRadius`, `behaviours.fallback.cohesion.curve.to`, `behaviours.defend.weight`) and its value. */ overrides?: Record<string, number>;
   /** Play the match a second time in the same worker once the first is done, and report that second play's decision time as the warm figure (#220). */ warm?: boolean }
 
-/** The name of the Balance for a set of switch groups, registered once per process: the default Balance with exactly those groups on. */
 /** Sets one number of a `utility` block by dotted path; a Consideration's curve is reached as `behaviours.<id>.<consideration>.curve.<field>`. Throws on a path that names nothing. */
 export function applyOverride(utility: Balance['utility'], path: string, value: number): void {
   const parts = path.split('.');
@@ -72,14 +71,13 @@ export function applyOverride(utility: Balance['utility'], path: string, value: 
   node[last] = value;
 }
 
-export function ensureFightBalance(groups: readonly string[], planner: boolean, overrides: Record<string, number> = {}): string {
+/** The name of the Balance a run plays with, registered once per process: the default Balance with the planner on or not and the overrides applied. */
+export function ensureFightBalance(planner: boolean, overrides: Record<string, number> = {}): string {
   const keys = Object.keys(overrides).sort();
-  if (!groups.length && !planner && !keys.length) return 'default';
-  const name = `fights:${[...groups].sort().join('+') || 'none'}${planner ? ':planner' : ''}${keys.map(k => `:${k}=${overrides[k]}`).join('')}`;
+  if (!planner && !keys.length) return 'default';
+  const name = `fights${planner ? ':planner' : ''}${keys.map(k => `:${k}=${overrides[k]}`).join('')}`;
   if (!Object.hasOwn(BALANCES, name)) {
     const copy = structuredClone(BALANCES.default) as Balance;
-    const switches = copy.utility.switches as Record<string, boolean>;
-    for (const group of groups) { if (!(group in switches)) throw new Error(`Unknown switch group: ${group}`); switches[group] = true; }
     if (planner) copy.rules.aiPlanner = true as never;
     for (const key of keys) applyOverride(copy.utility, key, overrides[key]);
     registerBalance(name, copy);
@@ -104,7 +102,7 @@ export function runFight(job: FightJob): FightResult {
   const living = (w: World, team: number, index: number) => w.units.some(u => u.hp > 0 && !u.waiting && u.team === team && u.regiment === index && isTroopDefinition(u.kind));
   const settings = defaultSettings();
   settings.slots.forEach((slot, seat) => { slot.controller = 'ai'; slot.difficulty = variation.difficulties[seat]; slot.alliance = variation.alliance[seat]; });
-  settings.balance = ensureFightBalance(job.groups, job.planner, job.overrides);
+  settings.balance = ensureFightBalance(job.planner, job.overrides);
   const world: World = createWorld(settings);
   const observe = (stepMs: number) => {
       tickMs.push(stepMs); decisionTickMs.push(decisionMs);
@@ -147,7 +145,7 @@ export function runFight(job: FightJob): FightResult {
   const result = { time: world.time, winner: world.winner };
   const total = tickMs.reduce((a, b) => a + b, 0);
   return {
-    variation: variation.name, side: job.side, layout: variation.layout, difficulties: variation.difficulties,
+    variation: variation.name, layout: variation.layout, difficulties: variation.difficulties,
     length: result.time, finished: result.winner !== null, winnerSeat: result.winner,
     routs: routLengths(events, result.time), behaviourChanges: changes, regimentMinutes: regimentSeconds / 60,
     tick: { ticks: tickMs.length, meanMs: tickMs.length ? total / tickMs.length : 0, p95Ms: percentile(tickMs, 0.95), maxMs: Math.max(0, ...tickMs) },

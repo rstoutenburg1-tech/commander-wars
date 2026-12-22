@@ -6,17 +6,15 @@ import { commandRegiment, createWorld, distance, spawn, step, type Point, type R
 import { statsFor } from '../src/game/units';
 import { BALANCES, validateUtility } from '../src/game/balance';
 
-const routingOn = BALANCES.default.utility.switches.routing;
-
-// #217 (ADR 0014, amendment 1): behind `utility.switches.attackedOnMarch` a Regiment under a Move that is attacked (Engaged, ADR 0007) stops and fights back,
-// can be routed while it fights, and takes up its Move again when the fight is over. These tests turn the switches on themselves; with them off a Move fights nothing.
+// #217 (ADR 0014, amendment 1): a Regiment under a Move that is attacked (Engaged, ADR 0007) stops and fights back,
+// can be routed while it fights, and takes up its Move again when the fight is over.
 
 const DT = 0.05;
 const run = (w: World, steps: number) => { for (let i = 0; i < steps; i++) step(w, DT); };
 const seconds = (w: World, s: number) => run(w, Math.round(s / DT));
 const regiment = (w: World, team: number) => w.regiments.find(r => r.team === team && r.index === 0)!;
 
-interface Options { marchers?: number; attackers?: number; from?: Point; goal?: Point; attackerAt?: Point; engageHold?: boolean; attackedOnMarch?: boolean; hold?: Point[] }
+interface Options { marchers?: number; attackers?: number; from?: Point; goal?: Point; attackerAt?: Point; hold?: Point[] }
 /** Team 0 marches footmen on a Move; team 1's footmen advance on them. No AI player, no hero, no field troops, as tests/march-flank.test.ts. */
 function marchWorld(o: Options = {}) {
   const w = createWorld();
@@ -24,8 +22,6 @@ function marchWorld(o: Options = {}) {
   for (const p of w.players) p.production.interval = 0;
   for (const p of w.players) p.autoTracking = true; // the default: troops attack what is in reach
   w.units = w.units.filter(u => u.kind === 'base' || u.kind === 'gate');
-  w.balance.utility.switches.engageHold = o.engageHold ?? true;
-  w.balance.utility.switches.attackedOnMarch = o.attackedOnMarch ?? true;
   enableDecisionLog(w);
   const from = o.from ?? { x: -70, z: 0 }, goal = o.goal ?? { x: 70, z: 0 }, at = o.attackerAt ?? { x: 0, z: 14 };
   const marchers = Array.from({ length: o.marchers ?? 8 }, (_, i) => spawn(w, 0, 'footman', { x: from.x + (i % 4) * 2.5, z: from.z - Math.floor(i / 4) * 2.5 }));
@@ -40,30 +36,13 @@ function untilEngaged(w: World, r: Regiment, limit = 60) { for (let t = 0; t < l
 /** Runs on until the Regiment's decision loop has seen the fight (a decision every 5 steps). */
 const settle = (w: World) => run(w, 12);
 
-test('Balance: attackedOnMarch is off by default, needs engageHold, and the Move row while Engaged is Balance data', { skip: BALANCES.default.utility.switches.attackedOnMarch && 'run with the switch on (CW_ATTACKED_ON_MARCH=1 pnpm test:utility)' }, () => {
+test('Balance: the Move row while Engaged is Balance data', () => {
   const u = BALANCES.default.utility;
-  assert.equal(u.switches.attackedOnMarch, false);
   assert.deepEqual(u.stance.moveEngaged, { hold: 'allowed', engage: 'allowed', shoot: 'allowed', rout: 'allowed', rally: 'allowed' });
   assert.equal(u.stance.moveEngaged.march, undefined, 'march is not forced while attacked');
   assert.equal(u.stance.move.march, 'forced', 'the plain Move row is as before');
-  const bad = structuredClone(u); bad.switches.attackedOnMarch = true;
-  assert.throws(() => validateUtility(bad), /utility\.switches\.attackedOnMarch needs utility\.switches\.engageHold to be on/);
-  bad.switches.engageHold = true;
-  assert.doesNotThrow(() => validateUtility(bad));
   const noRow = structuredClone(u) as any; delete noRow.stance.moveEngaged;
   assert.throws(() => validateUtility(noRow), /utility\.stance\.moveEngaged must be an object/);
-});
-
-test('switch off, or with only engageHold on: a marching Regiment that is attacked goes on marching and fights nothing', () => {
-  for (const [engageHold, attackedOnMarch] of [[false, false], [true, false]] as const) {
-    const { w, r, attackers } = marchWorld({ engageHold, attackedOnMarch });
-    untilEngaged(w, r);
-    seconds(w, 3);
-    assert.equal(r.movement, 'move', `engageHold ${engageHold}: still under its Move`);
-    assert.ok(r.cohesion < 100 || living(attackers) === 6, 'it is being hit');
-    assert.equal(living(attackers), 6, 'and strikes nobody back');
-    if (engageHold) assert.ok(decisionHistory(w, r).every(e => e.order === 'move' && e.chosen === 'march'));
-  }
 });
 
 test('a Regiment on a Move that is attacked stops marching and fights its attackers', () => {
@@ -101,24 +80,6 @@ test('the Move row while Engaged is data: with no Behaviour allowed in it, the R
   untilEngaged(w, r);
   settle(w);
   assert.equal(r.movement, 'move');
-});
-
-test('while it fights it loses Cohesion and routs as any Regiment does, by the old Routing code', { skip: routingOn && 'with routing on the loop decides a Routing Regiment (#188); tests/behaviour-routing.test.ts has the rout of a Move under the moveEngaged row' }, () => {
-  const { w, r, marchers } = marchWorld({ marchers: 8, attackers: 12, attackerAt: { x: -45, z: 6 } });
-  let fought = false, lowest = 100, routedAt: number | undefined, movementWhenRouted: string | undefined, decisionsWhenRouted = 0;
-  for (let t = 0; t < 60 / DT && routedAt === undefined; t++) {
-    step(w, DT);
-    if (isEngaged(r, w.time) && r.movement === 'advance' && r.order!.movement === 'move') fought = true;
-    lowest = Math.min(lowest, r.cohesion);
-    if (isRouting(r)) { routedAt = w.time; movementWhenRouted = r.movement; decisionsWhenRouted = decisionHistory(w, r).length; }
-  }
-  assert.ok(fought, 'it stopped marching and fought first');
-  assert.ok(lowest <= 0, `its Cohesion fell to ${lowest}`);
-  assert.ok(routedAt !== undefined, 'it routed');
-  assert.equal(movementWhenRouted, 'retreat', 'Routing gave it a Retreat, as ever');
-  assert.ok(living(marchers) > 0, 'with troops left to run');
-  seconds(w, 2);
-  assert.equal(decisionHistory(w, r).length, decisionsWhenRouted, 'the loop leaves a Routing Regiment to the Routing code');
 });
 
 test('when the fight is over it takes up its Move again and reaches its goal', () => {

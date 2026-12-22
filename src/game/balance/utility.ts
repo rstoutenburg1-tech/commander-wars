@@ -2,7 +2,7 @@
 
 export const BEHAVIOUR_IDS = ['hold', 'march', 'engage', 'charge', 'shoot', 'stepback', 'fallback', 'rout', 'rally', 'defend', 'pursue', 'regroup', 'garrison'] as const;
 export type BehaviourId = typeof BEHAVIOUR_IDS[number];
-/** The Stance rows. `moveEngaged` (#217, ADR 0014 amendment 1) is the row read for a standing Move while the Regiment is Engaged, when the `attackedOnMarch` switch is on; the loop reads `<order>Engaged` when such a row exists. */
+/** The Stance rows. `moveEngaged` (#217, ADR 0014 amendment 1) is the row read for a standing Move while the Regiment is Engaged; the loop reads `<order>Engaged` when such a row exists. */
 export const STANCE_ORDERS = ['move', 'moveEngaged', 'advance', 'hold', 'attack', 'follow', 'retreat'] as const;
 export type StanceOrder = typeof STANCE_ORDERS[number];
 export const STANCE_DOCTRINES = ['aggressive', 'defensive', 'charge'] as const;
@@ -11,8 +11,6 @@ export const STANCE_MARKS = ['forbidden', 'allowed', 'forced'] as const;
 export type StanceMark = typeof STANCE_MARKS[number];
 export const CURVE_KINDS = ['linear', 'step', 'quadratic', 'logistic'] as const;
 export type CurveKind = typeof CURVE_KINDS[number];
-export const UTILITY_SWITCHES = ['engageHold', 'attackedOnMarch', 'shoot', 'routing', 'defendBase', 'pursue', 'regroupGarrison'] as const;
-export type UtilitySwitch = typeof UTILITY_SWITCHES[number];
 
 /** A response curve. `linear` and `quadratic` use `from` (default 0) and `to` (default 1); `step` is 1 above `from`, else 0; `logistic` uses `midpoint` and `steepness`. */
 export interface CurveSpec { kind: CurveKind; from?: number; to?: number; midpoint?: number; steepness?: number; invert?: boolean; floor?: number }
@@ -65,7 +63,6 @@ export interface UtilityBalance {
   /** Seconds without an enemy inside the walls or at the Gate after which troops the `garrison` Behaviour put up come down (#190). */
   garrisonQuiet: number;
   considerations: ConsiderationBalance;
-  switches: Record<UtilitySwitch, boolean>;
   /** Scored in this order; an earlier Behaviour wins a tie. */
   behaviours: BehaviourSpec[];
   /** Per order, the mark of each Behaviour; one not named is forbidden. */
@@ -73,9 +70,6 @@ export interface UtilityBalance {
   /** Per doctrine, a weight for each Behaviour; one not named weighs 1, 0 forbids it. */
   doctrineFit: Record<StanceDoctrine, Partial<Record<BehaviourId, number>>>;
 }
-
-/** True when any Migration switch is on (ADR 0014): only then does a Regiment keep decision state, so a World with every switch off is exactly as before. */
-export const anyUtilitySwitch = (utility: Pick<UtilityBalance, 'switches'>): boolean => UTILITY_SWITCHES.some(name => utility.switches[name]);
 
 const fail = (path: string, problem: string): never => { throw new Error(`Balance ${path} ${problem}`); };
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -107,14 +101,7 @@ function curve(value: unknown, path: string): CurveSpec {
 /** Check a `utility` block and return it typed; throws an Error naming the first bad entry. */
 export function validateUtility(value: unknown): UtilityBalance {
   const raw = record(value, 'utility');
-  const switches = record(raw.switches, 'utility.switches');
-  onlyKeys(switches, UTILITY_SWITCHES, 'utility.switches');
-  const switchOut = {} as Record<UtilitySwitch, boolean>;
-  for (const name of UTILITY_SWITCHES) {
-    if (typeof switches[name] !== 'boolean') fail(`utility.switches.${name}`, 'must be true or false');
-    switchOut[name] = switches[name] as boolean;
-  }
-  if (switchOut.attackedOnMarch && !switchOut.engageHold) fail('utility.switches.attackedOnMarch', 'needs utility.switches.engageHold to be on');
+  if ('switches' in raw) fail('utility.switches', 'is gone (#192, ADR 0014): every Regiment behaves by the Utility AI; remove it');
   if (!Array.isArray(raw.behaviours)) fail('utility.behaviours', 'must be a list');
   const seen = new Set<string>();
   const behaviours = (raw.behaviours as unknown[]).map((item, index): BehaviourSpec => {
@@ -190,6 +177,6 @@ export function validateUtility(value: unknown): UtilityBalance {
     gateHoldDepth: number(raw.gateHoldDepth, 'utility.gateHoldDepth'),
     pursueLimit: positive(raw.pursueLimit, 'utility.pursueLimit'),
     garrisonQuiet: number(raw.garrisonQuiet, 'utility.garrisonQuiet'),
-    considerations, switches: switchOut, behaviours, stance, doctrineFit,
+    considerations, behaviours, stance, doctrineFit,
   };
 }

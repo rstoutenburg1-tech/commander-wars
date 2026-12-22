@@ -322,11 +322,11 @@ function nearestAmong(view: RegimentView, allowed: Uint8Array | undefined): { en
 /**
  * Enemy proximity: the nearest enemy troop or hero to any of the Regiment's troops. 1 within the doctrine's `aggro`, falling
  * linearly to 0 at `proximityFactor` times its `leash`; 0 with no enemy. `aggro` and `leash` are read from Balance `doctrine`
- * (the Regiment's own engagement setting), the one place they are read for this. With the `pursue` switch on a Routing enemy is not counted (see `pursue`).
+ * (the Regiment's own engagement setting), the one place they are read for this. A Routing enemy is not counted (see `pursue`).
  */
 export function enemyProximity(w: World, r: Regiment, view = regimentView(w, r)): number {
-  // With `pursue` on (#190) a beaten enemy is pursued, not engaged: it is not "near" for `march` and `engage`, so `engage` cannot carry the Regiment past `pursueLimit` after a Routing enemy.
-  const found = nearestEnemy(view, w.balance.utility.switches.pursue && anyRouting(w) ? e => !isBeaten(w, e) : undefined);
+  // A beaten enemy is pursued (#190), not engaged: it is not "near" for `march` and `engage`, so `engage` cannot carry the Regiment past `pursueLimit` after a Routing enemy.
+  const found = nearestEnemy(view, anyRouting(w) ? e => !isBeaten(w, e) : undefined);
   if (!found) return 0;
   const nearest = found.distance;
   const { aggro, leash } = w.balance.doctrine[r.engagement];

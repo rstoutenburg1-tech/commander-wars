@@ -5,7 +5,6 @@ import { stepRegiments, setSelectionFormation, stepCombat, type Formation } from
 import { isRangedTroopDefinition, type TroopKind } from '../src/game/units';
 import { gatePosition, gateSide } from '../src/game/structures';
 import { MAPS } from '../src/game/maps';
-import { BALANCES } from '../src/game/balance';
 
 function setup() {
   const w = createWorld(); w.units = []; w.gates = []; w.aiEnabled = false;
@@ -109,21 +108,25 @@ test('a hero set to the old ranged style still closes to melee reach: it has no 
   assert.ok(closest < 3, `closed to ${closest.toFixed(1)} m`); assert.ok(enemy.hp < enemy.maxHp);
 });
 
-test('plain move interrupts ranged combat and reaches the clicked ground point', { skip: BALANCES.default.utility.switches.attackedOnMarch && 'a Move that is attacked fights back with attackedOnMarch on (#217)' }, () => {
+test('a plain move drops the target at once; with the enemy still in weapon reach the Regiment is Engaged and fights on (ADR 0014 amendment 1), and it reaches the clicked ground point when the enemy is gone', () => {
   const { w, ranged, enemy } = firingSetup('archer'); ranged.z = 16;
   // A wedge has no frontal cover and no flank penalty, so a hit does its plain damage (zero cohesion would now rout the target, #150).
   w.regiments.find(regiment => regiment.team === enemy.team && regiment.index === enemy.regiment)!.formation = 'wedge';
   commandRegiment(w, 0, 0, 'attack', enemy, enemy.id); stepCombat(w, .05);
-  const health = enemy.hp;
-  const fired = w.effects.filter(effect => effect.source === ranged.id && effect.kind === 'arrow');
-  const firedIds = fired.map(effect => effect.projectileId);
-  const shotDamage = w.projectileHits.find(hit => hit.target === enemy.id)!.damage;
-  commandRegiment(w, 0, 0, 'move', { x: 20, z: 16 });
+  assert.equal(ranged.target, enemy.id);
+  const goal = { x: 20, z: 16 }, r = w.regiments.find(regiment => regiment.team === 0 && regiment.index === 0)!;
+  commandRegiment(w, 0, 0, 'move', goal);
+  assert.equal(ranged.target, undefined); assert.equal(ranged.order, 'move');
   for (let i = 0; i < 160; i++) { stepRegiments(w, .05); stepCombat(w, .05); }
-  assert.ok(distance(ranged, { x: 20, z: 16 }) < .1);
-  assert.ok(Math.abs(health - enemy.hp - shotDamage) < 1e-9, 'only the projectile already in flight should damage the target');
-  assert.deepEqual(w.effects.filter(effect => effect.source === ranged.id && effect.kind === 'arrow').map(effect => effect.projectileId), firedIds,
-    'the move order should not launch another arrow');
+  assert.equal(r.order!.movement, 'move', 'the Move is still its standing order');
+  assert.equal(r.behaviour, 'shoot', 'it shoots what is in its reach');
+  // The enemy gone, the Move is taken up again and no more arrows are launched on the way.
+  enemy.hp = 0;
+  const arrows = () => w.effects.filter(effect => effect.source === ranged.id && effect.kind === 'arrow').map(effect => effect.projectileId);
+  const before = arrows();
+  for (let i = 0; i < 240; i++) { w.time += .05; stepRegiments(w, .05); stepCombat(w, .05); }
+  assert.ok(distance(ranged, goal) < .1, `${distance(ranged, goal)} m from the point`);
+  assert.ok(arrows().every(id => before.includes(id)), 'the march does not launch another arrow');
   assert.equal(ranged.target, undefined);
 });
 
