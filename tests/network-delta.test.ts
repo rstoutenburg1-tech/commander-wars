@@ -13,8 +13,9 @@ function sameState(client: World, server: World) {
   a.units = a.units.map(({ navigationRoute: _route, ...unit }) => unit);
   b.units = b.units.map(({ navigationRoute: _route, ...unit }) => unit);
   a.regiments = a.regiments.map(regiment => regiment.march ? { ...regiment, march: { ...regiment.march, points: [] } } : regiment);
-  // `aiSituation` (#192) is server side only: taken from the server alone, so a client that got it would differ.
-  b.regiments = b.regiments.map(({ aiSituation: _situation, ...regiment }) => regiment.march ? { ...regiment, march: { ...regiment.march, points: [] } } : regiment);
+  // These are server side only (#192): taken from the server alone, so a client that got one would differ.
+  delete b.step;
+  b.regiments = b.regiments.map(({ aiSituation: _situation, peak: _peak, redecide: _redecide, deferredSince: _deferred, pursuit: _pursuit, garrisoned: _garrisoned, garrisonThreatAt: _threat, ...regiment }) => regiment.march ? { ...regiment, march: { ...regiment.march, points: [] } } : regiment);
   a.movementGroups = a.movementGroups.map(group => ({ ...group, points: [] }));
   b.movementGroups = b.movementGroups.map(group => ({ ...group, points: [] }));
   assert.deepEqual(JSON.parse(JSON.stringify(a)), quantize(b));
@@ -128,4 +129,26 @@ test('a delta that skips state is refused so the client can resync, and a full s
   const next = JSON.parse(encoder.delta()!);
   assert.ok(client.delta(encoder.seq, next.base, next.patch, next.fx));
   sameState(client.world!, server);
+});
+
+// ADR 0014, "Agreed by the owner" 5: of the Behaviour state a client gets `behaviour`. `order` and `behaviourSince` go with it, because the client's movement prediction runs the same
+// Behaviour loop and without them puts its own troops in the wrong place (#192). Nothing else of that state leaves the server.
+test('of the Behaviour state only behaviour, order and behaviourSince reach a client, in a full snapshot and in deltas', () => {
+  const server = aiMatch(), encoder = new SnapshotEncoder(), client = new SnapshotDecoder();
+  const kept = ['behaviour', 'order', 'behaviourSince'], secret = ['aiSituation', 'peak', 'redecide', 'deferredSince', 'pursuit', 'garrisoned', 'garrisonThreatAt'];
+  const seen = new Set<string>();
+  const check = (sent: World) => {
+    assert.ok(!('step' in sent), 'World.step');
+    for (const r of sent.regiments) for (const key of Object.keys(r)) { assert.ok(!secret.includes(key), `Regiment.${key} was sent`); if (kept.includes(key)) seen.add(key); }
+  };
+  for (let t = 0; t < 40; t++) {
+    step(server, server.balance.rules.tick);
+    // Every field is set on the server, so that each is really left out and not only absent.
+    Object.assign(server.regiments[t % 4], { peak: t + 1, redecide: true, deferredSince: t, pursuit: { from: { x: t, z: 0 }, spent: false }, garrisoned: [t], garrisonThreatAt: t, aiSituation: `${t}` });
+    const seq = encoder.next(server), text = encoder.delta();
+    if (!text) { const full = JSON.parse(encoder.full(server)); check(full); client.full(full, seq); continue; }
+    assert.ok(!/"(step|aiSituation|peak|redecide|deferredSince|pursuit|garrisoned|garrisonThreatAt)"/.test(text), text.slice(0, 300));
+    const message = JSON.parse(text); check(client.delta(seq, message.base, message.patch, message.fx)!);
+  }
+  assert.deepEqual([...seen].sort(), [...kept].sort());
 });
