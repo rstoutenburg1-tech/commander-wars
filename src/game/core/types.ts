@@ -110,6 +110,8 @@ export interface Regiment {
    * an enemy was last inside the walls or at the Gate, for `utility.garrisonQuiet`.
    */
   garrisoned?: number[]; garrisonThreatAt?: number;
+  /** The situation in which the AI player last gave this Regiment its formation, engagement and priority (#192); it gives them again only when that changes. Server side only: not in the snapshot. */
+  aiSituation?: string;
 }
 export interface MovementGroup {
   id: number; team: number; memberIds: number[]; anchor: Point; goal: Point; facing: number;

@@ -18,7 +18,7 @@ export function worldSnapshot(world: World): WorldSnapshot {
   return {
     ...snapshot,
     units: snapshot.units.map(({ navigationRoute: _route, ...unit }) => unit),
-    regiments: snapshot.regiments.map(regiment => regiment.march
+    regiments: snapshot.regiments.map(({ aiSituation: _situation, ...regiment }) => regiment.march
       ? { ...regiment, march: { ...regiment.march, points: [] } }
       : regiment),
     movementGroups: snapshot.movementGroups.map(group => ({ ...group, points: [] })),

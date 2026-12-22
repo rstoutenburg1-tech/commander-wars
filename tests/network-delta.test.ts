@@ -13,7 +13,8 @@ function sameState(client: World, server: World) {
   a.units = a.units.map(({ navigationRoute: _route, ...unit }) => unit);
   b.units = b.units.map(({ navigationRoute: _route, ...unit }) => unit);
   a.regiments = a.regiments.map(regiment => regiment.march ? { ...regiment, march: { ...regiment.march, points: [] } } : regiment);
-  b.regiments = b.regiments.map(regiment => regiment.march ? { ...regiment, march: { ...regiment.march, points: [] } } : regiment);
+  // `aiSituation` (#192) is server side only: taken from the server alone, so a client that got it would differ.
+  b.regiments = b.regiments.map(({ aiSituation: _situation, ...regiment }) => regiment.march ? { ...regiment, march: { ...regiment.march, points: [] } } : regiment);
   a.movementGroups = a.movementGroups.map(group => ({ ...group, points: [] }));
   b.movementGroups = b.movementGroups.map(group => ({ ...group, points: [] }));
   assert.deepEqual(JSON.parse(JSON.stringify(a)), quantize(b));
