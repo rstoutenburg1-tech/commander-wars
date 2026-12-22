@@ -66,3 +66,14 @@ The ledger report (docs/cohesion-report.md, #177) found three losses that reache
 
 Nothing else is changed: casualty and charge losses, and recovery, are as before. A test holds that every fall in a seeded AI fight has a cause from the closed list and that no rout's window holds a fall from beyond these ranges. `Regiment.hitLossAt` is a new optional field on the wire (a time), the protocol version does not change.
 
+## Amendment (#192, 2026-12-21): the trigger is the `rout` Behaviour
+
+ADR 0014 replaces the threshold of "Rout" above. A Regiment breaks when `rout` is its best Behaviour and rallies when `rally` is; the old trigger in `updateRouting` is deleted, and that function now only keeps the quiet clock and the zero Cohesion of a Routing Regiment. No number of this ADR changes. `rout` still needs Cohesion at or below `utility.routBelow`, which is 0. The rally rules (home share, quiet time, hero near, maximum rout time) are read as the Consideration Rally ready and end a rout on the same step as before.
+
+What is different for a player:
+
+- A Regiment that breaks at its base or beside its hero (joined or within `routing.heroRadius`) rallies at once, where it stands, and never runs. Before, it broke first and rallied after 3 s beside its hero, or as soon as the home share was met. So a joined hero is no longer let go by a rout; a hero that comes near a Regiment already running still hurries its rally to `routing.heroRallySeconds`.
+- A Regiment under a Retreat order does not rout (owner, 2026-12-19).
+- The player's standing order is kept apart while the Regiment routs. After the rally it holds, as before.
+
+Refused orders, waiting recruits, self-defence and the rear-damage rule are unchanged.
