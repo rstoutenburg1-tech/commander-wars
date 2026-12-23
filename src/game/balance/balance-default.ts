@@ -44,7 +44,7 @@ const defaultBalance = {
       "hp": 420,
       "damage": 37,
       "range": 2.2,
-      "speed": 4.8,
+      "speed": 6.5,
       "cooldown": 1.6,
       "cost": 55,
       "xp": 48,
@@ -53,12 +53,12 @@ const defaultBalance = {
     "base": {
       "hp": 6500,
       "damage": 32,
-      "range": 15,
+      "range": 22,
       "speed": 0,
       "cooldown": 1.7,
       "cost": 0,
       "xp": 300,
-      "radius": 4
+      "radius": 11
     },
     "boss": {
       "hp": 9000,
@@ -78,7 +78,27 @@ const defaultBalance = {
       "cooldown": 1,
       "cost": 0,
       "xp": 150,
-      "radius": 2
+      "radius": 5
+    },
+    "ram": {
+      "hp": 1400,
+      "damage": 80,
+      "range": 4,
+      "speed": 1.5,
+      "cooldown": 3,
+      "cost": 120,
+      "xp": 60,
+      "radius": 1.8
+    },
+    "catapult": {
+      "hp": 380,
+      "damage": 110,
+      "range": 42,
+      "speed": 1.3,
+      "cooldown": 7,
+      "cost": 160,
+      "xp": 70,
+      "radius": 1.4
     }
   },
   "rules": {
@@ -131,11 +151,12 @@ const defaultBalance = {
     "ai": {
       "thinkInterval": 3,
       "firstAttack": 150,
-      "baseAssault": 360,
+      "baseAssault": 240,
       "minAttackArmy": 12,
       "retreatHp": 0.3,
-      "defendRadius": 32
-    }
+      "defendRadius": 40
+    },
+    "aiPlanner": false
   },
   "troopCosts": {
     "footman": {
@@ -157,6 +178,16 @@ const defaultBalance = {
       "gold": 55,
       "wood": 8,
       "ore": 16
+    },
+    "ram": {
+      "gold": 120,
+      "wood": 90,
+      "ore": 20
+    },
+    "catapult": {
+      "gold": 160,
+      "wood": 110,
+      "ore": 50
     }
   },
   "support": {
@@ -184,7 +215,6 @@ const defaultBalance = {
     }
   },
   "gates": {
-    "toggleGold": 20,
     "repair": {
       "gold": 400,
       "wood": 100,
@@ -388,17 +418,38 @@ const defaultBalance = {
     "line": {
       "speed": 1,
       "spacing": 1.9,
-      "frontalReduction": 0.1
+      "frontalReduction": 0.1,
+      "flankIncrease": 0,
+      "minFiles": 2,
+      "maxFiles": 8,
+      "defaultFiles": 8
     },
     "wall": {
       "speed": 0.65,
       "spacing": 1.55,
-      "frontalReduction": 0.48
+      "frontalReduction": 0.48,
+      "flankIncrease": 0,
+      "minFiles": 2,
+      "maxFiles": 6,
+      "defaultFiles": 6
     },
     "wedge": {
       "speed": 1.12,
       "spacing": 2.1,
-      "frontalReduction": 0
+      "frontalReduction": 0,
+      "flankIncrease": 0,
+      "minFiles": 0,
+      "maxFiles": 0,
+      "defaultFiles": 0
+    },
+    "column": {
+      "speed": 1.2,
+      "spacing": 1.7,
+      "frontalReduction": 0,
+      "flankIncrease": 0.3,
+      "minFiles": 2,
+      "maxFiles": 4,
+      "defaultFiles": 3
     }
   },
   "doctrine": {
@@ -415,13 +466,461 @@ const defaultBalance = {
       "leash": 22
     }
   },
+  "utility": {
+    "inertiaBonus": 0.25,
+    "commitSeconds": 1.5,
+    "decisionTicks": 5,
+    "decisionsPerTick": 3,
+    "decisionMaxWaitTicks": 6,
+    "routBelow": 0,
+    "engageRetarget": 8,
+    "engageStandoff": 0,
+    "stepBackDistance": 8,
+    "fallBackDistance": 15,
+    "gateHoldDepth": 12,
+    "pursueLimit": 25,
+    "attackChaseLimit": 25,
+    "garrisonQuiet": 10,
+    "considerations": {
+      "forceRadius": 40,
+      "proximityFactor": 3,
+      "homeFalloff": 60,
+      "heroFalloff": 60,
+      "flankThreatWeight": 0.5,
+      "closingRadius": 12,
+      "defendRadius": 40,
+      "gateRadius": 25,
+      "pursueRadius": 50
+    },
+    "behaviours": [
+      {
+        "id": "hold",
+        "weight": 0.05,
+        "considerations": []
+      },
+      {
+        "id": "march",
+        "weight": 1,
+        "considerations": [
+          {
+            "consideration": "enemyProximity",
+            "curve": {
+              "kind": "linear",
+              "invert": true,
+              "floor": 0.15
+            }
+          }
+        ]
+      },
+      {
+        "id": "engage",
+        "weight": 1,
+        "considerations": [
+          {
+            "consideration": "enemyProximity",
+            "curve": {
+              "kind": "linear"
+            }
+          },
+          {
+            "consideration": "forceRatio",
+            "curve": {
+              "kind": "linear",
+              "from": 0.15,
+              "to": 0.5
+            }
+          },
+          {
+            "consideration": "cohesion",
+            "curve": {
+              "kind": "linear",
+              "from": 0.2,
+              "to": 0.6
+            }
+          }
+        ]
+      },
+      {
+        "id": "charge",
+        "weight": 1,
+        "considerations": []
+      },
+      {
+        "id": "shoot",
+        "weight": 4,
+        "considerations": [
+          {
+            "consideration": "replyReady",
+            "curve": {
+              "kind": "linear"
+            }
+          },
+          {
+            "consideration": "rangedShare",
+            "curve": {
+              "kind": "linear",
+              "from": 0.3,
+              "to": 0.8
+            }
+          },
+          {
+            "consideration": "enemyClosing",
+            "curve": {
+              "kind": "linear",
+              "invert": true,
+              "floor": 0.5
+            }
+          }
+        ]
+      },
+      {
+        "id": "stepback",
+        "weight": 4,
+        "considerations": [
+          {
+            "consideration": "rangedShare",
+            "curve": {
+              "kind": "linear",
+              "from": 0.3,
+              "to": 0.8
+            }
+          },
+          {
+            "consideration": "enemyClosing",
+            "curve": {
+              "kind": "linear"
+            }
+          },
+          {
+            "consideration": "wayBack",
+            "curve": {
+              "kind": "step",
+              "from": 0
+            }
+          }
+        ]
+      },
+      {
+        "id": "fallback",
+        "weight": 4,
+        "considerations": [
+          {
+            "consideration": "cohesion",
+            "curve": {
+              "kind": "linear",
+              "from": 0.1,
+              "to": 0.3,
+              "invert": true
+            }
+          },
+          {
+            "consideration": "forceRatio",
+            "curve": {
+              "kind": "linear",
+              "from": 0.1,
+              "to": 0.35,
+              "invert": true
+            }
+          },
+          {
+            "consideration": "flankRearThreat",
+            "curve": {
+              "kind": "linear",
+              "floor": 0.5
+            }
+          },
+          {
+            "consideration": "distanceToBase",
+            "curve": {
+              "kind": "linear",
+              "from": 0.8,
+              "to": 1,
+              "invert": true
+            }
+          }
+        ]
+      },
+      {
+        "id": "rout",
+        "weight": 50,
+        "considerations": [
+          {
+            "consideration": "cohesion",
+            "curve": {
+              "kind": "step",
+              "from": 0,
+              "invert": true
+            }
+          },
+          {
+            "consideration": "forceRatio",
+            "curve": {
+              "kind": "linear",
+              "invert": true,
+              "floor": 0.5
+            }
+          },
+          {
+            "consideration": "flankRearThreat",
+            "curve": {
+              "kind": "linear",
+              "floor": 0.5
+            }
+          },
+          {
+            "consideration": "distanceToBase",
+            "curve": {
+              "kind": "linear",
+              "from": 0.8,
+              "to": 1,
+              "invert": true
+            }
+          },
+          {
+            "consideration": "heroNear",
+            "curve": {
+              "kind": "linear",
+              "from": 0.5,
+              "to": 1,
+              "invert": true
+            }
+          }
+        ]
+      },
+      {
+        "id": "rally",
+        "weight": 100,
+        "considerations": [
+          {
+            "consideration": "rallyReady",
+            "curve": {
+              "kind": "step",
+              "from": 0.999
+            }
+          }
+        ]
+      },
+      {
+        "id": "defend",
+        "weight": 3,
+        "considerations": [
+          {
+            "consideration": "baseThreat",
+            "curve": {
+              "kind": "linear",
+              "to": 0.25
+            }
+          },
+          {
+            "consideration": "distanceToBase",
+            "curve": {
+              "kind": "linear",
+              "from": 0.2,
+              "to": 0.6
+            }
+          }
+        ]
+      },
+      {
+        "id": "pursue",
+        "weight": 2,
+        "considerations": [
+          {
+            "consideration": "beatenEnemyNear",
+            "curve": {
+              "kind": "linear",
+              "from": 0.8,
+              "to": 1
+            }
+          },
+          {
+            "consideration": "forceRatio",
+            "curve": {
+              "kind": "linear",
+              "from": 0.2,
+              "to": 0.45
+            }
+          },
+          {
+            "consideration": "pursuitSpent",
+            "curve": {
+              "kind": "linear",
+              "from": 0.8,
+              "to": 1,
+              "invert": true
+            }
+          }
+        ]
+      },
+      {
+        "id": "regroup",
+        "weight": 1.5,
+        "considerations": [
+          {
+            "consideration": "heroFar",
+            "curve": {
+              "kind": "linear",
+              "from": 0.25,
+              "to": 0.75
+            }
+          },
+          {
+            "consideration": "enemyProximity",
+            "curve": {
+              "kind": "linear",
+              "from": 0,
+              "to": 0.2,
+              "invert": true
+            }
+          },
+          {
+            "consideration": "baseThreat",
+            "curve": {
+              "kind": "linear",
+              "from": 0,
+              "to": 0.05,
+              "invert": true
+            }
+          },
+          {
+            "consideration": "strikeNear",
+            "curve": {
+              "kind": "linear",
+              "from": 0,
+              "to": 0.2,
+              "invert": true
+            }
+          },
+          {
+            "consideration": "orderDone",
+            "curve": {
+              "kind": "step",
+              "from": 0
+            }
+          }
+        ]
+      },
+      {
+        "id": "garrison",
+        "weight": 5,
+        "considerations": [
+          {
+            "consideration": "baseThreat",
+            "curve": {
+              "kind": "linear",
+              "from": 0,
+              "to": 0.05
+            }
+          },
+          {
+            "consideration": "towerOpen",
+            "curve": {
+              "kind": "step",
+              "from": 0
+            }
+          }
+        ]
+      }
+    ],
+    "stance": {
+      "move": {
+        "march": "forced",
+        "rout": "allowed",
+        "rally": "allowed"
+      },
+      "moveEngaged": {
+        "hold": "allowed",
+        "engage": "allowed",
+        "shoot": "allowed",
+        "rout": "allowed",
+        "rally": "allowed"
+      },
+      "advance": {
+        "hold": "allowed",
+        "march": "allowed",
+        "engage": "allowed",
+        "charge": "allowed",
+        "shoot": "allowed",
+        "stepback": "allowed",
+        "fallback": "allowed",
+        "defend": "allowed",
+        "pursue": "allowed",
+        "regroup": "allowed",
+        "garrison": "allowed",
+        "rout": "allowed",
+        "rally": "allowed"
+      },
+      "hold": {
+        "hold": "allowed",
+        "shoot": "allowed",
+        "rout": "allowed",
+        "rally": "allowed"
+      },
+      "attack": {
+        "march": "allowed",
+        "charge": "allowed",
+        "shoot": "allowed",
+        "rout": "allowed",
+        "rally": "allowed"
+      },
+      "follow": {
+        "hold": "allowed",
+        "march": "allowed",
+        "shoot": "allowed",
+        "defend": "allowed",
+        "rout": "allowed",
+        "rally": "allowed"
+      },
+      "retreat": {
+        "fallback": "forced",
+        "rally": "allowed"
+      }
+    },
+    "doctrineFit": {
+      "aggressive": {
+        "engage": 1.5,
+        "charge": 1.5,
+        "pursue": 1.5
+      },
+      "defensive": {
+        "engage": 0.1,
+        "hold": 1.5,
+        "shoot": 1.5,
+        "stepback": 1.5,
+        "defend": 1.5,
+        "charge": 0,
+        "pursue": 0
+      },
+      "charge": {
+        "engage": 1.5,
+        "charge": 1.5
+      }
+    }
+  },
   "cohesion": {
     "casualtyLoss": 8,
     "heroDeathLoss": 35,
     "chargeLoss": 22,
     "recovery": 2.5,
-    "separationLoss": 2,
-    "separationDistance": 7
+    "separationDistance": 7,
+    "flankHitLoss": 0.5,
+    "rearHitLoss": 1.5,
+    "heroDeathRadius": 60,
+    "hitRange": 25,
+    "hitInterval": 1,
+    "bossSmashLoss": 3.3
+  },
+  "routing": {
+    "quietRadius": 25,
+    "rallySeconds": 6,
+    "heroRallySeconds": 3,
+    "heroRadius": 20,
+    "ralliedCohesion": 40,
+    "rearDamageMultiplier": 1.5,
+    "homeRadius": 30,
+    "homeShare": 0.6,
+    "maxSeconds": 60,
+    "musterRadius": 15
   },
   "abilities": {
     "rally": {
@@ -683,7 +1182,9 @@ const defaultBalance = {
         "knight": 1.4,
         "base": 1,
         "boss": 1,
-        "gate": 1
+        "gate": 1,
+        "ram": 1.5,
+        "catapult": 1.3
       },
       "archer": {
         "hero": 1,
@@ -693,7 +1194,9 @@ const defaultBalance = {
         "knight": 0.75,
         "base": 0.55,
         "boss": 1,
-        "gate": 0.55
+        "gate": 0.55,
+        "ram": 0.35,
+        "catapult": 1
       },
       "musketeer": {
         "hero": 1.15,
@@ -703,7 +1206,9 @@ const defaultBalance = {
         "knight": 1.35,
         "base": 0.8,
         "boss": 1,
-        "gate": 0.8
+        "gate": 0.8,
+        "ram": 0.5,
+        "catapult": 1
       },
       "knight": {
         "hero": 1,
@@ -713,7 +1218,9 @@ const defaultBalance = {
         "knight": 1,
         "base": 1,
         "boss": 1,
-        "gate": 1
+        "gate": 1,
+        "ram": 1.4,
+        "catapult": 1.6
       },
       "hero": {
         "hero": 1,
@@ -723,7 +1230,9 @@ const defaultBalance = {
         "knight": 1,
         "base": 0.75,
         "boss": 1,
-        "gate": 0.75
+        "gate": 0.75,
+        "ram": 1.4,
+        "catapult": 1.3
       },
       "base": {
         "hero": 1,
@@ -733,7 +1242,9 @@ const defaultBalance = {
         "knight": 1,
         "base": 1,
         "boss": 1,
-        "gate": 1
+        "gate": 1,
+        "ram": 0.4,
+        "catapult": 1
       },
       "boss": {
         "hero": 1,
@@ -743,7 +1254,9 @@ const defaultBalance = {
         "knight": 1,
         "base": 1,
         "boss": 1,
-        "gate": 1
+        "gate": 1,
+        "ram": 1,
+        "catapult": 1
       },
       "gate": {
         "hero": 1,
@@ -753,7 +1266,33 @@ const defaultBalance = {
         "knight": 1,
         "base": 1,
         "boss": 1,
-        "gate": 1
+        "gate": 1,
+        "ram": 1,
+        "catapult": 1
+      },
+      "ram": {
+        "hero": 0.1,
+        "footman": 0.1,
+        "archer": 0.1,
+        "musketeer": 0.1,
+        "knight": 0.1,
+        "base": 2.5,
+        "boss": 0.1,
+        "gate": 6,
+        "ram": 0.5,
+        "catapult": 1
+      },
+      "catapult": {
+        "hero": 0.4,
+        "footman": 0.7,
+        "archer": 0.8,
+        "musketeer": 0.8,
+        "knight": 0.5,
+        "base": 3,
+        "boss": 0.3,
+        "gate": 1.5,
+        "ram": 1.2,
+        "catapult": 1.5
       }
     },
     "melee": {
@@ -763,9 +1302,11 @@ const defaultBalance = {
         "archer": 1,
         "musketeer": 1,
         "knight": 1.4,
-        "base": 1,
+        "base": 1.4,
         "boss": 1,
-        "gate": 1
+        "gate": 2.1,
+        "ram": 1.5,
+        "catapult": 1.3
       },
       "archer": {
         "hero": 1,
@@ -775,7 +1316,9 @@ const defaultBalance = {
         "knight": 0.75,
         "base": 0.55,
         "boss": 1,
-        "gate": 0.55
+        "gate": 0.55,
+        "ram": 0.35,
+        "catapult": 1
       },
       "musketeer": {
         "hero": 1.15,
@@ -783,9 +1326,11 @@ const defaultBalance = {
         "archer": 1,
         "musketeer": 1,
         "knight": 1.35,
-        "base": 0.8,
+        "base": 1.12,
         "boss": 1,
-        "gate": 0.8
+        "gate": 1.68,
+        "ram": 0.5,
+        "catapult": 1
       },
       "knight": {
         "hero": 1,
@@ -793,9 +1338,11 @@ const defaultBalance = {
         "archer": 1.35,
         "musketeer": 1.35,
         "knight": 1,
-        "base": 1,
+        "base": 1.05,
         "boss": 1,
-        "gate": 1
+        "gate": 2.1,
+        "ram": 1.4,
+        "catapult": 1.6
       },
       "hero": {
         "hero": 1,
@@ -803,9 +1350,11 @@ const defaultBalance = {
         "archer": 1,
         "musketeer": 1,
         "knight": 1,
-        "base": 1,
+        "base": 1.4,
         "boss": 1,
-        "gate": 1
+        "gate": 2.1,
+        "ram": 1.4,
+        "catapult": 1.3
       },
       "base": {
         "hero": 1,
@@ -815,7 +1364,9 @@ const defaultBalance = {
         "knight": 1,
         "base": 1,
         "boss": 1,
-        "gate": 1
+        "gate": 1,
+        "ram": 0.4,
+        "catapult": 1
       },
       "boss": {
         "hero": 1,
@@ -825,7 +1376,9 @@ const defaultBalance = {
         "knight": 1,
         "base": 1,
         "boss": 1,
-        "gate": 1
+        "gate": 1,
+        "ram": 1,
+        "catapult": 1
       },
       "gate": {
         "hero": 1,
@@ -835,7 +1388,33 @@ const defaultBalance = {
         "knight": 1,
         "base": 1,
         "boss": 1,
-        "gate": 1
+        "gate": 1,
+        "ram": 1,
+        "catapult": 1
+      },
+      "ram": {
+        "hero": 0.1,
+        "footman": 0.1,
+        "archer": 0.1,
+        "musketeer": 0.1,
+        "knight": 0.1,
+        "base": 2.5,
+        "boss": 0.1,
+        "gate": 6,
+        "ram": 0.5,
+        "catapult": 1
+      },
+      "catapult": {
+        "hero": 0.4,
+        "footman": 0.7,
+        "archer": 0.8,
+        "musketeer": 0.8,
+        "knight": 0.5,
+        "base": 3,
+        "boss": 0.3,
+        "gate": 1.5,
+        "ram": 1.2,
+        "catapult": 1.5
       }
     },
     "siege": 1.5
@@ -844,7 +1423,7 @@ const defaultBalance = {
     "easy": {
       "thinkInterval": 6,
       "firstAttack": 240,
-      "baseAssault": 540,
+      "baseAssault": 300,
       "minAttackArmy": 16,
       "retreatHp": 0.4,
       "adapt": false,
@@ -854,7 +1433,7 @@ const defaultBalance = {
     "normal": {
       "thinkInterval": 3,
       "firstAttack": 150,
-      "baseAssault": 360,
+      "baseAssault": 240,
       "minAttackArmy": 12,
       "retreatHp": 0.3,
       "adapt": true,
@@ -864,12 +1443,38 @@ const defaultBalance = {
     "hard": {
       "thinkInterval": 1.5,
       "firstAttack": 100,
-      "baseAssault": 240,
+      "baseAssault": 160,
       "minAttackArmy": 10,
       "retreatHp": 0.35,
       "adapt": true,
       "tactics": true,
       "upgradeDelay": 0.7
+    }
+  },
+  "planner": {
+    "seatProfiles": ["steady", "vanguard", "duelist", "raider"],
+    "profiles": {
+      "steady": { "composition": "otherComposition", "training": "rallyOpening", "craft": "armor", "firstBarracksDelay": 180, "laterBarracksDelay": 480, "keepDelayOffset": 0 },
+      "vanguard": { "composition": "teamOneComposition", "training": "rallyOpening", "craft": "armor", "firstBarracksDelay": 180, "laterBarracksDelay": 480, "keepDelayOffset": 15 },
+      "duelist": { "composition": "teamTwoComposition", "training": "cleaveOpening", "craft": "sword", "firstBarracksDelay": 60, "laterBarracksDelay": 480, "keepDelayOffset": 30 },
+      "raider": { "composition": "otherComposition", "training": "rallyOpening", "craft": "armor", "firstBarracksDelay": 180, "laterBarracksDelay": 300, "keepDelayOffset": 45 }
+    },
+    "trainingOrders": {
+      "rallyOpening": ["rally", "wind", "discipline", "resilience", "cleave", "inspiration", "martial", "ultimate"],
+      "cleaveOpening": ["cleave", "martial", "wind", "rally", "resilience", "discipline", "inspiration", "ultimate"]
+    },
+    "openingStructures": ["forest", "quarry", "crafting"],
+    "goals": { "economy": 100, "army": 60, "keepTier": 80 },
+    "goalMargin": 0.25,
+    "taskPatience": 2,
+    "waitCap": 600,
+    "intervalHold": 40,
+    "keepSaveLead": 45,
+    "resourcePrice": { "gold": 0.01, "wood": 0.02, "ore": 0.02 },
+    "limits": {
+      "easy": { "maxDepth": 6, "maxNodes": 200, "reactionDelay": 4 },
+      "normal": { "maxDepth": 8, "maxNodes": 600, "reactionDelay": 2 },
+      "hard": { "maxDepth": 10, "maxNodes": 1500, "reactionDelay": 0.5 }
     }
   },
   "productionIntervals": [
@@ -880,6 +1485,10 @@ const defaultBalance = {
     30
   ],
   "tuning": {
+    "terrain": {
+      "maxSlopeDegrees": 35,
+      "maxWaterDepth": 0.6
+    },
     "combat": {
       "chargeWedgeMultiplier": 2.4,
       "chargeOtherMultiplier": 1.8,
@@ -906,7 +1515,14 @@ const defaultBalance = {
       "garrisonAwarenessBonus": 1,
       "holdAwarenessBonus": 1,
       "heroEscortRadius": 22,
-      "maxTravelDistance": 12
+      "maxTravelDistance": 12,
+      "slotGap": 0.15,
+      "slotPitch": 1.7,
+      "slotRingSpacing": 1.6,
+      "slotMaxRings": 6,
+      "slotStructureArc": 0.3,
+      "crowdPenalty": 1.5,
+      "slotSettleDistance": 0.3
     },
     "hero": {
       "baseHpPerTier": 0.25,
@@ -922,7 +1538,7 @@ const defaultBalance = {
       "warfareRangedDamagePerRank": 5,
       "warfareMeleeDamagePerRank": 15,
       "baseRegenMultiplier": 8,
-      "baseRegenRadius": 12,
+      "baseRegenRadius": 19,
       "meleeDamageMultiplier": 3,
       "levelsPerTier": 10
     },
@@ -967,31 +1583,54 @@ const defaultBalance = {
       "routeLookaheadDistance": 2,
       "formationReformDistance": 5,
       "stuckTicksBeforeReroute": 12,
-      "stuckProgressEpsilon": 0.02
+      "stuckProgressEpsilon": 0.02,
+      "overlapFloor": 0.95,
+      "separationIterations": 4,
+      "separationMaxStep": 0.3,
+      "rangedSpacingFactor": 1.5,
+      "holdInertia": 3,
+      "turnRate": 8,
+      "arrivalSlowDistance": 1.5,
+      "arrivalMinSpeed": 0.4,
+      "marchFaceMinStep": 0.25
     },
     "support": {
-      "enemyDistance": 22
+      "enemyDistance": 29
     },
     "gates": {
-      "garrisonDistance": 14
+      "garrisonDistance": 17,
+      "autoOpenReach": 14,
+      "passageHalfDepth": 3,
+      "passageMargin": 1
     },
     "world": {
       "merchantGold": 250,
       "startingReserve": 50
     },
     "ai": {
-      "teamOneComposition": { "footman": 3, "archer": 1, "musketeer": 0, "knight": 0 },
-      "teamTwoComposition": { "footman": 2, "archer": 0, "musketeer": 2, "knight": 0 },
-      "otherComposition": { "footman": 1, "archer": 2, "musketeer": 0, "knight": 1 },
+      "teamOneComposition": { "footman": 3, "archer": 1, "musketeer": 0, "knight": 0, "ram": 1, "catapult": 1 },
+      "teamTwoComposition": { "footman": 2, "archer": 0, "musketeer": 2, "knight": 0, "ram": 1, "catapult": 1 },
+      "otherComposition": { "footman": 1, "archer": 2, "musketeer": 0, "knight": 1, "ram": 1, "catapult": 1 },
       "cavalryAdaptThreshold": 2,
-      "cavalryAdaptComposition": { "footman": 2, "archer": 0, "musketeer": 2, "knight": 0 },
+      "cavalryAdaptComposition": { "footman": 2, "archer": 0, "musketeer": 2, "knight": 0, "ram": 1, "catapult": 1 },
       "rangedAdaptThreshold": 3,
-      "rangedAdaptComposition": { "footman": 2, "archer": 1, "musketeer": 0, "knight": 1 },
+      "rangedAdaptComposition": { "footman": 2, "archer": 1, "musketeer": 0, "knight": 1, "ram": 1, "catapult": 1 },
       "infantryAdaptThreshold": 4,
-      "infantryAdaptComposition": { "footman": 2, "archer": 2, "musketeer": 0, "knight": 0 },
+      "infantryAdaptComposition": { "footman": 2, "archer": 2, "musketeer": 0, "knight": 0, "ram": 1, "catapult": 1 },
+      "siegeEngineCap": 2,
+      "siegeGoldThreshold": 500,
+      "siegeArmyMinimum": 10,
+      "ramRegiment": 3,
+      "artilleryRegiment": 4,
+      "artilleryRearOffset": 24,
+      "siegeEscortLead": 3,
+      "siegeEscortRelease": 12,
       "fallbackInterval": 30,
       "visionRadius": 35,
-      "defenseVisionRadius": 18,
+      "defenseVisionRadius": 25,
+      "factResourceBand": 250,
+      "factStrengthBand": 5,
+      "factArriveRadius": 15,
       "maxResourceTier": 3,
       "waveResourceFactor": 3,
       "productionSafetyFactor": 0.85,
@@ -1018,18 +1657,38 @@ const defaultBalance = {
       "rallyTriggerRadius": 12,
       "resupplyInjuryRadius": 18,
       "resupplyHealthThreshold": 0.7,
-      "resupplyEnemyRadius": 22,
+      "resupplyEnemyRadius": 29,
       "siegeRangedMinimum": 2,
-      "siegeEnemyRadius": 18,
+      "siegeEnemyRadius": 25,
       "towerPrerequisiteTier": 2,
       "towerGoldThreshold": 1600,
       "territoryBarracksGoldThreshold": 600,
       "retreatBaseFactor": 0.9,
-      "regimentOffset": 8
+      "regimentOffset": 8,
+      "columnMarchDistance": 110,
+      "columnReleaseDistance": 60
     },
     "economy": {
       "musketeerBarracksTier": 2,
-      "knightBarracksTier": 3
+      "knightBarracksTier": 3,
+      "ramKeepTier": 2,
+      "catapultKeepTier": 3
+    },
+    "siege": {
+      "rankSpacing": 5,
+      "rankFiles": 3,
+      "ramPassageClearRadius": 8,
+      "artillery": {
+        "catapult": {
+          "minRange": 12,
+          "area": 3,
+          "flightTime": 1,
+          "flightTimePerMetre": 0.035,
+          "arcHeightPerMetre": 0.3,
+          "launchHeight": 2.5,
+          "towerMultiplier": 2
+        }
+      }
     }
   }
 } as const;

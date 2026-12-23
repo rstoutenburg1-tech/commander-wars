@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import type { MapDefinition } from '../game/maps';
+import { surfaceHeight } from './terrain-relief';
 import { combatVfxCaps } from './graphics';
 import { bloodSprayCount, FRESH_BLOOD, OLD_BLOOD, type RemainsTier } from './remains';
 
@@ -20,7 +22,7 @@ export class BloodSpray {
   private cap = combatVfxCaps('medium').blood;
   private serial = 0;
 
-  constructor() {
+  constructor(private readonly map?: MapDefinition) {
     const material = new THREE.MeshBasicMaterial({ color: '#ffffff', depthWrite: false });
     this.mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 6, 4), material, MAX_BLOOD_PARTICLES);
     this.mesh.name = 'blood_spray_particles';
@@ -63,7 +65,9 @@ export class BloodSpray {
     this.mesh.count = this.droplets.length;
     for (let index = 0; index < this.droplets.length; index++) {
       const drop = this.droplets[index], age = time - drop.born, life = age / LIFETIME, remaining = 1 - life;
-      this.dummy.position.set(drop.x + drop.vx * age, Math.max(0.3, drop.y + drop.vy * age - GRAVITY * age * age / 2), drop.z + drop.vz * age);
+      const x = drop.x + drop.vx * age, z = drop.z + drop.vz * age;
+      const floor = this.map ? surfaceHeight(this.map, x, z) : 0;
+      this.dummy.position.set(x, Math.max(floor + 0.3, drop.y + drop.vy * age - GRAVITY * age * age / 2), z);
       const size = drop.size * (0.35 + 0.65 * remaining);
       this.dummy.scale.set(size * 0.8, size * 1.7, size * 0.8);
       this.dummy.rotation.set(0, Math.atan2(drop.vx, drop.vz), -Math.atan2(drop.vy - GRAVITY * age, Math.hypot(drop.vx, drop.vz)));

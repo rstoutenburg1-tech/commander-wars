@@ -1,10 +1,13 @@
 import { type Point, type World } from '../game/core';
+import { drawMinimapTerrain } from '../view/terrain-minimap';
 import type { Battlefield } from '../view/cartoon-battlefield';
 import { BONE_TRIM, NEUTRAL_STEEL, teamBeast, teamHex } from '../view/team-palette';
 import { hasUnitFlag } from '../game/units';
 import { hasTerritoryPanel } from '../game/structures';
 import { beastEmblemPaths, drawEmblemPolygons } from '../view/heraldry';
 
+// Map.minimap lanes and crest sizes are authored in canvas pixels. World positions use the full span.
+const MINIMAP_SIZE = 160;
 const MINIMAP_PALETTE = {
   loam: '#6B6150',
   stone: '#8C877D',
@@ -19,11 +22,12 @@ const MINIMAP_PALETTE = {
 } as const;
 
 export function insideMinimapDisc(x: number, y: number, radius: number, inset = 2): { x: number; y: number } {
-  const dx = x - 80, dy = y - 80, distance = Math.hypot(dx, dy);
-  const maxDistance = Math.max(0, 80 - radius - inset);
+  const center = MINIMAP_SIZE / 2;
+  const dx = x - center, dy = y - center, distance = Math.hypot(dx, dy);
+  const maxDistance = Math.max(0, center - radius - inset);
   if (distance <= maxDistance) return { x, y };
   const scale = maxDistance / distance;
-  return { x: 80 + dx * scale, y: 80 + dy * scale };
+  return { x: center + dx * scale, y: center + dy * scale };
 }
 
 export class Minimap {
@@ -31,7 +35,7 @@ export class Minimap {
   private c: CanvasRenderingContext2D;
   /** Left-click or drag pans the camera; right-click orders the selection there. */
   constructor(parent: HTMLElement, private w: World, private view: Battlefield, onOrder: (point: Point) => void = () => {}) {
-    this.canvas.width = 160; this.canvas.height = 160; this.canvas.id = 'minimap'; this.canvas.setAttribute('aria-label', 'Battlefield minimap: click or drag to pan the camera, right-click to move the selection');
+    this.canvas.width = this.canvas.height = MINIMAP_SIZE; this.canvas.id = 'minimap'; this.canvas.setAttribute('aria-label', 'Battlefield minimap: click or drag to pan the camera, right-click to move the selection');
     this.c = this.canvas.getContext('2d')!; parent.append(this.canvas);
     const world = (e: PointerEvent): Point => {
       const rect = this.canvas.getBoundingClientRect();
@@ -50,16 +54,17 @@ export class Minimap {
     this.canvas.addEventListener('pointerup', stop); this.canvas.addEventListener('pointercancel', stop); this.canvas.addEventListener('lostpointercapture', stop);
   }
   update() {
-    const c = this.c; c.fillStyle = MINIMAP_PALETTE.moss; c.fillRect(0, 0, 160, 160);
+    const c = this.c; c.fillStyle = MINIMAP_PALETTE.moss; c.fillRect(0, 0, MINIMAP_SIZE, MINIMAP_SIZE);
     const definition = this.w.map, half = definition.size.half;
-    const map = (n: number) => (n + half) / (half * 2) * 160;
+    const pixels = (length: number) => length / (2 * half) * MINIMAP_SIZE;
+    const map = (n: number) => pixels(n + half);
     c.fillStyle = MINIMAP_PALETTE.loam;
     const arena = definition.minimap.arena;
-    c.fillRect(map(arena.x), map(arena.z), arena.width / half * 160, arena.height / half * 160);
+    c.fillRect(map(arena.x), map(arena.z), pixels(2 * arena.width), pixels(2 * arena.height));
     for (const rect of definition.minimap.territoryRects) {
       const base = definition.territories.find(entry => entry.site === rect.territory)!.base;
       c.fillStyle = MINIMAP_PALETTE.loam;
-      c.fillRect(map(base.x + rect.xOffset), map(base.z + rect.zOffset), rect.width / half * 160, rect.height / half * 160);
+      c.fillRect(map(base.x + rect.xOffset), map(base.z + rect.zOffset), pixels(2 * rect.width), pixels(2 * rect.height));
     }
     c.strokeStyle = MINIMAP_PALETTE.ochre;
     c.lineWidth = definition.minimap.laneWidth;
@@ -76,6 +81,7 @@ export class Minimap {
     };
     for (const ravine of definition.ravines) polygon(ravine, MINIMAP_PALETTE.smoke);
     for (const obstacle of definition.obstacles) polygon(obstacle, MINIMAP_PALETTE.stone);
+    drawMinimapTerrain(c, definition, MINIMAP_SIZE);
     const crest = (team: number, x: number, y: number, radius: number) => {
       // Pull the crest inward along its bearing so it stays readable at the circular frame edge.
       const center = insideMinimapDisc(x, y, radius);
@@ -86,9 +92,9 @@ export class Minimap {
       drawEmblemPolygons(c, [beastEmblemPaths(teamBeast(team)).minimap], center.x - emblemSize / 2, center.y - emblemSize / 2, emblemSize);
     };
     c.fillStyle = MINIMAP_PALETTE.neutralSteel; c.strokeStyle = MINIMAP_PALETTE.ember; c.lineWidth = 1.5;
-    c.beginPath(); c.arc(map(definition.boss.x), map(definition.boss.z), definition.boss.radius / (half * 2) * 160, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.beginPath(); c.arc(map(definition.boss.x), map(definition.boss.z), pixels(definition.boss.radius), 0, Math.PI * 2); c.fill(); c.stroke();
     c.fillStyle = MINIMAP_PALETTE.gold; c.strokeStyle = MINIMAP_PALETTE.darkOutline; c.lineWidth = 1;
-    c.beginPath(); c.arc(map(definition.merchant.x), map(definition.merchant.z), definition.merchant.radius / (half * 2) * 160, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.beginPath(); c.arc(map(definition.merchant.x), map(definition.merchant.z), pixels(definition.merchant.radius), 0, Math.PI * 2); c.fill(); c.stroke();
     for (const t of this.w.territories.filter(t => hasTerritoryPanel(this.w, t.site) && t.owner !== null)) { const b = definition.territories.find(entry => entry.site === t.site)!.base, half = definition.minimap.capturedTerritoryHalf; c.strokeStyle = teamHex(t.owner!); c.strokeRect(map(b.x) - half, map(b.z) - half, half * 2, half * 2); }
     for (const structure of this.w.structures) if (structure.level > 0 && Number.isInteger(structure.team) && structure.team >= 0) crest(structure.team, map(structure.x), map(structure.z), 5);
     for (const u of this.w.units) {

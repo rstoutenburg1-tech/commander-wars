@@ -1,15 +1,20 @@
-import type { MapDefinition } from '../maps';
+import { mapBlockers, terrainBlockingKey, terrainBlocksAt, terrainBlocksWithin, type MapDefinition } from '../maps';
 import { STRUCTURES } from '../structures';
 import { unitDefinition } from '../units';
 import { clamp, copyPoint, distance, moveToward } from './math';
 import type { Point, Structure, Unit } from './types';
 
-// One-unit cells leave usable clearance through narrow map passages while
-// keeping the 250-unit play area to a modest 250x250 search grid.
+// One-unit cells leave usable clearance through narrow map passages. The
+// 625 m default Map is a 625x625 grid; search scratch memory is shared between
+// grids of the same size (see sharedScratch) so rebuilding a grid stays cheap.
 const CELL_SIZE = 1;
+/** Pathfinding grid cell edge, exported so clients can describe the walkability grid. */
+export const NAVIGATION_CELL_SIZE = CELL_SIZE;
 const PATH_CACHE_LIMIT = 512;
 const DIAGONAL = Math.SQRT2;
 const PROJECTION_CLEARANCE = 0.4;
+// How much farther than the nearest open cell centre the exact geometry projection may be and still win (it sits a hair inside an edge, a cell centre half a cell in).
+const PROJECTION_SLACK = CELL_SIZE * 1.5;
 // A weighted octile heuristic keeps cross-map search cost down; line-of-sight
 // smoothing removes grid turns from the resulting route.
 const HEURISTIC_WEIGHT = 2;
@@ -26,6 +31,8 @@ interface SearchScratch {
   previous: Int32Array;
   closedStamp: Uint32Array;
   heuristicCosts: Float64Array;
+  /** cost + weighted heuristic, set whenever a node's cost changes. */
+  priorities: Float64Array;
   heapNodes: Int32Array;
   heapPositions: Int32Array;
   heapStamp: Uint32Array;
@@ -40,6 +47,8 @@ interface NavGrid {
   rows: number;
   walkable: Uint8Array;
   geometryEdge: Uint8Array;
+  /** Cells that may hold blocked ground (a blocked, Terrain-edge or polygon-edge cell), whether or not the search uses them. */
+  hazard: Uint8Array;
   footprintCells: Uint8Array;
   component: Int32Array;
   mainComponent: number;
@@ -65,13 +74,13 @@ interface PlacementData {
   units?: readonly Unit[];
 }
 interface GridCache { geometryKey: string; placementKey: number; grid: NavGrid }
-interface GeometryLayer { key: string; min: number; columns: number; rows: number; walkable: Uint8Array; geometryEdge: Uint8Array }
+interface GeometryLayer { key: string; min: number; columns: number; rows: number; walkable: Uint8Array; geometryEdge: Uint8Array; hazard: Uint8Array }
 interface WalkabilityLayer { key: string; walkable: Uint8Array; footprintCells: Uint8Array; component: Int32Array; mainComponent: number; placements: readonly Placement[] }
 const grids = new WeakMap<MapDefinition, GridCache>();
 const livePlacementCache = new WeakMap<readonly Structure[], PlacementData>();
 const staticPlacementCache = new WeakMap<MapDefinition, { sites: { territory: number; index: number; structure: string; x: number; z: number }[]; data: PlacementData }>();
-const geometryKeys = new WeakMap<MapDefinition, { key: string; snapshot: MapGeometrySnapshot }>();
-const activeNavigation = new WeakMap<readonly Structure[], { map: MapDefinition; units: readonly Unit[]; grid: NavGrid }>();
+const geometryKeys = new WeakMap<MapDefinition, { key: string; snapshot: MapGeometrySnapshot; terrainKey: string }>();
+const activeNavigation = new WeakMap<readonly Structure[], { map: MapDefinition; units: readonly Unit[]; grid: NavGrid; geometryKey: string }>();
 const gridBuildCounts = new WeakMap<MapDefinition, number>();
 const geometryLayers: GeometryLayer[] = [];
 const walkabilityLayers: WalkabilityLayer[] = [];
@@ -96,7 +105,20 @@ export function projectSegment(p: Point, a: Point, b: Point): Point {
   const t = clamp(((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz || 1), 0, 1);
   return { x: a.x + dx * t, z: a.z + dz * t };
 }
+// Polygons are tiny next to the Map and most queries are far from them, so a bounding box test rejects almost every one.
+const polygonBoxes = new WeakMap<readonly Point[], { left: number; right: number; top: number; bottom: number }>();
+function polygonBox(polygon: readonly Point[]) {
+  let box = polygonBoxes.get(polygon);
+  if (!box) {
+    box = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
+    for (const { x, z } of polygon) { box.left = Math.min(box.left, x); box.right = Math.max(box.right, x); box.top = Math.min(box.top, z); box.bottom = Math.max(box.bottom, z); }
+    polygonBoxes.set(polygon, box);
+  }
+  return box;
+}
 function insidePolygon(p: Point, polygon: readonly Point[]) {
+  const box = polygonBox(polygon);
+  if (p.x < box.left || p.x > box.right || p.z < box.top || p.z > box.bottom) return false;
   let inside = false;
   for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
     const a = polygon[i], b = polygon[j];
@@ -104,7 +126,57 @@ function insidePolygon(p: Point, polygon: readonly Point[]) {
   }
   return inside;
 }
+// A level can hold thousands of obstacles, and the walkability grid asks about each of its 390k cells, so the
+// blocking polygons are bucketed on a coarse grid (one index per blockers array, rebuilt when its length changes)
+// and a query only looks at the polygons whose bounding box touches its own buckets. Answers are exactly the same
+// as testing every polygon: a bucket holds every polygon whose box overlaps it.
+const BUCKET = 16;
+interface BlockerIndex { count: number; buckets: Map<number, number[]>; stamps: Uint32Array; generation: number }
+const blockerIndexes = new WeakMap<readonly Point[][], BlockerIndex>();
+const bucketKey = (bx: number, bz: number) => (bx + 4096) * 8192 + (bz + 4096);
+function blockerIndex(blockers: readonly Point[][]): BlockerIndex {
+  const cached = blockerIndexes.get(blockers);
+  if (cached && cached.count === blockers.length) return cached;
+  const buckets = new Map<number, number[]>();
+  blockers.forEach((polygon, index) => {
+    const box = polygonBox(polygon);
+    for (let bz = Math.floor(box.top / BUCKET); bz <= Math.floor(box.bottom / BUCKET); bz++) for (let bx = Math.floor(box.left / BUCKET); bx <= Math.floor(box.right / BUCKET); bx++) {
+      const key = bucketKey(bx, bz), list = buckets.get(key);
+      if (list) list.push(index); else buckets.set(key, [index]);
+    }
+  });
+  const made = { count: blockers.length, buckets, stamps: new Uint32Array(blockers.length), generation: 0 };
+  blockerIndexes.set(blockers, made);
+  return made;
+}
+/** Calls fn for each blocking polygon whose buckets touch the box (once each, ascending bucket order); stops when fn returns true. */
+function someBlockerInBox(map: MapDefinition, left: number, right: number, top: number, bottom: number, fn: (polygon: Point[], index: number) => boolean): boolean {
+  const blockers = mapBlockers(map);
+  if (blockers.length === 0) return false;
+  const index = blockerIndex(blockers);
+  const generation = index.generation = (index.generation + 1) >>> 0 || 1;
+  if (generation === 1) index.stamps.fill(0);
+  for (let bz = Math.floor(top / BUCKET); bz <= Math.floor(bottom / BUCKET); bz++) for (let bx = Math.floor(left / BUCKET); bx <= Math.floor(right / BUCKET); bx++) {
+    const list = index.buckets.get(bucketKey(bx, bz));
+    if (!list) continue;
+    for (const polygonIndex of list) {
+      if (index.stamps[polygonIndex] === generation) continue;
+      index.stamps[polygonIndex] = generation;
+      if (fn(blockers[polygonIndex], polygonIndex)) return true;
+    }
+  }
+  return false;
+}
+/** An authored Map (ADR 0012) has no arena, base square or lane to stand on: its playable ground is the walkable ground inside the Map's square. */
+const authoredMap = (map: MapDefinition) => map.source === 'authored';
+const insideMapSquare = (p: Point, map: MapDefinition) => Math.abs(p.x) <= map.size.half && Math.abs(p.z) <= map.size.half;
 function walkableGeometry(p: Point, map: MapDefinition) {
+  if (authoredMap(map)) {
+    if (!insideMapSquare(p, map)) return false;
+    for (const area of map.ravines) if (insidePolygon(p, area)) return false;
+    if (someBlockerInBox(map, p.x, p.x, p.z, p.z, area => insidePolygon(p, area))) return false;
+    return !(map.terrain && terrainBlocksAt(map, p.x, p.z));
+  }
   const onArena = Math.abs(p.x - map.arena.x) <= map.arena.half && Math.abs(p.z - map.arena.z) <= map.arena.half;
   let onBase = false;
   for (const { base } of map.territories) if (Math.abs(p.x - base.x) <= base.half && Math.abs(p.z - base.z) <= base.half) { onBase = true; break; }
@@ -112,26 +184,59 @@ function walkableGeometry(p: Point, map: MapDefinition) {
   for (const lane of map.lanes) if (distance(p, projectSegment(p, lane.from, lane.to)) <= lane.width / 2) { onLane = true; break; }
   if (!onArena && !onBase && !onLane) return false;
   for (const area of map.ravines) if (insidePolygon(p, area)) return false;
-  for (const area of map.obstacles) if (insidePolygon(p, area)) return false;
+  if (someBlockerInBox(map, p.x, p.x, p.z, p.z, area => insidePolygon(p, area))) return false;
+  if (map.terrain && terrainBlocksAt(map, p.x, p.z)) return false;
   return true;
 }
 const CELL_GEOMETRY_RADIUS = Math.SQRT1_2;
+// Routes keep this far from blocking Terrain (a cliff or deep water) so a unit steering along a route
+// never clips a Terrain corner and gets projected to the far side of it.
+const TERRAIN_CLEARANCE = 1;
+function terrainClear(p: Point, map: MapDefinition, clearance = TERRAIN_CLEARANCE) {
+  return !terrainBlocksWithin(map, p.x, p.z, clearance);
+}
+/** True when the cell around p straddles a Terrain cell boundary where blocking changes, so its centre cannot speak for the whole cell. */
+function terrainCellEdge(p: Point, map: MapDefinition) {
+  const blocked = terrainBlocksAt(map, p.x, p.z), reach = CELL_SIZE / 2 - 1e-6;
+  return terrainBlocksAt(map, p.x - reach, p.z - reach) !== blocked || terrainBlocksAt(map, p.x + reach, p.z - reach) !== blocked ||
+    terrainBlocksAt(map, p.x - reach, p.z + reach) !== blocked || terrainBlocksAt(map, p.x + reach, p.z + reach) !== blocked;
+}
 function rectangleClearance(p: Point, center: Point, half: number) {
   const dx = Math.abs(p.x - center.x), dz = Math.abs(p.z - center.z);
   return dx <= half && dz <= half ? Math.min(half - dx, half - dz) : -Infinity;
 }
-function geometryNeedsExactPointCheck(p: Point, map: MapDefinition) {
+function geometryNeedsExactPointCheck(p: Point, map: MapDefinition, reach = CELL_GEOMETRY_RADIUS) {
+  // Terrain blocking is rasterised on its own grid: cells that straddle a blocking change take the exact point check.
+  if (map.terrain && terrainCellEdge(p, map)) return true;
   let playableClearance = rectangleClearance(p, map.arena, map.arena.half);
   for (const { base } of map.territories) playableClearance = Math.max(playableClearance, rectangleClearance(p, base, base.half));
   for (const lane of map.lanes) playableClearance = Math.max(playableClearance, lane.width / 2 - distance(p, projectSegment(p, lane.from, lane.to)));
-  if (playableClearance <= CELL_GEOMETRY_RADIUS) return true;
+  if (authoredMap(map)) playableClearance = rectangleClearance(p, { x: 0, z: 0 }, map.size.half);
+  if (playableClearance <= reach) return true;
   for (const polygon of map.ravines) for (let i = 0; i < polygon.length; i++) {
-    if (distance(p, projectSegment(p, polygon[i], polygon[(i + 1) % polygon.length])) <= CELL_GEOMETRY_RADIUS) return true;
+    if (distance(p, projectSegment(p, polygon[i], polygon[(i + 1) % polygon.length])) <= reach) return true;
   }
-  for (const polygon of map.obstacles) for (let i = 0; i < polygon.length; i++) {
-    if (distance(p, projectSegment(p, polygon[i], polygon[(i + 1) % polygon.length])) <= CELL_GEOMETRY_RADIUS) return true;
-  }
+  return someBlockerInBox(map, p.x - reach, p.x + reach, p.z - reach, p.z + reach, polygon => {
+    for (let i = 0; i < polygon.length; i++) if (distance(p, projectSegment(p, polygon[i], polygon[(i + 1) % polygon.length])) <= reach) return true;
+    return false;
+  });
+}
+/** Routes keep this far (centre to edge) from blocking shapes on the ground: a footman (0.5 m) clears them with room to spare and the hero (1 m) is held off by the sweep. Exact queries need no such margin. */
+const PLAN_CLEARANCE = 0.75;
+function nearEdge(p: Point, polygon: readonly Point[], reach: number) {
+  if (insidePolygon(p, polygon)) return true;
+  for (let i = 0; i < polygon.length; i++) if (distance(p, projectSegment(p, polygon[i], polygon[(i + 1) % polygon.length])) < reach) return true;
   return false;
+}
+const RING_DX = Array.from({ length: 8 }, (_, i) => Math.cos(i * Math.PI / 4)), RING_DZ = Array.from({ length: 8 }, (_, i) => Math.sin(i * Math.PI / 4));
+/** Exact test that a body of `radius` centred on p stands wholly on walkable Map ground: no blocking shape, ravine, Terrain or edge of the playable ground within the radius. Structures are not counted. */
+function geometryFits(p: Point, map: MapDefinition, radius: number) {
+  if (!walkableGeometry(p, map)) return false;
+  if (map.terrain && terrainBlocksWithin(map, p.x, p.z, radius)) return false;
+  for (const area of map.ravines) if (nearEdge(p, area, radius)) return false;
+  if (someBlockerInBox(map, p.x - radius, p.x + radius, p.z - radius, p.z + radius, area => nearEdge(p, area, radius))) return false;
+  for (let i = 0; i < 8; i++) if (!walkableGeometry({ x: p.x + RING_DX[i] * radius, z: p.z + RING_DZ[i] * radius }, map)) return false;
+  return true;
 }
 const sameSignature = (left: PlacementSignature | undefined, id: string, x: number, z: number, halfWidth: number, halfDepth: number) =>
   !!left && left.id === id && left.x === x && left.z === z && left.halfWidth === halfWidth && left.halfDepth === halfDepth;
@@ -218,12 +323,21 @@ function occupies(p: Point, placements: readonly Placement[], margin = 0) {
 function walkableWithPlacements(p: Point, map: MapDefinition, placements: readonly Placement[]) {
   return walkableGeometry(p, map) && !occupies(p, placements);
 }
+// A real Map's blocking shapes serialise to many kilobytes and the geometry key is hashed and compared on
+// every grid lookup, so the key carries a compact signature of them instead of the text.
+const terrainSignatures = new WeakMap<object, string>();
+function terrainSignature(map: MapDefinition) {
+  if (!map.terrain) return '';
+  let signature = terrainSignatures.get(map.terrain);
+  if (signature === undefined) { signature = stableSignature(terrainBlockingKey(map)); terrainSignatures.set(map.terrain, signature); }
+  return signature;
+}
 function mapGeometryKey(map: MapDefinition) {
-  const cached = geometryKeys.get(map);
-  if (cached) {
+  const cached = geometryKeys.get(map), terrainKey = terrainSignature(map);
+  if (cached && cached.terrainKey === terrainKey) {
     const previous = cached.snapshot;
     let same = previous.sizeHalf === map.size.half && previous.arena[0] === map.arena.x && previous.arena[1] === map.arena.z && previous.arena[2] === map.arena.half &&
-      previous.lanes.length === map.lanes.length && previous.territories.length === map.territories.length && previous.ravines.length === map.ravines.length && previous.obstacles.length === map.obstacles.length;
+      previous.lanes.length === map.lanes.length && previous.territories.length === map.territories.length && previous.ravines.length === map.ravines.length && previous.obstacles.length === mapBlockers(map).length;
     for (let i = 0; same && i < map.lanes.length; i++) {
       const lane = map.lanes[i], before = previous.lanes[i];
       same = before[0] === lane.territory && before[1] === lane.from.x && before[2] === lane.from.z && before[3] === lane.to.x && before[4] === lane.to.z && before[5] === lane.width;
@@ -232,7 +346,7 @@ function mapGeometryKey(map: MapDefinition) {
       const { site, base } = map.territories[i], before = previous.territories[i];
       same = before[0] === site && before[1] === base.x && before[2] === base.z && before[3] === base.half;
     }
-    for (const [areas, beforeAreas] of [[map.ravines, previous.ravines], [map.obstacles, previous.obstacles]] as const) {
+    for (const [areas, beforeAreas] of [[map.ravines, previous.ravines], [mapBlockers(map), previous.obstacles]] as const) {
       for (let i = 0; same && i < areas.length; i++) {
         const polygon = areas[i], before = beforeAreas[i];
         same = polygon.length === before.length;
@@ -251,10 +365,10 @@ function mapGeometryKey(map: MapDefinition) {
   const territories = [...map.territories].sort((a, b) => a.site - b.site)
     .map(({ site, base }) => [site, base.x, base.z, base.half]);
   const ravines = map.ravines.map(polygon => polygon.map(({ x, z }) => [x, z]));
-  const obstacles = map.obstacles.map(polygon => polygon.map(({ x, z }) => [x, z]));
+  const obstacles = mapBlockers(map).map(polygon => polygon.map(({ x, z }) => [x, z]));
   const snapshot: MapGeometrySnapshot = { sizeHalf: map.size.half, arena: [map.arena.x, map.arena.z, map.arena.half], lanes: laneSnapshot, territories: territorySnapshot, ravines, obstacles };
-  const key = JSON.stringify([snapshot.sizeHalf, snapshot.arena, lanes, territories, ravines, obstacles]);
-  geometryKeys.set(map, { key, snapshot });
+  const key = JSON.stringify([snapshot.sizeHalf, snapshot.arena, lanes, territories, ravines, obstacles]) + terrainKey + (map.source === 'authored' ? '|authored' : '');
+  geometryKeys.set(map, { key, snapshot, terrainKey });
   return key;
 }
 export function navigationGeometryBuildCountForTests() { return geometryBuildCount; }
@@ -298,15 +412,19 @@ function geometryLayerFor(map: MapDefinition, key: string) {
   const cached = getRecentLayer(geometryLayers, key);
   if (cached) return cached;
   const min = -map.size.half, columns = Math.ceil(map.size.half * 2 / CELL_SIZE), rows = columns;
-  const walkable = new Uint8Array(columns * rows), geometryEdge = new Uint8Array(columns * rows);
+  const walkable = new Uint8Array(columns * rows), geometryEdge = new Uint8Array(columns * rows), hazard = new Uint8Array(columns * rows);
   for (let z = 0; z < rows; z++) for (let x = 0; x < columns; x++) {
     const point = { x: min + (x + 0.5) * CELL_SIZE, z: min + (z + 0.5) * CELL_SIZE };
     const index = z * columns + x;
-    if (!walkableGeometry(point, map)) continue;
-    walkable[index] = 1;
-    if (geometryNeedsExactPointCheck(point, map)) geometryEdge[index] = 1;
+    if (!walkableGeometry(point, map)) { hazard[index] = 1; continue; }
+    // Cells within a metre of blocking Terrain stay out of the search; exact point queries still accept them.
+    if (map.terrain && !terrainClear(point, map)) { hazard[index] = 1; continue; }
+    const edge = geometryNeedsExactPointCheck(point, map);
+    if (edge) { geometryEdge[index] = 1; hazard[index] = 1; }
+    // Routes keep PLAN_CLEARANCE from every blocking shape, so a body walking a route is not pressed against it (#142); exact point queries still accept the cell.
+    if (!(edge || geometryNeedsExactPointCheck(point, map, CELL_GEOMETRY_RADIUS + PLAN_CLEARANCE)) || geometryFits(point, map, PLAN_CLEARANCE)) walkable[index] = 1;
   }
-  const layer = { key, min, columns, rows, walkable, geometryEdge };
+  const layer = { key, min, columns, rows, walkable, geometryEdge, hazard };
   keepRecentLayer(geometryLayers, layer);
   geometryBuildCount++;
   return layer;
@@ -339,8 +457,7 @@ function walkabilityLayerFor(geometryKey: string, geometry: GeometryLayer, place
   keepRecentLayer(walkabilityLayers, layer);
   return layer;
 }
-function gridFor(map: MapDefinition, placementData: PlacementData): NavGrid {
-  const geometryKey = mapGeometryKey(map);
+function gridFor(map: MapDefinition, placementData: PlacementData, geometryKey = mapGeometryKey(map)): NavGrid {
   const cached = grids.get(map);
   if (cached?.geometryKey === geometryKey && cached.placementKey === placementData.key) return cached.grid;
 
@@ -348,7 +465,7 @@ function gridFor(map: MapDefinition, placementData: PlacementData): NavGrid {
   const layer = walkabilityLayerFor(geometryKey, geometry, placementData);
   const grid: NavGrid = {
     key: nextGridKey++, signature: stableSignature(`${geometryKey}|${placementData.signature}`), min: geometry.min, columns: geometry.columns, rows: geometry.rows,
-    walkable: layer.walkable, geometryEdge: geometry.geometryEdge, footprintCells: layer.footprintCells,
+    walkable: layer.walkable, geometryEdge: geometry.geometryEdge, hazard: geometry.hazard, footprintCells: layer.footprintCells,
     component: layer.component, mainComponent: layer.mainComponent, placements: layer.placements,
     cellPaths: new Map<number, number[]>(),
   };
@@ -360,7 +477,18 @@ function runtimeGridUnprepared(map: MapDefinition, structures: readonly Structur
   return gridFor(map, livePlacementData(structures, units));
 }
 export function beginNavigationTick(map: MapDefinition, structures: readonly Structure[], units: readonly Unit[]) {
-  activeNavigation.set(structures, { map, units, grid: runtimeGridUnprepared(map, structures, units) });
+  const geometryKey = mapGeometryKey(map);
+  activeNavigation.set(structures, { map, units, geometryKey, grid: gridFor(map, livePlacementData(structures, units), geometryKey) });
+}
+/**
+ * Takes the tick's grid again after something may have moved a footprint (a Structure built, a Keep fallen) without the Map's
+ * ground changing: only the placements are checked again, not the Map geometry (the costly part with a level's obstacles).
+ */
+export function refreshNavigationTick(map: MapDefinition, structures: readonly Structure[], units: readonly Unit[]) {
+  const active = activeNavigation.get(structures);
+  if (!active || active.map !== map) { beginNavigationTick(map, structures, units); return; }
+  active.units = units;
+  active.grid = gridFor(map, livePlacementData(structures, units), active.geometryKey);
 }
 export function endNavigationTick(structures: readonly Structure[]) { activeNavigation.delete(structures); }
 function runtimeGrid(map: MapDefinition, structures: readonly Structure[], units: readonly Unit[]) {
@@ -389,7 +517,8 @@ function walkableOnGrid(p: Point, map: MapDefinition, grid: NavGrid) {
   if (!walkableGeometry(p, map)) return false;
   return !grid.footprintCells[index] || !occupies(p, grid.placements);
 }
-function nearestWalkableCell(p: Point, grid: NavGrid, component?: number): number {
+/** The search before #220b, kept as the reference: every ring scanned the whole square and skipped the inside. */
+function nearestWalkableCellReference(p: Point, grid: NavGrid, component?: number): number {
   const origin = cellAt(grid, p);
   let best = -1, bestDistance = Infinity;
   const maxRadius = Math.max(grid.columns, grid.rows);
@@ -411,6 +540,46 @@ function nearestWalkableCell(p: Point, grid: NavGrid, component?: number): numbe
   }
   return best >= 0 ? best : cellAt(grid, { x: 0, z: 0 }).index;
 }
+function nearestWalkableCell(p: Point, grid: NavGrid, component?: number): number {
+  if (projectionMode === 'fast') return nearestWalkableCellFast(p, grid, component);
+  const reference = nearestWalkableCellReference(p, grid, component);
+  if (projectionMode === 'both') { const fast = nearestWalkableCellFast(p, grid, component); if (fast !== reference) throw new Error(`nearest walkable cell differs at ${p.x},${p.z}: ${fast} against ${reference}`); }
+  return reference;
+}
+/**
+ * The same cell as the reference, visiting only the cells on each ring (#220b): a point far from open ground (a formation slot deep in rock, or off the Map) used to scan the whole
+ * square of every ring, a cost that grew with the cube of the distance. The best cell is the smallest squared distance, then the smallest index, whatever order the ring is walked in.
+ */
+function nearestWalkableCellFast(p: Point, grid: NavGrid, component?: number): number {
+  const origin = cellAt(grid, p), { columns, rows, walkable, component: components } = grid;
+  let best = -1, bestDistance = Infinity;
+  const maxRadius = Math.max(columns, rows), min = grid.min, ox = origin.x, oz = origin.z;
+  for (let radius = 0; radius < maxRadius; radius++) {
+    const left = Math.max(0, ox - radius), right = Math.min(columns - 1, ox + radius);
+    const top = Math.max(0, oz - radius), bottom = Math.min(rows - 1, oz + radius);
+    // The ring as up to four runs of cells: its top and bottom rows, then its left and right columns without their corners.
+    for (let run = radius === 0 ? 3 : 0; run < 4; run++) {
+      let x0: number, x1: number, z0: number, z1: number;
+      if (radius === 0) { x0 = x1 = ox; z0 = z1 = oz; }
+      else if (run === 0) { if (oz - radius < 0) continue; x0 = left; x1 = right; z0 = z1 = oz - radius; }
+      else if (run === 1) { if (oz + radius > rows - 1) continue; x0 = left; x1 = right; z0 = z1 = oz + radius; }
+      else if (run === 2) { if (ox - radius < 0) continue; x0 = x1 = ox - radius; z0 = Math.max(top, oz - radius + 1); z1 = Math.min(bottom, oz + radius - 1); }
+      else { if (ox + radius > columns - 1) continue; x0 = x1 = ox + radius; z0 = Math.max(top, oz - radius + 1); z1 = Math.min(bottom, oz + radius - 1); }
+      for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
+        const index = z * columns + x;
+        if (!walkable[index] || component !== undefined && components[index] !== component) continue;
+        const dx = min + (x + 0.5) * CELL_SIZE - p.x, dz = min + (z + 0.5) * CELL_SIZE - p.z, squared = dx * dx + dz * dz;
+        if (squared < bestDistance || squared === bestDistance && index < best) { best = index; bestDistance = squared; }
+      }
+    }
+    if (best >= 0) {
+      const nextDistance = Math.max(0, radius + 0.5) * CELL_SIZE;
+      if (nextDistance * nextDistance > bestDistance) return best;
+    }
+    if (left === 0 && right === columns - 1 && top === 0 && bottom === rows - 1) break;
+  }
+  return best >= 0 ? best : cellAt(grid, { x: 0, z: 0 }).index;
+}
 function componentAt(p: Point, grid: NavGrid) {
   const index = cellIndexAt(grid, p);
   // A cell can be conservatively blocked because its square touches a
@@ -419,7 +588,18 @@ function componentAt(p: Point, grid: NavGrid) {
   // as a componentless mover and repeatedly projecting it from scratch.
   return grid.component[index] >= 0 ? grid.component[index] : grid.component[nearestWalkableCell(p, grid)];
 }
+// With thousands of blockers only those within this reach of p are asked for projection points (the nearest edge is
+// near p); a search that finds nothing there falls back to every blocker.
+const BLOCKER_PROJECTION_REACH = 24, BLOCKER_PROJECTION_ALL = 64;
 function nearestGeometryPoint(p: Point, map: MapDefinition, grid: NavGrid, component?: number): Point | undefined {
+  const blockers = mapBlockers(map);
+  if (blockers.length <= BLOCKER_PROJECTION_ALL) return nearestGeometryPointAmong(p, map, grid, component, blockers);
+  const near: Point[][] = [];
+  someBlockerInBox(map, p.x - BLOCKER_PROJECTION_REACH, p.x + BLOCKER_PROJECTION_REACH, p.z - BLOCKER_PROJECTION_REACH, p.z + BLOCKER_PROJECTION_REACH, polygon => { near.push(polygon); return false; });
+  return nearestGeometryPointAmong(p, map, grid, component, near) ?? nearestGeometryPointAmong(p, map, grid, component, blockers);
+}
+/** The projection before #220, kept as the reference the fast one is tested against (and compared with over whole matches). */
+function nearestGeometryPointAmongReference(p: Point, map: MapDefinition, grid: NavGrid, component: number | undefined, blockers: readonly Point[][]): Point | undefined {
   const candidates: Point[] = [];
   const consider = (candidate: Point) => {
     if (!walkableWithPlacements(candidate, map, grid.placements)) return;
@@ -430,6 +610,7 @@ function nearestGeometryPoint(p: Point, map: MapDefinition, grid: NavGrid, compo
     const z = clamp(p.z, top + PROJECTION_CLEARANCE, bottom - PROJECTION_CLEARANCE);
     consider({ x, z });
   };
+  if (authoredMap(map)) clampRect(-map.size.half, map.size.half, -map.size.half, map.size.half);
   clampRect(map.arena.x - map.arena.half, map.arena.x + map.arena.half, map.arena.z - map.arena.half, map.arena.z + map.arena.half);
   for (const { base } of map.territories) clampRect(base.x - base.half, base.x + base.half, base.z - base.half, base.z + base.half);
   for (const lane of map.lanes) {
@@ -443,7 +624,7 @@ function nearestGeometryPoint(p: Point, map: MapDefinition, grid: NavGrid, compo
       consider({ x: q.x - nx * radius, z: q.z - nz * radius });
     }
   }
-  for (const polygon of [...map.ravines, ...map.obstacles]) for (let i = 0; i < polygon.length; i++) {
+  for (const polygon of [...map.ravines, ...blockers]) for (let i = 0; i < polygon.length; i++) {
     const a = polygon[i], b = polygon[(i + 1) % polygon.length], q = projectSegment(p, a, b);
     const dx = p.x - q.x, dz = p.z - q.z, d = Math.hypot(dx, dz);
     if (d > 1e-6) {
@@ -471,17 +652,151 @@ function nearestGeometryPoint(p: Point, map: MapDefinition, grid: NavGrid, compo
   }
   return undefined;
 }
+// Which projection runs: the fast one, the reference, or both with a throw on any difference (tests and a debug comparison over whole matches).
+let projectionMode: 'fast' | 'reference' | 'both' = 'fast';
+export function setProjectionModeForTests(mode: 'fast' | 'reference' | 'both') { projectionMode = mode; }
+function nearestGeometryPointAmong(p: Point, map: MapDefinition, grid: NavGrid, component: number | undefined, blockers: readonly Point[][]): Point | undefined {
+  if (projectionMode === 'fast') return nearestGeometryPointAmongFast(p, map, grid, component, blockers);
+  const reference = nearestGeometryPointAmongReference(p, map, grid, component, blockers);
+  if (projectionMode === 'both') {
+    const fast = nearestGeometryPointAmongFast(p, map, grid, component, blockers);
+    if (!(reference === undefined ? fast === undefined : fast !== undefined && Object.is(fast.x, reference.x) && Object.is(fast.z, reference.z))) throw new Error(`projection differs at ${p.x},${p.z}: ${JSON.stringify(fast)} against ${JSON.stringify(reference)}`);
+  }
+  return reference;
+}
+// Candidate points of one projection, in scratch arrays reused between calls (a projection runs for every blocked formation slot of a burst).
+let candX = new Float64Array(256), candZ = new Float64Array(256), candD = new Float64Array(256), candOrder = new Int32Array(256), candCount = 0;
+function addCandidate(x: number, z: number, px: number, pz: number) {
+  if (candCount === candX.length) {
+    const size = candCount * 2, nx = new Float64Array(size), nz = new Float64Array(size), nd = new Float64Array(size), no = new Int32Array(size);
+    nx.set(candX); nz.set(candZ); nd.set(candD); no.set(candOrder); candX = nx; candZ = nz; candD = nd; candOrder = no;
+  }
+  candX[candCount] = x; candZ[candCount] = z; candD[candCount] = Math.hypot(x - px, z - pz); candOrder[candCount] = candCount; candCount++;
+}
+/** The reference's order: nearer first, then smaller x, then smaller z (equal points are the same point, so their order cannot show). */
+function candidateBefore(i: number, j: number) {
+  return (candD[i] - candD[j] || candX[i] - candX[j] || candZ[i] - candZ[j]) < 0;
+}
+/**
+ * The same answer as the reference, found without testing every candidate (#220). The reference keeps the candidates that stand on walkable ground
+ * (the dear test: it asks every footprint), sorts them and returns the first whose nearest open cell is close and in line of sight. The test of one
+ * candidate does not depend on the others, so the candidates are put in the same order first and tested only as far as the first that passes.
+ */
+let segX = 0, segZ = 0;
+/** `projectSegment` without the result object: the nearest point of the segment a-b to (px, pz), left in segX, segZ (same arithmetic). */
+function projectSegmentInto(px: number, pz: number, a: Point, b: Point) {
+  const dx = b.x - a.x, dz = b.z - a.z;
+  const t = clamp(((px - a.x) * dx + (pz - a.z) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+  segX = a.x + dx * t; segZ = a.z + dz * t;
+}
+function addRect(left: number, right: number, top: number, bottom: number, px: number, pz: number) {
+  addCandidate(clamp(px, left + PROJECTION_CLEARANCE, right - PROJECTION_CLEARANCE), clamp(pz, top + PROJECTION_CLEARANCE, bottom - PROJECTION_CLEARANCE), px, pz);
+}
+function nearestGeometryPointAmongFast(p: Point, map: MapDefinition, grid: NavGrid, component: number | undefined, blockers: readonly Point[][]): Point | undefined {
+  candCount = 0;
+  const px = p.x, pz = p.z;
+  if (authoredMap(map)) addRect(-map.size.half, map.size.half, -map.size.half, map.size.half, px, pz);
+  addRect(map.arena.x - map.arena.half, map.arena.x + map.arena.half, map.arena.z - map.arena.half, map.arena.z + map.arena.half, px, pz);
+  for (const { base } of map.territories) addRect(base.x - base.half, base.x + base.half, base.z - base.half, base.z + base.half, px, pz);
+  for (const lane of map.lanes) {
+    const q = projectSegment(p, lane.from, lane.to), dx = px - q.x, dz = pz - q.z, d = Math.hypot(dx, dz);
+    const radius = Math.max(0, lane.width / 2 - PROJECTION_CLEARANCE);
+    if (d > 1e-6) addCandidate(q.x + dx / d * radius, q.z + dz / d * radius, px, pz);
+    else {
+      const length = Math.hypot(lane.to.x - lane.from.x, lane.to.z - lane.from.z) || 1;
+      const nx = -(lane.to.z - lane.from.z) / length, nz = (lane.to.x - lane.from.x) / length;
+      addCandidate(q.x + nx * radius, q.z + nz * radius, px, pz);
+      addCandidate(q.x - nx * radius, q.z - nz * radius, px, pz);
+    }
+  }
+  for (let set = 0; set < 2; set++) {
+    const polygons = set === 0 ? map.ravines : blockers;
+    for (let k = 0; k < polygons.length; k++) {
+      const polygon = polygons[k];
+      for (let i = 0; i < polygon.length; i++) {
+        const a = polygon[i], b = polygon[(i + 1) % polygon.length];
+        projectSegmentInto(px, pz, a, b);
+        const qx = segX, qz = segZ, dx = px - qx, dz = pz - qz, d = Math.hypot(dx, dz);
+        if (d > 1e-6) {
+          addCandidate(qx + dx / d * PROJECTION_CLEARANCE, qz + dz / d * PROJECTION_CLEARANCE, px, pz);
+          addCandidate(qx - dx / d * PROJECTION_CLEARANCE, qz - dz / d * PROJECTION_CLEARANCE, px, pz);
+        } else {
+          const length = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+          const nx = -(b.z - a.z) / length, nz = (b.x - a.x) / length;
+          addCandidate(qx + nx * PROJECTION_CLEARANCE, qz + nz * PROJECTION_CLEARANCE, px, pz);
+          addCandidate(qx - nx * PROJECTION_CLEARANCE, qz - nz * PROJECTION_CLEARANCE, px, pz);
+        }
+      }
+    }
+  }
+  const placements = grid.placements;
+  // The shapes other than Structure footprints first: if one of them is a valid answer at distance d, a footprint whose every candidate is farther than d cannot come before it.
+  const first = firstValidCandidate(p, map, grid, component, placements);
+  if (placements.length === 0) return first?.point;
+  const bound = first ? first.distance * (1 + 1e-9) + 1e-9 : Infinity, before = candCount;
+  for (let k = 0; k < placements.length; k++) {
+    const { x, z, halfWidth, halfDepth } = placements[k];
+    if (bound !== Infinity) {
+      // Every candidate of this footprint lies in its box grown by the clearance, so none is nearer than that box.
+      const gx = Math.max(0, Math.abs(px - x) - halfWidth - PROJECTION_CLEARANCE), gz = Math.max(0, Math.abs(pz - z) - halfDepth - PROJECTION_CLEARANCE);
+      if (Math.hypot(gx, gz) * (1 - 1e-9) - 1e-9 > bound) continue;
+    }
+    const left = x - halfWidth, right = x + halfWidth, top = z - halfDepth, bottom = z + halfDepth;
+    addCandidate(left - PROJECTION_CLEARANCE, clamp(pz, top, bottom), px, pz);
+    addCandidate(right + PROJECTION_CLEARANCE, clamp(pz, top, bottom), px, pz);
+    addCandidate(clamp(px, left, right), top - PROJECTION_CLEARANCE, px, pz);
+    addCandidate(clamp(px, left, right), bottom + PROJECTION_CLEARANCE, px, pz);
+  }
+  if (candCount === before) return first?.point;
+  return firstValidCandidate(p, map, grid, component, placements)?.point;
+}
+const testPoint: Point = { x: 0, z: 0 };
+/** The first candidate, in the reference's order, that stands on walkable ground with an open cell close by and in line of sight; tested one at a time, only as far as the first that passes. */
+function firstValidCandidate(p: Point, map: MapDefinition, grid: NavGrid, component: number | undefined, placements: readonly Placement[]): { point: Point; distance: number } | undefined {
+  const count = candCount;
+  for (let i = 0; i < count; i++) candOrder[i] = i;
+  // The first few in order by selection; the rest, if a search goes that far, by sorting what is left.
+  const SELECTED = 8;
+  let sorted = false, remaining: number[] | undefined;
+  for (let rank = 0; rank < count; rank++) {
+    let at: number;
+    if (rank < SELECTED) {
+      let best = rank;
+      for (let i = rank + 1; i < count; i++) if (candidateBefore(candOrder[i], candOrder[best])) best = i;
+      const swap = candOrder[rank]; candOrder[rank] = candOrder[best]; candOrder[best] = swap;
+      at = candOrder[rank];
+    } else {
+      if (!sorted) {
+        remaining = Array.from(candOrder.subarray(rank, count)).sort((a, b) => candD[a] - candD[b] || candX[a] - candX[b] || candZ[a] - candZ[b]);
+        sorted = true;
+      }
+      at = remaining![rank - SELECTED];
+    }
+    const candidate = testPoint; candidate.x = candX[at]; candidate.z = candZ[at];
+    if (!walkableWithPlacements(candidate, map, placements)) continue;
+    const nearbyCell = nearestWalkableCell(candidate, grid, component), cell = cellPoint(grid, nearbyCell);
+    if (component !== undefined && grid.component[nearbyCell] !== component) continue;
+    if (distance(candidate, cell) <= CELL_SIZE * 1.5 && geometrySegmentWalkable(candidate, cell, map, placements)) return { point: { x: candidate.x, z: candidate.z }, distance: candD[at] };
+  }
+  return undefined;
+}
+/**
+ * The nearest walkable point to p: the exact geometry projection (a hair inside an edge) or the centre of the nearest
+ * walkable cell. The geometry one wins unless it is more than PROJECTION_SLACK farther. Its candidates only know the arena, bases, lanes, ravines, blockers and
+ * placements, not Terrain or gate walls, so on its own it can name a point on the far side of a cliff, river or wall
+ * (#117: a unit pushed onto a cliff edge was moved 67 m across the lane).
+ */
+function nearestProjection(p: Point, map: MapDefinition, grid: NavGrid, component?: number): Point {
+  const cell = cellPoint(grid, nearestWalkableCell(p, grid, component)), projected = nearestGeometryPoint(p, map, grid, component);
+  return projected && distance(projected, p) <= distance(cell, p) + PROJECTION_SLACK ? projected : cell;
+}
 function projectOnComponent(p: Point, map: MapDefinition, grid: NavGrid, component: number): Point {
   if (walkableOnGrid(p, map, grid) && componentAt(p, grid) === component) return { x: p.x, z: p.z };
-  const projected = nearestGeometryPoint(p, map, grid, component);
-  if (projected) return projected;
-  return cellPoint(grid, nearestWalkableCell(p, grid, component));
+  return nearestProjection(p, map, grid, component);
 }
 function projectStartingPoint(p: Point, map: MapDefinition, grid: NavGrid): Point {
   if (walkableOnGrid(p, map, grid) && componentAt(p, grid) >= 0) return { x: p.x, z: p.z };
-  const projected = nearestGeometryPoint(p, map, grid);
-  if (projected) return projected;
-  return cellPoint(grid, nearestWalkableCell(p, grid));
+  return nearestProjection(p, map, grid);
 }
 export function walkableOnMap(p: Point, map: MapDefinition) {
   return walkableOnGrid(p, map, staticGrid(map));
@@ -490,9 +805,53 @@ export function projectWalkableOnMap(p: Point, map: MapDefinition): Point {
   const grid = staticGrid(map);
   return projectOnComponent(p, map, grid, grid.mainComponent);
 }
+/** True when both points lie in the same connected walkable region of the Map with its starting Structures in place. */
+export function connectedOnMap(a: Point, b: Point, map: MapDefinition) {
+  const grid = staticGrid(map);
+  const left = componentAt(a, grid);
+  return left >= 0 && left === componentAt(b, grid);
+}
 export function routeOnMap(a: Point, destination: Point, map: MapDefinition): Point[] {
   return routeOnGrid(a, destination, map, staticGrid(map));
 }
+/** True when a unit of this radius at `p` would touch a Structure or gate footprint (each box grown by the radius). Terrain is not counted. */
+export function touchesFootprint(p: Point, radius: number, map: MapDefinition, structures: readonly Structure[], units: readonly Unit[]) {
+  return occupies(p, runtimeGrid(map, structures, units).placements, radius);
+}
+/**
+ * True when a body of `radius` centred on p stands wholly on open ground: clear of every blocking shape, cliff, deep water,
+ * the edge of the playable ground and every Structure and Gate footprint (#142). The unit's centre being walkable is not enough.
+ */
+export function bodyFits(p: Point, radius: number, map: MapDefinition, structures: readonly Structure[], units: readonly Unit[], structureRoom = radius) {
+  const grid = runtimeGrid(map, structures, units);
+  const reach = Math.ceil(radius), centre = cellAt(grid, p);
+  let open = p.x - reach >= grid.min && p.z - reach >= grid.min && p.x + reach <= grid.min + grid.columns && p.z + reach <= grid.min + grid.rows;
+  for (let z = Math.max(0, centre.z - reach); open && z <= Math.min(grid.rows - 1, centre.z + reach); z++) for (let x = Math.max(0, centre.x - reach); x <= Math.min(grid.columns - 1, centre.x + reach); x++) {
+    const index = z * grid.columns + x;
+    if (grid.hazard[index] || grid.footprintCells[index]) { open = false; break; }
+  }
+  return open || geometryFits(p, map, radius) && !occupies(p, grid.placements, structureRoom);
+}
+/** True when both points lie in the same connected region of the Map as it stands now (Structures included). */
+export function connectedOnGround(a: Point, b: Point, map: MapDefinition, structures: readonly Structure[], units: readonly Unit[]) {
+  const grid = runtimeGrid(map, structures, units), left = componentAt(a, grid);
+  return left >= 0 && left === componentAt(b, grid);
+}
+const blockerIds = new WeakMap<object, number>();
+let nextBlockerId = 1;
+/**
+ * What a ground query that starts from `from` depends on besides its own arguments (#220): the grid as it stands (it changes with every Structure, Gate and footprint unit that comes or goes), the blocking
+ * shapes of the Map (the projection reads them directly, and they are replaced when an obstacle becomes active) and the component `from` is on (the Map's main ground with no `from`).
+ * The same arguments with the same key give the same answer. Undefined when `from` is on no component: its answer then depends on where exactly it stands, so it is not remembered.
+ */
+export function groundQueryKey(from: Point | undefined, map: MapDefinition, structures: readonly Structure[], units: readonly Unit[]): string | undefined {
+  const grid = runtimeGrid(map, structures, units), blockers = mapBlockers(map);
+  let id = blockerIds.get(blockers);
+  if (id === undefined) blockerIds.set(blockers, id = nextBlockerId++);
+  const component = from ? componentAt(from, grid) : grid.mainComponent;
+  return component >= 0 ? `${grid.key}.${id}.${blockers.length}.${component}` : undefined;
+}
+export function projectionModeIsFast() { return projectionMode === 'fast'; }
 export function walkable(p: Point, map: MapDefinition, structures: readonly Structure[], units: readonly Unit[]) {
   return walkableOnGrid(p, map, runtimeGrid(map, structures, units));
 }
@@ -505,15 +864,18 @@ export function projectWalkable(p: Point, map: MapDefinition, structures: readon
 }
 
 function segmentWalkable(a: Point, b: Point, map: MapDefinition, grid: NavGrid) {
-  if (!walkableWithPlacements(a, map, grid.placements) || !walkableWithPlacements(b, map, grid.placements)) return false;
+  if (!walkableOnGrid(a, map, grid) || !walkableOnGrid(b, map, grid)) return false;
   const count = Math.max(1, Math.ceil(distance(a, b) / (CELL_SIZE / 2)));
+  const { columns, rows, min, walkable, geometryEdge } = grid;
   let previousX = -1, previousZ = -1;
   for (let i = 0; i <= count; i++) {
-    const t = i / count, point = { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t };
-    const cell = cellAt(grid, point), x = cell.index % grid.columns, z = Math.floor(cell.index / grid.columns);
-    if (!grid.walkable[cell.index]) return false;
+    const t = i / count, px = a.x + (b.x - a.x) * t, pz = a.z + (b.z - a.z) * t;
+    const x = clamp(Math.floor((px - min) / CELL_SIZE), 0, columns - 1), z = clamp(Math.floor((pz - min) / CELL_SIZE), 0, rows - 1), index = z * columns + x;
+    if (!walkable[index]) return false;
+    // A cell whose centre is open can still hold a sliver of Terrain (a narrow gap between a ford and a bridge): take the exact point test there.
+    if (geometryEdge[index] && !walkableGeometry({ x: px, z: pz }, map)) return false;
     if (previousX >= 0 && x !== previousX && z !== previousZ &&
-      (!grid.walkable[previousZ * grid.columns + x] || !grid.walkable[z * grid.columns + previousX])) return false;
+      (!walkable[previousZ * columns + x] || !walkable[z * columns + previousX])) return false;
     previousX = x; previousZ = z;
   }
   return true;
@@ -558,6 +920,7 @@ function laneIntervals(a: Point, b: Point, lane: MapDefinition['lanes'][number])
   return intervals;
 }
 function samePlayableRegionContainsSegment(a: Point, b: Point, map: MapDefinition) {
+  if (authoredMap(map)) return insideMapSquare(a, map) && insideMapSquare(b, map);
   const containsRect = (center: Point, half: number) => Math.abs(a.x - center.x) <= half && Math.abs(a.z - center.z) <= half && Math.abs(b.x - center.x) <= half && Math.abs(b.z - center.z) <= half;
   if (containsRect(map.arena, map.arena.half)) return true;
   for (const { base } of map.territories) if (containsRect(base, base.half)) return true;
@@ -568,6 +931,7 @@ function samePlayableRegionContainsSegment(a: Point, b: Point, map: MapDefinitio
   return false;
 }
 function lineCoveredByPlayableGeometry(a: Point, b: Point, map: MapDefinition) {
+  if (authoredMap(map)) return insideMapSquare(a, map) && insideMapSquare(b, map);
   if (samePlayableRegionContainsSegment(a, b, map)) return true;
   const intervals: ParameterInterval[] = [];
   const arena = map.arena;
@@ -595,6 +959,8 @@ function segmentsIntersect(a: Point, b: Point, c: Point, d: Point) {
   return (abC > 0) !== (abD > 0) && (cdA > 0) !== (cdB > 0);
 }
 function segmentHitsPolygon(a: Point, b: Point, polygon: readonly Point[]) {
+  const box = polygonBox(polygon);
+  if (Math.max(a.x, b.x) < box.left - 1e-9 || Math.min(a.x, b.x) > box.right + 1e-9 || Math.max(a.z, b.z) < box.top - 1e-9 || Math.min(a.z, b.z) > box.bottom + 1e-9) return false;
   for (let i = 0; i < polygon.length; i++) if (segmentsIntersect(a, b, polygon[i], polygon[(i + 1) % polygon.length])) return true;
   return false;
 }
@@ -604,9 +970,18 @@ function segmentHitsRectangle(a: Point, b: Point, left: number, right: number, t
 function geometrySegmentWalkable(a: Point, b: Point, map: MapDefinition, placements: readonly Placement[]) {
   if (!walkableWithPlacements(a, map, placements) || !walkableWithPlacements(b, map, placements)) return false;
   if (lineCoveredByPlayableGeometry(a, b, map)) {
-    for (const polygon of [...map.ravines, ...map.obstacles]) if (segmentHitsPolygon(a, b, polygon)) return false;
+    for (const polygon of map.ravines) if (segmentHitsPolygon(a, b, polygon)) return false;
+    if (someBlockerInBox(map, Math.min(a.x, b.x), Math.max(a.x, b.x), Math.min(a.z, b.z), Math.max(a.z, b.z), polygon => segmentHitsPolygon(a, b, polygon))) return false;
     for (const { x, z, halfWidth, halfDepth } of placements) {
       if (segmentHitsRectangle(a, b, x - halfWidth, x + halfWidth, z - halfDepth, z + halfDepth)) return false;
+    }
+    if (!map.terrain) return true;
+    // Terrain is rasterised, so it is sampled along the line (the playable geometry above is exact).
+    // Half a Terrain cell apart cannot step over a blocking cell; the clearance reach overlaps neighbours.
+    const samples = Math.max(1, Math.ceil(distance(a, b) / Math.max(CELL_SIZE / 2, map.terrain.cell / 2)));
+    for (let i = 0; i <= samples; i++) {
+      const t = i / samples;
+      if (terrainBlocksWithin(map, a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t, TERRAIN_CLEARANCE / 2)) return false;
     }
     return true;
   }
@@ -616,78 +991,95 @@ function geometrySegmentWalkable(a: Point, b: Point, map: MapDefinition, placeme
   for (let i = 0; i <= count; i++) {
     const t = i / count;
     const point = { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t };
-    if (!walkableGeometry(point, map) || occupies(point, relevant)) return false;
+    if (!walkableGeometry(point, map) || occupies(point, relevant) || map.terrain && !terrainClear(point, map, TERRAIN_CLEARANCE / 2)) return false;
   }
   return true;
 }
-function heuristic(a: number, b: number, grid: NavGrid) {
-  const dx = Math.abs(a % grid.columns - b % grid.columns), dz = Math.abs(Math.floor(a / grid.columns) - Math.floor(b / grid.columns));
-  const diagonal = Math.min(dx, dz);
-  return (Math.max(dx, dz) - diagonal + diagonal * DIAGONAL) * CELL_SIZE;
+// A search finishes before the next starts and every array is stamped with the search generation, so
+// grids with the same cell count (a Structure change rebuilds the grid) can share one set of arrays.
+const sharedScratch = new Map<number, SearchScratch>();
+function scratchFor(count: number): SearchScratch {
+  let scratch = sharedScratch.get(count);
+  if (!scratch) {
+    scratch = {
+      costs: new Float64Array(count), costStamp: new Uint32Array(count), previous: new Int32Array(count),
+      closedStamp: new Uint32Array(count), heuristicCosts: new Float64Array(count), priorities: new Float64Array(count), heapNodes: new Int32Array(count),
+      heapPositions: new Int32Array(count), heapStamp: new Uint32Array(count), heapSize: 0, searchGeneration: 0,
+    };
+    sharedScratch.set(count, scratch);
+  }
+  return scratch;
 }
-function nodeBefore(grid: NavGrid, scratch: SearchScratch, left: number, right: number) {
-  const leftH = scratch.heuristicCosts[left], rightH = scratch.heuristicCosts[right];
-  const leftF = scratch.costs[left] + leftH * HEURISTIC_WEIGHT, rightF = scratch.costs[right] + rightH * HEURISTIC_WEIGHT;
-  return leftF < rightF || leftF === rightF && (leftH < rightH || leftH === rightH && left < right);
-}
+const NEIGHBOR_DX = Int32Array.from(NEIGHBORS, neighbor => neighbor.dx), NEIGHBOR_DZ = Int32Array.from(NEIGHBORS, neighbor => neighbor.dz);
+const NEIGHBOR_COST = Float64Array.from(NEIGHBORS, neighbor => neighbor.cost * CELL_SIZE);
 function findCells(start: number, goal: number, grid: NavGrid) {
   const count = grid.walkable.length;
-  const scratch = grid.search ?? (grid.search = {
-    costs: new Float64Array(count), costStamp: new Uint32Array(count), previous: new Int32Array(count),
-    closedStamp: new Uint32Array(count), heuristicCosts: new Float64Array(count), heapNodes: new Int32Array(count),
-    heapPositions: new Int32Array(count), heapStamp: new Uint32Array(count), heapSize: 0, searchGeneration: 0,
-  });
+  const scratch = grid.search ?? (grid.search = scratchFor(count));
   let generation = (scratch.searchGeneration + 1) >>> 0;
   if (!generation) { scratch.costStamp.fill(0); scratch.closedStamp.fill(0); scratch.heapStamp.fill(0); generation = 1; }
   scratch.searchGeneration = generation;
-  scratch.heapSize = 0;
-  scratch.costs[start] = 0; scratch.costStamp[start] = generation;
-  scratch.heuristicCosts[start] = heuristic(start, goal, grid);
+  // Hot loop: everything is read through locals (the cell arrays are large and the search runs per route).
+  const { costs, costStamp, previous, closedStamp, heuristicCosts, priorities, heapNodes, heapPositions, heapStamp } = scratch;
+  const { walkable, component, columns, rows } = grid, startComponent = component[start];
+  const goalX = goal % columns, goalZ = Math.floor(goal / columns);
+  const heuristicTo = (cellX: number, cellZ: number) => {
+    const dx = Math.abs(cellX - goalX), dz = Math.abs(cellZ - goalZ), diagonal = Math.min(dx, dz);
+    return (Math.max(dx, dz) - diagonal + diagonal * DIAGONAL) * CELL_SIZE;
+  };
+  const before = (left: number, right: number) => {
+    const leftF = priorities[left], rightF = priorities[right];
+    if (leftF !== rightF) return leftF < rightF;
+    const leftH = heuristicCosts[left], rightH = heuristicCosts[right];
+    return leftH < rightH || leftH === rightH && left < right;
+  };
+  let heapSize = 0;
+  costs[start] = 0; costStamp[start] = generation;
+  heuristicCosts[start] = heuristicTo(start % columns, Math.floor(start / columns)); priorities[start] = heuristicCosts[start] * HEURISTIC_WEIGHT;
   const push = (node: number) => {
     let index: number;
-    if (scratch.heapStamp[node] !== generation) {
-      index = scratch.heapSize++; scratch.heapNodes[index] = node; scratch.heapStamp[node] = generation; scratch.heapPositions[node] = index;
-    } else index = scratch.heapPositions[node];
+    if (heapStamp[node] !== generation) {
+      index = heapSize++; heapNodes[index] = node; heapStamp[node] = generation; heapPositions[node] = index;
+    } else index = heapPositions[node];
     while (index > 0) {
-      const parent = (index - 1) >> 1, parentNode = scratch.heapNodes[parent];
-      if (nodeBefore(grid, scratch, parentNode, node)) break;
-      scratch.heapNodes[index] = parentNode; scratch.heapPositions[parentNode] = index; index = parent;
+      const parent = (index - 1) >> 1, parentNode = heapNodes[parent];
+      if (before(parentNode, node)) break;
+      heapNodes[index] = parentNode; heapPositions[parentNode] = index; index = parent;
     }
-    scratch.heapNodes[index] = node; scratch.heapPositions[node] = index;
+    heapNodes[index] = node; heapPositions[node] = index;
   };
   const pop = () => {
-    const first = scratch.heapNodes[0], last = scratch.heapNodes[--scratch.heapSize];
-    if (scratch.heapSize > 0) {
+    const first = heapNodes[0], last = heapNodes[--heapSize];
+    if (heapSize > 0) {
       let index = 0;
-      while (index * 2 + 1 < scratch.heapSize) {
+      while (index * 2 + 1 < heapSize) {
         let child = index * 2 + 1;
-        if (child + 1 < scratch.heapSize && nodeBefore(grid, scratch, scratch.heapNodes[child + 1], scratch.heapNodes[child])) child++;
-        if (nodeBefore(grid, scratch, last, scratch.heapNodes[child])) break;
-        const node = scratch.heapNodes[child]; scratch.heapNodes[index] = node; scratch.heapPositions[node] = index; index = child;
+        if (child + 1 < heapSize && before(heapNodes[child + 1], heapNodes[child])) child++;
+        if (before(last, heapNodes[child])) break;
+        const node = heapNodes[child]; heapNodes[index] = node; heapPositions[node] = index; index = child;
       }
-      scratch.heapNodes[index] = last; scratch.heapPositions[last] = index;
+      heapNodes[index] = last; heapPositions[last] = index;
     }
-    scratch.heapPositions[first] = -1;
+    heapPositions[first] = -1;
     return first;
   };
   push(start);
   let reached = false;
-  while (scratch.heapSize) {
+  while (heapSize) {
     const current = pop();
-    if (scratch.closedStamp[current] === generation) continue;
-    scratch.closedStamp[current] = generation;
+    if (closedStamp[current] === generation) continue;
+    closedStamp[current] = generation;
     if (current === goal) { reached = true; break; }
-    const currentCost = scratch.costs[current], x = current % grid.columns, z = Math.floor(current / grid.columns);
-    for (const neighbor of NEIGHBORS) {
-      const nx = x + neighbor.dx, nz = z + neighbor.dz;
-      if (nx < 0 || nx >= grid.columns || nz < 0 || nz >= grid.rows) continue;
-      const next = nz * grid.columns + nx;
-      if (!grid.walkable[next] || grid.component[next] !== grid.component[start] || scratch.closedStamp[next] === generation) continue;
-      if (neighbor.dx && neighbor.dz && (!grid.walkable[z * grid.columns + nx] || !grid.walkable[nz * grid.columns + x])) continue;
-      const cost = currentCost + neighbor.cost * CELL_SIZE;
-      if (scratch.costStamp[next] === generation && cost >= scratch.costs[next]) continue;
-      scratch.costs[next] = cost; scratch.costStamp[next] = generation; scratch.previous[next] = current;
-      scratch.heuristicCosts[next] = heuristic(next, goal, grid); push(next);
+    const currentCost = costs[current], x = current % columns, z = (current - x) / columns;
+    for (let n = 0; n < 8; n++) {
+      const dx = NEIGHBOR_DX[n], dz = NEIGHBOR_DZ[n], nx = x + dx, nz = z + dz;
+      if (nx < 0 || nx >= columns || nz < 0 || nz >= rows) continue;
+      const next = nz * columns + nx;
+      if (!walkable[next] || component[next] !== startComponent || closedStamp[next] === generation) continue;
+      if (dx && dz && (!walkable[z * columns + nx] || !walkable[nz * columns + x])) continue;
+      const cost = currentCost + NEIGHBOR_COST[n];
+      if (costStamp[next] === generation && cost >= costs[next]) continue;
+      costs[next] = cost; costStamp[next] = generation; previous[next] = current;
+      const h = heuristicTo(nx, nz); heuristicCosts[next] = h; priorities[next] = cost + h * HEURISTIC_WEIGHT; push(next);
     }
   }
   if (!reached) {
@@ -700,7 +1092,7 @@ function findCells(start: number, goal: number, grid: NavGrid) {
     goal = nearest;
   }
   const path: number[] = [];
-  for (let index = goal; index !== start && index >= 0; index = scratch.previous[index]) path.push(index);
+  for (let index = goal; index !== start && index >= 0; index = previous[index]) path.push(index);
   path.reverse();
   return path;
 }
@@ -749,17 +1141,25 @@ export function clearRoute(a: Point) {
   if (isUnitPoint(a)) a.navigationRoute = undefined;
   else transientRoutes.delete(a);
 }
-function moveOnGrid(a: Point, destination: Point, amount: number, map: MapDefinition, grid: NavGrid, steering: Point = { x: 0, z: 0 }, steeringGain = 0) {
+/**
+ * Where a body wider than the route's planning clearance aims for a turn of its route (#151 joined with #142): routes keep only
+ * PLAN_CLEARANCE from blocking shapes, so a turn can hug a corner closer than a siege engine's body may come, and the engine
+ * would press against the corner for good. The caller moves each turn to ground the whole body fits on.
+ */
+export type RouteTurnFit = (turn: Point) => Point;
+function moveOnGrid(a: Point, destination: Point, amount: number, map: MapDefinition, grid: NavGrid, steering: Point = { x: 0, z: 0 }, steeringGain = 0, fit?: RouteTurnFit) {
   if (!walkableOnGrid(a, map, grid)) Object.assign(a, projectStartingPoint(a, map, grid));
   if (distance(a, destination) < 0.05) return;
   let cached = isUnitPoint(a) ? a.navigationRoute : transientRoutes.get(a);
   if (!cached || cached.signature !== grid.signature || distance(cached.target, destination) > 1.5) {
-    cached = { target: copyPoint(destination), points: routeOnGrid(a, destination, map, grid).map(copyPoint), signature: grid.signature };
+    const points = routeOnGrid(a, destination, map, grid);
+    cached = { target: copyPoint(destination), points: points.map((p, index) => fit && index < points.length - 1 ? copyPoint(fit(p)) : copyPoint(p)), signature: grid.signature };
     if (isUnitPoint(a)) a.navigationRoute = cached;
     else transientRoutes.set(a, cached);
   }
   while (cached.points.length > 1 && distance(a, cached.points[0]) < 1) cached.points.shift();
   const target = cached.points[0] ?? projectStartingPoint(destination, map, grid);
+  const origin = { x: a.x, z: a.z };
   const dx = target.x - a.x, dz = target.z - a.z, length = Math.hypot(dx, dz);
   if (steeringGain > 0 && length > 1e-6 && amount > 0) {
     const fx = dx / length, fz = dz / length, along = steering.x * fx + steering.z * fz;
@@ -773,14 +1173,51 @@ function moveOnGrid(a: Point, destination: Point, amount: number, map: MapDefini
     if (segmentWalkable(a, candidate, map, grid)) { a.x = candidate.x; a.z = candidate.z; }
     else moveToward(a, target, amount);
   } else moveToward(a, target, amount);
-  if (!walkableOnGrid(a, map, grid)) Object.assign(a, projectStartingPoint(a, map, grid));
+  if (!walkableOnGrid(a, map, grid)) {
+    // The step ended on blocked ground (a rock corner, a cliff edge, a Structure corner). Do not snap to the nearest open
+    // cell, which can be a cell or two away: take the longest part of the step that is open, or slide along one axis,
+    // or stay where the unit was (#118: no jump larger than a unit can walk in a tick).
+    const end = { x: a.x, z: a.z };
+    let placed = false;
+    for (const fraction of [0.75, 0.5, 0.25]) {
+      const candidate = { x: origin.x + (end.x - origin.x) * fraction, z: origin.z + (end.z - origin.z) * fraction };
+      if (Math.hypot(candidate.x - origin.x, candidate.z - origin.z) > amount * 0.1 && walkableOnGrid(candidate, map, grid)) { a.x = candidate.x; a.z = candidate.z; placed = true; break; }
+    }
+    if (!placed) for (const candidate of [{ x: end.x, z: origin.z }, { x: origin.x, z: end.z }]) {
+      if (Math.hypot(candidate.x - origin.x, candidate.z - origin.z) > amount * 0.1 && walkableOnGrid(candidate, map, grid)) { a.x = candidate.x; a.z = candidate.z; placed = true; break; }
+    }
+    if (!placed && length > 1e-6) {
+      // The way straight ahead is shut (a unit pressed against a corner): slide along the obstacle, taking the open turn of the step that ends nearest the target.
+      const heading = Math.atan2(dx, dz), reach = Math.min(amount, 1.5);
+      let best: Point | undefined, bestGap = Infinity;
+      for (const turn of [0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.4, -1.4]) for (const scale of [1, 0.5]) {
+        const candidate = { x: origin.x + Math.sin(heading + turn) * reach * scale, z: origin.z + Math.cos(heading + turn) * reach * scale };
+        if (!walkableOnGrid(candidate, map, grid) || !segmentWalkable(origin, candidate, map, grid)) continue;
+        const gap = Math.hypot(candidate.x - target.x, candidate.z - target.z);
+        if (gap < bestGap) { best = candidate; bestGap = gap; }
+      }
+      if (best) { a.x = best.x; a.z = best.z; placed = true; }
+    }
+    if (!placed) {
+      // Nothing of the step is open (a unit pressed against a corner): glide towards the open cell nearest where the step ended, by at most one step, so it works free without a jump.
+      a.x = origin.x; a.z = origin.z;
+      const open = projectStartingPoint(end, map, grid), gap = Math.hypot(open.x - origin.x, open.z - origin.z);
+      if (gap > 1e-6) {
+        const glide = { x: origin.x + (open.x - origin.x) * Math.min(1, amount / gap), z: origin.z + (open.z - origin.z) * Math.min(1, amount / gap) };
+        if (walkableOnGrid(glide, map, grid)) { a.x = glide.x; a.z = glide.z; }
+      }
+    }
+    if (!walkableOnGrid(a, map, grid)) Object.assign(a, projectStartingPoint(a, map, grid));
+  }
 }
-export function moveOnMap(a: Point, destination: Point, amount: number, map: MapDefinition, structures: readonly Structure[], units: readonly Unit[]) {
-  moveOnGrid(a, destination, amount, map, runtimeGrid(map, structures, units));
+export function moveOnMap(a: Point, destination: Point, amount: number, map: MapDefinition, structures: readonly Structure[], units: readonly Unit[], fit?: RouteTurnFit) {
+  moveOnGrid(a, destination, amount, map, runtimeGrid(map, structures, units), undefined, 0, fit);
 }
-export function moveOnMapSteered(a: Point, destination: Point, amount: number, map: MapDefinition, structures: readonly Structure[], units: readonly Unit[], steering: Point, steeringGain: number) {
-  moveOnGrid(a, destination, amount, map, runtimeGrid(map, structures, units), steering, steeringGain);
+export function moveOnMapSteered(a: Point, destination: Point, amount: number, map: MapDefinition, structures: readonly Structure[], units: readonly Unit[], steering: Point, steeringGain: number, fit?: RouteTurnFit) {
+  moveOnGrid(a, destination, amount, map, runtimeGrid(map, structures, units), steering, steeringGain, fit);
 }
 export function moveOnMapStatic(a: Point, destination: Point, amount: number, map: MapDefinition) {
   moveOnGrid(a, destination, amount, map, staticGrid(map));
 }
+/** Ground only, no Structures or units: true when p is on the Map's walkable ground (the query the export's `walkableGround` answers). Needs no grid, so it is cheap to call from a soak. */
+export function walkableGround(p: Point, map: MapDefinition) { return walkableGeometry(p, map); }

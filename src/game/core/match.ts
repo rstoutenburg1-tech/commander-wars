@@ -18,7 +18,7 @@ export function validateSettings(value: unknown): MatchSettings {
   const balance = (value as { balance?: unknown }).balance ?? 'default';
   if (typeof balance !== 'string' || !Object.hasOwn(BALANCES, balance)) throw new Error('Unknown match Balance');
   const map = (value as { map?: unknown }).map ?? 'default';
-  if (typeof map !== 'string' || !Object.hasOwn(MAPS, map)) throw new Error('Unknown match Map');
+  if (typeof map !== 'string' || !Object.hasOwn(MAPS, map)) throw new Error(typeof map === 'string' ? `Unknown match Map '${map.slice(0, 60)}': this server does not have it` : 'Unknown match Map');
   const slots = (value as { slots?: unknown }).slots;
   if (!Array.isArray(slots) || slots.length !== 4) throw new Error('A match requires exactly four slots');
   return { balance, map, slots: slots.map((value, index) => {

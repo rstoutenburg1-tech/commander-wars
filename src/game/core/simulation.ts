@@ -5,25 +5,34 @@ import { stepAI } from '../ai';
 import { progressHero } from '../units';
 import { stepObjectives } from './objectives';
 import { stepGates } from '../structures';
-import { beginNavigationTick, endNavigationTick } from './navigation';
+import { syncObstacles } from './world';
+import { beginNavigationTick, endNavigationTick, refreshNavigationTick } from './navigation';
 export function step(w: World, dt: number) {
   if (w.paused || w.winner !== null) return;
   const effectsAtStart = new Set(w.effects);
   w.time += dt;
+  w.step = (w.step ?? 0) + 1;
   stepEconomy(w, dt);
   stepGates(w, dt);
-  stepAI(w, dt);
+  syncObstacles(w);
+  // The AI's orders place every soldier on ground its body fits on (slotGround, #142): hundreds of ground queries a tick, so they
+  // share one navigation grid with combat. The Map's ground does not change after syncObstacles; the footprints are checked again
+  // before anyone moves, in case the AI built something.
+  const structuresAtStart = w.structures;
   beginNavigationTick(w.map, w.structures, w.units);
   try {
+    stepAI(w, dt);
+    refreshNavigationTick(w.map, w.structures, w.units);
     stepRegiments(w, dt);
     stepCombat(w, dt);
   } finally {
+    endNavigationTick(structuresAtStart);
     endNavigationTick(w.structures);
   }
   progressHero(w, dt);
   stepObjectives(w, dt);
   w.effects = w.effects.filter(e => {
-    const projectileVisual = e.kind === 'arrow' || e.kind === 'shot' || e.kind === 'impact';
+    const projectileVisual = e.kind === 'arrow' || e.kind === 'shot' || e.kind === 'stone' || e.kind === 'impact';
     return projectileVisual && !effectsAtStart.has(e) || (e.life -= dt) > 0;
   });
 }

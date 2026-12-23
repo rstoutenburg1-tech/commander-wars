@@ -39,19 +39,19 @@ test('ranged siege penalties and paid ammunition change actual keep and gate dam
   }
 });
 
-test('siege ammunition does not improve a ranged hero attack against a gate', () => {
-  const w = createWorld(), hero = spawn(w, 0, 'hero', { x: 40, z: 0 }), gate = spawn(w, 1, 'gate', { x: 45, z: 0 });
+test('siege ammunition does not improve the melee hero attack against a gate', () => {
+  const w = createWorld(), hero = spawn(w, 0, 'hero', { x: 43.5, z: 0 }), gate = spawn(w, 1, 'gate', { x: 45, z: 0 });
   w.units = [hero, gate]; w.gates = [];
   w.balance.stats.gate.radius = 0;
-  w.players[0].combatStyle = 'ranged'; w.players[0].autoTracking = false;
+  w.players[0].autoTracking = false;
   w.players[0].siegeUntil = 35;
   hero.target = gate.id; hero.order = 'attack'; gate.attackTimer = 100;
   const before = gate.hp;
   stepCombat(w, .05);
-  stepCombat(w, w.projectileHits.find(hit => hit.target === gate.id)!.remaining);
-  assert.equal(before - gate.hp, hero.damage * w.balance.attackModifiers.normal.hero.gate);
-  assert.notEqual(before - gate.hp, hero.damage * w.balance.attackModifiers.siege);
-  assert.equal(ordinaryAttackModifier(w, hero, gate, false), w.balance.attackModifiers.normal.hero.gate);
+  stepCombat(w, meleeHitDelay('hero'));
+  assert.equal(before - gate.hp, hero.meleeDamage * w.balance.attackModifiers.melee.hero.gate);
+  assert.notEqual(before - gate.hp, hero.meleeDamage * w.balance.attackModifiers.siege);
+  assert.equal(ordinaryAttackModifier(w, hero, gate, true), w.balance.attackModifiers.melee.hero.gate);
 });
 
 test('the boss can target a garrisoned archer because its attack range exceeds melee reach', () => {
@@ -91,7 +91,8 @@ test('cohesive frontal shield walls stop charge bonuses and charge cohesion loss
 });
 
 test('flanking, broken walls and ordinary lines remain vulnerable to cavalry charges', () => {
-  const flank = charge(-1, 100); assert.ok(Math.abs(flank.damage - BALANCES.default.stats.knight.damage * 2.4) < .001); assert.equal(flank.cohesion, 78); assert.ok(flank.effects.includes('charge'));
+  // From behind: the charge's 22 and, since #150, the rear blow's own 1.5.
+  const flank = charge(-1, 100); assert.ok(Math.abs(flank.damage - BALANCES.default.stats.knight.damage * 2.4) < .001); assert.equal(flank.cohesion, 100 - 22 - 1.5); assert.ok(flank.effects.includes('charge'));
   const broken = charge(1, 49); assert.ok(Math.abs(broken.damage - BALANCES.default.stats.knight.damage * 2.4 * (1 - .48 * .49)) < .001, `expected broken-wall charge damage, got ${broken.damage}`); assert.equal(broken.cohesion, 27);
   const line = charge(1, 100, 'line'); assert.ok(Math.abs(line.damage - BALANCES.default.stats.knight.damage * 2.4 * .9) < .001);
 });

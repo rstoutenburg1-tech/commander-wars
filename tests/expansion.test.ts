@@ -40,7 +40,7 @@ test('tome abilities can be improved without consuming a normal slot or paying f
   const points = skillPoints(p); assert.equal(trainSkill(w, 0, 'warcry'), true); assert.equal(abilityRank(p, 'warcry'), 2); assert.equal(skillPoints(p), points - 1); assert.equal(p.abilityOrder.length, 3);
   assert.equal(trainSkill(w, 0, 'warcry'), true); assert.equal(abilityRank(p, 'warcry'), 3); assert.equal(trainSkill(w, 0, 'warcry'), false);
 });
-test('hero close attacks deal three times basic ranged damage', () => {
+test('the hero is melee-only: close attacks deal three times basic damage and no projectile is ever queued', () => {
   const dealt = (x: number, style: 'melee' | 'ranged') => {
     const w = createWorld(), h = w.units.find(u => u.team === 0 && u.kind === 'hero')!, enemy = w.units.find(u => u.team === 1 && u.kind === 'footman')!;
     w.units = [h, enemy]; h.x = 0; h.z = 0; enemy.x = x; enemy.z = 0; h.target = enemy.id; h.order = 'attack'; w.players[0].combatStyle = style;
@@ -50,7 +50,7 @@ test('hero close attacks deal three times basic ranged damage', () => {
     if (w.meleeHits.some(pending => pending.target === enemy.id)) stepCombat(w, meleeHitDelay(h.kind));
     return hp - enemy.hp;
   };
-  assert.equal(dealt(1.8, 'melee'), 135); assert.equal(dealt(5, 'ranged'), 45);
+  assert.equal(dealt(1.8, 'melee'), 135); assert.equal(dealt(1.8, 'ranged'), 135, 'the old ranged setting changes nothing'); assert.equal(dealt(5, 'melee'), 0, 'out of melee reach it closes in instead of shooting');
 });
 test('tracking retains moving targets, obeys type priorities and explicit orders, and reacquires after death', () => {
   const w = createWorld(), h = w.units.find(u => u.team === 0 && u.kind === 'hero')!;
@@ -79,7 +79,8 @@ test('paid command training buffs nearby troops and the hero march toggle contro
 });
 test('army escorts occupy distinct positions and an independent regiment detaches', () => {
   const w = createWorld(), h = w.units.find(u => u.team === 0 && u.kind === 'hero')!;
-  Object.assign(h, { x: 0, z: 0, facing: 0, goal: { x: 0, z: 0 }, order: 'hold' });
+  // Beside the starting army: troops walk at 2.4 m/s and bases are 280 m from the centre.
+  Object.assign(h, { x: -190, z: 190, facing: 0, goal: { x: -190, z: 190 }, order: 'hold' });
   w.units = w.units.filter(u => u.team === 0);
   const troops = w.units.filter(u => u.team === 0 && u.kind === 'footman'); troops.slice(2).forEach(u => u.regiment = 1);
   gatherArmy(w);
@@ -91,7 +92,7 @@ test('army escorts occupy distinct positions and an independent regiment detache
 });
 test('boss is contained even after separation, rejects outside targets and returns home', () => {
   const w = createWorld(), boss = w.units.find(u => u.kind === 'boss')!, h = w.units.find(u => u.team === 0 && u.kind === 'hero')!;
-  w.units = [boss, h]; boss.x = MAP.boss.x + 19; h.x = MAP.boss.x + 22; h.z = MAP.boss.z; h.order = 'hold'; boss.target = h.id;
+  w.units = [boss, h]; boss.x = MAP.boss.x + 49; h.x = MAP.boss.x + 55; h.z = MAP.boss.z; h.order = 'hold'; boss.target = h.id;
   const before = h.hp; stepObjectives(w, 20); assert.equal(h.hp, before);
   stepCombat(w, 0.05); assert.equal(boss.target, undefined);
   assert.ok(Math.hypot(boss.x - MAP.boss.x, boss.z - MAP.boss.z) <= MAP.boss.radius - w.balance.stats.boss.radius + 0.0001);

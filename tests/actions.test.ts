@@ -70,15 +70,16 @@ test('production, hero settings and formations use the connection seat', () => {
 
 test('gate and captured-base actions cannot spend money on a teammate territory', () => {
   const w = match(), before = w.players[1].gold;
-  assert.equal(applyAction(w, 1, { type: 'gate', site: 0, action: 'toggle' }), false);
+  assert.equal(applyAction(w, 1, { type: 'gate', site: 0, action: 'lock' }), false);
   assert.equal(applyAction(w, 1, { type: 'territoryRegiment', site: 0, index: 1 }), false);
   const teammateSite = w.structures.find(site => site.site === 0 && site.structure === 'goldmine')!;
   assert.equal(applyAction(w, 1, { type: 'upgradeStructure', id: teammateSite.id }), false);
   assert.equal(w.players[1].gold, before);
-  const wasOpen = w.gates.find(g => g.site === 1)!.open;
-  assert.equal(applyAction(w, 1, { type: 'gate', site: 1, action: 'toggle' }), true);
-  assert.equal(w.gates.find(g => g.site === 1)!.open, !wasOpen);
-  assert.equal(w.players[1].gold, before - 20);
+  assert.equal(applyAction(w, 1, { type: 'gate', site: 1, action: 'holdOpen' }), true);
+  assert.equal(w.gates.find(g => g.site === 1)!.open, true); assert.equal(w.gates.find(g => g.site === 1)!.mode, 'heldOpen');
+  assert.equal(applyAction(w, 1, { type: 'gate', site: 1, action: 'lock' }), true);
+  assert.equal(w.gates.find(g => g.site === 1)!.open, false); assert.equal(w.gates.find(g => g.site === 1)!.mode, 'locked');
+  assert.equal(w.players[1].gold, before, 'gate modes are free');
 });
 
 test('upgradeStructure rejects unknown and foreign home Structure IDs without notifications', () => {

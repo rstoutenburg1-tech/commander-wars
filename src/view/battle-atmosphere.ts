@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { walkableOnMap, type Point, type World } from '../game/core';
+import { surfaceHeight } from './terrain-relief';
 import type { MapDefinition } from '../game/maps';
 import { hasUnitFlag, isArmyUnit, isBossKind } from '../game/units';
 import { cameraPointInFrustum, landSmokePositions, matchStartHazeOpacity, QUALITY, type Quality } from './graphics';
@@ -57,7 +58,7 @@ function fightingAnchors(world: World, map: MapDefinition, camera: THREE.Camera,
     .sort((a, b) => b.count - a.count);
   return candidates.filter(anchor => {
     if (!landSmokePositions([anchor], point => walkableOnMap(point, map), 1, 5).length) return false;
-    projected.set(anchor.x, 2, anchor.z).project(camera);
+    projected.set(anchor.x, surfaceHeight(map, anchor.x, anchor.z) + 2, anchor.z).project(camera);
     return cameraPointInFrustum(projected.x, projected.y, projected.z);
   });
 }
@@ -154,7 +155,7 @@ export class BattleAtmosphere {
       const height = 5.5 + largeBattleMix * 2.5;
       const alpha = (0.12 + largeBattleMix * 0.055) * Math.max(0.35, battleStrength);
       for (let segment = 0; segment < 2; segment++) {
-        const y = 2.8 + segment * 2.1 + (phase % 1) * 1.2;
+        const y = surfaceHeight(this.map, anchor.x, anchor.z) + 2.8 + segment * 2.1 + (phase % 1) * 1.2;
         const offset = segment * 0.42;
         this.setCard(cardIndex++, camera, anchor.x + Math.sin(phase + offset) * lean * (segment + 1), y,
           anchor.z + Math.cos(phase + offset) * lean * (segment + 1), 1.35 + segment * 0.55,
@@ -166,16 +167,18 @@ export class BattleAtmosphere {
     const chimneys: SmokeSource[] = [];
     for (const structure of world.structures) {
       if (world.players[structure.team]?.eliminated || !walkableOnMap(structure, this.map)) continue;
-      this.projected.set(structure.x, 5.4, structure.z).project(camera);
+      const base = surfaceHeight(this.map, structure.x, structure.z);
+      this.projected.set(structure.x, base + 5.4, structure.z).project(camera);
       if (!cameraPointInFrustum(this.projected.x, this.projected.y, this.projected.z)) continue;
-      chimneys.push({ x: structure.x, z: structure.z, y: 4.7 });
+      chimneys.push({ x: structure.x, z: structure.z, y: base + 4.7 });
     }
     for (const unit of world.units) {
       if (unit.hp <= 0 || !hasUnitFlag(unit.kind, 'keep') || world.players[unit.team]?.eliminated) continue;
       if (!walkableOnMap(unit, this.map)) continue;
-      this.projected.set(unit.x, 7.4, unit.z).project(camera);
+      const base = surfaceHeight(this.map, unit.x, unit.z);
+      this.projected.set(unit.x, base + 7.4, unit.z).project(camera);
       if (!cameraPointInFrustum(this.projected.x, this.projected.y, this.projected.z)) continue;
-      chimneys.push({ x: unit.x, z: unit.z, y: 6.6 });
+      chimneys.push({ x: unit.x, z: unit.z, y: base + 6.6 });
     }
     chimneys.sort((a, b) => this.cameraDistance(a, camera) - this.cameraDistance(b, camera));
     for (const source of chimneys) {
@@ -188,14 +191,15 @@ export class BattleAtmosphere {
     // Low haze follows land-based fights, then settles at land hollows along base approaches.
     for (const anchor of battleAnchors.slice(0, Math.min(4, max - cardIndex))) {
       if (cardIndex >= max) break;
-      this.setCard(cardIndex++, camera, anchor.x, 0.34, anchor.z, 8.5, 4.8, this.fogQuaternion,
+      this.setCard(cardIndex++, camera, anchor.x, surfaceHeight(this.map, anchor.x, anchor.z) + 0.34, anchor.z, 8.5, 4.8, this.fogQuaternion,
         this.floorSmoke, hazeOpacity * (0.18 + battleStrength * 0.08));
     }
     for (const hollow of this.hollows) {
       if (cardIndex >= max) break;
-      this.projected.set(hollow.x, 0.5, hollow.z).project(camera);
+      const base = surfaceHeight(this.map, hollow.x, hollow.z);
+      this.projected.set(hollow.x, base + 0.5, hollow.z).project(camera);
       if (!cameraPointInFrustum(this.projected.x, this.projected.y, this.projected.z)) continue;
-      this.setCard(cardIndex++, camera, hollow.x, 0.31, hollow.z, 9.5, 4.2, this.fogQuaternion,
+      this.setCard(cardIndex++, camera, hollow.x, base + 0.31, hollow.z, 9.5, 4.2, this.fogQuaternion,
         this.floorSmoke, hazeOpacity * 0.16);
     }
 

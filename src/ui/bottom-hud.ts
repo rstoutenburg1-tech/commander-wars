@@ -3,7 +3,7 @@ import { PLAYER_TIER_TITLES, TEAMS, spawn, localPlayer, allied, type PanelId, ty
 import { abilityRank, isShopTomeId, shopTomeDefinition, skillDefinition, skillDefinitions, skillPoints, skillReason, activeSlots, type SkillId } from '../game/abilities';
 import { targetPriorities, type Priority } from '../game/combat';
 import { isTroopDefinition, trainableTroopKinds, maxMana, refreshStats, xpRequired, hasUnitFlag, isArmyUnit, unitDefinition, unitDefinitionWithFlag, unitHudInfo, type TroopKind } from '../game/units';
-import { cycleCost, costText, productionBurn, resourceIncome, unlocked, supportReason, type Support } from '../game/economy';
+import { cycleCost, costText, productionBurn, resourceIncome, unlocked, unlockRequirement, supportReason, type Support } from '../game/economy';
 import { troopRoleDescription, type Balance } from '../game/balance';
 import { hasTerritoryPanel, playerStructureRoleLevel, selectedStructure, gatePosition, STRUCTURES, type StructureId } from '../game/structures';
 import type { Input } from '../view/input';
@@ -145,7 +145,7 @@ export class HUD {
     if (b.hasAttribute('data-select-keep')) input.selectKeep();
     if (b.dataset.select) input.selectStructure(b.dataset.select as StructureId);
     if (b.dataset.gateSite !== undefined) { input.selectGate(Number(b.dataset.gateSite)); this.openPanel('gate'); }
-    if (b.dataset.gateToggle !== undefined) input.dispatch({ type: 'gate', action: 'toggle', site: Number(b.dataset.gateToggle) });
+    if (b.dataset.gateMode !== undefined) input.dispatch({ type: 'gate', action: b.dataset.gateMode as 'lock' | 'holdOpen' | 'auto', site: Number(b.dataset.gateSiteMode) });
     if (b.dataset.gateRepair !== undefined) { input.dispatch({ type: 'gate', action: 'repair', site: Number(b.dataset.gateRepair) }); input.selectGate(Number(b.dataset.gateRepair)); }
     if (b.dataset.gateTower !== undefined) input.dispatch({ type: 'gate', action: 'tower', site: Number(b.dataset.gateTower) });
     if (b.dataset.mount) input.dispatch({ type: 'garrison', site: input.activeGateSite, unit: Number(b.dataset.mount) });
@@ -155,7 +155,6 @@ export class HUD {
     if (b.dataset.panel) { const panel = b.dataset.panel as PanelId; this.openPanel(input.panel === panel && b.closest('#base-buttons, #info-panel') ? null : panel); }
     if (b.dataset.skill) input.dispatch({ type: 'skill', skill: b.dataset.skill as SkillId });
     if (b.dataset.training) input.dispatch({ type: 'training', training: b.dataset.training as Training });
-    if (b.dataset.style) input.dispatch({ type: 'heroSetting', field: 'combatStyle', value: b.dataset.style });
     if (b.dataset.escortLayout) input.dispatch({ type: 'heroSetting', field: 'escortLayout', value: b.dataset.escortLayout });
     if (b.dataset.equip) input.dispatch({ type: 'equip', item: b.dataset.equip as ItemId });
     if (b.dataset.unequip) input.dispatch({ type: 'unequip', slot: b.dataset.unequip as ItemSlot });
@@ -282,7 +281,7 @@ export class HUD {
         setText('info-name', `${p.name} · ${PLAYER_TIER_TITLES[p.tier - 1]} · Level ${p.level}`);
         setBar('info-mana-fill', p.mana, maxMana(p, w.balance)); setText('info-mana', `${Math.floor(p.mana)} / ${maxMana(p, w.balance)} mana`);
         const capped = p.level === p.tier * w.balance.tuning.hero.levelsPerTier; setBar('info-xp-fill', capped ? 1 : p.xp, capped ? 1 : xpRequired(p.level, w.balance)); setText('info-xp', capped ? `Level cap · upgrade the keep${p.bankedXP ? ` · ${Math.floor(p.bankedXP)} XP banked` : ''}` : `${Math.floor(p.xp)} / ${xpRequired(p.level, w.balance)} XP`);
-        setText('info-stats', `Melee ${Math.round(u.meleeDamage)} · Ranged ${Math.round(u.damage)} · Range ${u.range} · Speed ${u.speed.toFixed(1)} · ${p.combatStyle === 'ranged' ? 'Bow' : 'Close combat'}`);
+        setText('info-stats', `Melee ${Math.round(u.meleeDamage)} · Speed ${u.speed.toFixed(1)} · Close combat`);
         const points = skillPoints(p); setText('info-extra', points ? `${points} unspent skill point${points === 1 ? '' : 's'} · open Skills & training` : 'Abilities are on the command card.');
       } else {
         hpBar(u);
@@ -360,12 +359,11 @@ export class HUD {
     if (panel === 'hero' || panel === 'items') {
       setText('hero-progress', `${PLAYER_TIER_TITLES[p.tier - 1]} · Level ${p.level} / ${p.tier * w.balance.tuning.hero.levelsPerTier} · ${Math.floor(p.xp)} / ${xpRequired(p.level, w.balance)} XP${p.bankedXP ? ` · ${Math.floor(p.bankedXP)} banked` : ''}`);
       const bar = document.querySelector<HTMLProgressElement>('#xp-bar'); if (bar) { bar.max = xpRequired(p.level, w.balance); bar.value = p.level === p.tier * w.balance.tuning.hero.levelsPerTier ? bar.max : p.xp; }
-      setText('hero-details', hero ? `HP ${Math.ceil(hero.hp)} / ${Math.ceil(hero.maxHp)} · Melee ${Math.round(hero.meleeDamage)} / Ranged ${Math.round(hero.damage)} · Range ${hero.range} · Speed ${hero.speed.toFixed(1)} · Mana ${Math.floor(p.mana)} / ${maxMana(p, w.balance)}` : `Respawn in ${Math.ceil(p.respawn)}s`);
+      setText('hero-details', hero ? `HP ${Math.ceil(hero.hp)} / ${Math.ceil(hero.maxHp)} · Melee ${Math.round(hero.meleeDamage)} · Speed ${hero.speed.toFixed(1)} · Mana ${Math.floor(p.mana)} / ${maxMana(p, w.balance)}` : `Respawn in ${Math.ceil(p.respawn)}s`);
       const ultimate = skillDefinitions().find(definition => definition.hotkey?.slot === 'ultimate');
       setText('skill-points', `${skillPoints(p)} unspent skill points · ${p.abilityOrder.length} / ${activeSlots(p.level, w.balance)} normal ability slots · ultimate at level ${ultimate ? w.balance.skills[ultimate.id].level : ''}`);
       document.querySelectorAll<HTMLButtonElement>('[data-skill]').forEach(b => { const id = b.dataset.skill as SkillId, reason = skillReason(p, id, w.balance), definition = skillDefinition(id); b.textContent = `${definition.name} ${definition.active ? abilityRank(p, id) : p.skills[id]} / ${w.balance.skills[id].max} · + rank`; b.disabled = !!reason; setText(`skill-reason-${id}`, reason ?? 'Spend 1 skill point'); });
       document.querySelectorAll<HTMLButtonElement>('[data-training]').forEach(b => { const kind = b.dataset.training as Training, next = p.training[kind] + 1; b.textContent = `${kind} ${p.training[kind]} / ${w.balance.tuning.items.maxTrainingRank} · ${w.balance.tuning.items.trainingGoldPerRank * next}g / ${w.balance.tuning.items.trainingOrePerRank * next}o`; b.disabled = !!trainingReason(p, kind, w.balance); setText(`training-${kind}`, trainingReason(p, kind, w.balance) ?? 'Train now'); });
-      document.querySelectorAll<HTMLButtonElement>('[data-style]').forEach(b => b.classList.toggle('active', b.dataset.style === p.combatStyle));
       document.querySelectorAll<HTMLButtonElement>('[data-escort-layout]').forEach(b => b.classList.toggle('active', b.dataset.escortLayout === p.escortLayout));
       const escorts = w.regiments.filter(r => r.team === this.team && r.movement === 'follow' && w.units.some(u => u.hp > 0 && u.team === this.team && u.regiment === r.index && isTroopDefinition(u.kind) && u.garrison === undefined && !u.tactical));
       setText('escort-status', `${escorts.length} regiment${escorts.length === 1 ? '' : 's'} following · Hold (E) on the hero also stops escorts`);
@@ -378,8 +376,7 @@ export class HUD {
         const plus = document.querySelector<HTMLButtonElement>(`[data-troop="${kind}"]`); if (plus) plus.disabled = locked || full;
         const minus = document.querySelector<HTMLButtonElement>(`[data-minus="${kind}"]`); if (minus) minus.disabled = !p.production.counts[kind];
         setText(`count-${kind}`, `${p.production.counts[kind]} per wave`);
-        const unlock = unitDefinition(kind).unlock, required = unlock ? w.balance.tuning.economy[unlock] : undefined;
-        setText(`unlock-${kind}`, locked ? `Requires Barracks ${required}` : `${costText(w.balance.troopCosts[kind], true)} each`);
+        setText(`unlock-${kind}`, locked ? unlockRequirement(w, kind) : `${costText(w.balance.troopCosts[kind], true)} each`);
       }
       const burn = productionBurn(w, p), income = resourceIncome(w, p), perMinute = { gold: income.gold * 60, wood: income.wood * 60, ore: income.ore * 60 };
       setText('production-cost', `Wave: ${costText(cycleCost(w, p))} · Planned burn: ${costText(burn)}/min · Income: ${costText(perMinute)}/min (all bases)`);

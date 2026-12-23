@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import type { MapDefinition } from '../game/maps';
+import { surfaceHeight } from './terrain-relief';
 import { cameraPointInFrustum, combatVfxCaps, type GraphicsQuality } from './graphics';
 import {
   collapseDustFadeDuration,
@@ -292,7 +294,7 @@ export class StructureEffects {
   private quality: GraphicsQuality = 'medium';
   private currentCamera?: THREE.Camera;
 
-  constructor(scene: THREE.Scene) {
+  constructor(scene: THREE.Scene, private readonly map?: MapDefinition) {
     this.smokeTexture = createSmokeCardTexture();
     this.thickSmokeTexture = createDenseSmokeCardTexture();
     this.flameTexture = createFlameCardTexture();
@@ -609,7 +611,8 @@ export class StructureEffects {
         const piece = site.pieces[index];
         const worldX = site.x + piece.x * axisX - piece.z * axisZ;
         const worldZ = site.z + piece.x * axisZ + piece.z * axisX;
-        this.solidDummy.position.set(worldX, site.baseY + piece.y, worldZ);
+        const base = this.map?.terrain ? surfaceHeight(this.map, worldX, worldZ) : site.baseY;
+        this.solidDummy.position.set(worldX, base + piece.y, worldZ);
         this.solidDummy.rotation.set(piece.tiltX, piece.rotation + yawOffset, piece.tiltZ);
         this.solidDummy.scale.set(piece.scaleX, piece.scaleY, piece.scaleZ);
         this.solidDummy.updateMatrix();

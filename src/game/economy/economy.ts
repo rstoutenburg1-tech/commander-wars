@@ -1,7 +1,8 @@
 import type { Balance, Cost, TerritoryRuleProfile } from '../balance';
 import { trainableTroopKinds, isTroopDefinition, refreshStats, unitDefinition, type TroopKind } from '../units';
-import { notify, spawn, type Player, type Structure, type Territory, type World } from '../core';
+import { command, notify, rallyPointFor, spawn, type Player, type Point, type Structure, type Territory, type World } from '../core';
 import { playerStructureRoleLevel, structureName, STRUCTURES, type StructureId } from '../structures';
+import { isRouting, markRecruits } from '../combat';
 
 export const afford = (p: Player, c: Cost) => p.gold >= c.gold && p.wood >= c.wood && p.ore >= c.ore;
 export function pay(p: Player, c: Cost) { p.gold -= c.gold; p.wood -= c.wood; p.ore -= c.ore; }
@@ -72,9 +73,16 @@ export function startKeepUpgrade(w: World, team: number) {
 export const unlocked = (w: World, team: number, kind: string) => {
   const definition = unitDefinition(kind);
   if (definition.category !== 'troop' || !definition.trainable) return false;
-  const requiredBarracks = definition.unlock ? w.balance.tuning.economy[definition.unlock] : undefined;
-  return requiredBarracks === undefined || playerStructureRoleLevel(w, team, 'producesTroops') >= requiredBarracks;
+  const required = definition.unlock ? w.balance.tuning.economy[definition.unlock] : undefined;
+  if (required === undefined) return true;
+  // Siege engines (#151) wait for a Keep Tier; the others for a Barracks level.
+  return definition.unlockAt === 'keep' ? (w.players[team]?.tier ?? 0) >= required : playerStructureRoleLevel(w, team, 'producesTroops') >= required;
 };
+/** What a locked troop waits for, as shown on the command card and production panel: `Requires Barracks 2` or `Requires Keep Tier 3`. */
+export function unlockRequirement(w: Pick<World, 'balance'>, kind: string) {
+  const definition = unitDefinition(kind), required = definition.unlock ? w.balance.tuning.economy[definition.unlock] : undefined;
+  return required === undefined ? '' : definition.unlockAt === 'keep' ? `Requires Keep Tier ${required}` : `Requires Barracks ${required}`;
+}
 export const costText = (c: Cost, compact = false) => compact
   ? [`${Math.round(c.gold)}g`, ...(c.wood ? [`${Math.round(c.wood)}w`] : []), ...(c.ore ? [`${Math.round(c.ore)}o`] : [])].join(' / ')
   : `${Math.round(c.gold)}g / ${Math.round(c.wood)}w / ${Math.round(c.ore)}o`;
@@ -179,6 +187,7 @@ function advanceStructureProduction(w: World, territory: Territory, sites: Struc
   const sharedWaveDue = usesPlayerTimer && activeSites.length > 0 && production.timer <= 0;
   const total = { count: 0, spawned: 0, skipped: 0, shortages: new Set<string>() };
   let sharedWaveCount = 0;
+  const rallies = new Map<string, { point: Point; ids: Set<number> }>();
   for (const site of activeSites) {
     const due = usesPlayerTimer ? sharedWaveDue : (site.spawnTimer = (site.spawnTimer ?? w.balance.rules.spawnInterval) - dt) <= 0;
     if (!due) continue;
@@ -186,13 +195,27 @@ function advanceStructureProduction(w: World, territory: Territory, sites: Struc
     const mapSite = w.map.territories[territory.site].structures[site.siteIndex];
     const positions = profile.productionPositions === 'site' ? mapSite.barracksSpawns ?? [mapSite] : w.map.territories[territory.site].productionSpawns;
     const regiment = profile.productionRegiment === 'territory' ? territory.regiment : production.regiment;
-    const wave = raiseWave(w, p, positions, regiment, profile.rosterIndexStride);
+    const firstId = w.nextId, wave = raiseWave(w, p, positions, regiment, profile.rosterIndexStride), rally = rallyPointFor(w, site);
+    // Recruits of a Routing Regiment wait, formed, at the Rally Point or the muster point; the Regiment takes them in when it rallies (#180).
+    const routingRegiment = wave.spawned ? w.regiments.find(r => r.team === owner && r.index === regiment && isRouting(r)) : undefined;
+    if (routingRegiment) {
+      const ids = new Set(w.units.filter(u => u.id >= firstId && u.team === owner && isTroopDefinition(u.kind)).map(u => u.id));
+      markRecruits(w, routingRegiment, ids);
+      command(w, ids, 'move', rally ?? w.map.territories[owner].rally, undefined, [], owner);
+    } else
+    if (rally && wave.spawned) {
+      const entry = rallies.get(`${rally.x},${rally.z}`) ?? { point: rally, ids: new Set<number>() };
+      for (const u of w.units) if (u.id >= firstId && u.team === owner && isTroopDefinition(u.kind)) entry.ids.add(u.id);
+      rallies.set(`${rally.x},${rally.z}`, entry);
+    }
     if (usesPlayerTimer) {
       sharedWaveCount = wave.count; total.spawned += wave.spawned; total.skipped += wave.skipped;
       for (const shortage of wave.shortages) total.shortages.add(shortage);
     } else if (profile.productionStatus === 'perStructure') updateProductionStatus(w, p, wave);
   }
   if (sharedWaveDue) production.timer += production.interval;
+  // A Rally Point (#152) sends the new wave there with an ordinary move order, as if the player had clicked the ground.
+  for (const { point, ids } of rallies.values()) command(w, ids, 'move', point, undefined, [], owner);
   if (profile.productionStatus === 'aggregate' && sharedWaveDue) updateProductionStatus(w, p, { ...total, count: sharedWaveCount });
 }
 function stepStructureSites(w: World, territory: Territory, dt: number) {

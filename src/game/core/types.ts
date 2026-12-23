@@ -3,7 +3,7 @@ import { type SkillId, type Ability } from '../abilities';
 import { type ItemId, type ItemSlot } from '../items';
 import type { Formation, Priority } from '../combat';
 import type { StructureId } from '../structures';
-import type { Balance } from '../balance';
+import type { Balance, BehaviourId } from '../balance';
 import type { MapDefinition } from '../maps';
 import type { MatchController, AIDifficulty, MatchSettings } from './match';
 export interface Point { x: number; z: number }
@@ -12,19 +12,44 @@ export interface Unit extends Point {
   id: number; team: number; kind: Kind; hp: number; maxHp: number;
   damage: number; meleeDamage: number; speed: number; range: number; cooldown: number; attackTimer: number;
   order: Order; goal: Point; target?: number; autoTarget?: number; autoTargetAnchor?: Point; reacquireAfter?: number; facing: number; regiment: number; travel: number; tactical: boolean; garrison?: number;
+  /** A recruit that joined its Regiment while it was Routing (#180, ADR 0010): not Routing itself, ordered on its own (tactical) and waiting at the Rally Point or muster point; a plain member again when the Regiment rallies. */
+  waiting?: true;
   navigationStuck?: { goal: Point; ticks: number };
   navigationRoute?: { target: Point; points: Point[]; signature: string };
   marchProgress?: { signature: string; offset: number };
+  /** The soldier's place in its regiment's formation, counted from the front among soldiers of the same weapon role (melee or ranged). Fixed for as long as the soldier lives; only a death behind it or a recruit can move it (#132). */
+  slotIndex?: number;
   movementGroup?: number;
 }
 export interface ConstructionJob { to: number; remaining: number; total: number }
 export interface Effect extends Point {
   to?: Point; color: string; life: number; radius: number; duration?: number;
-  kind?: 'melee' | 'arrow' | 'shot' | 'impact' | 'charge' | 'boss-warning' | 'boss-smash' | Ability;
+  kind?: 'melee' | 'arrow' | 'shot' | 'stone' | 'impact' | 'charge' | 'boss-warning' | 'boss-smash' | Ability;
   source?: number; target?: number; height?: number; toHeight?: number; flightTime?: number; projectileId?: number;
+  /** An arcing shot (#151, kind `stone`): the apex of its flight above the straight line from launch to impact, in metres. */
+  arc?: number;
+  /** Radius in metres of the ground a siege shot hits (#151): on the `stone` in flight and on its `impact`. */
+  area?: number;
 }
-export interface PendingProjectileHit { projectileId: number; attacker: Unit; target: number; remaining: number; damage: number }
+/**
+ * A shot in flight. With `area` (an artillery shot, #151) it lands on that fixed point, not on its target, and hits every enemy whose body
+ * reaches into the area; `damage` is then the shot's strength before each victim's attack modifier.
+ */
+export interface PendingProjectileHit { projectileId: number; attacker: Unit; target: number; remaining: number; damage: number; area?: { x: number; z: number; radius: number } }
 export interface PendingMeleeHit { attacker: number; target: number; remaining: number; damage: number; reach: number; chargeCohesionLoss?: number }
+/** What an AI player that plans keeps (#199, ADR 0013). In the World so that a replay reproduces it; absent until the planner first thinks for the seat. */
+export interface AiPlannerState {
+  /** The Balance profile the seat plays (`planner.profiles`). */
+  profile: string;
+  /** The Goal being pursued ('' for none), its Plan as Task ids, the index of the current step, when it began, and the time allowed for each step. */
+  goal: string; plan: string[]; step: number; stepStart: number; allowances: number[];
+  /** Why the Plan was last made: `first`, `goal-reached`, `higher-goal`, `production-changed`, `task-failed:<task>`, or `no-plan:<goal>:<reason>`. */
+  reason: string;
+  /** Not before this time may a Plan be made after a failure or a change of Goal (the difficulty's reaction delay). */
+  replanAt: number;
+  /** When the production interval was last sent: the action restarts the wave timer, so it is not sent again within `planner.intervalHold`. */
+  intervalAt: number;
+}
 export interface Player {
   controller: MatchController; alliance: number; difficulty: AIDifficulty; name: string;
   id: number; gold: number; wood: number; ore: number; level: number; xp: number; respawn: number; eliminated: boolean;
@@ -38,12 +63,55 @@ export interface Player {
   autoTracking: boolean; heroPriority: Priority; escortLayout: 'ring' | 'vanguard' | 'rearguard'; marchWithArmy: boolean;
   siegeUntil: number; supportReady: { resupply: number; siege: number };
   craft?: { item: ItemId; remaining: number };
+  /** The Keep's Rally Point (#152): where new waves march from every production Structure that has none of its own. */
+  rally?: Point;
+  /** The planner's state (#199); only an AI player under the planner Balance switch has one. */
+  planner?: AiPlannerState;
 }
 export type Engagement = 'aggressive' | 'defensive' | 'charge';
+/** The player's standing order to a Regiment (ADR 0014, State): kept apart from `Regiment.movement`, `goal` and `target`, which a Behaviour may set (the effective order). */
+export interface StandingOrder { movement: Order; goal: Point; target?: number; facing: number; width?: number; facingOrdered?: boolean }
 export interface Regiment {
   team: number; index: number; formation: Formation; movement: Order;
   engagement: Engagement; priority: Priority; cohesion: number; facing: number; anchor: Point; goal: Point; target?: number;
-  march?: { goal: Point; points: Point[]; signature: string; navigationSignature: string; formationSignature: string; reformSlots?: Record<number, Point>; individual?: boolean };
+  /** Ordered width in metres (clamped to what the formation allows); absent: the formation's own width. */
+  width?: number;
+  /** True when the order carried its own facing; the block then arrives facing that way. */
+  facingOrdered?: boolean;
+  march?: { goal: Point; points: Point[]; signature: string; navigationSignature: string; formationSignature: string; reformSlots?: Record<number, Point> };
+  /** Engagement (#140, ADR 0007): when the current fight began and until when the regiment stays engaged (refreshed while an enemy is within 25 m). */
+  engagedSince?: number; engagedUntil?: number;
+  /** The hero fighting in this Regiment's formation (#143): its unit id while it is joined, absent otherwise. */
+  hero?: number;
+  /**
+   * Routing (#150, ADR 0010): present (true) from the moment its cohesion reached zero until it rallies. A routing Regiment
+   * runs toward its Keep on a Retreat order, refuses orders and fights no one; absent when it is not routing.
+   */
+  routing?: boolean;
+  /** While routing: since when no enemy has been within Balance `routing.quietRadius` of any of its soldiers; absent while one is. */
+  routingQuietSince?: number;
+  /** When a flank or rear hit from ranged fire last cost this Regiment Cohesion (#181): such hits cost at most once per Balance `cohesion.hitInterval`. */
+  hitLossAt?: number;
+  /**
+   * Decision state of the Behaviour loop (#186, ADR 0014 "State").
+   * `order` is the player's standing order; `behaviour` the Behaviour being done (absent: the standing order itself) and `behaviourSince`
+   * the time it began; `peak` the most troops the Regiment has had; `redecide` a new order, the hero's death or a blow to the rear since it last decided.
+   */
+  order?: StandingOrder; behaviour?: BehaviourId; behaviourSince?: number; peak?: number; redecide?: true;
+  /** The step on which this Regiment's turn at the Behaviour loop was first put off because too many Regiments were due at once (#220, ADR 0014 amendment "Spread"); removed when it decides. */
+  deferredSince?: number;
+  /**
+   * Pursuit (#190): where the Regiment's centre was when it began to pursue a beaten enemy, and whether it has gone `utility.pursueLimit` from there.
+   * Kept after the pursuit ends, `spent`, until no beaten enemy is near any more, so that a Regiment called back to its order does not start again at once.
+   */
+  pursuit?: { from: Point; spent: boolean };
+  /**
+   * Garrison (#190): the ids of troops this Regiment's `garrison` Behaviour put up in the gate tower (a troop the player puts up or takes down by hand is not in it), and when
+   * an enemy was last inside the walls or at the Gate, for `utility.garrisonQuiet`.
+   */
+  garrisoned?: number[]; garrisonThreatAt?: number;
+  /** The situation in which the AI player last gave this Regiment its formation, engagement and priority (#192); it gives them again only when that changes. Server side only: not in the snapshot. */
+  aiSituation?: string;
 }
 export interface MovementGroup {
   id: number; team: number; memberIds: number[]; anchor: Point; goal: Point; facing: number;
@@ -56,8 +124,24 @@ export interface World {
   nextId: number; nextProjectileId: number; winner: number | null; paused: boolean; regiments: Regiment[]; movementGroups: MovementGroup[];
   aiEnabled: boolean; invulnerable: boolean; bossTimer: number; merchantGold: number;
   structures: Structure[]; gates: Gate[]; territories: Territory[];
+  /** Only when the match has an obstacle file (#139); see syncObstacles. */
+  obstacleRules?: ObstacleRules;
+  /** Game Speed (#152), only in a match with one human seat: 0, 0.5, 1 or 2 simulation steps per server tick. Absent means 1. step() never reads it. */
+  gameSpeed?: number;
+  /** Debug only (#177): per-Regiment record of every Cohesion change with its cause. Absent in a normal run. See enableCohesionLedger. Never sent on the wire. */
+  cohesionLedger?: Map<string, import('./cohesion').CohesionEntry[]>;
+  /** Steps simulated, for the Behaviour cadence (#186, ADR 0014). */
+  step?: number;
+  /** Debug only (#186): per-Regiment record of every decision with every Behaviour's score and Consideration values. Absent in a normal run. See enableDecisionLog. Never sent on the wire. */
+  decisionLog?: Map<string, import('../behaviour').DecisionEntry[]>;
 }
-export interface Structure extends Point { id: number; team: number; site: number; siteIndex: number; structure: StructureId; level: number; construction?: ConstructionJob; spawnTimer?: number }
-export interface Gate { id: number; site: number; owner: number; open: boolean; tower: boolean; towerRemaining: number; garrison: number[] }
+/** The level's obstacles as polygons with the Keep Tier each waits for, the Map's own blockers, and what is solid now. */
+export interface ObstacleRules { base: Point[][]; entries: { polygon: Point[]; territory?: number; minTier?: number }[]; tiers: number[]; active: boolean[] }
+export interface Structure extends Point { id: number; team: number; site: number; siteIndex: number; structure: StructureId; level: number; construction?: ConstructionJob; spawnTimer?: number;
+  /** Rally Point of a production Structure (#152); wins over the Keep's. */
+  rally?: Point }
+/** `auto` opens for friendly troops, `locked` is shut for everyone, `heldOpen` stays open (#130). */
+export type GateMode = 'auto' | 'locked' | 'heldOpen';
+export interface Gate { id: number; site: number; owner: number; mode: GateMode; open: boolean; tower: boolean; towerRemaining: number; garrison: number[] }
 export type TerritoryKind = 'home' | 'captured';
 export interface Territory { site: number; owner: number | null; kind: TerritoryKind; regiment: number }

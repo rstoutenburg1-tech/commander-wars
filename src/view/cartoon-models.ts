@@ -10,7 +10,6 @@ import type { StructureDamageStage } from './structure-damage';
 import { teamClothColor, teamHex } from './team-palette';
 import { WORLD_PALETTE as W } from './terrain-palette';
 import {
-  PIPELINE_GATE_FIT_WIDTH,
   PIPELINE_GATE_OPEN_ASSET,
   PIPELINE_GATE_STAGES,
   PIPELINE_KEEP_STAGES,
@@ -82,15 +81,20 @@ export function createFallbackBuilding(team: number, scale = 1) {
   return root;
 }
 
+function gateModelSpec() { return unitDefinitionWithFlag('gate').model; }
+
 export function createFallbackGate(open: boolean, team: number, tower = false) {
   const root = new THREE.Group(), teamColor = teamHex(team);
   const addWall = (x: number, width: number) => {
     const span = fallbackMesh(root, new THREE.BoxGeometry(width, 3.4, 1.2), W.ashStone, [x, 1.7, 0], [1, 1, 1]);
     span.userData.structureSpan = true;
   };
-  if (open) { addWall(-9, 8); addWall(9, 8); }
-  else addWall(0, 26);
-  if (tower) for (const x of [-11, 11]) {
+  const half = gateModelSpec().shadowRadius!;
+  if (open) {
+    const width = half - 5, offset = half - width / 2;
+    addWall(-offset, width); addWall(offset, width);
+  } else addWall(0, half * 2);
+  if (tower) for (const x of [2 - half, half - 2]) {
     fallbackMesh(root, new THREE.BoxGeometry(3.8, 7.5, 3.4), W.ashStone, [x, 3.75, 0], [1, 1, 1]);
     fallbackMesh(root, new THREE.ConeGeometry(2.6, 2, 4), teamColor, [x, 8.5, 0], [1, 1, 1]);
   }
@@ -260,7 +264,7 @@ function createPipelineTroop(
   }
 
   const definition = unitDefinition(u.kind);
-  const canMelee = definition.attack.style === 'melee' || definition.attack.style === 'variable';
+  const canMelee = definition.attack.style === 'melee';
   const meleeTiming = canMelee ? meleeAnimationTiming(u.kind) : undefined;
   const entityTimings = assets?.pipelineClipTimings?.[asset.entity];
   const mixer = new THREE.AnimationMixer(root);
@@ -444,17 +448,15 @@ export function createAssetBuilding(assets: RuntimeAssets | undefined, asset: st
 }
 
 export function createAssetGate(assets: RuntimeAssets | undefined, open: boolean, team: number, tower = false) {
-  const gateModel = unitDefinitionWithFlag('gate').model;
+  const gateModel = gateModelSpec();
   const key = gateModel.variantAssets?.[open ? 'open' : 'closed'] ?? (open ? GATE_ASSETS.gate : GATE_ASSETS.wall), source = assets?.gates[key];
   if (!source || !assets) return createFallbackGate(open, team, tower);
   const color = teamHex(team);
   const wall = cloneRuntimeModel(source, color, 1);
   wall.userData.structureSpan = true;
   muteStructureSurfaces(wall);
-  // KayKit's wall segment is two world units wide and 1.1 high; the
-  // gameplay gate footprint is 26 units wide. Stretch only the wall axis and
-  // height so the approach remains narrow and passable.
-  wall.scale.set(13, 4, 1);
+  // Fit the two-unit wall to the model's authored shadow before fitting the whole gate to its lane.
+  wall.scale.set(gateModel.shadowRadius!, 4, 1);
   const root = new THREE.Group(); root.add(wall);
   if (tower) {
     const towerSource = assets.buildings.building_tower_A;
@@ -664,7 +666,7 @@ export function createPipelineGate(
   team: number,
   tower = false,
 ): THREE.Group {
-  const fit: PipelineStaticFit = { width: PIPELINE_GATE_FIT_WIDTH, alignLongAxisToX: true };
+  const fit: PipelineStaticFit = { width: gateModelSpec().shadowRadius! * 2, alignLongAxisToX: true };
   const finish = (root: THREE.Group) => {
     root.userData.open = open;
     root.userData.tower = tower;

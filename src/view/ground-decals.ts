@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import type { MapDefinition } from '../game/maps';
+import { slopeMatrix, surfaceHeight } from './terrain-relief';
 import { deathPoolColor, deathPoolScale, DECAL_RETIRE_DURATION, retiringStainScale, stainToRetire } from './remains';
 
 const MAX_STAINS = 300;
@@ -49,7 +51,7 @@ export class GroundDecals {
   private readonly stains: Stain[] = [];
   private cap: number;
 
-  constructor(cap: number, texture: THREE.Texture = bloodStainTexture()) {
+  constructor(cap: number, texture: THREE.Texture = bloodStainTexture(), private readonly map?: MapDefinition) {
     this.cap = Math.max(0, Math.min(MAX_STAINS, Math.floor(cap)));
     this.texture = texture;
     this.material = new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
@@ -106,10 +108,11 @@ export class GroundDecals {
     for (let index = 0; index < this.stains.length; index++) {
       const stain = this.stains[index], age = Math.max(0, now - stain.createdAt);
       const scale = deathPoolScale(age) * (stain.retireAt === undefined ? 1 : retiringStainScale(now - stain.retireAt));
-      this.dummy.position.set(stain.x, DECAL_PLANE_Y, stain.z);
+      this.dummy.position.set(stain.x, DECAL_PLANE_Y + (this.map ? surfaceHeight(this.map, stain.x, stain.z) : 0), stain.z);
       this.dummy.quaternion.setFromAxisAngle(this.up, stain.rotation).multiply(this.flat);
       this.dummy.scale.set(stain.width * scale, stain.depth * scale, 1);
       this.dummy.updateMatrix();
+      slopeMatrix(this.map, this.dummy.matrix);
       this.mesh.setMatrixAt(index, this.dummy.matrix);
       this.mesh.setColorAt(index, deathPoolColor(age, this.color));
     }

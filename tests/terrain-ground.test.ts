@@ -105,7 +105,7 @@ test('ground and water materials expose stable terrain uniforms without a render
   const detail = createDetailTexture(32);
   const splat = new THREE.DataTexture(new Uint8Array(4 * 4 * 4), 4, 4, THREE.RGBAFormat, THREE.UnsignedByteType);
   const ground = createGroundMaterial(splat, detail, MAPS.default.size.half);
-  const water = createWaterMaterial(detail);
+  const water = createWaterMaterial(detail, MAPS.default.size.half);
   const groundUniforms = ground.userData.terrainUniforms as Record<string, { value: unknown }>;
   const waterUniforms = water.userData.terrainUniforms as Record<string, { value: unknown }>;
   assert.ok(ground instanceof THREE.MeshPhongMaterial);
@@ -126,7 +126,7 @@ test('ground and water materials expose stable terrain uniforms without a render
   assert.ok(water.specular.equals(new THREE.Color(WORLD_PALETTE.waterReflection).multiplyScalar(0.6).multiply(balance)));
   assert.equal(water.userData.uTime, waterUniforms.uTime);
   const secondGround = createGroundMaterial(splat, detail, MAPS.default.size.half);
-  const secondWater = createWaterMaterial(detail);
+  const secondWater = createWaterMaterial(detail, MAPS.default.size.half);
   assert.equal(ground.customProgramCacheKey(), secondGround.customProgramCacheKey());
   assert.equal(water.customProgramCacheKey(), secondWater.customProgramCacheKey());
   ground.dispose(); water.dispose(); secondGround.dispose(); secondWater.dispose(); detail.dispose(); splat.dispose();

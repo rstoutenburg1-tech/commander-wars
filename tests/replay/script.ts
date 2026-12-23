@@ -5,7 +5,9 @@ const MAP = MAPS.default;
 import { gatePosition, homeStructure } from '../../src/game/structures';
 
 const STEP = 0.05;
-const DURATION = 170;
+// The boss stands in the middle of the river loop, so the single scripted army crosses its ford before the fight: the boss falls
+// at about 162 s (#120), later than when the river lay by the Gates, and the scenario runs to 190 s.
+const DURATION = 190;
 
 type ScheduledAction = { at: number; seat: number; action: GameAction };
 
@@ -61,7 +63,7 @@ function makeWorld(multiplayer: boolean) {
     target.hp = 1;
     targets.set(seat, target.id);
     const hero = world.units.find(unit => unit.team === seat && unit.kind === 'hero')!;
-    hero.x = target.x + Math.sign(MAP.territories[seat].base.x - target.x || 1) * 4.5;
+    hero.x = target.x + Math.sign(MAP.territories[seat].base.x - target.x || 1) * (world.balance.stats.base.radius + 0.5);
     hero.z = target.z;
     hero.goal = { x: hero.x, z: hero.z };
     hero.order = 'hold';
@@ -71,7 +73,7 @@ function makeWorld(multiplayer: boolean) {
     // Keep the approach clear so the replay can exercise the keep and captured
     // territory systems instead of spending its full duration breaching a gate.
     const enemyGate = world.gates.find(gate => gate.site === targetSite)!;
-    enemyGate.open = true;
+    enemyGate.mode = 'heldOpen'; enemyGate.open = true;
   }
 
   return { world, humanSeats, targets, duelTargets };
@@ -107,8 +109,8 @@ function makeScript(world: World, seats: number[], targets: Map<number, number>,
 
     // The human gate opens again after a paid close; tower completion and a
     // generated archer make this a real garrison/dismount action sequence.
-    add(0, seat, { type: 'gate', site: ownSite, action: 'toggle' });
-    add(1, seat, { type: 'gate', site: ownSite, action: 'toggle' });
+    add(0, seat, { type: 'gate', site: ownSite, action: 'lock' });
+    add(1, seat, { type: 'gate', site: ownSite, action: 'auto' });
     add(2, seat, { type: 'gate', site: ownSite, action: 'tower' });
 
     for (const structure of ['forest', 'quarry', 'crafting', 'barracks'] as const) {
@@ -205,7 +207,7 @@ export function runReplay(multiplayer: boolean) {
     step(world, STEP);
 
     const frame = tick + 1;
-    const seconds = [30, 90, 150].find(checkpoint => actionTime(checkpoint) === frame);
+    const seconds = [30, 90, 150, 170].find(checkpoint => actionTime(checkpoint) === frame);
     if (seconds !== undefined) {
       for (const seat of humanSeats) {
         const targetSite = multiplayer ? (seat === 0 ? 2 : 3) : 1;
@@ -221,12 +223,12 @@ export function runReplay(multiplayer: boolean) {
           assert.equal(world.structures.find(s => s.site === targetSite && s.structure === 'goldmine')?.level, 1, `seat ${seat} completed a captured gold mine by t=30s`);
         }
       }
-      if (seconds === 150) assert.ok(!world.units.some(unit => unit.kind === 'boss'), 'the scripted armies defeated the boss by t=150s');
+      if (seconds === 170) assert.ok(!world.units.some(unit => unit.kind === 'boss'), 'the scripted armies defeated the boss by t=170s');
       checkpoints.add(seconds);
     }
   }
 
-  assert.deepEqual([...checkpoints], [30, 90, 150]);
+  assert.deepEqual([...checkpoints], [30, 90, 150, 170]);
   return replaySnapshot(world);
 }
 
@@ -309,12 +311,22 @@ export function runCombatReplay() {
 
   const gate = world.units.find(unit => unit.id === world.gates.find(value => value.site === 0)!.id)!;
   const garrisonArcher = addFighter(0, 'archer', 6, gate.x, gate.z);
-  const garrisonMusketeer = addFighter(1, 'musketeer', 4, gate.x + 12, gate.z);
-  const siegeGateArcher = addFighter(0, 'archer', 6, -61, -50);
-  const siegeKeepMusketeer = addFighter(0, 'musketeer', 6, -79.5, -96);
+  // Reach is measured to a building's edge, and the gate (2 -> 5 m) and Keep (4 -> 11 m) grew at metre scale (#86):
+  // each offset from their centre grows by the radius it gained, so every unit keeps its original distance to the edge.
+  const gateGrowth = world.balance.stats.gate.radius - 2, keepGrowth = world.balance.stats.base.radius - 4;
+  const siegeGate = world.units.find(unit => unit.id === world.gates.find(value => value.site === 1)!.id)!;
+  const siegeKeep = world.units.find(unit => unit.team === 1 && unit.kind === 'base')!;
+  const garrisonMusketeer = addFighter(1, 'musketeer', 4, gate.x + 12 + gateGrowth, gate.z);
+  const siegeGateArcher = addFighter(0, 'archer', 6, siegeGate.x + 0.44, siegeGate.z + 11.44 + gateGrowth);
+  const siegeKeepMusketeer = addFighter(0, 'musketeer', 6, siegeKeep.x + 16.5 + keepGrowth, siegeKeep.z);
   world.regiments.find(regiment => regiment.team === 0 && regiment.index === 1)!.cohesion = 50;
   const hero0 = world.units.find(unit => unit.team === 0 && unit.kind === 'hero')!;
   const hero1 = world.units.find(unit => unit.team === 1 && unit.kind === 'hero')!;
+  // The scenario times the heroes' walk from the merchant to the pocket they fight in. The merchant sits 2.5 times as
+  // far from the arena centre at metre scale (#86), so the heroes start where it used to be (still inside the arena).
+  for (const hero of [hero0, hero1]) {
+    hero.x = MAP.merchant.x / 2.5; hero.z = MAP.merchant.z / 2.5; hero.goal = { x: hero.x, z: hero.z };
+  }
 
   const actions: ScheduledAction[] = [];
   const add = (at: number, seat: number, action: GameAction) => actions.push({ at, seat, action });
@@ -369,6 +381,10 @@ export function runCombatReplay() {
     [siegeGateArcher.id, world.units.find(unit => unit.id === world.gates.find(value => value.site === 1)!.id)!.id],
     [siegeKeepMusketeer.id, world.units.find(unit => unit.team === 1 && unit.kind === 'base')!.id],
   ];
+  // The reserve knight stays where the wall's march left it (a regiment closes ranks round whoever is left in it when its neighbour is detached, #132).
+  add(20, 1, { type: 'order', ids: [wallKnightReserve.id], order: 'hold' });
+  // The footman that duels the wall knight starts a second early: the knight marches away with its wall and, since #140, every soldier near it fights on its own, so the old timing left the footman a step short at 25 s.
+  add(19, 0, { type: 'order', ids: [attackKnight.id], order: 'attack', point: { x: wallKnight.x, z: wallKnight.z }, target: wallKnight.id });
   for (const [attacker, target] of duels) {
     const unit = world.units.find(value => value.id === attacker)!;
     const victim = world.units.find(value => value.id === target)!;
@@ -401,7 +417,8 @@ export function runCombatReplay() {
   for (let tick = 0; tick < actionTime(60); tick++) {
     if (tick === actionTime(20)) {
       world.regiments.find(regiment => regiment.team === 0 && regiment.index === 1)!.cohesion = 50;
-      world.regiments.find(regiment => regiment.team === 0 && regiment.index === 4)!.cohesion = 20;
+      // #150: at 20 its duels broke it (a Regiment at zero cohesion routs) and its knights ran from the fights this replay pins.
+      world.regiments.find(regiment => regiment.team === 0 && regiment.index === 4)!.cohesion = 60;
       world.regiments.find(regiment => regiment.team === 0 && regiment.index === 8)!.cohesion = 20;
     }
     while (next < actions.length && actionTime(actions[next].at) === tick) {
@@ -449,6 +466,8 @@ export function runCombatReplay() {
       }
     };
     observeFirstDamage('footmanVsKnight', wallKnight);
+    // #227: the footman's named knight is just out of reach, so it strikes the second knight, which is in reach.
+    observeFirstDamage('footmanVsKnight', wallKnightReserve);
     observeFirstDamage('wallFrontalDamage', wallFootman);
     observeFirstDamage('wallAngleDamage', wallAngleFootman);
     observeFirstDamage('knightChargeVsArcher', chargeArcher);
@@ -491,8 +510,8 @@ export function runCombatReplay() {
       }
       if (second === 30) {
         assert.ok(!world.units.some(unit => unit.id === hero0.id), 'opposing heroes fought to a hero death');
-        assert.ok(world.regiments.find(regiment => regiment.team === 0 && regiment.index === 6)!.cohesion >= 65 && world.regiments.find(regiment => regiment.team === 0 && regiment.index === 6)!.cohesion < 100,
-          'a hero death reduced cohesion across the defeated regiment');
+        // Since #181 the hero's death shakes only Regiments within `cohesion.heroDeathRadius` of where it fell: regiment 6 stands at its base, far from the arena, and keeps its cohesion.
+        assert.equal(world.regiments.find(regiment => regiment.team === 0 && regiment.index === 6)!.cohesion, 100, 'a hero death far away left the regiment alone');
         assert.ok(wallFootman.hp < wallFootman.maxHp, 'a frontal attacker engaged the wall formation');
       }
       if (second === 60) assert.ok(world.regiments.find(regiment => regiment.team === 0 && regiment.index === 1)!.cohesion < 100,

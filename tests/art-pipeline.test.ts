@@ -4,6 +4,7 @@ import { deflateSync, inflateSync } from 'node:zlib';
 import test from 'node:test';
 import { Document, NodeIO } from '@gltf-transform/core';
 import { runImageGeneration } from '../scripts/art/gemini.ts';
+import { renderBasePlan, renderBasePlanToFile } from '../scripts/art/base-plan.ts';
 import { appendLedgerRecord, type ArtFileSystem } from '../scripts/art/spend.ts';
 import { splitFourColumnPng, splitTurnaroundSheet, whitePixelCoverage } from '../scripts/art/png.ts';
 import { runTripoModel, runTripoRetargetOnly } from '../scripts/art/tripo.ts';
@@ -1438,3 +1439,140 @@ test('ruin asset class uses structure LOD budgets, 6 m target height, 1-40 m bou
   });
 });
 
+
+// ---- reference images and base plan ----
+
+const REF_PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('ref-png')]);
+const REF_JPG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from('ref-jpg')]);
+
+function referenceHarness(refs: Record<string, Buffer> = {}) {
+  const files = memoryFiles();
+  for (const [name, bytes] of Object.entries(refs)) files.data.set(path.resolve('virtual', name), bytes);
+  const requests: Array<Record<string, unknown>> = [];
+  let call = 0;
+  const fetchMock: typeof fetch = async (_input, init) => {
+    requests.push(JSON.parse(String(init?.body)));
+    call++;
+    return new Response(JSON.stringify({ id: `i-${call}`, steps: [{ type: 'model_output', content: [{ type: 'image', data: 'eA==' }] }] }), { status: 200 });
+  };
+  const deps = { cwd: 'virtual', resolvePrompt: (id: string) => resolvePromptById(id), env: { GEMINI_API_KEY: 'k' }, fetch: fetchMock, files, now: () => new Date('2026-01-01T00:00:00Z') };
+  return { files, requests, deps };
+}
+
+test('reference images: 0 references keep the plain text input, 1 and 3 send image parts first and the text last', async () => {
+  const none = referenceHarness();
+  await runImageGeneration({ promptId: 'concept-battlefield-from-the-rts-camera', spend: true, maxUsd: 1 }, none.deps);
+  assert.equal(typeof none.requests[0].input, 'string');
+  assert.equal('references' in JSON.parse(String(none.files.data.get(path.join('virtual', 'art-src', 'raw', 'concept-battlefield-from-the-rts-camera.json')))), false);
+
+  const one = referenceHarness({ 'a.png': REF_PNG });
+  await runImageGeneration({ promptId: 'concept-battlefield-from-the-rts-camera', spend: true, maxUsd: 1, references: ['a.png'] }, one.deps);
+  const oneInput = one.requests[0].input as Array<{ type: string; mime_type?: string; data?: string; text?: string }>;
+  assert.equal(oneInput.length, 2);
+  assert.deepEqual(oneInput[0], { type: 'image', mime_type: 'image/png', data: REF_PNG.toString('base64') });
+  assert.equal(oneInput[1].type, 'text');
+  assert.equal(oneInput[1].text, none.requests[0].input);
+
+  const three = referenceHarness({ 'a.png': REF_PNG, 'b.jpg': REF_JPG, 'c.png': REF_PNG });
+  await runImageGeneration({ promptId: 'concept-battlefield-from-the-rts-camera', spend: true, maxUsd: 1, references: ['b.jpg', 'a.png', 'c.png'] }, three.deps);
+  const threeInput = three.requests[0].input as Array<{ type: string; mime_type?: string }>;
+  assert.deepEqual(threeInput.map(part => part.type), ['image', 'image', 'image', 'text']);
+  assert.deepEqual(threeInput.slice(0, 3).map(part => part.mime_type), ['image/jpeg', 'image/png', 'image/png']);
+  const metadata = String(three.files.data.get(path.join('virtual', 'art-src', 'raw', 'concept-battlefield-from-the-rts-camera.json')));
+  assert.deepEqual(JSON.parse(metadata).references, ['b.jpg', 'a.png', 'c.png']);
+  assert.equal(metadata.includes('"k"'), false);
+});
+
+test('reference images are validated in a dry run without any network call', async () => {
+  const harness = referenceHarness({ 'good.png': REF_PNG, 'bad.gif': Buffer.from('GIF89a') });
+  const run = (references: string[]) => runImageGeneration({ promptId: 'concept-battlefield-from-the-rts-camera', references }, harness.deps);
+  await assert.rejects(run(['good.png', 'missing.png']), /not found: missing\.png/);
+  await assert.rejects(run(['bad.gif']), /not a PNG or JPEG: bad\.gif/);
+  assert.equal((await run(['good.png'])).status, 'dry-run');
+  assert.equal(harness.requests.length, 0);
+});
+
+test('at most six reference images are accepted', async () => {
+  const names = ['1', '2', '3', '4', '5', '6', '7'].map(n => `${n}.png`);
+  const harness = referenceHarness(Object.fromEntries(names.map(name => [name, REF_PNG])));
+  await assert.rejects(runImageGeneration({ promptId: 'concept-battlefield-from-the-rts-camera', references: names }, harness.deps), /At most 6 reference images/);
+  assert.equal((await runImageGeneration({ promptId: 'concept-battlefield-from-the-rts-camera', references: names.slice(0, 6) }, harness.deps)).status, 'dry-run');
+});
+
+test('--name writes to a different output name and --new-chat skips the previous interaction id', async () => {
+  const harness = referenceHarness();
+  const base = { promptId: 'concept-battlefield-from-the-rts-camera', spend: true, maxUsd: 1 } as const;
+  await runImageGeneration(base, harness.deps);
+  await runImageGeneration({ ...base, name: 'footman-two' }, harness.deps);
+  await runImageGeneration({ ...base, name: 'footman-three', newChat: true }, harness.deps);
+  assert.equal(harness.requests[1].previous_interaction_id, 'i-1');
+  assert.equal('previous_interaction_id' in harness.requests[2], false);
+  const raw = path.join('virtual', 'art-src', 'raw');
+  for (const name of ['concept-battlefield-from-the-rts-camera', 'footman-two', 'footman-three']) {
+    assert.ok(harness.files.data.has(path.join(raw, `${name}.png`)) && harness.files.data.has(path.join(raw, `${name}.json`)), name);
+  }
+  assert.equal(JSON.parse(String(harness.files.data.get(path.join(raw, 'gemini-session-concept.json')))).previous_interaction_id, 'i-3');
+});
+
+test('CLI accepts --reference repeated and comma separated, and still validates in a dry run', async () => {
+  const originalLog = console.log;
+  const lines: string[] = [];
+  console.log = (line?: unknown) => { lines.push(String(line)); };
+  try {
+    await assert.rejects(runArtCommand('image', ['concept-battlefield-from-the-rts-camera', '--reference', 'nope-a.png,nope-b.png']), /not found: nope-a\.png/);
+    await assert.rejects(runArtCommand('image', ['concept-battlefield-from-the-rts-camera', '--reference', 'tests/art-pipeline.test.ts', '--reference', 'nope-b.png']), /not a PNG or JPEG: tests\/art-pipeline\.test\.ts/);
+    await assert.rejects(runArtCommand('image', ['concept-battlefield-from-the-rts-camera', '--reference=a.png', '--reference', 'b.png,c.png,d.png', '--reference', 'e.png,f.png,g.png']), /At most 6/);
+  } finally { console.log = originalLog; }
+  assert.deepEqual(lines, []);
+});
+
+function decodePlan(png: Uint8Array): { width: number; pixels: Buffer } {
+  const source = Buffer.from(png);
+  const width = source.readUInt32BE(16), height = source.readUInt32BE(20);
+  const compressed: Buffer[] = [];
+  for (let offset = 8; offset < source.length;) {
+    const size = source.readUInt32BE(offset), type = source.toString('ascii', offset + 4, offset + 8);
+    if (type === 'IDAT') compressed.push(source.subarray(offset + 8, offset + 8 + size));
+    offset += 12 + size;
+  }
+  const raw = inflateSync(Buffer.concat(compressed));
+  const pixels = Buffer.alloc(width * height * 4);
+  for (let y = 0; y < height; y++) raw.copy(pixels, y * width * 4, y * (width * 4 + 1) + 1, (y + 1) * (width * 4 + 1));
+  return { width, pixels };
+}
+
+test('art:plan draws the default Map territory 0 to scale with flat colours at known world points', async () => {
+  const plan = renderBasePlan('default', 0, 1024);
+  const { width, pixels } = decodePlan(plan.png);
+  const { region, metresPerPixel } = plan.legend;
+  assert.equal(width, 1024);
+  const at = (x: number, z: number) => {
+    const px = Math.floor((x - region.minX) / metresPerPixel), py = Math.floor((z - region.minZ) / metresPerPixel);
+    const o = (py * width + px) * 4;
+    return `#${[0, 1, 2].map(i => pixels[o + i].toString(16).padStart(2, '0')).join('')}`;
+  };
+  const hex = (meaning: string) => plan.legend.colours.find(entry => entry.meaning === meaning)!.hex;
+  assert.equal(at(-240, 240), hex('Keep footprint'));
+  assert.equal(at(-202.5, 240), hex('Structure Site footprint: barracks'));
+  assert.equal(at(-240, 225), hex('walkable ground'));
+  assert.equal(at(-300, 150), hex('unwalkable ground'));
+  assert.equal(at(-150, 150), hex('walkable ground'));
+  assert.equal(at(-153.6, 153.6), hex(plan.legend.colours.at(-1)!.meaning));
+  assert.equal(new Set(plan.legend.colours.map(entry => entry.hex)).size, plan.legend.colours.length);
+  assert.deepEqual(plan.legend.orientation.right, '+x');
+  assert.deepEqual(plan.legend.orientation.down, '+z');
+  assert.ok(plan.legend.region.minX <= -305 && plan.legend.region.maxX >= -125 && plan.legend.region.maxZ >= 305);
+  const again = renderBasePlan('default', 0, 1024);
+  assert.ok(Buffer.from(plan.png).equals(Buffer.from(again.png)));
+  assert.equal(JSON.stringify(plan.legend), JSON.stringify(again.legend));
+});
+
+test('art:plan writes the PNG and its legend and rejects unknown Maps and territories', async () => {
+  const files = memoryFiles();
+  const result = await renderBasePlanToFile({ mapName: 'default', territory: 0, size: 64 }, { cwd: 'virtual', files });
+  assert.equal(result.outputPath, path.resolve('virtual', 'art-src', 'raw', 'plan-default-t0.png'));
+  assert.ok(files.data.has(result.outputPath));
+  assert.equal(JSON.parse(String(files.data.get(result.legendPath))).metresPerPixel > 0, true);
+  assert.throws(() => renderBasePlan('nope', 0, 64), /Unknown Map/);
+  assert.throws(() => renderBasePlan('default', 9, 64), /no territory 9/);
+});

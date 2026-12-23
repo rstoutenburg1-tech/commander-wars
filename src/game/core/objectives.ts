@@ -1,8 +1,9 @@
-import { distance, clamp } from './math';
+import { distance } from './math';
+import { changeCohesion, noteFrom } from './cohesion';
 import { ITEMS, grantItem, inMerchantZone } from '../items';
 import { damageUnit } from '../combat';
 import { notify } from './world';
-import type { Unit, World } from './types';
+import type { Regiment, Unit, World } from './types';
 import { localPlayer } from './match';
 import { hasUnitFlag, isStructureUnit } from '../units';
 export function stepObjectives(w: World, dt: number) {
@@ -25,10 +26,12 @@ export function stepObjectives(w: World, dt: number) {
   if (w.bossTimer >= w.balance.boss.smashInterval - 1 && w.bossTimer - dt < w.balance.boss.smashInterval - 1) w.effects.push({ x: boss.x, z: boss.z, radius: w.balance.boss.smashRadius, life: 1, duration: 1, color: '#ff734b', kind: 'boss-warning', source: boss.id });
   if (w.bossTimer < w.balance.boss.smashInterval) return;
   w.bossTimer = 0;
+  // One loss for each Regiment the blow reaches, however many of its troops it hits (#181).
+  const shaken = new Set<Regiment>();
   for (const u of nearby) {
     damageUnit(w, u, boss, w.balance.boss.smashDamage);
     const r = w.regiments.find(r => r.team === u.team && r.index === u.regiment);
-    if (r) r.cohesion = clamp(r.cohesion - w.balance.cohesion.chargeLoss * 0.15, 0, 100);
+    if (r && !shaken.has(r)) { shaken.add(r); changeCohesion(w, r, 'bossSmash', { by: -w.balance.cohesion.bossSmashLoss }, () => noteFrom(r, boss)); }
   }
   w.effects.push({ x: boss.x, z: boss.z, radius: w.balance.boss.smashRadius, life: 0.65, duration: 0.65, color: '#ffe083', kind: 'boss-smash', source: boss.id });
 }

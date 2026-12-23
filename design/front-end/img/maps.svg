@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="960" viewBox="0 0 640 960">
+  <!-- The preview and list thumbnails use the same three atlas views. -->
+  <view id="map0" viewBox="0 0 640 320"/>
+  <view id="map1" viewBox="0 320 640 320"/>
+  <view id="map2" viewBox="0 640 640 320"/>
+  <defs>
+    <filter id="paper">
+      <feTurbulence type="fractalNoise" baseFrequency=".014 .022" numOctaves="6" seed="6"/>
+      <feColorMatrix type="saturate" values="0"/>
+      <feComponentTransfer><feFuncR type="linear" slope="3" intercept="-1"/><feFuncG type="linear" slope="3" intercept="-1"/><feFuncB type="linear" slope="3" intercept="-1"/></feComponentTransfer>
+    </filter>
+    <filter id="wash" x="-10%" y="-10%" width="120%" height="120%">
+      <feTurbulence baseFrequency=".025" numOctaves="4" result="noise"/>
+      <feDisplacementMap in="SourceGraphic" in2="noise" scale="22" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+    <radialGradient id="vignette">
+      <stop offset=".46" stop-color="#33251F" stop-opacity="0"/>
+      <stop offset="1" stop-color="#33251F" stop-opacity=".52"/>
+    </radialGradient>
+    <linearGradient id="rock" x2=".3" y2="1">
+      <stop stop-color="#E8E2D4"/><stop offset="1" stop-color="#8C877D" stop-opacity=".25"/>
+    </linearGradient>
+    <g id="peak" stroke="#33251F" stroke-width="1.4" stroke-linejoin="round">
+      <path fill="url(#rock)" d="M-48 0 -34-10 -27-21 -19-23 -13-39 -9-38 0-53 15-31 20-30 25-22 39-6 51 0"/>
+      <path fill="#33251F" opacity=".69" d="M0-53 1-38 -5-27 0-30 -9-14 1-22 -3-8 9-18 5-4 15-11 24-2 21-10 39-6 20-30 15-31Z"/>
+      <path fill="none" d="M-27-10 -15-22 -16-15 -6-30 M-23-12 -29-5 M-19-10 -14-13 M-10-9 -4-14"/>
+    </g>
+    <g id="ridge">
+      <use href="#peak" transform="translate(44 15) scale(.76)"/>
+      <use href="#peak" transform="translate(125 15) scale(.92)"/>
+      <use href="#peak" transform="translate(84 22) scale(1.35)"/>
+      <use href="#peak" transform="translate(18 30) scale(.56)"/>
+      <use href="#peak" transform="translate(145 36) scale(.68)"/>
+    </g>
+    <g id="pine" stroke="#33251F" stroke-linejoin="round" stroke-width="1.1">
+      <path d="M0 0V-8M-7-4 -4-11 -6-10 -2-16 -4-16 0-25 4-16 2-16 6-10 4-11 7-4 0-6Z" fill="#5C6448"/>
+      <path fill="#33251F" opacity=".75" d="M0-23 5-11 3-12 7-4 0-6Z"/>
+    </g>
+    <g id="grove">
+      <use href="#pine" x="14" y="3"/><use href="#pine" x="26" y="1"/><use href="#pine" x="43" y="7"/>
+      <use href="#pine" x="6" y="13"/><use href="#pine" x="18" y="19"/><use href="#pine" x="33" y="14"/>
+      <use href="#pine" x="51" y="19"/><use href="#pine" x="28" y="28"/>
+    </g>
+    <pattern id="forest" patternUnits="userSpaceOnUse" width="71" height="50">
+      <use href="#grove" x="0" y="17"/><use href="#pine" x="63" y="25"/><use href="#pine" x="57" y="45"/>
+    </pattern>
+    <path id="roads" d="M117 78 Q171 57 236 113T323 144Q400 152 430 110T526 72M117 221Q215 215 251 174T323 144Q361 164 413 176T525 221"/>
+    <path id="river" d="M358-20Q359 37 317 57T287 114Q321 137 310 163T341 214Q383 249 287 332"/>
+    <g id="keep" stroke="#16181B" stroke-width="2">
+      <ellipse cy="13" rx="26" ry="6" opacity=".45" fill="#33251F"/>
+      <path d="M-16 13V-7H-9V-20H9V-7H16V13Z" fill="#9AA3AD"/>
+      <path fill="#E8E2D4" d="M-20 14V-9H-10V14ZM10 14V-9H20V14ZM-6 14V5Q0-2 6 5V14Z"/>
+      <path fill="currentColor" d="M-24-8 -15-24 -6-8ZM6-8 15-24 24-8ZM-12-19 0-37 12-19Z"/>
+      <path fill="#16181B" d="M-1-12H1V-6H-1Z M-16-3H-14V2H-16ZM14-3H16V2H14Z"/>
+    </g>
+    <g id="finish">
+      <rect width="640" height="320" filter="url(#paper)" opacity=".58"/>
+      <rect width="640" height="320" fill="url(#vignette)"/>
+      <use href="#keep" x="117" y="78" color="#D7263D"/><use href="#keep" x="526" y="78" color="#F2B630"/>
+      <use href="#keep" x="117" y="221" color="#3FA9F5"/><use href="#keep" x="526" y="221" color="#8E3FD9"/>
+    </g>
+    <g id="tracks" fill="none">
+      <use href="#roads" stroke="#33251F" stroke-width="9" opacity=".45"/>
+      <use href="#roads" stroke="#E8E2D4" stroke-width="6"/>
+      <use href="#roads" stroke="#6B6150" stroke-width="2" stroke-dasharray="5 5"/>
+    </g>
+  </defs>
+  <g>
+    <rect width="640" height="320" fill="#9C8466"/>
+    <path fill="#E8E2D4" opacity=".48" filter="url(#wash)" d="M42 61Q131 25 297 90L542 36 510 170 601 215 504 259 315 189 177 256 69 221 200 140Z"/>
+    <path fill="url(#forest)" d="M0 0H279L170 40 65 62 73 266 223 217 181 320H0ZM465 0H640V320H374L466 234 559 255 583 65 455 40Z"/>
+    <use href="#ridge" x="125" y="20"/><use href="#ridge" x="366" y="30"/>
+    <use href="#grove" x="143" y="126"/><use href="#grove" x="423" y="139"/>
+    <use href="#grove" x="366" y="221"/><use href="#grove" x="222" y="237"/>
+    <g fill="none" filter="url(#wash)">
+      <use href="#river" stroke="#E8E2D4" stroke-width="31"/>
+      <use href="#river" stroke="#5A6068" stroke-width="26"/>
+      <use href="#river" stroke="#9AA3AD" stroke-width="14"/>
+    </g>
+    <use href="#tracks"/>
+    <path d="M296 130 335 138 332 156 293 148Z" stroke="#33251F" stroke-width="3" fill="#9C8466"/>
+    <use href="#finish"/>
+  </g>
+  <g transform="translate(0 320)">
+    <rect width="640" height="320" fill="#B8C0C8"/>
+    <path fill="#E8E2D4" filter="url(#wash)" d="M0 70 200 60 310 102 500 38 640 62 640 236 390 193 219 188 85 244 0 225Z"/>
+    <use href="#tracks"/>
+    <use href="#ridge" transform="translate(135 7) scale(1.24)"/><use href="#ridge" x="328" y="27"/>
+    <use href="#ridge" x="8" y="134"/><use href="#ridge" x="463" y="123"/>
+    <use href="#ridge" transform="translate(209 249) scale(1.36)"/>
+    <use href="#grove" x="200" y="122"/><use href="#grove" x="420" y="217"/>
+    <use href="#finish"/>
+  </g>
+  <g transform="translate(0 640)">
+    <rect width="640" height="320" fill="#5C6448"/>
+    <rect width="640" height="320" fill="url(#forest)"/>
+    <path fill="#9C8466" filter="url(#wash)" d="M49 50 134 27 243 75 321 25 467 69 557 29 588 99 477 145 592 203 513 266 399 219 308 267 211 203 94 255 52 197 195 135Z"/>
+    <path d="M115 77Q214 100 279 63T425 92L526 78M117 221Q176 166 255 212T411 188L526 221M214 84Q280 152 210 194M432 90Q388 154 426 193" fill="none" stroke="#E8E2D4" stroke-width="5"/>
+    <path d="M275 100Q370 55 392 127T315 195Q255 179 275 100" fill="#5A6068" stroke="#9AA3AD" stroke-width="6" filter="url(#wash)"/>
+    <use href="#grove" x="162" y="121"/><use href="#grove" x="429" y="122"/>
+    <use href="#finish"/>
+  </g>
+</svg>

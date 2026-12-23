@@ -128,7 +128,7 @@ test('a target entering a tower during flight receives garrison mitigation and a
   const w = createWorld(); w.aiEnabled = false;
   for (const player of w.players) player.autoTracking = false;
   const gate = w.gates[1], gateUnit = w.units.find(unit => unit.id === gate.id)!;
-  gate.open = true; gate.tower = true;
+  gate.mode = 'heldOpen'; gate.open = true; gate.tower = true;
   const target = spawn(w, 1, 'archer', gatePosition(1, w.map), 99);
   const archer = spawn(w, 0, 'archer', { x: target.x + 8, z: target.z });
   w.units = [gateUnit, target, archer];
@@ -152,7 +152,7 @@ test('a garrisoned tower shooter launches its projectile from tower height', () 
   const w = createWorld(); w.aiEnabled = false;
   for (const player of w.players) player.autoTracking = false;
   const gate = w.gates[0], gateUnit = w.units.find(unit => unit.id === gate.id)!;
-  gate.open = true; gate.tower = true;
+  gate.mode = 'heldOpen'; gate.open = true; gate.tower = true;
   const archer = spawn(w, 0, 'archer', gatePosition(0, w.map), 99);
   const target = spawn(w, 1, 'hero', { x: gatePosition(0, w.map).x + 8, z: gatePosition(0, w.map).z });
   w.units = [gateUnit, archer, target];

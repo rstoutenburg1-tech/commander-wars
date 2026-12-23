@@ -1,5 +1,5 @@
 import { FORMATIONS, selectedRegiments, targetPriorities, type Formation, type Priority } from '../combat';
-import { SUPPORT, keepUpgradeReason, structureUpgradeReason, structureUpgradeSpec, supportReason, unlocked, type Support } from '../economy';
+import { SUPPORT, keepUpgradeReason, structureUpgradeReason, structureUpgradeSpec, supportReason, unlocked, unlockRequirement, type Support } from '../economy';
 import { hasUnitFlag, isTroopDefinition, trainableTroopKinds, unitDefinition } from '../units';
 import { abilityDefinition, learnedAbilities, type Ability } from '../abilities';
 import { skillDescription, troopRoleDescription } from '../balance';
@@ -19,7 +19,7 @@ export type Command =
   | { type: 'escort' } | { type: 'engagement'; value: Engagement } | { type: 'priority'; value: Priority } | { type: 'rejoin' }
   | { type: 'ability'; ability: Ability } | { type: 'panel'; panel: PanelId }
   | { type: 'upgradeStructure'; id: number } | { type: 'upgradeKeep' } | { type: 'troop'; kind: string } | { type: 'support'; support: Support }
-  | { type: 'gate'; action: 'toggle' | 'repair' | 'tower'; site: number }
+  | { type: 'gate'; action: 'lock' | 'holdOpen' | 'auto' | 'repair' | 'tower'; site: number }
   | { type: 'territoryRegiment'; site: number; index: number };
 
 export interface CommandSlot {
@@ -43,7 +43,9 @@ export const nextPriority = (p: Priority) => { const all = Object.keys(targetPri
 
 const formationTip = (formation: Formation, balance: World['balance']) => formation === 'wall'
   ? `Slow, tight shield wall that blocks ${Math.round(balance.formations.wall.frontalReduction * 100)}% of frontal damage.`
-  : formation === 'line' ? 'Balanced formation at full speed.' : 'Fast, loose wedge for charging and flanking.';
+  : formation === 'line' ? 'Balanced formation at full speed.'
+  : formation === 'column' ? `Narrow ${balance.formations.column.minFiles} to ${balance.formations.column.maxFiles} files, the fastest on the march (${Math.round(balance.formations.column.speed * 100)}% speed). No frontal protection and ${Math.round(balance.formations.column.flankIncrease * 100)}% more damage taken from the flanks.`
+  : 'Fast, loose wedge for charging and flanking.';
 function upgradeTip(structure: StructureId, balance: World['balance']) {
   return (STRUCTURES[structure].upgradeTip ?? '').replace('{musketeerBarracksTier}', String(balance.tuning.economy.musketeerBarracksTier))
     .replace('{knightBarracksTier}', String(balance.tuning.economy.knightBarracksTier));
@@ -99,12 +101,13 @@ export function commandCard(w: World, team: number, ctx: CardContext): CommandSl
     const noRegiment = regiments.length ? undefined : 'Select troops first';
     return [
       ...orderRow(),
-      ...(['line', 'wall', 'wedge'] as Formation[]).map((f, i) => slot((['a', 's', 'd'] as const)[i], { type: 'formation', formation: f }, FORMATIONS[f].name, { active: formation === f, reason: noRegiment, description: formationTip(f, w.balance) })),
-      slot('f', { type: 'retreat' }, 'Retreat', { description: 'Fall back toward your keep without stopping to fight.' }),
+      ...(['line', 'wall', 'wedge', 'column'] as Formation[]).map((f, i) => slot((['a', 's', 'd', 'f'] as const)[i], { type: 'formation', formation: f }, FORMATIONS[f].name, { active: formation === f, reason: noRegiment, description: formationTip(f, w.balance) })),
       slot('z', { type: 'escort' }, 'Escort hero', { reason: hero ? undefined : 'Hero is down', description: 'The selected regiments follow and guard the hero until they get their own order.' }),
       slot('x', { type: 'engagement', value: nextEngagement(engagement ?? 'charge') }, 'Engagement', { detail: engagement ? ENGAGEMENT_NAMES[engagement] : regiments.length ? 'Mixed' : undefined, reason: noRegiment, description: 'Cycle how far the regiment chases enemies: Aggressive, Defensive or Charge.' }),
       slot('c', { type: 'priority', value: nextPriority(priority ?? 'base') }, 'Target priority', { detail: priority ? targetPriorities()[priority] : regiments.length ? 'Mixed' : undefined, reason: noRegiment, description: 'Cycle which enemies the regiment attacks first.' }),
-      slot('v', { type: 'rejoin' }, 'Rejoin', { reason: detached ? undefined : 'No detached soldiers selected', description: "Send detached soldiers back to their regiment's formation." }),
+      // The grid has twelve keys: Retreat gives way to Rejoin while detached soldiers are selected.
+      detached ? slot('v', { type: 'rejoin' }, 'Rejoin', { description: "Send detached soldiers back to their regiment's formation." })
+        : slot('v', { type: 'retreat' }, 'Retreat', { description: 'Fall back toward your keep without stopping to fight.' }),
     ];
   }
   if (kind === 'hero') {
@@ -156,9 +159,9 @@ export function commandCard(w: World, team: number, ctx: CardContext): CommandSl
       const full = Object.values(p.production.counts).reduce((a, b) => a + b, 0) >= w.balance.rules.maxCycleUnits;
       const troopKeys: GridKey[] = ['a', 's', 'd', 'f', 'z', 'x', 'c'];
       trainableTroopKinds().forEach((k, i) => {
-        const definition = unitDefinition(k), required = definition.unlock ? w.balance.tuning.economy[definition.unlock] : undefined;
+        const definition = unitDefinition(k);
         slots.push(slot(troopKeys[i] ?? 'v', { type: 'troop', kind: k }, definition.hud.name, {
-          detail: `${p.production.counts[k] ?? 0} per wave`, reason: !unlocked(w, team, k) ? `Requires Barracks ${required}` : full ? 'Wave is full' : undefined,
+          detail: `${p.production.counts[k] ?? 0} per wave`, reason: !unlocked(w, team, k) ? unlockRequirement(w, k) : full ? 'Wave is full' : undefined,
           description: `Add one ${definition.hud.noun ?? k} to every wave (${priceText(w.balance.troopCosts[k])} each). ${troopRoleDescription(k, w.balance)} Shift or right-click removes one.`,
         }));
       });
@@ -177,9 +180,11 @@ export function commandCard(w: World, team: number, ctx: CardContext): CommandSl
     if (!g) return [];
     const standing = w.units.some(u => u.id === g.id && u.hp > 0);
     return [
-      slot('q', { type: 'gate', action: 'toggle', site }, g.open ? 'Close gate' : 'Open gate', { detail: `${w.balance.gates.toggleGold} gold`, reason: !standing ? 'Gate is breached' : p.gold < w.balance.gates.toggleGold ? `Needs ${w.balance.gates.toggleGold} gold` : undefined, description: 'Closed gates stop all ground troops and attacks across the approach.' }),
-      slot('w', { type: 'gate', action: 'repair', site }, 'Rebuild gate', { detail: priceText(w.balance.gates.repair), reason: standing ? 'Gate is standing' : !afford(p, w.balance.gates.repair) ? 'Not enough resources' : undefined, description: 'Rebuild a breached gate to seal the approach again.' }),
-      slot('e', { type: 'gate', action: 'tower', site }, 'Build tower', { detail: priceText(w.balance.gates.tower), reason: towerReason(w, site, team) ?? undefined, description: `${w.balance.gates.capacity} slots for archers, musketeers or the hero: +${w.balance.gates.rangeBonus} range, +${Math.round(w.balance.gates.damageBonus * 100)}% ranged damage and ${Math.round(w.balance.gates.mitigation * 100)}% protection. Takes ${w.balance.gates.towerTime}s.` }),
+      slot('q', { type: 'gate', action: 'lock', site }, 'Lock', { detail: g.mode === 'locked' ? 'Active' : 'Free', reason: !standing ? 'Gate is breached' : g.mode === 'locked' ? 'Already locked' : undefined, description: 'Shut for everyone, your own troops too. Enemies and friends both stay out.' }),
+      slot('w', { type: 'gate', action: 'holdOpen', site }, 'Hold open', { detail: g.mode === 'heldOpen' ? 'Active' : 'Free', reason: !standing ? 'Gate is breached' : g.mode === 'heldOpen' ? 'Already held open' : undefined, description: 'Stays open for anyone, enemies included.' }),
+      slot('e', { type: 'gate', action: 'auto', site }, 'Auto', { detail: g.mode === 'auto' ? 'Active' : 'Free', reason: !standing ? 'Gate is breached' : g.mode === 'auto' ? 'Already on auto' : undefined, description: 'Opens for your troops, hero and allies as they come to it, and shuts when the way is clear of them.' }),
+      slot('a', { type: 'gate', action: 'repair', site }, 'Rebuild gate', { detail: priceText(w.balance.gates.repair), reason: standing ? 'Gate is standing' : !afford(p, w.balance.gates.repair) ? 'Not enough resources' : undefined, description: 'Rebuild a breached gate to seal the approach again.' }),
+      slot('s', { type: 'gate', action: 'tower', site }, 'Build tower', { detail: priceText(w.balance.gates.tower), reason: towerReason(w, site, team) ?? undefined, description: `${w.balance.gates.capacity} slots for archers or musketeers: +${w.balance.gates.rangeBonus} range, +${Math.round(w.balance.gates.damageBonus * 100)}% ranged damage and ${Math.round(w.balance.gates.mitigation * 100)}% protection. Takes ${w.balance.gates.towerTime}s.` }),
       slot('v', { type: 'panel', panel: 'gate' }, 'Garrison', { detail: 'Tower slots', description: "Station or dismount units on this gate's tower. Right-clicking the gate with ranged troops also stations them." }),
     ];
   }

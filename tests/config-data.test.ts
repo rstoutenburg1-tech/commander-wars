@@ -12,7 +12,7 @@ import { unitDefinitions } from '../src/game/units';
 import { BALANCES } from '../src/game/balance';
 import { targetPriorities } from '../src/game/combat';
 
-const GAME_FEATURES = ['units', 'structures', 'abilities', 'items', 'maps', 'balance', 'combat', 'economy', 'ai', 'core'];
+const GAME_FEATURES = ['units', 'structures', 'abilities', 'items', 'maps', 'balance', 'combat', 'economy', 'ai', 'behaviour', 'core'];
 const allowed = (count: number, reason: string) => ({ count, reason });
 const VIEW_UI_ID_ALLOWLIST: Record<string, Record<string, { count: number; reason: string }>> = {
   'src/view/cartoon-battlefield.ts': {
@@ -60,14 +60,13 @@ const VIEW_UI_ID_ALLOWLIST: Record<string, Record<string, { count: number; reaso
   },
   'src/ui/game-menu.ts': {
     gate: allowed(3, 'Frozen controls and help text describe gate interaction.'),
-    hero: allowed(5, 'Frozen controls and help text describe hero selection.'),
+    hero: allowed(4, 'Frozen controls and help text describe hero selection.'),
     barracks: allowed(2, 'Frozen help text names the Barracks structure.'),
     forest: allowed(1, 'Frozen help text names the Forest structure.'),
     quarry: allowed(1, 'Frozen help text names the Quarry structure.'),
   },
   'src/ui/hero-panels.ts': {
     hero: allowed(9, 'Panel headings and static labels describe hero equipment and progression.'),
-    bow: allowed(1, 'Frozen combat-style label.'),
     armor: allowed(1, 'Equipment slot name from the item catalog.'),
     boots: allowed(1, 'Equipment slot name from the item catalog.'),
   },
@@ -78,7 +77,7 @@ const VIEW_UI_ID_ALLOWLIST: Record<string, Record<string, { count: number; reaso
   },
   'src/ui/structure-display.ts': { gate: allowed(1, 'Names the gate site control in a Structure panel.') },
   'src/ui/territory-panels.ts': {
-    gate: allowed(18, 'Gate panel headings, DOM ids and site actions are UI modes, not unit-kind checks.'),
+    gate: allowed(22, 'Gate panel headings, DOM ids and site actions are UI modes, not unit-kind checks.'),
     hero: allowed(3, 'Frozen panel copy names the hero as an eligible garrison unit.'),
     barracks: allowed(1, 'Frozen panel copy names the Barracks structure.'),
   },
@@ -157,7 +156,7 @@ test('registered Maps and Balances own gameplay data', () => {
 test('target priorities keep their labels and order from unit registry data', () => {
   assert.deepEqual(Object.entries(targetPriorities()), [
     ['closest', 'Nearest'], ['hero', 'Heroes'], ['ranged', 'Ranged troops'], ['footman', 'Footmen'],
-    ['archer', 'Archers'], ['musketeer', 'Musketeers'], ['knight', 'Knights'], ['base', 'Keeps'],
+    ['archer', 'Archers'], ['musketeer', 'Musketeers'], ['knight', 'Knights'], ['ram', 'Rams'], ['catapult', 'Catapults'], ['base', 'Keeps'],
   ]);
 });
 

@@ -1,20 +1,41 @@
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { WebSocket } from 'ws';
-import { applyAction, defaultSettings, validateSettings, createWorld, notify, step, type MatchSettings, type World } from '../src/game/core';
-import type { LobbyMember, LobbyState, ServerMessage } from '../src/network/protocol';
+import { obstaclesForMatch, REPO_OBSTACLES_DIR } from './obstacles';
+import { actionRefusal, applyAction, buildHud, gameSpeed, cardActions, cleanSelection, ownSelection, defaultSettings, validateSettings, createWorld, notify, step, type MatchSettings, type StoredSelection, type World } from '../src/game/core';
+import { PROTOCOL_VERSION, type LobbyMember, type LobbyState, type ServerMessage } from '../src/network/protocol';
+import { MatchClock, TickStats, TICK_FIRING_MS, TICK_REPORT_MS } from './match-clock';
 import { SnapshotEncoder, worldSnapshot } from '../src/network/delta';
 
 /** baseSeq: the last snapshot this member's socket was sent; undefined means the next one must be full. */
-interface Member extends LobbyMember { token: string; socket?: WebSocket; lastSequence: number; disconnectedAt?: number; baseSeq?: number }
-export interface Room { code: string; hostId: string; phase: LobbyState['phase']; settings: MatchSettings; members: Member[]; revision: number; world?: World; offlineSince?: number; encoder?: SnapshotEncoder; tickTimer?: ReturnType<typeof setInterval> }
+interface Member extends LobbyMember { token: string; socket?: WebSocket; lastSequence: number; disconnectedAt?: number; baseSeq?: number; selection?: StoredSelection; hudJson?: string }
+export interface Room { code: string; hostId: string; phase: LobbyState['phase']; settings: MatchSettings; members: Member[]; revision: number; world?: World; offlineSince?: number; encoder?: SnapshotEncoder; tickTimer?: ReturnType<typeof setInterval>;
+  /** Game Speed (#152): steps owed to the wall clock (gameSpeed * elapsed / step length), see match-clock.ts. */
+  clock?: MatchClock; stats?: TickStats }
 interface Connection { room?: Room; member?: Member; rateStart: number; rateCount: number }
-export interface RoomOptions { reconnectGraceMs?: number; roomIdleMs?: number }
+/** Replaceable sources of randomness (lobby codes, member ids, reconnect tokens). Production uses node:crypto; the protocol transcript generator injects fixed sequences. */
+export interface RoomRandom { int(max: number): number; uuid(): string; token(): string }
+export interface RoomOptions {
+  reconnectGraceMs?: number; roomIdleMs?: number; random?: RoomRandom;
+  /** Directory of `<map>.obstacles.json` files; wins over the repo's `maps/` directory (CLI `--obstacles-dir`, env CW_OBSTACLES_DIR). */
+  obstaclesDir?: string;
+  /** The repo's obstacle directory (default: `maps/` at the repo root). Tests point it elsewhere. */
+  repoObstaclesDir?: string;
+  /** Receives one line per refusal of an obstacles file (default: console.warn). */
+  obstaclesLog?: (line: string) => void;
+  /** Monotonic milliseconds (default: performance.now). Tests inject a fake one. */
+  clock?: () => number;
+  /** Receives the CW_SERVER_TICK line every 30 s of a running match (default: console.log). */
+  tickLog?: (line: string) => void;
+}
+const CRYPTO_RANDOM: RoomRandom = { int: max => randomInt(max), uuid: () => randomUUID(), token: () => randomBytes(32).toString('hex') };
 
 export function sanitizeName(value: unknown, fallback = 'Commander') {
   if (typeof value !== 'string') return fallback;
   return value.replace(/[<>\u0000-\u001f\u007f]/g, '').trim().slice(0, 24) || fallback;
 }
 function fail(message: string): never { throw new Error(message); }
+/** A refusal that carries machine-readable fields next to its human-readable message. */
+class CodedError extends Error { constructor(message: string, readonly fields: { code: string } & Record<string, unknown>) { super(message); } }
 
 export class RoomManager {
   readonly rooms = new Map<string, Room>();
@@ -23,7 +44,15 @@ export class RoomManager {
   private reconnectGraceMs: number;
   private roomIdleMs: number;
   private urgentSnapshots = new Set<Room>();
+  private random: RoomRandom;
+  private now: () => number;
+  private tickLog: (line: string) => void;
+  private obstacles: Pick<RoomOptions, 'obstaclesDir' | 'repoObstaclesDir' | 'obstaclesLog'>;
   constructor(options: RoomOptions = {}) {
+    this.random = options.random ?? CRYPTO_RANDOM;
+    this.now = options.clock ?? (() => performance.now());
+    this.tickLog = options.tickLog ?? (line => console.log(line));
+    this.obstacles = { obstaclesDir: options.obstaclesDir, repoObstaclesDir: options.repoObstaclesDir ?? REPO_OBSTACLES_DIR, obstaclesLog: options.obstaclesLog };
     this.reconnectGraceMs = options.reconnectGraceMs ?? 60_000;
     this.roomIdleMs = options.roomIdleMs ?? 300_000;
     this.maintenanceTimer = setInterval(() => this.expireRooms(), 1000);
@@ -40,7 +69,7 @@ export class RoomManager {
         if (binary) fail('Use JSON text messages');
         const message: unknown = JSON.parse(data.toString());
         this.receive(socket, connection, message);
-      } catch (error) { this.send(socket, { type: 'error', message: error instanceof Error ? error.message : 'Invalid message' }); }
+      } catch (error) { this.send(socket, { type: 'error', message: error instanceof Error ? error.message : 'Invalid message', ...(error instanceof CodedError ? error.fields : {}) }); }
     });
     socket.on('close', () => this.disconnected(socket));
     socket.on('error', () => { /* close performs reservation and host transfer. */ });
@@ -54,6 +83,10 @@ export class RoomManager {
     return { code: room.code, hostId: room.hostId, phase: room.phase, settings: structuredClone(room.settings), members: room.members.map(({ id, seat, name, ready, connected }) => ({ id, seat, name, ready, connected })), revision: room.revision };
   }
   private broadcast(room: Room, message: ServerMessage) { for (const member of room.members) this.send(member.socket, message); }
+  /** This member's HUD as JSON, built from their stored selection against the live world; never another seat's. */
+  private hud(room: Room, member: Member) {
+    return JSON.stringify(buildHud(room.world!, member.seat, ownSelection(room.world!, member.seat, member.selection)));
+  }
   private snapshot(room: Room) {
     if (!room.world) return;
     // Encode once per room, not once per player. Members normally get only the
@@ -64,18 +97,28 @@ export class RoomManager {
       const socket = member.socket;
       if (socket?.readyState !== WebSocket.OPEN) continue;
       if (socket.bufferedAmount >= 64 * 1024) { member.baseSeq = undefined; continue; }
-      const delta = member.baseSeq === seq - 1 ? encoder.delta() : null;
+      const delta = member.baseSeq === seq - 1 ? encoder.delta() : null, hud = this.hud(room, member);
+      // A delta carries the HUD only when it changed; a full snapshot always does.
       socket.send(delta
-        ? `{"type":"delta","seq":${seq},"ack":${member.lastSequence},${delta.slice(1)}`
-        : `{"type":"snapshot","seq":${seq},"ack":${member.lastSequence},"world":${encoder.full(room.world)}}`);
-      member.baseSeq = seq;
+        ? `{"type":"delta","seq":${seq},"ack":${member.lastSequence},${hud !== member.hudJson ? `"hud":${hud},` : ''}${delta.slice(1)}`
+        : `{"type":"snapshot","seq":${seq},"ack":${member.lastSequence},"hud":${hud},"world":${encoder.full(room.world)}}`);
+      member.baseSeq = seq; member.hudJson = hud;
     }
+  }
+  private sendStart(room: Room, member: Member) {
+    const hud = this.hud(room, member); member.hudJson = hud;
+    this.send(member.socket, { type: 'start', world: worldSnapshot(room.world!), seat: member.seat, ack: member.lastSequence, hud: JSON.parse(hud) });
+  }
+  /** Keep only what this seat owns right now; ids that do not exist are dropped quietly. */
+  private owned(world: World, seat: number, selection: StoredSelection): StoredSelection {
+    const own = ownSelection(world, seat, selection);
+    return { ids: [...own.ids], regiments: [...own.regiments ?? []], gateSite: own.gateSite, territorySite: own.territorySite };
   }
   private lobby(room: Room) { room.revision++; this.broadcast(room, { type: 'lobby', lobby: this.state(room) }); }
   private code() {
     const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     let value: string;
-    do { value = Array.from({ length: 6 }, () => alphabet[randomInt(alphabet.length)]).join(''); } while (this.rooms.has(value));
+    do { value = Array.from({ length: 6 }, () => alphabet[this.random.int(alphabet.length)]).join(''); } while (this.rooms.has(value));
     return value;
   }
   private settings(value: unknown) {
@@ -84,7 +127,7 @@ export class RoomManager {
     return settings;
   }
   private member(room: Room, socket: WebSocket, seat: number, name: unknown) {
-    const member: Member = { id: randomUUID(), token: randomBytes(32).toString('hex'), seat, name: sanitizeName(name), ready: !room.members.length, connected: true, socket, lastSequence: 0 };
+    const member: Member = { id: this.random.uuid(), token: this.random.token(), seat, name: sanitizeName(name), ready: !room.members.length, connected: true, socket, lastSequence: 0 };
     room.settings.slots[seat].name = member.name; room.members.push(member); room.offlineSince = undefined;
     const connection = this.connections.get(socket)!; connection.room = room; connection.member = member;
     if (!room.hostId) room.hostId = member.id;
@@ -104,6 +147,10 @@ export class RoomManager {
       this.send(socket, { type: 'pong', sent: message.sent }); return;
     }
     if (message.type === 'create' || message.type === 'join' || message.type === 'resume') {
+      if (message.version !== PROTOCOL_VERSION) {
+        const clientVersion = typeof message.version === 'number' ? message.version : null;
+        throw new CodedError(`This game is out of date (yours: protocol ${clientVersion ?? 'unknown'}, server: ${PROTOCOL_VERSION}). Reload the page or update your client, then try again.`, { code: 'protocol-version', clientVersion, serverVersion: PROTOCOL_VERSION });
+      }
       if (connection.member) fail('Leave your current lobby first');
       if (message.type === 'create') {
         if (this.rooms.size >= 256) fail('Lobby server is full');
@@ -128,13 +175,41 @@ export class RoomManager {
       if (room.world) { room.world.players[member.seat].controller = 'human'; room.world.players[member.seat].aiTimer = 0; }
       if (oldSocket && oldSocket !== socket) oldSocket.close(1000, 'Session resumed elsewhere');
       this.send(socket, { type: 'welcome', id: member.id, token: member.token, seat: member.seat, lobby: this.state(room) });
-      if (room.world) this.send(socket, { type: 'start', world: worldSnapshot(room.world), seat: member.seat, ack: member.lastSequence });
+      if (room.world) this.sendStart(room, member);
       this.lobby(room); return;
     }
     const room = connection.room, member = connection.member;
     if (!room || !member || member.socket !== socket) fail('Join a lobby first');
     if (message.type === 'leave') { this.leave(room, member, socket); return; }
     if (message.type === 'resync') { member.baseSeq = undefined; this.urgentSnapshots.add(room); return; }
+    if (message.type === 'selection') {
+      if (!Array.isArray(message.ids) || (message.regiments !== undefined && !Array.isArray(message.regiments))) fail('Invalid selection');
+      const clean = cleanSelection(message);
+      member.selection = room.world ? this.owned(room.world, member.seat, clean) : clean;
+      if (room.phase === 'playing' && room.world) this.urgentSnapshots.add(room);
+      return;
+    }
+    if (message.type === 'card') {
+      if (room.phase !== 'playing' || !room.world) fail('The match is not running');
+      if (!Number.isSafeInteger(message.sequence) || (message.sequence as number) <= member.lastSequence) fail('Invalid action sequence');
+      if (typeof message.id !== 'string' || message.id.length > 80) fail('Invalid command');
+      const p = message.point as { x?: unknown; z?: unknown } | undefined;
+      if (p !== undefined && (!p || typeof p.x !== 'number' || typeof p.z !== 'number' || !Number.isFinite(p.x) || !Number.isFinite(p.z))) fail('Invalid point');
+      member.lastSequence = message.sequence as number;
+      const ctx = ownSelection(room.world, member.seat, member.selection);
+      const actions = cardActions(room.world, member.seat, ctx, message.id, { point: p as { x: number; z: number } | undefined, target: Number.isSafeInteger(message.target) ? message.target as number : undefined, shift: message.shift === true });
+      let accepted = false;
+      for (const action of actions) if (applyAction(room.world, member.seat, action)) accepted = true;
+      this.send(socket, { type: 'actionResult', sequence: member.lastSequence, accepted });
+      this.urgentSnapshots.add(room);
+      if (!accepted) {
+        // A coded reason when there is one (#150: an order to a routing Regiment), as for a plain `action`.
+        const world = room.world, refusal = actions.map(action => actionRefusal(world, member.seat, action)).find(entry => entry !== null);
+        if (refusal) throw new CodedError(refusal.message, { code: 'action-refused', reason: refusal.reason });
+        fail('Command unavailable');
+      }
+      return;
+    }
     if (message.type === 'action') {
       if (room.phase !== 'playing' || !room.world) fail('The match is not running');
       if (!Number.isSafeInteger(message.sequence) || (message.sequence as number) <= member.lastSequence) fail('Invalid action sequence');
@@ -142,7 +217,11 @@ export class RoomManager {
       const accepted = applyAction(room.world, member.seat, message.action);
       this.send(socket, { type: 'actionResult', sequence: member.lastSequence, accepted });
       this.urgentSnapshots.add(room);
-      if (!accepted) fail('Action unavailable or not owned by your section');
+      if (!accepted) {
+        const refusal = actionRefusal(room.world, member.seat, message.action);
+        if (refusal) throw new CodedError(refusal.message, { code: 'action-refused', reason: refusal.reason });
+        fail('Action unavailable or not owned by your section');
+      }
       return;
     }
     if (room.phase !== 'lobby') fail('Game setup is locked after the match starts');
@@ -171,11 +250,12 @@ export class RoomManager {
         const occupant = room.members.find(member => member.seat === seat);
         if (!occupant?.connected || !occupant.ready) fail('Every human player must be connected and ready');
       }
-      room.world = createWorld(room.settings); room.world.networked = true; room.phase = 'playing'; room.encoder = new SnapshotEncoder();
-      room.tickTimer = setInterval(() => this.tickRoom(room), room.world.balance.rules.tick * 1000);
+      room.world = createWorld(room.settings, { obstacles: obstaclesForMatch(room.settings.map ?? 'default', this.obstacles.obstaclesDir, this.obstacles.repoObstaclesDir, this.obstacles.obstaclesLog) }); room.world.networked = true; room.phase = 'playing'; room.encoder = new SnapshotEncoder();
+      const started = this.now(); room.clock = new MatchClock(started, room.world.balance.rules.tick * 1000); room.stats = new TickStats(started);
+      room.tickTimer = setInterval(() => this.tickRoom(room), TICK_FIRING_MS);
       room.tickTimer.unref();
       for (const occupant of room.members) occupant.baseSeq = undefined;
-      for (const occupant of room.members) this.send(occupant.socket, { type: 'start', world: worldSnapshot(room.world), seat: occupant.seat, ack: occupant.lastSequence });
+      for (const occupant of room.members) this.sendStart(room, occupant);
       this.lobby(room); return;
     }
     fail('Unknown lobby message');
@@ -209,18 +289,25 @@ export class RoomManager {
   private tickRoom(room: Room) {
     const now = Date.now();
     if (!this.rooms.has(room.code)) return;
+    const wall = this.now(), clock = room.clock, stats = room.stats;
+    const online = room.offlineSince === undefined && room.members.some(member => member.connected);
     // Reserve abandoned matches for reconnect, but do not make the free host
     // simulate or serialize invisible armies while everyone is offline.
-    if (room.offlineSince === undefined && room.members.some(member => member.connected) && room.phase === 'playing' && room.world) {
+    if (online && room.phase === 'playing' && room.world && clock && stats) {
       for (const member of room.members) if (!member.connected && member.disconnectedAt !== undefined && now - member.disconnectedAt >= this.reconnectGraceMs) this.takeover(room, member);
-      step(room.world, room.world.balance.rules.tick);
+      // Game Speed (#152): the same fixed-length steps; how many is what the wall clock owes (0 runs none), capped per firing.
+      const owed = clock.advance(wall, gameSpeed(room.world), true), tick = room.world.balance.rules.tick;
+      stats.dropped += owed.dropped;
+      let ran = 0;
+      for (; ran < owed.steps && room.world.winner === null; ran++) { const from = this.now(); step(room.world, tick); stats.record(this.now() - from); }
       if (room.world.winner !== null) {
         room.phase = 'finished'; clearInterval(room.tickTimer); room.tickTimer = undefined;
         this.lobby(room); this.urgentSnapshots.add(room);
       }
-      if (room.phase === 'playing' || this.urgentSnapshots.has(room)) this.snapshot(room);
+      if (wall - stats.windowStart >= TICK_REPORT_MS) this.tickLog(stats.line(room.code, wall, room.world.time, room.world.units.length));
+      if (ran > 0 || this.urgentSnapshots.has(room)) this.snapshot(room);
       this.urgentSnapshots.delete(room);
-    }
+    } else clock?.advance(wall, 0, false);
   }
   private expireRooms() {
     const now = Date.now();
