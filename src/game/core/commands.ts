@@ -1,7 +1,7 @@
 import type { Order, Point, Regiment, StandingOrder, Unit, World } from './types';
 import { hasUnitFlag, isArmyUnit, isTroopDefinition } from '../units';
 import { leaveTower } from '../structures';
-import { centroid, formationMembers, heroRegiment, inRoutingRegiment, isRouting, joinRegiment, leaveRegiment, ledHero, troopFormationSlots, updateRegimentGoals } from '../combat';
+import { centroid, formationMembers, heroRegiment, inRoutingRegiment, isRouting, isUnitTarget, joinRegiment, leaveRegiment, ledHero, troopFormationSlots, updateRegimentGoals } from '../combat';
 import { heroJoinIndex } from './selection';
 import { copyPoint } from './math';
 import { clearRoute, projectWalkable } from './navigation';
@@ -73,6 +73,8 @@ export function orderRegiment(w: World, team: number, index: number, order: Orde
     u.tactical = false; u.order = order; u.target = target; u.autoTarget = undefined; u.autoTargetAnchor = undefined; u.reacquireAfter = undefined; u.navigationStuck = undefined; u.marchProgress = undefined; clearRoute(u);
     if (order === 'hold') u.goal = { x: u.x, z: u.z };
   }
+  // The order before this one no longer says anything about the chase of a named target (#227); recordStandingOrder writes the new one.
+  r.order = undefined;
   updateRegimentGoals(w, r);
   recordStandingOrder(w, r);
 }
@@ -139,15 +141,19 @@ export function command(w: World, ids: Set<number>, order: Order, point?: Point,
   const facing = shape.facing !== undefined && Number.isFinite(shape.facing) && (order === 'move' || order === 'advance') ? shape.facing : point && center ? Math.atan2(point.x - center.x, point.z - center.z) : 0;
   const slots = new Map([...new Set(troops.map(u => w.regiments.find(r => r.team === u.team && r.index === u.regiment)?.formation ?? 'line'))]
     .map(formation => [formation, troopFormationSlots(formation, troops, facing, w.balance, order === 'move' || order === 'advance' ? shape.width : undefined)]));
+  // A soldier sent alone at a troop or hero measures its chase from where that target stands now (#227), so that is its place.
+  const named = target === undefined ? undefined : w.units.find(u => u.id === target);
+  const place = order === 'attack' && named && isUnitTarget(named.kind) ? named : point;
   independent.forEach(u => {
     const hero = hasUnitFlag(u.kind, 'hero');
     if (!hero && fullRegiments.has(u.regiment)) return;
     u.tactical = true;
     u.order = order; u.target = target; u.autoTarget = undefined; u.autoTargetAnchor = undefined; u.reacquireAfter = undefined; u.navigationStuck = undefined; u.marchProgress = undefined; clearRoute(u);
-    if (point) {
+    const aim = hero ? point : place;
+    if (aim) {
       const r = w.regiments.find(r => r.team === u.team && r.index === u.regiment);
       const offset = hero ? { x: 0, z: 0 } : slots.get(r?.formation ?? 'line')!.get(u.id)!;
-      u.goal = slotGround(w, { x: point.x + offset.x, z: point.z + offset.z }, u);
+      u.goal = slotGround(w, { x: aim.x + offset.x, z: aim.z + offset.z }, u);
     }
     if (order === 'hold') u.goal = { x: u.x, z: u.z };
     if (order === 'retreat') u.goal = { ...w.map.territories[team].retreat };
