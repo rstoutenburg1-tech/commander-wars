@@ -1,6 +1,6 @@
 import type { Balance } from '../balance';
 import { isTroopDefinition, isRangedTroopDefinition, isSiegeEngine, hasUnitFlag, statsFor } from '../units';
-import { clearRoute, copyPoint, projectWalkable, slotGround, type Point, type Regiment, type Unit, type World } from '../core';
+import { clearRoute, copyPoint, distance, projectWalkable, slotGround, type Point, type Regiment, type Unit, type World } from '../core';
 import type { Formation } from './formation-definitions';
 
 interface EscortFootprint { width: number; depth: number; center: number }
@@ -189,8 +189,24 @@ export function cachedRegimentSlots(regiment: Regiment, troops: readonly Unit[],
   return slots;
 }
 
-export function centroid(troops: Unit[]): Point {
+export function centroid(troops: readonly Point[]): Point {
   return { x: troops.reduce((sum, u) => sum + u.x, 0) / troops.length, z: troops.reduce((sum, u) => sum + u.z, 0) / troops.length };
+}
+
+/** A kind an Attack names as a unit (#227): a troop or a hero. A Keep, Gate, other Structure or the boss is attacked as it always was. */
+export const isUnitTarget = (kind: string) => isTroopDefinition(kind) || hasUnitFlag(kind, 'hero');
+
+/**
+ * The named troop or hero of an Attack has died (#227): the Regiment fights on where it is, it does not march to where the target fell.
+ * Asked where a death can be seen: at the end of combat, and before the goals are set for a death from between the two.
+ */
+export function releaseDeadTarget(w: World, r: Regiment, target: Unit | undefined) {
+  if (r.movement !== 'attack' || !target || target.hp > 0 || !isUnitTarget(target.kind)) return;
+  r.target = undefined;
+  // A Regiment's goal is where its front rank stands, so the goal that leaves the block where it is lies ahead of its centre by the mean of its places.
+  const members = formationMembers(w, r), slots = [...cachedRegimentSlots(r, members, w.balance).values()];
+  const mean = slots.length ? centroid(slots) : { x: 0, z: 0 };
+  r.goal = projectWalkable({ x: r.anchor.x - mean.x, z: r.anchor.z - mean.z }, w.map, w.structures, w.units);
 }
 
 const escortHeadings = new WeakMap<Unit, { position: Point; goal: Point; order: Unit['order']; target?: number; facing: number }>();
@@ -233,9 +249,13 @@ export function updateRegimentGoals(w: World, r: Regiment, options: { reform?: b
     r.goal = projectWalkable({ x: hero.x + offset.x, z: hero.z + offset.z }, w.map, w.structures, w.units, hero);
     r.facing = facing;
   } else if (r.movement === 'retreat') r.goal = { ...w.map.territories[r.team].rally };
+  releaseDeadTarget(w, r, w.units.find(u => u.id === r.target));
   const target = w.units.find(u => u.id === r.target && u.hp > 0 && u.team !== r.team);
-  if (r.movement === 'attack' && target) r.goal = projectWalkable(target, w.map, w.structures, w.units, target);
-  if (!target) r.target = undefined;
+  // #227: a named troop or hero is chased no further than `attackChaseLimit` from the place of the order; beyond it the Regiment gives it up and goes to that place.
+  const place = target && r.order?.movement === 'attack' && r.order.target === target.id && isUnitTarget(target.kind) ? r.order.goal : undefined;
+  const given = !!place && distance(target!, place) > w.balance.utility.attackChaseLimit;
+  if (r.movement === 'attack' && target) r.goal = given ? copyPoint(place!) : projectWalkable(target, w.map, w.structures, w.units, target);
+  if (!target || given) r.target = undefined;
   const members = led ? [...troops, led] : troops;
   const slots = cachedRegimentSlots(r, members, w.balance);
   members.forEach(u => {

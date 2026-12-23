@@ -101,7 +101,7 @@ An order maps to a row of the Balance table `utility.stance`. F is forced (the o
 
 The doctrine then weights the allowed Behaviours (`utility.doctrineFit`; 0 forbids): `aggressive` favours engage, charge and pursue; `defensive` favours hold, shoot, stepback and defend and forbids charge and pursue; `charge` allows `charge` (only a Regiment with a mounted share) and favours engage.
 
-1. **An order is never overruled.** The scorer never returns a forbidden Behaviour and always returns the forced one. A Hold never advances; a Retreat always withdraws; a Move marches to its goal and starts no fight on the way, but a Regiment attacked on the march stops and fights back (amendment 1 below); an Attack stays on its target while it is alive and reachable.
+1. **An order is never overruled.** The scorer never returns a forbidden Behaviour and always returns the forced one. A Hold never advances; a Retreat always withdraws; a Move marches to its goal and starts no fight on the way, but a Regiment attacked on the march stops and fights back (amendment 1 below); an Attack on a Structure or the boss stays on its target while it is alive and reachable; an Attack on a troop or hero prefers it, is fought by the whole Regiment and chases it no further than `utility.attackChaseLimit` (amendment 3 below).
 2. **A Hold stays held, also at home [Owner].** The spec's story 13 (a Hold is always obeyed) and its ticket #189 ("a Regiment at base with an enemy inside the walls engages it, whatever its last order short of Retreat") disagree. This ADR keeps the Hold: a Regiment on Hold at home does not leave its place, but its troops strike what comes within the Hold's reach, as they do today (`holdAwarenessBonus`). `defend` is allowed under Advance and Follow only. #189 is then to read "whatever its last order but Retreat, Hold and a Move not yet carried out".
 3. **An Attack is not given up [Owner].** The spec's story 6 (a Regiment that is losing falls back before it breaks) and story 15 (an Attack keeps the Regiment on its target while it is able) disagree for an Attack order. This ADR obeys the Attack: no `fallback` under it. An Advance, the order a right-click and the AI player give by default, leaves the Regiment the discretion. Rout is the one way off an Attack.
 4. **A new order takes effect at once.** It forces a decision on the next tick and waives the commit time (see Stability).
@@ -122,6 +122,15 @@ The owner decided: when a Regiment is marching and gets attacked, it stops march
 
 - **A Regiment that has finished a Move stays put.** It is not read as an Advance: it starts no fight and fights back only when attacked (amendment 1). A Move means "go there and stand"; an Advance is the order for "go there and fight". Found in #186: read as an Advance, a Regiment that had just arrived marched three leashes at an enemy.
 - **`engage` is an effective `advance` toward the nearest enemy troop,** not an `attack` on it. An Attack on one troop gives every soldier the same target and skips the individual target choice and queueing of ADR 0007.
+
+### Amendment 3: an Attack on a troop or hero (owner, 2026-12-22, #227)
+
+The playtest showed that a large Regiment told to attack one enemy unit wandered off instead of fighting: every troop had the same explicit target, and the rules that send a blocked troop to another enemy skip such troops.
+
+- **The named troop or hero is the preferred target, not the only one.** A troop that can strike it does. A troop that cannot (out of reach, or the way to a free place at it is shut) strikes an enemy already in reach, else goes to an enemy with a free place, chosen and queued as under an Advance. This holds for the formed soldiers, a Joined hero and detached soldiers.
+- **The chase ends `utility.attackChaseLimit` (25 m) from the place of the last order**, which is where the target stood when the order was given (the standing order's goal; a detached soldier's own goal). Beyond it the named target is not gone after, whether or not other enemies are near; an enemy in reach is still struck. The Regiment gives the target up and goes to the ordered place, fighting as under an Advance. Once it (or the detached soldier) is within the limit of that place, it goes after no enemy beyond it. A new order sets a new place. The Stance row stays Attack: there is still no `fallback` (rule 3).
+- **When the named troop or hero dies the Regiment fights on where it is.**
+- Unchanged: an Attack on a Keep, Gate, other Structure or the boss; a hero ordered alone; siege engines; Move, Hold, Retreat and Follow.
 
 ## Scoring, determinism and stability
 

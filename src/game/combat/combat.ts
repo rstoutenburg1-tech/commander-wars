@@ -4,7 +4,7 @@ import { isTroopDefinition, refreshStats, hasUnitFlag, isRangedTroopDefinition, 
 import { inMerchantZone, equipmentBonuses } from '../items';
 import { blockingGate, gateInTheWay, moveWithGates, leaveTower, captureTerritory } from '../structures';
 import { skillDefinition, dispatchSkillHooks, type AuraTickResult } from '../abilities';
-import { formationFiles, formationMembers, formationRole, troopFormationSlots } from './regiment-movement';
+import { formationFiles, formationMembers, formationRole, isUnitTarget, releaseDeadTarget, troopFormationSlots } from './regiment-movement';
 import { launchSiegeShot, ramBlockers, resolveSiegeImpact, siegeMayStrike, siegeTargetable } from './siege';
 import { PROJECTILE_IMPACT_DURATION, projectileTiming } from './projectiles';
 import { meleeHitDelay } from './melee';
@@ -124,6 +124,8 @@ export function turnToward(current: number, desired: number, limit: number) {
 interface Plan {
   u: Unit; definition: ReturnType<typeof unitDefinition>; r: Regiment | undefined; hero: Unit | undefined; rally: AuraTickResult | undefined;
   melee: boolean; ranged: boolean; attackRange: number; enemy: Unit | undefined; d: number; slotted: boolean; fighting: boolean; via?: Point; slot?: Slot & { point: Point };
+  /** An Attack on a troop or hero (#227): the unit is bound by one, and `beyond` says which enemies it must not go after. */
+  named?: Unit; beyond: (target: Unit) => boolean;
   /** A hero in a formation (#143): the base speed of its Regiment's slowest soldier, which it moves at, and whether it rides with cavalry. */
   pace?: number; cavalry?: boolean;
 }
@@ -480,7 +482,8 @@ export function stepCombat(w: World, dt: number) {
     if (target === undefined) claimed.delete(unit.id); else { claimed.set(unit.id, target); claims.set(target, (claims.get(target) ?? 0) + 1); }
   };
   for (const u of living) if (isGroundMelee(w, u)) {
-    const t = unitById.get(u.target ?? u.autoTarget ?? -1);
+    // A soldier turned away from its named target (#227) claims the enemy it really took, which is in autoTarget.
+    const t = unitById.get((u.order === 'attack' ? u.autoTarget ?? u.target : u.target ?? u.autoTarget) ?? -1);
     if (t && t.hp > 0 && enemies(w, u.team, t.team)) setClaim(u, t.id);
   }
   const plans: Plan[] = [];
@@ -513,7 +516,22 @@ export function stepCombat(w: World, dt: number) {
       if (u.target !== undefined && (!target || !targetValid(target))) u.target = undefined;
     }
     const explicitTarget = unitById.get(u.target ?? -1);
-    const explicit = !inMerchantZone(u, w.map) && explicitTarget && targetValid(explicitTarget) ? explicitTarget : undefined;
+    // An Attack on a troop or hero (#227) binds soldiers and a joined hero, not a hero alone or a siege engine. The place it was ordered at is the Regiment's
+    // standing goal, or a detached soldier's own. The named target is never gone after beyond `attackChaseLimit` of it, and once the Regiment (or the detached
+    // soldier) is within that distance of the place, neither is any other enemy. An enemy already in reach is always fair.
+    let chase: { id: number; place: Point } | undefined;
+    if (u.order === 'attack' && (isTroopDefinition(u.kind) && !siege || led)) {
+      if (r && !u.tactical) { if (r.order?.movement === 'attack' && r.order.target !== undefined) chase = { id: r.order.target, place: r.order.goal }; }
+      else if (u.target !== undefined) chase = { id: u.target, place: u.goal };
+      const unit = chase && unitById.get(chase.id);
+      if (!unit || unit.hp <= 0 || !isUnitTarget(unit.kind)) chase = undefined;
+    }
+    const gapTo = (t: Unit) => distance(u, t) - statsFor(w, t.kind).radius;
+    const limit = w.balance.utility.attackChaseLimit;
+    const beyond = (t: Unit) => !!chase && distance(t, chase.place) > limit && gapTo(t) > attackRange &&
+      (t.id === chase.id || distance(r && !u.tactical ? r.anchor : u, chase.place) <= limit);
+    const explicit = !inMerchantZone(u, w.map) && explicitTarget && targetValid(explicitTarget) && !beyond(explicitTarget) ? explicitTarget : undefined;
+    const named = explicit && explicit.id === chase?.id ? explicit : undefined;
     const tracked = unitById.get(u.autoTarget ?? -1);
     if (!explicit && tracked && targetValid(tracked) && !withinLeash(tracked)) {
       u.autoTarget = undefined;
@@ -522,13 +540,16 @@ export function stepCombat(w: World, dt: number) {
     }
     if (u.reacquireAfter !== undefined && w.time >= u.reacquireAfter) u.reacquireAfter = undefined;
     let enemy = explicit;
+    // The named target is preferred, not the only one (#227). A soldier that was turned away from it (it took another enemy) chooses as under an Advance until it can strike it.
+    if (named && gapTo(named) <= attackRange) u.autoTarget = undefined;
+    else if (named && fighting && w.players[u.team].autoTracking && tracked && tracked !== named && targetValid(tracked)) enemy = undefined;
     if (!enemy && !inMerchantZone(u, w.map) && u.order !== 'move' && u.order !== 'retreat' && (definition.flags.boss || definition.flags.keep || w.players[u.team].autoTracking)) {
       const awareness = u.garrison !== undefined ? u.range + w.balance.gates.rangeBonus + w.balance.tuning.combat.garrisonAwarenessBonus : definition.flags.keep ? u.range : definition.flags.boss ? w.balance.tuning.combat.bossAwareness : u.order === 'hold' ? u.range + w.balance.tuning.combat.holdAwarenessBonus : r ? w.balance.doctrine[r.engagement].aggro : w.balance.tuning.combat.defaultAwareness;
       // Defensive doctrine must still notice enemies already within firing range.
       const aggro = Math.max(attackRange, (ranged ? Math.max(awareness, attackRange) : awareness) + w.balance.tuning.combat.acquireRangeMargin, fighting && u.order !== 'hold' ? ENGAGEMENT_RANGE : 0);
       const priority = definition.flags.hero ? w.players[u.team].heroPriority : r?.priority ?? 'closest';
       const crowded = (t: Unit) => groundMelee && (claims.get(t.id) ?? 0) - (claimed.get(u.id) === t.id ? 1 : 0) > ringZeroCapacity(statsFor(w, t.kind).radius, statsFor(w, u.kind).radius, slotTune);
-      const retained = tracked && targetValid(tracked) && !(crowded(tracked) && distance(u, tracked) - statsFor(w, tracked.kind).radius > attackRange) && !(hasUnitFlag(tracked.kind, 'gate') && w.gates.find(g => g.id === tracked.id)?.open) && !gateInTheWay(w, u, tracked, [u.garrison ?? -1, tracked.garrison ?? -1, hasUnitFlag(tracked.kind, 'gate') ? tracked.id : -1]) && distance(u, tracked) <= aggro * w.balance.tuning.combat.targetRetentionMultiplier && withinLeash(tracked) ? tracked : undefined;
+      const retained = tracked && targetValid(tracked) && !beyond(tracked) && !(crowded(tracked) && distance(u, tracked) - statsFor(w, tracked.kind).radius > attackRange) && !(hasUnitFlag(tracked.kind, 'gate') && w.gates.find(g => g.id === tracked.id)?.open) && !gateInTheWay(w, u, tracked, [u.garrison ?? -1, tracked.garrison ?? -1, hasUnitFlag(tracked.kind, 'gate') ? tracked.id : -1]) && distance(u, tracked) <= aggro * w.balance.tuning.combat.targetRetentionMultiplier && withinLeash(tracked) ? tracked : undefined;
       enemy = retained;
       let best = Infinity;
       visitTargetCandidates(targetingHash, u, aggro, t => {
@@ -537,13 +558,13 @@ export function stepCombat(w: World, dt: number) {
         const reach = aggro + statsFor(w, t.kind).radius;
         if (Math.abs(u.x - t.x) > reach || Math.abs(u.z - t.z) > reach) return;
         const d = distance(u, t) - statsFor(w, t.kind).radius;
-        if (d > aggro || !targetValid(t)) return;
+        if (d > aggro || !targetValid(t) || beyond(t)) return;
         if (u.reacquireAfter !== undefined && d > attackRange) return;
         // Neutral boss responds to nearby attackers; ordinary units need an explicit boss order.
         if (hasUnitFlag(t.kind, 'boss') && !definition.flags.keep) return;
         if (!withinLeash(t)) return;
         if (hasUnitFlag(t.kind, 'gate') && w.gates.find(g => g.id === t.id)?.open || gateInTheWay(w, u, t, [u.garrison ?? -1, t.garrison ?? -1, hasUnitFlag(t.kind, 'gate') ? t.id : -1])) return;
-        const preferred = matchesPriority(t, priority) || !!blockers.get(t.id)?.some(team => allied(w, team, u.team));
+        const preferred = t === named || matchesPriority(t, priority) || !!blockers.get(t.id)?.some(team => allied(w, team, u.team));
         const crowd = groundMelee ? tuneCombat.crowdPenalty * Math.max(0, (claims.get(t.id) ?? 0) - (claimed.get(u.id) === t.id ? 1 : 0) - ringZeroCapacity(statsFor(w, t.kind).radius, statsFor(w, u.kind).radius, slotTune)) : 0;
         const score = d + crowd - (preferred ? w.balance.tuning.combat.targetPriorityBias : 0);
         if ((!retained || preferred && !matchesPriority(retained, priority)) && (score < best || score === best && t.id < (enemy?.id ?? Infinity))) { enemy = t; best = score; }
@@ -553,6 +574,7 @@ export function stepCombat(w: World, dt: number) {
       if (enemy) u.reacquireAfter = undefined;
       else u.autoTargetAnchor = undefined;
     }
+    enemy ??= named;
     // A Routing troop strikes back at a melee enemy already in reach when cornered or at its own Keep; it never chases (#179, ADR 0010).
     if (!enemy && groundMelee && isRouting(r) && !u.waiting && isTroopDefinition(u.kind) && u.garrison === undefined && u.attackTimer >= 0) {
       const near: Unit[] = [];
@@ -563,7 +585,7 @@ export function stepCombat(w: World, dt: number) {
     if (barrier && enemy) enemy = enemies(w, u.team, barrier.team) ? barrier : undefined;
     else if (barrier && enemies(w, u.team, barrier.team) && u.order !== 'move' && u.order !== 'retreat' && u.order !== 'hold' && w.players[u.team]?.autoTracking) { enemy = barrier; u.autoTarget = barrier.id; }
     // An engaged soldier whose chosen enemy is out of reach strikes one that is in reach rather than stand beside it (#140).
-    if (fighting && enemy && !explicit && distance(u, enemy) - statsFor(w, enemy.kind).radius > attackRange) {
+    if (fighting && enemy && (!explicit || enemy === named) && distance(u, enemy) - statsFor(w, enemy.kind).radius > attackRange) {
       let nearest: Unit | undefined, nearestGap = Infinity;
       visitTargetCandidates(targetingHash, u, attackRange, t => {
         const gap = distance(u, t) - statsFor(w, t.kind).radius;
@@ -574,7 +596,7 @@ export function stepCombat(w: World, dt: number) {
     const d = enemy ? distance(u, enemy) - statsFor(w, enemy.kind).radius : Infinity;
     const slotted = groundMelee && !!enemy && u.speed > 0 && !definition.flags.boss && u.order !== 'hold' && u.order !== 'move' && u.order !== 'retreat';
     if (groundMelee) setClaim(u, enemy?.id);
-    plans.push({ u, definition, r, hero, rally, melee: !!melee, ranged: !!ranged, attackRange, enemy, d, slotted, fighting, pace: led?.pace, cavalry: led?.cavalry });
+    plans.push({ u, definition, r, hero, rally, melee: !!melee, ranged: !!ranged, attackRange, enemy, d, slotted, fighting, named, beyond, pace: led?.pace, cavalry: led?.cavalry });
   }
   // Each target gives its attackers distinct slots, nearest attacker first: ring 0 swings, the rest queue behind.
   /** Room a soldier needs from a Structure footprint: a body's width, but a besieger may press right up to the Keep or Gate it is hitting. */
@@ -607,16 +629,23 @@ export function stepCombat(w: World, dt: number) {
     }
     entry.list.push(p);
   }
+  /** Soldiers whose open place at their named target went by because the way to it is shut (#227). */
+  const turnedAway = new Map<Plan, () => void>();
   for (const { book, list } of books.values()) {
     // A ram (#151) claims its place at a Structure before the soldiers crowding it.
     list.sort((a, b) => Number(!!b.definition.flags.ram) - Number(!!a.definition.flags.ram) || a.d - b.d || a.u.id - b.u.id);
     for (const p of list) {
       const radius = statsFor(w, p.u.kind).radius, targetRadius = statsFor(w, p.enemy!.kind).radius;
-      const slot = book.claim(p.u, radius, (point, ring) => {
-        const placed = usableAt(point, ring);
+      let refused = false;
+      const place = (walkable: boolean) => (point: Point, ring: number) => {
+        let placed = usableAt(point, ring);
+        // A named target's place is one an engaged soldier can walk to (#227): with bodies of either side in the way it goes to a soldier who can, and
+        // this one looks elsewhere. With no other enemy to look at it keeps the place and finds its way round.
+        if (walkable && placed && ring === 0 && p.fighting && p.enemy === p.named && p.d > p.attackRange && runBlocked(p.u, placed, p.u, radius)) { placed = undefined; refused = true; }
         // A place on the far side of a wall line or a shut Gate is no place for this soldier (#212): it would stand for ever without a way there; it queues instead.
         return placed && (!book.arc || reachable(p.u, placed)) ? placed : undefined;
-      });
+      };
+      const slot = book.claim(p.u, radius, place(true));
       function usableAt(point: Point, ring: number): Point | undefined {
         // Over blocked ground (a Keep stands behind walls and rock) the slot moves outward along its bearing to the first place a whole body fits (#142).
         const room = siegeRoom(p.enemy!, radius), bearing = Math.atan2(point.x - p.enemy!.x, point.z - p.enemy!.z), base = distance(point, p.enemy!);
@@ -637,15 +666,20 @@ export function stepCombat(w: World, dt: number) {
       if (book.arc) structureRingForTests.set(p.u.id, { ring: slot.ring, point: { x: slot.point.x, z: slot.point.z } });
       slot.point = slotGround(w, slot.point, p.u, siegeRoom(p.enemy!, radius));
       p.slot = slot;
+      // With nowhere else to go it takes the place after all, and finds its way round.
+      if (refused) turnedAway.set(p, () => {
+        const open = book.tryClaim(p.u, radius, place(false), 0);
+        if (open) { book.release(p.slot!); open.point = slotGround(w, open.point, p.u, siegeRoom(p.enemy!, radius)); p.slot = open; }
+      });
     }
   }
   // Engaged melee soldiers queued behind a full ring go to the nearest enemy that still has a place to swing from (#140), lapping round the flanks.
-  const queued = plans.filter(p => p.slotted && p.fighting && p.u.target === undefined && p.d > p.attackRange && p.slot && (p.slot.ring > 0 || runBlocked(p.u, p.slot.point, p.u, statsFor(w, p.u.kind).radius, true)) && p.enemy && !hasUnitFlag(p.enemy.kind, 'gate') && !isStructureUnit(p.enemy.kind));
+  const queued = plans.filter(p => p.slotted && p.fighting && (p.u.target === undefined || p.named) && p.d > p.attackRange && p.slot && (p.slot.ring > 0 || runBlocked(p.u, p.slot.point, p.u, statsFor(w, p.u.kind).radius, true)) && p.enemy && !hasUnitFlag(p.enemy.kind, 'gate') && !isStructureUnit(p.enemy.kind));
   queued.sort((a, b) => a.d - b.d || a.u.id - b.u.id);
   for (const p of queued) {
     const candidates: Unit[] = [];
     visitTargetCandidates(targetingHash, p.u, ENGAGEMENT_RANGE, t => {
-      if (t.id !== p.enemy!.id && t.hp > 0 && enemies(w, p.u.team, t.team) && (isTroopDefinition(t.kind) || hasUnitFlag(t.kind, 'hero')) && t.garrison === undefined && !inMerchantZone(t, w.map) && distance(p.u, t) - statsFor(w, t.kind).radius <= ENGAGEMENT_RANGE) candidates.push(t);
+      if (t.id !== p.enemy!.id && t.hp > 0 && enemies(w, p.u.team, t.team) && (isTroopDefinition(t.kind) || hasUnitFlag(t.kind, 'hero')) && t.garrison === undefined && !inMerchantZone(t, w.map) && !p.beyond(t) && distance(p.u, t) - statsFor(w, t.kind).radius <= ENGAGEMENT_RANGE) candidates.push(t);
     });
     candidates.sort((a, b) => distance(p.u, a) - distance(p.u, b) || a.id - b.id);
     const radius = statsFor(w, p.u.kind).radius;
@@ -674,8 +708,10 @@ export function stepCombat(w: World, dt: number) {
       const { t, slot } = fallback;
       p.enemy = t; p.d = distance(p.u, t) - statsFor(w, t.kind).radius; p.slot = slot;
       p.u.autoTarget = t.id; p.u.autoTargetAnchor = copyPoint(p.u.goal); setClaim(p.u, t.id);
+      turnedAway.delete(p);
     }
   }
+  for (const takePlace of turnedAway.values()) takePlace();
   // An engaged soldier whose way to its place is shut by bodies sidesteps along the line toward the nearer flank, so a rank lapping round
   // moves like a conveyor: the half of the regiment left of its centre goes left and the half right of it goes right (#140).
   const centroids = new Map<string, Point>();
@@ -866,6 +902,7 @@ export function stepCombat(w: World, dt: number) {
       u.navigationStuck = undefined;
     } else u.navigationStuck = { goal: copyPoint(intent.goal), ticks };
   }
+  for (const regiment of w.regiments) if (regiment.target !== undefined) releaseDeadTarget(w, regiment, unitById.get(regiment.target));
   for (let index = w.units.length - 1; index >= 0; index--) if (w.units[index].hp <= 0) w.units.splice(index, 1);
   for (const boss of w.units.filter(u => hasUnitFlag(u.kind, 'boss'))) clampBoss(w, boss);
   for (const p of w.players) {

@@ -479,6 +479,7 @@ const defaultBalance = {
     "fallBackDistance": 15,
     "gateHoldDepth": 12,
     "pursueLimit": 25,
+    "attackChaseLimit": 25,
     "garrisonQuiet": 10,
     "considerations": {
       "forceRadius": 40,

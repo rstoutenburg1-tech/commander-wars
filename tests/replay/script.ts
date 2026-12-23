@@ -466,6 +466,8 @@ export function runCombatReplay() {
       }
     };
     observeFirstDamage('footmanVsKnight', wallKnight);
+    // #227: the footman's named knight is just out of reach, so it strikes the second knight, which is in reach.
+    observeFirstDamage('footmanVsKnight', wallKnightReserve);
     observeFirstDamage('wallFrontalDamage', wallFootman);
     observeFirstDamage('wallAngleDamage', wallAngleFootman);
     observeFirstDamage('knightChargeVsArcher', chargeArcher);
