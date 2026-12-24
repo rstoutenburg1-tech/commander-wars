@@ -1,7 +1,8 @@
 import type { Balance, ItemBonuses } from '../balance';
 import { CONSUMABLES, ITEMS, type ConsumableId, type ItemId, type ItemSlot } from './catalog';
 import { abilityRank, isShopTomeId, type Ability, type ShopTomeId } from '../abilities';
-import { notify, distance, localPlayer, type Player, type Unit, type World } from '../core';
+import { distance, localPlayer, type Player, type Unit, type World } from '../core';
+import { announceTo } from '../kingdom';
 import { afford, pay } from '../economy';
 import { hasUnitFlag, maxMana, refreshStats } from '../units';
 import { playerStructureRoleLevel } from '../structures';
@@ -39,7 +40,7 @@ export function inMerchantZone(unit: Pick<Unit, 'x' | 'z'>, map: MapDefinition) 
 export function atMerchant(w: World, team = localPlayer(w)) { const hero = w.units.find(u => u.team === team && hasUnitFlag(u.kind, 'hero') && u.hp > 0); return !!hero && inMerchantZone(hero, w.map); }
 export function merchant(w: World, action: 'buy' | 'sell-sword' | 'sell-armor', team = localPlayer(w)) {
   const hero = w.units.find(u => u.team === team && hasUnitFlag(u.kind, 'hero'));
-  if (!hero || !inMerchantZone(hero, w.map)) { notify(w, 'Move your commander into the merchant safe zone.'); return false; }
+  if (!hero || !inMerchantZone(hero, w.map)) { announceTo(w, [team], 'Move your commander into the merchant safe zone.'); return false; }
   return action === 'buy' ? buyConsumable(w, 'healing', team) : sellItem(w, action === 'sell-sword' ? 'sword' : 'armor', team);
 }
 export function buyItem(w: World, id: ItemId, team = localPlayer(w)) {

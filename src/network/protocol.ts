@@ -1,4 +1,5 @@
 import type { MatchSettings, Effect, GameAction, Hud } from '../game/core';
+import type { Left } from '../game/kingdom';
 import type { Patch, WorldSnapshot } from './delta';
 /** Bump on any wire-incompatible change. Additive optional fields and new message types do not count: an older peer ignores the fields, and a server that predates a message type refuses it (the HUD messages were added this way). Every client sends it with create/join/resume; the server refuses a different or missing value. */
 export const PROTOCOL_VERSION = 1;
@@ -27,10 +28,14 @@ export type ClientMessage =
 export type ServerMessage =
   | { type: 'welcome'; id: string; token: string; seat: number; lobby: LobbyState }
   | { type: 'lobby'; lobby: LobbyState }
-  | { type: 'start'; world: WorldSnapshot; seat: number; ack?: number; hud?: Hud }
-  | { type: 'snapshot'; world: WorldSnapshot; ack?: number; seq?: number; hud?: Hud }
+  /**
+   * Kingdom (fog of war): the three world messages may carry `left`, what has gone from this seat's picture since the last one, and why.
+   * In a `start` or `snapshot`, which replace the World, an id held before that is neither in the world nor in `left` is `hidden`.
+   */
+  | { type: 'start'; world: WorldSnapshot; seat: number; ack?: number; hud?: Hud; left?: Left[] }
+  | { type: 'snapshot'; world: WorldSnapshot; ack?: number; seq?: number; hud?: Hud; left?: Left[] }
   /** Changes since snapshot `base`. Effects created since then arrive once in fx. `hud` is present only when it changed since the last one sent; keep the previous. */
-  | { type: 'delta'; seq: number; base: number; ack?: number; hud?: Hud; patch: Patch; fx: Effect[] }
+  | { type: 'delta'; seq: number; base: number; ack?: number; hud?: Hud; patch: Patch; fx: Effect[]; left?: Left[] }
   | { type: 'actionResult'; sequence: number; accepted: boolean }
   | { type: 'pong'; sent: number }
   | { type: 'error'; message: string; code?: string; reason?: string; at?: { x: number; z: number }; clientVersion?: number | null; serverVersion?: number }

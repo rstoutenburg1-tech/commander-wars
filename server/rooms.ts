@@ -1,13 +1,17 @@
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { WebSocket } from 'ws';
 import { obstaclesForMatch, REPO_OBSTACLES_DIR } from './obstacles';
-import { actionRefusal, applyAction, buildHud, gameSpeed, cardActions, cleanSelection, ownSelection, defaultSettings, validateSettings, createWorld, notify, step, type MatchSettings, type StoredSelection, type World } from '../src/game/core';
+import { actionRefusal, applyAction, buildHud, gameSpeed, cardActions, cleanSelection, ownSelection, defaultSettings, validateSettings, createWorld, step, type MatchSettings, type StoredSelection, type World } from '../src/game/core';
 import { PROTOCOL_VERSION, type LobbyMember, type LobbyState, type ServerMessage } from '../src/network/protocol';
 import { MatchClock, TickStats, TICK_FIRING_MS, TICK_REPORT_MS } from './match-clock';
 import { SnapshotEncoder, worldSnapshot } from '../src/network/delta';
+import { SeatEncoder, type AllianceView } from '../src/network/seat-snapshot';
+import { announce } from '../src/game/kingdom';
 
 /** baseSeq: the last snapshot this member's socket was sent; undefined means the next one must be full. */
-interface Member extends LobbyMember { token: string; socket?: WebSocket; lastSequence: number; disconnectedAt?: number; baseSeq?: number; selection?: StoredSelection; hudJson?: string }
+interface Member extends LobbyMember { token: string; socket?: WebSocket; lastSequence: number; disconnectedAt?: number; baseSeq?: number; selection?: StoredSelection; hudJson?: string;
+  /** Kingdom (fog of war): this seat's own encoder. A classic room has one for all, `Room.encoder`. */
+  view?: SeatEncoder }
 export interface Room { code: string; hostId: string; phase: LobbyState['phase']; settings: MatchSettings; members: Member[]; revision: number; world?: World; offlineSince?: number; encoder?: SnapshotEncoder; tickTimer?: ReturnType<typeof setInterval>;
   /** Game Speed (#152): steps owed to the wall clock (gameSpeed * elapsed / step length), see match-clock.ts. */
   clock?: MatchClock; stats?: TickStats }
@@ -92,22 +96,28 @@ export class RoomManager {
     // Encode once per room, not once per player. Members normally get only the
     // changes since the snapshot they were last sent. A congested connection
     // skips snapshots instead of queueing old positions, then gets a full one.
-    const encoder = room.encoder ??= new SnapshotEncoder(), seq = encoder.next(room.world);
+    // In Kingdom (fog of war) each seat has its own encoder, and only what it is really sent goes through it.
+    const world = room.world, views = new Map<number, AllianceView>();
+    let shared: SnapshotEncoder | undefined, sharedSeq = 0;
+    if (!world.kingdom) { shared = room.encoder ??= new SnapshotEncoder(); sharedSeq = shared.next(world); }
     for (const member of room.members) {
       const socket = member.socket;
       if (socket?.readyState !== WebSocket.OPEN) continue;
       if (socket.bufferedAmount >= 64 * 1024) { member.baseSeq = undefined; continue; }
-      const delta = member.baseSeq === seq - 1 ? encoder.delta() : null, hud = this.hud(room, member);
+      const own = shared ? undefined : (member.view ??= new SeatEncoder(member.seat)).next(world, views), seq = own?.seq ?? sharedSeq;
+      const delta = member.baseSeq === seq - 1 ? own ? own.delta() : shared!.delta() : null, hud = this.hud(room, member);
       // A delta carries the HUD only when it changed; a full snapshot always does.
       socket.send(delta
         ? `{"type":"delta","seq":${seq},"ack":${member.lastSequence},${hud !== member.hudJson ? `"hud":${hud},` : ''}${delta.slice(1)}`
-        : `{"type":"snapshot","seq":${seq},"ack":${member.lastSequence},"hud":${hud},"world":${encoder.full(room.world)}}`);
+        : `{"type":"snapshot","seq":${seq},"ack":${member.lastSequence},"hud":${hud},${own?.left.length ? `"left":${JSON.stringify(own.left)},` : ''}"world":${own ? own.full() : shared!.full(world)}}`);
       member.baseSeq = seq; member.hudJson = hud;
     }
   }
   private sendStart(room: Room, member: Member) {
     const hud = this.hud(room, member); member.hudJson = hud;
-    this.send(member.socket, { type: 'start', world: worldSnapshot(room.world!), seat: member.seat, ack: member.lastSequence, hud: JSON.parse(hud) });
+    // A Kingdom seat keeps its encoder over a reconnect, so that `left` covers what happened while it was away.
+    const own = room.world!.kingdom ? (member.view ??= new SeatEncoder(member.seat)).next(room.world!) : undefined;
+    this.send(member.socket, { type: 'start', world: own ? JSON.parse(own.full()) : worldSnapshot(room.world!), seat: member.seat, ack: member.lastSequence, hud: JSON.parse(hud), ...own?.left.length ? { left: own.left } : {} });
   }
   /** Keep only what this seat owns right now; ids that do not exist are dropped quietly. */
   private owned(world: World, seat: number, selection: StoredSelection): StoredSelection {
@@ -277,7 +287,7 @@ export class RoomManager {
   private takeover(room: Room, member: Member) {
     if (!room.world || room.world.players[member.seat].controller === 'ai') return;
     const player = room.world.players[member.seat]; player.controller = 'ai'; player.aiTimer = 0;
-    notify(room.world, `${sanitizeName(member.name)} disconnected. AI is commanding their section.`);
+    announce(room.world, `${sanitizeName(member.name)} disconnected. AI is commanding their section.`);
   }
   private leave(room: Room, member: Member, socket: WebSocket) {
     if (room.world) { this.takeover(room, member); room.settings.slots[member.seat].controller = 'ai'; }

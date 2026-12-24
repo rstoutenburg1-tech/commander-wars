@@ -1,7 +1,8 @@
 import { hasUnitFlag, isArmyUnit, isTroopDefinition } from '../units';
 import { type Support } from './support-definitions';
 import { afford, pay } from './economy';
-import { distance, changeCohesion, notify, allied, enemies, localPlayer, type World } from '../core';
+import { distance, changeCohesion, allied, enemies, localPlayer, type World } from '../core';
+import { announceTo } from '../kingdom';
 import { playerStructureRoleLevel } from '../structures';
 const commander = (w: World, team: number) => w.units.find(u => u.team === team && hasUnitFlag(u.kind, 'hero') && u.hp > 0);
 const nearby = (w: World, team: number) => {
@@ -33,7 +34,7 @@ export function useSupport(w: World, team: number, action: Support) {
     for (const r of w.regiments.filter(r => allied(w, r.team, team) && allies.some(u => isTroopDefinition(u.kind) && u.team === r.team && u.regiment === r.index))) changeCohesion(w, r, 'resupply', { by: w.balance.support.resupply.cohesion });
     w.effects.push({ x: hero.x, z: hero.z, radius: w.balance.support.resupply.radius, life: 1.2, duration: 1.2, color: '#70edaa', kind: 'wind', source: hero.id });
   }
-  if (team === localPlayer(w)) notify(w, action === 'siege'
+  if (w.kingdom || team === localPlayer(w)) announceTo(w, [team], action === 'siege'
     ? `Siege ammunition: archers and musketeers deal ${Math.round(w.balance.attackModifiers.siege * 100)}% damage to structures for ${w.balance.support.siege.duration}s.`
     : `Field resupply: nearby hero and troops healed ${Math.round(w.balance.support.resupply.heal * 100)}%; cohesion restored.`);
   return true;

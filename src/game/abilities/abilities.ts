@@ -2,7 +2,8 @@ import './ability-default-hooks';
 import { abilityDefinition, hasAbilityDefinition } from './ability-registry';
 import { abilityHook, type CastHookContext } from './ability-hooks';
 import { resolveBalanceNumber } from '../balance';
-import { notify, localPlayer, type World } from '../core';
+import { localPlayer, type World } from '../core';
+import { announceTo } from '../kingdom';
 import { damageUnit } from '../combat';
 import { abilityRank } from './progression';
 import { hasUnitFlag, maxMana } from '../units';
@@ -20,6 +21,6 @@ export function cast(w: World, team: number, ability: string) {
   const effect = definition.effect;
   const radius = resolveBalanceNumber(w.balance, effect.radiusSource, ability) ?? 0;
   w.effects.push({ x: hero.x, z: hero.z, life: effect.duration, duration: effect.duration, radius, color: effect.color, kind: ability, source: hero.id, height: hero.garrison !== undefined ? 6.5 : 0 });
-  if (team === localPlayer(w)) notify(w, `${definition.name} activated · ${Math.floor(p.mana)} / ${maxMana(p, w.balance)} mana.`);
+  if (w.kingdom || team === localPlayer(w)) announceTo(w, [team], `${definition.name} activated · ${Math.floor(p.mana)} / ${maxMana(p, w.balance)} mana.`);
   return true;
 }

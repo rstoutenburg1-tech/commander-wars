@@ -8,7 +8,7 @@ import { hasBody, placeUnit } from './placement';
 import type { World, Unit, Point } from './types';
 import { createStructures } from '../structures';
 import { updateRegimentGoals } from '../combat';
-import { kingdomHome, kingdomLayout, spawnKingdomSeat } from '../kingdom';
+import { kingdomHome, kingdomLayout, KINGDOM_WELCOME, spawnKingdomSeat } from '../kingdom';
 import { defaultSettings, validateSettings, type MatchSettings } from './match';
 /** Units whose spawn point was blocked and who were placed elsewhere; `createWorld` resets their goals once every spawn is done (their spots were dealt from the blocked point). */
 const displacedAtSpawn = new WeakSet<Unit>();
@@ -41,7 +41,7 @@ export function createWorld(settings?: MatchSettings, options: { obstacles?: Obs
   const obstacles = kingdom ? kingdom.obstacles : options.obstacles;
   const map = mapWithObstacles(kingdom?.map ?? source, obstacles, () => 1);
   const stock = kingdom ? balance.kingdom.start : { gold: balance.rules.startingGold, wood: balance.rules.startingWood, ore: balance.rules.startingOre };
-  const w: World = { time: 0, units: [], players: [], effects: [], projectileHits: [], meleeHits: [], events: [kingdom ? 'Your hero and builder are ready.' : 'Choose an opening: wood for archers, ore for musketeers, or workshop gear for your hero.'], nextId: 1, nextProjectileId: 1, winner: null, paused: false,
+  const w: World = { time: 0, units: [], players: [], effects: [], projectileHits: [], meleeHits: [], events: [kingdom ? KINGDOM_WELCOME : 'Choose an opening: wood for archers, ore for musketeers, or workshop gear for your hero.'], nextId: 1, nextProjectileId: 1, winner: null, paused: false,
     balance, map, regiments: [], structures: [], gates: [], territories: map.territories.map(({ site }) => ({ site, owner: match.slots[site].controller === 'closed' ? null : site, kind: 'home', regiment: 0 })), aiEnabled: true, invulnerable: false, bossTimer: 0, merchantGold: balance.tuning.world.merchantGold, settings: match, ...kingdom ? { kingdom: kingdom.layout } : {} };
   map.territories.forEach((territory, team) => {
     const base = territory.base;

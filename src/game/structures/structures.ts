@@ -1,5 +1,6 @@
 import { mapTerritory, type MapStructureSite } from '../maps';
 import { localPlayer, type Point, type Structure, type World } from '../core';
+import { barracksLevel, workshopLevel } from '../kingdom';
 import { STRUCTURES, hasStructureRole, structureDefinition, type Resource, type StructureId, type StructureRole } from './structure-registry';
 
 export const structureName = (id: StructureId) => STRUCTURES[id].name;
@@ -19,6 +20,8 @@ export function playerStructureLevel(w: World, team: number, id: StructureId) {
     .reduce((max, s) => Math.max(max, s.level), 0);
 }
 export function playerStructureRoleLevel(w: World, team: number, role: StructureRole) {
+  // A Kingdom match has no Structures: its buildings answer (ADR 0016).
+  if (w.kingdom) return role === 'workshop' ? workshopLevel(w, team) : barracksLevel(w, team);
   return w.structures.filter(s => s.team === team && hasStructureRole(s.structure, role) && w.balance.territoryRules[w.territories[s.site].kind].playerAggregates.includes('structureLevels'))
     .reduce((max, s) => Math.max(max, s.level), 0);
 }

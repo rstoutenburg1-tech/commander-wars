@@ -168,7 +168,7 @@ test('work is refused with a code, and an ally\'s building is worked on at the b
   assert.equal(work(w, [builder], friend), true);
   until(w, 90, () => !!builder.working);
   run(w, 3);
-  assert.ok(w.players[0].wood < 400 && w.players[1].wood === theirs && friend.hp > 100);
+  assert.ok(w.players[0].wood < 300 && w.players[1].wood === theirs && friend.hp > 100);
 
   const ai = w.players.find(p => p.controller === 'ai' && p.id > 1)!.id, aiBuilder = unitOf(w, ai, 'builder');
   const site = stand(w, ai, 'farm', { x: -60, z: 60 }); site.hp = 100;
@@ -326,6 +326,8 @@ test('ten minutes with four seats building and fighting run without a throw', ()
     const keep = place(w, 'keep', start(w, team), team);
     until(w, 200, () => isFinished(keep));
   }
+  // The Tier belongs to the Keep (tiers.ts): it is given once the Keeps stand.
+  for (const player of w.players) player.tier = 2;
   const names = ['farm', 'barracks', 'workshop', 'farm', 'siegeworkshop'];
   let next = 0;
   run(w, 600, () => {

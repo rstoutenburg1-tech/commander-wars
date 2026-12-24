@@ -116,7 +116,7 @@ export function commandCard(w: World, team: number, ctx: CardContext): CommandSl
     return slots;
   }
   if (kind === 'keep') {
-    const next = w.balance.keepUpgrades[p.tier + 1];
+    const next = w.kingdom ? w.balance.kingdom.tiers[(p.tier + 1) as unknown as keyof typeof w.balance.kingdom.tiers] : w.balance.keepUpgrades[p.tier + 1];
     return [slot('q', { type: 'upgradeKeep' }, next ? 'Upgrade Keep' : 'Maximum level', { detail: next ? `${priceText(next.cost)} · ${next.time}s` : undefined, reason: keepUpgradeReason(w, team) ?? undefined, description: `Advance the keep: opens technology, raises the hero level cap by ${w.balance.tuning.hero.levelsPerTier} and adds ${Math.round(w.balance.tuning.hero.unitStatsPerTier * 100)}% to troop stats.` })];
   }
   if (kind === 'structure') {

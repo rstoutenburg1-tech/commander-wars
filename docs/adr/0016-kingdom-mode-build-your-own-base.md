@@ -36,7 +36,7 @@ Owner's request: "I want to create a new scheme where the game is closer to a Ci
 
 | Building | Needs | Does |
 |---|---|---|
-| Keep | none standing | Takes in goods, trains builders, returns the hero. One per player. Upgrades to Tier 2 and 3 |
+| Keep | none standing | Takes in goods, trains builders, returns the hero. One per player. Upgrades to Tier 2 (needs a Barracks) and 3 (needs two buildings that need Tier 2) |
 | Farm | Keep | Raises the troop cap |
 | Lumber Mill | Woods within 15 m | Makes wood |
 | Gold Mine, Quarry | a Deposit | Makes gold, ore |
@@ -45,6 +45,7 @@ Owner's request: "I want to create a new scheme where the game is closer to a Ci
 | Gunsmith | Tier 2, Quarry | Trains musketeers |
 | Stables | Tier 2, Farm | Trains knights |
 | Siege Workshop | Tier 2 | Trains rams; catapults at Tier 3 |
+| Training | | Queued by hand, up to 10 in a building, paid when ordered. Knights, musketeers, rams and catapults cannot be ordered while the Keep's Tier is too low, even in a building that stands; what is already queued is finished |
 | Workshop | Keep | Hero gear, as today |
 | Market | Tier 2 | Sends trade Caravans |
 | Wall, Gate, Tower | Keep | Defence. Timber, then stone from Tier 2 |
@@ -80,9 +81,13 @@ Owner's request: "I want to create a new scheme where the game is closer to a Ci
 - A seat sees what is within the vision radius of its own and its allies' Units and buildings. The Map itself is always known.
 - **The server decides.** Each human seat gets its own snapshot with everything unseen left out, so a changed client cannot look through the fog. Hidden: enemy Units, their effects and Regiments, and the stock, training and plans of enemy players.
 - An enemy building once seen stays on that seat's picture as it was last seen, until the spot is looked at again.
-- **Out of sight is not dead.** The Unreal client takes a Unit that is missing from a message as killed: it leaves a body, shows damage and plays the sound. So in Kingdom each message lists what left the picture and why (`killed`, `destroyed` or `hidden`), and the client shows a death only for the first two.
-- Orders are checked against the same picture: a player cannot target what they cannot see. The AI player reads it through the same function (ADR 0013: it knows only what a player could).
-- Measured on this machine with 629 units: four views take 8 ms a tick (median; 12.5 ms at the 95th percentile) against 2.6 ms for the shared one, inside the 50 ms tick. A solo match needs one view.
+- **Out of sight is not dead.** The Unreal client takes a Unit that is missing from a message as killed: it leaves a body, shows damage and plays the sound. So in Kingdom each message lists what left the picture and why (`killed`, `destroyed`, `removed` or `hidden`), and the client shows a death only for the first two. `removed` is a Unit taken away without being killed (cancelled, demolished, a Cart that went with its producer, a wall piece a Gate replaced) or a remembered building found gone.
+- Sight: each Unit and building has a radius in Balance `kingdom.sight`, at least its reach and 5 m (so the catapult has 47 m); walls and hills do not block it, a building is seen when any part of its box is, and an attacker is seen for 2 s.
+- An enemy player is sent only what the lobby shows, whether he is out, and his Tier while his Keep is in sight or remembered. An enemy Unit is sent without its owner's plans; what a Cart carries is shown. A Regiment with nobody in sight says nothing. Each seat gets its own notices and no World events.
+- Not hidden: Unit and projectile ids are given out in turn, so an id seen tells roughly how much has been made. An effect seen at one end carries the place of the other.
+- Play in the browser with no server has no fog.
+- Orders are checked against the same picture (not yet built): a player cannot target what they cannot see. The AI player reads it through the same function (ADR 0013: it knows only what a player could).
+- Measured on this machine with 4 seats of 152 Units each (608), with other work running: sight 1.4 ms a tick (median; 1.9 ms at the 95th percentile), one seat's message 2.7 ms (4.1), four seats' 9.8 ms (13.4), against 5.4 ms (7.1) for the classic shared encoding of the same World. A solo match needs one view.
 
 ### The first AI player
 

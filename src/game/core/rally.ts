@@ -1,7 +1,9 @@
 import { STRUCTURES } from '../structures';
-import { hasUnitFlag, statsFor, troopKinds } from '../units';
+import { hasUnitFlag, isStructureUnit, statsFor, troopKinds } from '../units';
+import { musterRegimentOf } from '../kingdom';
 import { bodyFits, projectWalkable, unitFootprint, walkable } from './navigation';
 import type { Point, Structure, Unit, World } from './types';
+import { home } from './world';
 
 /**
  * Rally Points (#152). A player sets one on a production Structure or on the Keep (the Keep's is the default for
@@ -20,13 +22,16 @@ const REFUSAL_TEXT: Record<RallyRefusalReason, string> = {
 };
 const refusal = (reason: RallyRefusalReason): ActionRefusal => ({ reason, message: REFUSAL_TEXT[reason] });
 
-type RallySource = { kind: 'structure'; structure: Structure } | { kind: 'keep'; keep: Unit };
+type RallySource = { kind: 'structure'; structure: Structure } | { kind: 'keep'; keep: Unit } | { kind: 'building'; building: Unit };
 function rallySource(w: World, seat: number, id: unknown): RallySource | undefined {
   if (!Number.isSafeInteger(id) || (id as number) <= 0) return undefined;
   const structure = w.structures.find(s => s.id === id);
   if (structure) return structure.team === seat && w.territories[structure.site]?.owner === seat ? { kind: 'structure', structure } : undefined;
   const keep = w.units.find(u => u.id === id && u.hp > 0 && u.team === seat && !u.build && hasUnitFlag(u.kind, 'keep'));
-  return keep ? { kind: 'keep', keep } : undefined;
+  if (keep) return { kind: 'keep', keep };
+  // A Kingdom building; only a troop building takes one (see rallyPointRefusal).
+  const building = w.kingdom ? w.units.find(u => u.id === id && u.hp > 0 && u.team === seat && isStructureUnit(u.kind)) : undefined;
+  return building ? { kind: 'building', building } : undefined;
 }
 function insideBox(p: Point, centre: Point, box: { halfWidth: number; halfDepth: number; yaw?: number }) {
   const dx = p.x - centre.x, dz = p.z - centre.z, sin = Math.sin(box.yaw ?? 0), cos = Math.cos(box.yaw ?? 0);
@@ -34,7 +39,10 @@ function insideBox(p: Point, centre: Point, box: { halfWidth: number; halfDepth:
 }
 /** Where the source's waves appear: the same spawn positions production uses. */
 function spawnPoint(w: World, seat: number, source: RallySource): Point {
+  // Kingdom: reach is measured from where the seat's hero comes out, on open ground beside its home.
+  if (w.kingdom) return home(w, seat).heroSpawn;
   if (source.kind === 'keep') return w.map.territories[seat].productionSpawns[0] ?? source.keep;
+  if (source.kind === 'building') return source.building;
   const s = source.structure, site = w.map.territories[s.site].structures[s.siteIndex];
   const profile = w.balance.territoryRules[w.territories[s.site].kind];
   return (profile.productionPositions === 'site' ? site.barracksSpawns?.[0] : w.map.territories[s.site].productionSpawns[0]) ?? site;
@@ -51,6 +59,7 @@ export function rallyPointRefusal(w: World, seat: number, sourceId: unknown, raw
   const source = rallySource(w, seat, sourceId);
   if (!source) return refusal('not-owned');
   if (source.kind === 'structure' && !STRUCTURES[source.structure.structure].producesTroops) return refusal('not-production');
+  if (source.kind === 'building' && musterRegimentOf(source.building) === undefined) return refusal('not-production');
   if (onSource(source, p)) return null; // clears the rally point
   const half = w.map.size.half;
   if (Math.abs(p.x) > half || Math.abs(p.z) > half) return refusal('off-map');
@@ -60,9 +69,10 @@ export function rallyPointRefusal(w: World, seat: number, sourceId: unknown, raw
   const reached = projectWalkable(p, w.map, w.structures, w.units, spawnPoint(w, seat, source));
   return Math.hypot(reached.x - p.x, reached.z - p.z) > 0.01 ? refusal('unreachable') : null;
 }
+const insideUnit = (p: Point, unit: Unit) => insideBox(p, unit, unitFootprint(unit) ?? { halfWidth: 0, halfDepth: 0 });
 function onSource(source: RallySource, p: Point) {
   return source.kind === 'structure' ? insideBox(p, source.structure, STRUCTURES[source.structure.structure].footprint)
-    : insideBox(p, source.keep, unitFootprint(source.keep) ?? { halfWidth: 0, halfDepth: 0 });
+    : insideUnit(p, source.kind === 'keep' ? source.keep : source.building);
 }
 
 /** Set (or, with a point on the source itself, clear) a Rally Point. Returns false when refused; see rallyPointRefusal. */
@@ -71,6 +81,7 @@ export function setRallyPoint(w: World, seat: number, sourceId: unknown, rawPoin
   const source = rallySource(w, seat, sourceId)!, p = point(rawPoint)!;
   const value = onSource(source, p) ? undefined : p;
   if (source.kind === 'structure') source.structure.rally = value;
+  else if (source.kind === 'building') source.building.rally = value;
   else w.players[seat].rally = value;
   return true;
 }
@@ -85,6 +96,7 @@ export function rallyPointsOf(w: World, seat: number): { source: number; keep: b
   const out: { source: number; keep: boolean; x: number; z: number }[] = [];
   const keep = w.players[seat]?.rally && w.units.find(u => u.team === seat && u.hp > 0 && hasUnitFlag(u.kind, 'keep'));
   if (keep) out.push({ source: keep.id, keep: true, x: w.players[seat].rally!.x, z: w.players[seat].rally!.z });
+  for (const u of w.units) if (u.team === seat && u.hp > 0 && u.rally) out.push({ source: u.id, keep: false, x: u.rally.x, z: u.rally.z });
   for (const s of w.structures) if (s.team === seat && s.rally) out.push({ source: s.id, keep: false, x: s.rally.x, z: s.rally.z });
   return out;
 }

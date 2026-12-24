@@ -136,6 +136,7 @@ export function startBuild(w: World, seat: number, buildingId: string, point: Po
   building.facing = box.yaw;
   building.build = { done: 0, need: balance.buildings[definition.id as keyof typeof balance.buildings].work, paid: price };
   if (deposit) building.deposit = deposit.id;
+  if (definition.regiment !== undefined) building.musterRegiment = definition.regiment;
   building.hp = building.maxHp * balance.unfinishedHealth;
   for (const unit of inside) {
     placeUnit(w, unit, unit);

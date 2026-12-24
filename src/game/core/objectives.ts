@@ -2,9 +2,9 @@ import { distance } from './math';
 import { changeCohesion, noteFrom } from './cohesion';
 import { ITEMS, grantItem, inMerchantZone } from '../items';
 import { damageUnit } from '../combat';
-import { notify } from './world';
 import type { Regiment, Unit, World } from './types';
 import { localPlayer } from './match';
+import { announceTo } from '../kingdom';
 import { hasUnitFlag, isStructureUnit } from '../units';
 export function stepObjectives(w: World, dt: number) {
   w.merchantGold += dt;
@@ -13,7 +13,7 @@ export function stepObjectives(w: World, dt: number) {
     p.craft.remaining -= dt;
     if (p.craft.remaining <= 0) {
       grantItem(w, p.id, p.craft.item);
-      if (p.id === localPlayer(w)) notify(w, `${ITEMS[p.craft.item].name} crafted. Manage equipment in Items.`);
+      if (w.kingdom || p.id === localPlayer(w)) announceTo(w, [p.id], `${ITEMS[p.craft.item].name} crafted. Manage equipment in Items.`);
       p.craft = undefined;
     }
   }

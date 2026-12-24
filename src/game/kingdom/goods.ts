@@ -1,8 +1,9 @@
-import { bodyFits, boxDistance, clearRoute, connectedOnGround, copyPoint, distance, freeGroundNear, home, roundBox, spawn, type GroundBox, type Point, type Resource, type Unit, type World } from '../core';
+import { bodyFits, boxDistance, clearRoute, connectedOnGround, copyPoint, distance, enemies, freeGroundNear, home, localPlayer, roundBox, spawn, type GroundBox, type Point, type Resource, type Unit, type World } from '../core';
 import { hasUnitFlag, statsFor, unitDefinition, unitDefinitionWithFlag, type Kind } from '../units';
 import { buildingBox } from './body';
 import { isFinished, kingdomBuildings } from './buildings';
 import { tellSeat } from './notice';
+import { noteRemoved } from './sight';
 import { standPlace } from './work';
 
 /**
@@ -118,7 +119,7 @@ function haul(w: World, cart: Unit, producer: Unit | undefined, keep: Unit | und
   const rules = w.balance.kingdom.goods, load = cart.carrying;
   if (!load) {
     // A Cart with nothing to carry and nowhere to get it is gone: no killer, no experience, nothing said.
-    if (!producer) { cart.hp = 0; return; }
+    if (!producer) { cart.hp = 0; noteRemoved(w, cart); return; }
     if (!reach(w, cart, producer, workers)) { if (!cart.cartRun?.blocked) cart.haul = 'returning'; return; }
     if ((producer.store ?? 0) < rules.load - 1e-6) { cart.haul = 'waiting'; return; }
     producer.store = Math.max(0, producer.store! - rules.load);
@@ -133,7 +134,7 @@ function haul(w: World, cart: Unit, producer: Unit | undefined, keep: Unit | und
     if (w.time < cart.haulUntil! - 1e-9) return;
     w.players[cart.team][load.resource] += load.amount;
     delete cart.carrying; delete cart.haulUntil;
-    if (producer) cart.haul = 'returning'; else cart.hp = 0;
+    if (producer) cart.haul = 'returning'; else { cart.hp = 0; noteRemoved(w, cart); }
     return;
   }
   // No Keep: it waits, loaded, beside its producer, or where it is when that is gone too.
@@ -145,7 +146,8 @@ function haul(w: World, cart: Unit, producer: Unit | undefined, keep: Unit | und
 export function stepGoods(w: World, dt: number) {
   const producers = new Map<number, Unit>(), keeps: (Unit | undefined)[] = [], workers: Unit[] = [], carts: Unit[] = [], fleet = new Map<number, number>();
   for (const u of w.units) {
-    if (u.hp <= 0) continue;
+    // A client's picture knows nothing of an enemy's goods, and makes none up.
+    if (u.hp <= 0 || w.fogged && enemies(w, localPlayer(w), u.team)) continue;
     if (u.producer !== undefined) { carts.push(u); workers.push(u); fleet.set(u.producer, (fleet.get(u.producer) ?? 0) + 1); }
     else if (unitDefinition(u.kind).category === 'worker') workers.push(u);
     else if (!isFinished(u)) continue;

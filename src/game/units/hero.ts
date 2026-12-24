@@ -52,7 +52,8 @@ export function progressHero(w: World, dt: number) {
     }
     if (changed) refreshStats(w, p.id);
     grantLevelPoints(p);
-    if (p.level === p.tier * w.balance.tuning.hero.levelsPerTier) { p.bankedXP += p.xp; p.xp = 0; }
+    // Above the cap too: a Kingdom seat whose Keep fell keeps its levels.
+    if (p.level >= p.tier * w.balance.tuning.hero.levelsPerTier) { p.bankedXP += p.xp; p.xp = 0; }
     const gear = equipmentBonuses(p, w.balance);
     p.mana = Math.min(maxMana(p, w.balance), p.mana + (w.balance.rules.hero.manaRegen + gear.manaRegen) * dt);
     for (const ability of Object.keys(p.cooldowns) as (keyof typeof p.cooldowns)[]) p.cooldowns[ability] = Math.max(0, p.cooldowns[ability] - dt);
