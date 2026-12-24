@@ -6,3 +6,5 @@ export * from './build';
 export * from './body';
 export * from './notice';
 export * from './work';
+export * from './goods';
+export * from './troops';

@@ -32,8 +32,8 @@ export function assignJob(builder: Unit, building: Unit) {
   builder.job = building.id; builder.order = 'move'; builder.tactical = true; builder.target = undefined; builder.navigationStuck = undefined; clearRoute(builder);
 }
 
-/** A place to stand and work from: within reach of the building, on ground the body fits on and can walk to, and nobody else's. */
-function standPlace(w: World, builder: Unit, box: GroundBox, others: readonly Point[]): Point | undefined {
+/** A place to stand and work from (a Cart: to load or unload at): beside the building, on ground the body fits on and can walk to, and nobody else's. */
+export function standPlace(w: World, builder: Unit, box: GroundBox, others: readonly Point[]): Point | undefined {
   const radius = statsFor(w, builder.kind).radius, round = roundBox(box, radius + w.balance.kingdom.work.standOff);
   const spots: { at: Point; gap: number }[] = [];
   for (let s = 0; s < round.length; s += STAND_STEP) { const at = round.at(s); spots.push({ at, gap: distance(builder, at) }); }

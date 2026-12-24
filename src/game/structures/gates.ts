@@ -52,7 +52,8 @@ const WIDE_SEARCH = 4;
 export function moveWithGates(w: World, a: Point & Partial<Unit>, destination: Point, amount: number, steering?: Point, structureRoom?: number) {
   const before = { x: a.x, z: a.z }, probe = { ...a };
   const radius = a.kind === undefined ? 0 : statsFor(w, a.kind).radius, room = Math.min(radius, structureRoom ?? radius);
-  const fit = radius > WIDE_BODY ? (turn: Point) => freeGroundNear(w, turn, radius, before, room) ?? turn : undefined;
+  // A Cart, wider than a route's clearance too, takes the same care: it walks alone and would press for good against a corner its route turns at.
+  const fit = radius > WIDE_BODY || a.kind !== undefined && hasUnitFlag(a.kind, 'cart') ? (turn: Point) => freeGroundNear(w, turn, radius, before, room) ?? turn : undefined;
   if (steering) moveOnMapSteered(probe, destination, amount, w.map, w.structures, w.units, steering, w.balance.tuning.steering.lateralGain, fit);
   else moveOnMap(probe, destination, amount, w.map, w.structures, w.units, fit);
   if ('navigationRoute' in a || 'id' in a) a.navigationRoute = probe.navigationRoute;
@@ -106,7 +107,7 @@ export function setGateMode(w: World, site: number, mode: GateMode, team = local
 function friendlyAtPassage(w: World, g: Gate, gate: Unit) {
   const t = w.balance.tuning.gates, half = g.passageHalf;
   for (const u of w.units) {
-    if (u.hp <= 0 || u.garrison !== undefined || !(isTroopDefinition(u.kind) || hasUnitFlag(u.kind, 'hero')) || !allied(w, u.team, g.owner)) continue;
+    if (u.hp <= 0 || u.garrison !== undefined || !(isTroopDefinition(u.kind) || hasUnitFlag(u.kind, 'hero') || hasUnitFlag(u.kind, 'builder') || hasUnitFlag(u.kind, 'cart')) || !allied(w, u.team, g.owner)) continue;
     const d = distance(u, gate);
     if (d > t.autoOpenReach) continue;
     const side = sideOfGate(g, u), lateral = Math.sqrt(Math.max(0, d * d - side * side));

@@ -1,10 +1,10 @@
 import { TEAMS, bodyFits, changeCohesion, noteFrom, clearRoute, copyPoint, distance, moveUnit, notify, settleUnit, slotGround, spawn, walkable, boxDistance, nearestOnBox, roundBox, connectedOnGround, allied, enemies, home, localPlayer, updateVictory, type Point, type Regiment, type World, type Unit } from '../core';
 import type { Priority } from './target-priorities';
-import { isTroopDefinition, refreshStats, hasUnitFlag, isRangedTroopDefinition, isSiegeEngine, isStructureUnit, statsFor, unitDefinition } from '../units';
+import { isTroopDefinition, refreshStats, hasUnitFlag, isRangedTroopDefinition, isSiegeEngine, isStructureUnit, isWorkerKind, statsFor, unitDefinition } from '../units';
 import { inMerchantZone, equipmentBonuses } from '../items';
 import { blockingGate, gateInTheWay, moveWithGates, leaveTower, captureTerritory } from '../structures';
 import { skillDefinition, dispatchSkillHooks, type AuraTickResult } from '../abilities';
-import { buildingBox, isKingdom, targetGap, tellSeat } from '../kingdom';
+import { buildingBox, cartAttacked, isKingdom, targetGap, tellSeat } from '../kingdom';
 import { isUnitTarget, releaseDeadTarget } from './regiment-movement';
 import { launchSiegeShot, ramBlockers, resolveSiegeImpact, siegeMayStrike, siegeTargetable } from './siege';
 import { PROJECTILE_IMPACT_DURATION, projectileTiming } from './projectiles';
@@ -56,6 +56,7 @@ export function damageUnit(w: World, victim: Unit, attacker: Unit, amount: numbe
     if (modifier !== undefined) amount *= modifier;
   });
   victim.hp -= amount;
+  if (victimDefinition.flags.cart) cartAttacked(w, victim);
   if (w.kingdom && isStructureUnit(victim.kind)) victim.damagedAt = w.time;
   if (victimDefinition.flags.boss && w.players[attacker.team]) w.players[attacker.team].xp += Math.min(amount, victim.hp + amount) * w.balance.tuning.combat.bossXpFraction;
   if (victim.hp <= 0) kill(w, victim, attacker);
@@ -109,6 +110,8 @@ const ROUND_STEP = 5;
 const COLLAPSE_DURATION = 0.9;
 /** A Kingdom soldier or hero comes before any building or builder as a target (ADR 0016). */
 const comesFirst = (kind: string) => isTroopDefinition(kind) || hasUnitFlag(kind, 'hero');
+/** The order in which a Kingdom unit takes targets of its own accord: soldiers and heroes, then builders and Carts, then buildings. */
+const targetRank = (kind: string) => comesFirst(kind) ? 0 : isWorkerKind(kind) ? 1 : 2;
 /** What places are dealt round for a target. */
 function slotTarget(w: World, target: Unit): SlotTarget {
   return { x: target.x, z: target.z, radius: statsFor(w, target.kind).radius, box: buildingBox(w, target) };
@@ -374,8 +377,8 @@ export function stepCombat(w: World, dt: number) {
   const blockers = ramBlockers(w);
   for (const u of living) {
     const definition = unitDefinition(u.kind);
-    // A builder has no weapon and seeks nobody: it only walks, stands and is pushed about like anyone.
-    if (u.hp > 0 && definition.flags.builder) {
+    // A builder or a Cart has no weapon and seeks nobody: it only walks, stands and is pushed about like anyone.
+    if (u.hp > 0 && definition.category === 'worker') {
       plans.push({ u, definition, r: undefined, hero: undefined, isHero: false, rally: undefined, ranged: false, attackRange: 0, enemy: undefined, d: Infinity, slotted: false, fighting: false, beyond: () => false, resting: distance(u, u.goal) <= AT_REST });
       continue;
     }
@@ -450,9 +453,9 @@ export function stepCombat(w: World, dt: number) {
       // A soldier keeps the enemy it chose (the Scouring rule): a crowd round a troop or hero is no reason to think again, only one round a Gate or Structure is.
       const retained = tracked && targetValid(tracked) && !beyond(tracked) && !((hasUnitFlag(tracked.kind, 'gate') || isStructureUnit(tracked.kind)) && crowded(tracked) && targetGap(w, u, tracked) > attackRange) && !(hasUnitFlag(tracked.kind, 'gate') && w.gates.find(g => g.id === tracked.id)?.open) && !gateInTheWay(w, u, tracked, [u.garrison ?? -1, tracked.garrison ?? -1, hasUnitFlag(tracked.kind, 'gate') ? tracked.id : -1]) && (buildingBox(w, tracked) ? targetGap(w, u, tracked) : distance(u, tracked)) <= aggro * w.balance.tuning.combat.targetRetentionMultiplier && withinLeash(tracked) ? tracked : undefined;
       enemy = retained;
-      let best = Infinity, bestSecond = true;
-      // In a Kingdom match buildings and builders are taken only when no soldier or hero is to be had.
-      const second = (t: Unit) => !!w.kingdom && !comesFirst(t.kind), heldSecond = !!retained && second(retained);
+      let best = Infinity, bestRank = Infinity;
+      // In a Kingdom match builders and Carts are taken only when no soldier or hero is to be had, and buildings only when none of those is.
+      const rank = (t: Unit) => w.kingdom ? targetRank(t.kind) : 0, heldRank = retained ? rank(retained) : 0, heldSecond = heldRank > 0;
       const held = retained && u.commitment?.target === retained.id ? u.commitment : undefined, heldGap = retained ? gapTo(retained) : Infinity;
       // A committed soldier that has made no progress chooses afresh (in an engaged Regiment the re-deal below does that instead).
       const reconsider = !!held && groundMelee && !fighting && heldGap > attackRange && isUnitTarget(retained!.kind) && w.time - held.at >= w.balance.utility.commitStallSeconds - 1e-9;
@@ -474,9 +477,9 @@ export function stepCombat(w: World, dt: number) {
         const preferred = t === named || matchesPriority(t, priority) || !!blockers.get(t.id)?.some(team => allied(w, team, u.team));
         const crowd = groundMelee && !isHero ? tuneCombat.crowdPenalty * Math.max(0, (claims.get(t.id) ?? 0) - (claimed.get(u.id) === t.id ? 1 : 0) - placesToSwing(slotTarget(w, t), statsFor(w, u.kind).radius, slotTune)) : 0;
         const score = d + crowd - (preferred ? w.balance.tuning.combat.targetPriorityBias : 0);
-        const later = second(t);
-        if ((!retained || reconsider || heldSecond && !later || preferred && !(t === named && fighting) && !matchesPriority(retained, priority)) &&
-          (later === bestSecond ? score < best || score === best && t.id < (enemy?.id ?? Infinity) : !later)) { enemy = t; best = score; bestSecond = later; }
+        const later = rank(t);
+        if ((!retained || reconsider || later < heldRank || preferred && !(t === named && fighting) && !matchesPriority(retained, priority)) &&
+          (later === bestRank ? score < best || score === best && t.id < (enemy?.id ?? Infinity) : later < bestRank)) { enemy = t; best = score; bestRank = later; }
       });
       if (reconsider) held!.at = w.time;
       if (enemy && enemy.id !== u.autoTarget) u.autoTargetAnchor = copyPoint(movingAnchor);
@@ -959,7 +962,7 @@ export function stepCombat(w: World, dt: number) {
     const ticks = sameGoal ? state.ticks + 1 : 1;
     if (ticks >= steering.stuckTicksBeforeReroute) {
       // One who walks with others on a shared way and gets no further looks for a way of his own.
-      if (onTheWay.has(u.id) && !isSiegeEngine(u.kind)) ownWay(w, u); else clearRoute(u);
+      if (onTheWay.has(u.id) && !isSiegeEngine(u.kind) && !hasUnitFlag(u.kind, 'cart')) ownWay(w, u); else clearRoute(u);
       u.navigationStuck = undefined;
     } else u.navigationStuck = { goal: copyPoint(intent.goal), ticks };
   }
