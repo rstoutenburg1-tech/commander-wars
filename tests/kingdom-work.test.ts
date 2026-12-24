@@ -211,7 +211,7 @@ test('footmen surround a turned building of every size and every one in the firs
     const reach = Math.abs(Math.sin(yaw)) * footprint.halfWidth + Math.abs(Math.cos(yaw)) * footprint.halfDepth;
     const rock: Obstacle = { id: 'rock', shape: 'box', x: at.x, z: at.z + reach + 2.3, hx: 20, hz: 2, yaw: 0 };
     const w = kingdom(walled ? { version: 1, map: 'default', obstacles: [rock] } : undefined);
-    // The ring round the building alone is measured: a producer's Carts would walk about in it.
+    // A producer's first Cart refreshes its seat's stats, which would give the building back its Balance health; it must outlast this test.
     w.balance.kingdom.goods.carts = 0;
     const building = stand(w, 1, kind, at, yaw, 1e9);
     building.damage = 0;
