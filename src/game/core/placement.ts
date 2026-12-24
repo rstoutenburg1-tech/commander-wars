@@ -1,6 +1,6 @@
-import { isStructureUnit, statsFor, unitDefinition } from '../units';
+import { isStructureUnit, statsFor } from '../units';
 import { blockingGate } from '../structures';
-import { bodyFits, connectedOnGround, groundQueryKey, projectionModeIsFast, projectWalkable, walkable } from './navigation';
+import { bodyFits, connectedOnGround, groundQueryKey, projectionModeIsFast, projectWalkable, unitFootprint, walkable } from './navigation';
 import { clamp, distance } from './math';
 import type { Point, Unit, World } from './types';
 
@@ -28,7 +28,7 @@ export interface MoveOptions {
 }
 
 /** True for a unit that has a ground position of its own and a body that blocks: not a building, not garrisoned in a tower. */
-export const hasBody = (unit: Unit) => unit.hp > 0 && unit.garrison === undefined && !isStructureUnit(unit.kind) && !unitDefinition(unit.kind).footprint;
+export const hasBody = (unit: Unit) => unit.hp > 0 && unit.garrison === undefined && !isStructureUnit(unit.kind) && !unitFootprint(unit);
 
 /**
  * Moves a unit from where it stands towards `to` and returns where it ended. The step is swept in short pieces: it stops (or

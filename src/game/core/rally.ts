@@ -1,6 +1,6 @@
 import { STRUCTURES } from '../structures';
-import { hasUnitFlag, statsFor, troopKinds, unitDefinition } from '../units';
-import { bodyFits, projectWalkable, walkable } from './navigation';
+import { hasUnitFlag, statsFor, troopKinds } from '../units';
+import { bodyFits, projectWalkable, unitFootprint, walkable } from './navigation';
 import type { Point, Structure, Unit, World } from './types';
 
 /**
@@ -27,8 +27,9 @@ function rallySource(w: World, seat: number, id: unknown): RallySource | undefin
   const keep = w.units.find(u => u.id === id && u.hp > 0 && u.team === seat && hasUnitFlag(u.kind, 'keep'));
   return keep ? { kind: 'keep', keep } : undefined;
 }
-function insideBox(p: Point, centre: Point, box: { halfWidth: number; halfDepth: number }) {
-  return Math.abs(p.x - centre.x) <= box.halfWidth && Math.abs(p.z - centre.z) <= box.halfDepth;
+function insideBox(p: Point, centre: Point, box: { halfWidth: number; halfDepth: number; yaw?: number }) {
+  const dx = p.x - centre.x, dz = p.z - centre.z, sin = Math.sin(box.yaw ?? 0), cos = Math.cos(box.yaw ?? 0);
+  return Math.abs(dx * cos - dz * sin) <= box.halfWidth && Math.abs(dx * sin + dz * cos) <= box.halfDepth;
 }
 /** Where the source's waves appear: the same spawn positions production uses. */
 function spawnPoint(w: World, seat: number, source: RallySource): Point {
@@ -60,7 +61,7 @@ export function rallyPointRefusal(w: World, seat: number, sourceId: unknown, raw
 }
 function onSource(source: RallySource, p: Point) {
   return source.kind === 'structure' ? insideBox(p, source.structure, STRUCTURES[source.structure.structure].footprint)
-    : insideBox(p, source.keep, unitDefinition(source.keep.kind).footprint ?? { halfWidth: 0, halfDepth: 0 });
+    : insideBox(p, source.keep, unitFootprint(source.keep) ?? { halfWidth: 0, halfDepth: 0 });
 }
 
 /** Set (or, with a point on the source itself, clear) a Rally Point. Returns false when refused; see rallyPointRefusal. */

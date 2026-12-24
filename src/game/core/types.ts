@@ -26,7 +26,10 @@ export interface Unit extends Point {
   navigationRoute?: { target: Point; points: Point[]; signature: string };
   /** The soldier's own spot, from the Regiment's goal (ADR 0015): dealt when an order is given, moved to where he stands when he arrives or steps aside. Absent on a detached soldier. */
   spot?: Point;
+  /** This Unit's own footprint, in place of its definition's. `yaw` is radians as `facing` is (0 looks along +z), halfWidth across that heading and halfDepth along it; it is not tied to `facing`. */
+  footprint?: Footprint;
 }
+export interface Footprint { halfWidth: number; halfDepth: number; yaw: number }
 export interface ConstructionJob { to: number; remaining: number; total: number }
 export interface Effect extends Point {
   to?: Point; color: string; life: number; radius: number; duration?: number;

@@ -24,7 +24,9 @@ const NEIGHBORS = [
   { dx: -1, dz: 1, cost: DIAGONAL }, { dx: 1, dz: 1, cost: DIAGONAL },
 ] as const;
 
-interface Placement extends Point { id: string; halfWidth: number; halfDepth: number }
+/** Only a box turned off the axes has `turn`: its yaw, and how far it reaches along x and z. */
+interface Turn { yaw: number; sin: number; cos: number; reachX: number; reachZ: number }
+interface Placement extends Point { id: string; halfWidth: number; halfDepth: number; turn?: Turn }
 interface SearchScratch {
   costs: Float64Array;
   costStamp: Uint32Array;
@@ -53,10 +55,12 @@ interface NavGrid {
   component: Int32Array;
   mainComponent: number;
   placements: readonly Placement[];
+  /** True when any placement is turned off the axes. */
+  turned: boolean;
   cellPaths: Map<number, number[]>;
   search?: SearchScratch;
 }
-interface PlacementSignature { id: string; x: number; z: number; halfWidth: number; halfDepth: number }
+interface PlacementSignature { id: string; x: number; z: number; halfWidth: number; halfDepth: number; yaw: number }
 interface MapGeometrySnapshot {
   sizeHalf: number;
   arena: number[];
@@ -273,14 +277,37 @@ function geometryFits(p: Point, map: MapDefinition, radius: number) {
   for (let i = 0; i < 8; i++) if (!walkableGeometry({ x: p.x + RING_DX[i] * radius, z: p.z + RING_DZ[i] * radius }, map)) return false;
   return true;
 }
-const sameSignature = (left: PlacementSignature | undefined, id: string, x: number, z: number, halfWidth: number, halfDepth: number) =>
-  !!left && left.id === id && left.x === x && left.z === z && left.halfWidth === halfWidth && left.halfDepth === halfDepth;
+/** The footprint of this Unit (its own, else its definition's), or undefined. */
+export const unitFootprint = (unit: Unit): { halfWidth: number; halfDepth: number; yaw?: number } | undefined => unit.footprint ?? unitDefinition(unit.kind).footprint;
+function makePlacement(id: string, x: number, z: number, { halfWidth, halfDepth, yaw }: { halfWidth: number; halfDepth: number; yaw?: number }): Placement {
+  if (!yaw) return { id, x, z, halfWidth, halfDepth };
+  const sin = Math.sin(yaw), cos = Math.cos(yaw);
+  const turn = { yaw, sin, cos, reachX: Math.abs(cos) * halfWidth + Math.abs(sin) * halfDepth, reachZ: Math.abs(sin) * halfWidth + Math.abs(cos) * halfDepth };
+  return { id, x, z, halfWidth, halfDepth, turn };
+}
+/** True when p is in the box grown by `margin` on each side, in the box's own axes. */
+function insideTurned(p: Point, placement: Placement, turn: Turn, margin: number) {
+  const dx = p.x - placement.x, dz = p.z - placement.z;
+  return Math.abs(dx * turn.cos - dz * turn.sin) <= placement.halfWidth + margin && Math.abs(dx * turn.sin + dz * turn.cos) <= placement.halfDepth + margin;
+}
+/** A turned box's four projection points: the point of each side nearest p, pushed out from that side. Shared by the reference and the fast projection, so both get the same bits. */
+function turnedProjectionPoints(p: Point, placement: Placement, turn: Turn, add: (x: number, z: number) => void) {
+  const { x, z, halfWidth, halfDepth } = placement, { sin, cos } = turn;
+  const dx = p.x - x, dz = p.z - z, across = dx * cos - dz * sin, along = dx * sin + dz * cos;
+  const at = (u: number, v: number) => add(x + u * cos + v * sin, z - u * sin + v * cos);
+  at(-halfWidth - PROJECTION_CLEARANCE, clamp(along, -halfDepth, halfDepth));
+  at(halfWidth + PROJECTION_CLEARANCE, clamp(along, -halfDepth, halfDepth));
+  at(clamp(across, -halfWidth, halfWidth), -halfDepth - PROJECTION_CLEARANCE);
+  at(clamp(across, -halfWidth, halfWidth), halfDepth + PROJECTION_CLEARANCE);
+}
+const sameSignature = (left: PlacementSignature | undefined, id: string, x: number, z: number, halfWidth: number, halfDepth: number, yaw = 0) =>
+  !!left && left.id === id && left.x === x && left.z === z && left.halfWidth === halfWidth && left.halfDepth === halfDepth && left.yaw === yaw;
 function placementOrder(a: Placement, b: Placement) {
-  return a.id < b.id ? -1 : a.id > b.id ? 1 : a.x - b.x || a.z - b.z || a.halfWidth - b.halfWidth || a.halfDepth - b.halfDepth;
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : a.x - b.x || a.z - b.z || a.halfWidth - b.halfWidth || a.halfDepth - b.halfDepth || (a.turn?.yaw ?? 0) - (b.turn?.yaw ?? 0);
 }
 function makePlacementData(placements: Placement[], structureMembers?: Map<Structure, PlacementSignature>, unitMembers?: Map<Unit, PlacementSignature>, units?: readonly Unit[]): PlacementData {
   placements.sort(placementOrder);
-  const signature = JSON.stringify(placements.map(({ id, x, z, halfWidth, halfDepth }) => [id, x, z, halfWidth, halfDepth]));
+  const signature = JSON.stringify(placements.map(({ id, x, z, halfWidth, halfDepth, turn }) => turn ? [id, x, z, halfWidth, halfDepth, turn.yaw] : [id, x, z, halfWidth, halfDepth]));
   return { key: nextPlacementKey++, signature, placements, structureMembers, unitMembers, units };
 }
 function staticPlacementData(map: MapDefinition): PlacementData {
@@ -315,10 +342,10 @@ function livePlacementData(structures: readonly Structure[], units: readonly Uni
   }
   let buildingUnits = 0;
   if (unchanged && cached?.unitMembers) for (const unit of units) {
-    const footprint = unit.hp > 0 ? unitDefinition(unit.kind).footprint : undefined;
+    const footprint = unit.hp > 0 ? unitFootprint(unit) : undefined;
     if (!footprint) continue;
     buildingUnits++;
-    if (!sameSignature(cached.unitMembers.get(unit), `unit:${unit.id}:${unit.kind}`, unit.x, unit.z, footprint.halfWidth, footprint.halfDepth)) { unchanged = false; break; }
+    if (!sameSignature(cached.unitMembers.get(unit), `unit:${unit.id}:${unit.kind}`, unit.x, unit.z, footprint.halfWidth, footprint.halfDepth, footprint.yaw)) { unchanged = false; break; }
   } else unchanged = false;
   if (unchanged && cached?.unitMembers && buildingUnits !== cached.unitMembers.size) unchanged = false;
   if (unchanged && cached?.structureMembers) { cached.units = units; return cached; }
@@ -329,20 +356,20 @@ function livePlacementData(structures: readonly Structure[], units: readonly Uni
   for (const structure of structures) {
     const footprint = STRUCTURES[structure.structure].footprint;
     const id = `structure:${structure.id}:${structure.structure}`;
-    const signature = { id, x: structure.x, z: structure.z, halfWidth: footprint.halfWidth, halfDepth: footprint.halfDepth };
+    const signature = { id, x: structure.x, z: structure.z, halfWidth: footprint.halfWidth, halfDepth: footprint.halfDepth, yaw: 0 };
     structureMembers.set(structure, signature);
     placements.push({ id, x: structure.x, z: structure.z, ...footprint });
   }
   for (const unit of units) {
     if (unit.hp <= 0) continue;
     // Gates keep their explicit open/closed crossing rule in gates.ts. Only
-    // unit definitions with a static footprint add blocked grid occupancy.
-    const footprint = unitDefinition(unit.kind).footprint;
+    // units with a footprint of their own or of their definition add blocked grid occupancy.
+    const footprint = unitFootprint(unit);
     if (!footprint) continue;
     const id = `unit:${unit.id}:${unit.kind}`;
-    const signature = { id, x: unit.x, z: unit.z, halfWidth: footprint.halfWidth, halfDepth: footprint.halfDepth };
+    const signature = { id, x: unit.x, z: unit.z, halfWidth: footprint.halfWidth, halfDepth: footprint.halfDepth, yaw: footprint.yaw ?? 0 };
     unitMembers.set(unit, signature);
-    placements.push({ id, x: unit.x, z: unit.z, ...footprint });
+    placements.push(makePlacement(id, unit.x, unit.z, footprint));
   }
   const data = makePlacementData(placements, structureMembers, unitMembers, units);
   livePlacementCache.set(structures, data);
@@ -351,6 +378,7 @@ function livePlacementData(structures: readonly Structure[], units: readonly Uni
 function occupies(p: Point, placements: readonly Placement[], margin = 0) {
   for (let index = 0; index < placements.length; index++) {
     const placement = placements[index];
+    if (placement.turn) { if (insideTurned(p, placement, placement.turn, margin)) return true; continue; }
     if (Math.abs(p.x - placement.x) <= placement.halfWidth + margin && Math.abs(p.z - placement.z) <= placement.halfDepth + margin) return true;
   }
   return false;
@@ -471,6 +499,21 @@ function walkabilityLayerFor(geometryKey: string, geometry: GeometryLayer, place
   const walkable = geometry.walkable.slice(), footprintCells = new Uint8Array(walkable.length);
   const margin = CELL_SIZE / 2;
   for (const placement of placementData.placements) {
+    const turn = placement.turn;
+    if (turn) {
+      // A cell is blocked when its square touches the turned box, as the margin of half a cell does for a box on the axes: an open cell is never asked about footprints.
+      const cellMargin = margin * (Math.abs(turn.sin) + Math.abs(turn.cos)), reachX = turn.reachX + margin, reachZ = turn.reachZ + margin;
+      const left = Math.max(0, Math.floor((placement.x - reachX - geometry.min) / CELL_SIZE)), right = Math.min(geometry.columns - 1, Math.floor((placement.x + reachX - geometry.min) / CELL_SIZE));
+      const top = Math.max(0, Math.floor((placement.z - reachZ - geometry.min) / CELL_SIZE)), bottom = Math.min(geometry.rows - 1, Math.floor((placement.z + reachZ - geometry.min) / CELL_SIZE));
+      for (let z = top; z <= bottom; z++) for (let x = left; x <= right; x++) {
+        const cell = { x: geometry.min + (x + 0.5) * CELL_SIZE, z: geometry.min + (z + 0.5) * CELL_SIZE };
+        if (Math.abs(cell.x - placement.x) > reachX || Math.abs(cell.z - placement.z) > reachZ || !insideTurned(cell, placement, turn, cellMargin)) continue;
+        const index = z * geometry.columns + x;
+        footprintCells[index] = 1;
+        walkable[index] = 0;
+      }
+      continue;
+    }
     const left = Math.max(0, Math.floor((placement.x - placement.halfWidth - margin - geometry.min) / CELL_SIZE));
     const right = Math.min(geometry.columns - 1, Math.floor((placement.x + placement.halfWidth + margin - geometry.min) / CELL_SIZE));
     const top = Math.max(0, Math.floor((placement.z - placement.halfDepth - margin - geometry.min) / CELL_SIZE));
@@ -502,6 +545,7 @@ function gridFor(map: MapDefinition, placementData: PlacementData, geometryKey =
     key: nextGridKey++, signature: stableSignature(`${geometryKey}|${placementData.signature}`), min: geometry.min, columns: geometry.columns, rows: geometry.rows,
     walkable: layer.walkable, geometryEdge: geometry.geometryEdge, hazard: geometry.hazard, footprintCells: layer.footprintCells,
     component: layer.component, mainComponent: layer.mainComponent, placements: layer.placements,
+    turned: layer.placements.some(placement => !!placement.turn),
     cellPaths: new Map<number, number[]>(),
   };
   grids.set(map, { geometryKey, placementKey: placementData.key, grid });
@@ -672,7 +716,9 @@ function nearestGeometryPointAmongReference(p: Point, map: MapDefinition, grid: 
       consider({ x: q.x - nx * PROJECTION_CLEARANCE, z: q.z - nz * PROJECTION_CLEARANCE });
     }
   }
-  for (const { x, z, halfWidth, halfDepth } of grid.placements) {
+  for (const placement of grid.placements) {
+    const { x, z, halfWidth, halfDepth, turn } = placement;
+    if (turn) { turnedProjectionPoints(p, placement, turn, (cx, cz) => consider({ x: cx, z: cz })); continue; }
     const left = x - halfWidth, right = x + halfWidth, top = z - halfDepth, bottom = z + halfDepth;
     consider({ x: left - PROJECTION_CLEARANCE, z: clamp(p.z, top, bottom) });
     consider({ x: right + PROJECTION_CLEARANCE, z: clamp(p.z, top, bottom) });
@@ -770,12 +816,13 @@ function nearestGeometryPointAmongFast(p: Point, map: MapDefinition, grid: NavGr
   if (placements.length === 0) return first?.point;
   const bound = first ? first.distance * (1 + 1e-9) + 1e-9 : Infinity, before = candCount;
   for (let k = 0; k < placements.length; k++) {
-    const { x, z, halfWidth, halfDepth } = placements[k];
+    const placement = placements[k], { x, z, halfWidth, halfDepth, turn } = placement;
     if (bound !== Infinity) {
-      // Every candidate of this footprint lies in its box grown by the clearance, so none is nearer than that box.
-      const gx = Math.max(0, Math.abs(px - x) - halfWidth - PROJECTION_CLEARANCE), gz = Math.max(0, Math.abs(pz - z) - halfDepth - PROJECTION_CLEARANCE);
+      // Every candidate of this footprint lies in the box round it grown by the clearance, so none is nearer than that box.
+      const gx = Math.max(0, Math.abs(px - x) - (turn ? turn.reachX : halfWidth) - PROJECTION_CLEARANCE), gz = Math.max(0, Math.abs(pz - z) - (turn ? turn.reachZ : halfDepth) - PROJECTION_CLEARANCE);
       if (Math.hypot(gx, gz) * (1 - 1e-9) - 1e-9 > bound) continue;
     }
+    if (turn) { turnedProjectionPoints(p, placement, turn, (cx, cz) => addCandidate(cx, cz, px, pz)); continue; }
     const left = x - halfWidth, right = x + halfWidth, top = z - halfDepth, bottom = z + halfDepth;
     addCandidate(left - PROJECTION_CLEARANCE, clamp(pz, top, bottom), px, pz);
     addCandidate(right + PROJECTION_CLEARANCE, clamp(pz, top, bottom), px, pz);
@@ -859,7 +906,8 @@ export function touchesFootprint(p: Point, radius: number, map: MapDefinition, s
  */
 export function bodyFits(p: Point, radius: number, map: MapDefinition, structures: readonly Structure[], units: readonly Unit[], structureRoom = radius) {
   const grid = runtimeGrid(map, structures, units);
-  const reach = Math.ceil(radius), centre = cellAt(grid, p);
+  // The corner of a turned box grown by the radius lies up to √2 radii off along x or z, so the window looks that far.
+  const reach = Math.ceil(grid.turned ? radius * Math.SQRT2 : radius), centre = cellAt(grid, p);
   let open = p.x - reach >= grid.min && p.z - reach >= grid.min && p.x + reach <= grid.min + grid.columns && p.z + reach <= grid.min + grid.rows;
   for (let z = Math.max(0, centre.z - reach); open && z <= Math.min(grid.rows - 1, centre.z + reach); z++) for (let x = Math.max(0, centre.x - reach); x <= Math.min(grid.columns - 1, centre.x + reach); x++) {
     const index = z * grid.columns + x;
@@ -1002,13 +1050,19 @@ function segmentHitsPolygon(a: Point, b: Point, polygon: readonly Point[]) {
 function segmentHitsRectangle(a: Point, b: Point, left: number, right: number, top: number, bottom: number) {
   return !!rectangleInterval(a, b, left, right, top, bottom);
 }
+function segmentHitsPlacement(a: Point, b: Point, placement: Placement) {
+  const { x, z, halfWidth, halfDepth, turn } = placement;
+  if (!turn) return segmentHitsRectangle(a, b, x - halfWidth, x + halfWidth, z - halfDepth, z + halfDepth);
+  const local = (p: Point) => ({ x: (p.x - x) * turn.cos - (p.z - z) * turn.sin, z: (p.x - x) * turn.sin + (p.z - z) * turn.cos });
+  return segmentHitsRectangle(local(a), local(b), -halfWidth, halfWidth, -halfDepth, halfDepth);
+}
 function geometrySegmentWalkable(a: Point, b: Point, map: MapDefinition, placements: readonly Placement[]) {
   if (!walkableWithPlacements(a, map, placements) || !walkableWithPlacements(b, map, placements)) return false;
   if (lineCoveredByPlayableGeometry(a, b, map)) {
     for (const polygon of map.ravines) if (segmentHitsPolygon(a, b, polygon)) return false;
     if (someBlockerInBox(map, Math.min(a.x, b.x), Math.max(a.x, b.x), Math.min(a.z, b.z), Math.max(a.z, b.z), polygon => segmentHitsPolygon(a, b, polygon))) return false;
-    for (const { x, z, halfWidth, halfDepth } of placements) {
-      if (segmentHitsRectangle(a, b, x - halfWidth, x + halfWidth, z - halfDepth, z + halfDepth)) return false;
+    for (const placement of placements) {
+      if (segmentHitsPlacement(a, b, placement)) return false;
     }
     if (!map.terrain) return true;
     // Terrain is rasterised, so it is sampled along the line (the playable geometry above is exact).
@@ -1021,7 +1075,10 @@ function geometrySegmentWalkable(a: Point, b: Point, map: MapDefinition, placeme
     return true;
   }
   const minX = Math.min(a.x, b.x), maxX = Math.max(a.x, b.x), minZ = Math.min(a.z, b.z), maxZ = Math.max(a.z, b.z);
-  const relevant = placements.filter(({ x, z, halfWidth, halfDepth }) => x + halfWidth >= minX && x - halfWidth <= maxX && z + halfDepth >= minZ && z - halfDepth <= maxZ);
+  const relevant = placements.filter(({ x, z, halfWidth, halfDepth, turn }) => {
+    const reachX = turn ? turn.reachX : halfWidth, reachZ = turn ? turn.reachZ : halfDepth;
+    return x + reachX >= minX && x - reachX <= maxX && z + reachZ >= minZ && z - reachZ <= maxZ;
+  });
   const count = Math.max(1, Math.ceil(distance(a, b) / (CELL_SIZE / 2)));
   for (let i = 0; i <= count; i++) {
     const t = i / count;
