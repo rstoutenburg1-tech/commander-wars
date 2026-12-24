@@ -25,6 +25,7 @@ function field(o: Options = {}) {
   const w = createWorld();
   w.aiEnabled = false;
   for (const p of w.players) { p.production.interval = 0; p.autoTracking = true; }
+  w.players[0].controller = 'ai'; // these Behaviours are AI players' only (ADR 0014 amendment 4)
   w.units = w.units.filter(u => u.kind === 'base' || u.kind === 'gate');
   Object.assign(w.balance.routing, { maxSeconds: 1e9, rallySeconds: 1e9, heroRallySeconds: 1e9 });
   enableDecisionLog(w);
@@ -49,7 +50,7 @@ test('Balance: the numbers of pursue are validated and only an Advance allows it
   assert.equal(u.considerations.pursueRadius, 50);
   assert.deepEqual(u.behaviours.find(b => b.id === 'pursue')!.considerations.map(c => c.consideration), ['beatenEnemyNear', 'forceRatio', 'pursuitSpent']);
   assert.equal(u.stance.advance.pursue, 'allowed');
-  for (const order of ['move', 'moveEngaged', 'hold', 'attack', 'follow', 'retreat'] as const) assert.equal(u.stance[order].pursue, undefined, `no pursue under ${order}`);
+  for (const order of ['move', 'moveEngaged', 'stand', 'hold', 'attack', 'follow', 'retreat'] as const) assert.equal(u.stance[order].pursue, undefined, `no pursue under ${order}`);
   assert.equal(u.doctrineFit.defensive.pursue, 0);
   const bad = (change: (x: any) => void) => { const copy = structuredClone(u) as any; change(copy); return () => validateUtility(copy); };
   assert.throws(bad(x => { x.pursueLimit = 0; }), /utility\.pursueLimit must be greater than 0/);
@@ -126,7 +127,7 @@ test(`Advance: a Regiment whose enemy routs pursues no further than pursueLimit,
   const limit = w.balance.utility.pursueLimit;
   const begun = centre(mine);
   let furthest = 0;
-  for (let i = 0; i < 40 / DT; i++) { step(w, DT); furthest = Math.max(furthest, distance(centre(mine), begun)); if (i === 12 / DT) assert.ok(chosen(w, r).includes('pursue'), `${chosen(w, r)}`); }
+  for (let i = 0; i < 40 / DT; i++) { step(w, DT); if (r.behaviour === 'pursue') furthest = Math.max(furthest, distance(centre(mine), begun)); if (i === 12 / DT) assert.ok(chosen(w, r).includes('pursue'), `${chosen(w, r)}`); }
   const log = chosen(w, r), first = log.indexOf('pursue');
   assert.ok(first >= 0, `it pursued: ${log}`);
   assert.ok(furthest > limit * 0.7, `it went a good way after the enemy: ${furthest}`);

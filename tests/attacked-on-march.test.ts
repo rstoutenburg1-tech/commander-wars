@@ -6,8 +6,8 @@ import { commandRegiment, createWorld, distance, spawn, step, type Point, type R
 import { statsFor } from '../src/game/units';
 import { BALANCES, validateUtility } from '../src/game/balance';
 
-// #217 (ADR 0014, amendment 1): a Regiment under a Move that is attacked (Engaged, ADR 0007) stops and fights back,
-// can be routed while it fights, and takes up its Move again when the fight is over.
+// ADR 0014 amendment 4 (which replaces #217, amendment 1): a Regiment under a Move that is attacked (Engaged, ADR 0007) marches on to its goal without
+// turning to fight, can still be routed, and stands guard where it arrives.
 
 const DT = 0.05;
 const run = (w: World, steps: number) => { for (let i = 0; i < steps; i++) step(w, DT); };
@@ -30,7 +30,6 @@ function marchWorld(o: Options = {}) {
   commandRegiment(w, 1, 0, 'advance', goal);
   return { w, marchers, attackers, r: regiment(w, 0), goal };
 }
-const living = (units: { hp: number }[]) => units.filter(u => u.hp > 0).length;
 /** Runs until the Regiment is Engaged, at most `limit` seconds. */
 function untilEngaged(w: World, r: Regiment, limit = 60) { for (let t = 0; t < limit / DT && !isEngaged(r, w.time); t++) step(w, DT); assert.ok(isEngaged(r, w.time), 'it was attacked'); }
 /** Runs on until the Regiment's decision loop has seen the fight (a decision every 5 steps). */
@@ -38,30 +37,29 @@ const settle = (w: World) => run(w, 12);
 
 test('Balance: the Move row while Engaged is Balance data', () => {
   const u = BALANCES.default.utility;
-  assert.deepEqual(u.stance.moveEngaged, { hold: 'allowed', engage: 'allowed', shoot: 'allowed', rout: 'allowed', rally: 'allowed' });
-  assert.equal(u.stance.moveEngaged.march, undefined, 'march is not forced while attacked');
+  assert.deepEqual(u.stance.moveEngaged, { march: 'allowed', rout: 'allowed', rally: 'allowed' });
   assert.equal(u.stance.move.march, 'forced', 'the plain Move row is as before');
-  const noRow = structuredClone(u) as any; delete noRow.stance.moveEngaged;
-  assert.throws(() => validateUtility(noRow), /utility\.stance\.moveEngaged must be an object/);
+  assert.deepEqual(u.stance.stand, { march: 'allowed', rout: 'allowed', rally: 'allowed' });
+  for (const row of ['moveEngaged', 'stand']) {
+    const missing = structuredClone(u) as any; delete missing.stance[row];
+    assert.throws(() => validateUtility(missing), new RegExp(`utility\\.stance\\.${row} must be an object`));
+  }
 });
 
-test('a Regiment on a Move that is attacked stops marching and fights its attackers', () => {
-  const { w, r, attackers, marchers } = marchWorld();
+test('a Regiment on a Move that is attacked marches on and does not fight back', () => {
+  const { w, r, marchers } = marchWorld();
   assert.equal(r.movement, 'move');
   untilEngaged(w, r);
   settle(w);
-  assert.ok(['engage', 'hold'].includes(r.behaviour!), `it chose ${r.behaviour}`);
-  assert.equal(r.movement, 'advance', 'the effective order is no longer a Move');
-  assert.equal(r.order!.movement, 'move', 'the standing order is kept');
-  assert.ok(distance(r.goal, r.anchor) < 3, 'it stands about where it is');
-  assert.ok(marchers.every(u => u.hp <= 0 || u.order === 'advance'), 'its troops fight on their own');
+  assert.equal(r.behaviour, 'march');
+  assert.equal(r.movement, 'move');
+  assert.ok(marchers.every(u => u.hp <= 0 || u.order === 'move' && u.autoTarget === undefined), 'no soldier turns to fight');
   const entry = decisionHistory(w, r).at(-1)!;
   assert.equal(entry.order, 'moveEngaged');
-  const march = entry.scores.find(s => s.id === 'march')!;
-  assert.equal(march.mark, 'forbidden');
-  const before = attackers.reduce((sum, u) => sum + u.hp, 0);
+  for (const id of ['hold', 'engage', 'shoot']) assert.equal(entry.scores.find(s => s.id === id)!.mark, 'forbidden', id);
+  const from = { ...r.anchor };
   seconds(w, 4);
-  assert.ok(attackers.reduce((sum, u) => sum + u.hp, 0) < before, 'the attackers are hurt: it fights back');
+  assert.ok(distance(r.anchor, from) > 4, `it kept going (${distance(r.anchor, from).toFixed(1)} m in 4 s)`);
 });
 
 test('it does not seek out an enemy that has not attacked it', () => {
@@ -74,36 +72,13 @@ test('it does not seek out an enemy that has not attacked it', () => {
   assert.ok(distance(r.anchor, goal) < 15, `it reached its goal (${distance(r.anchor, goal).toFixed(1)} m off)`);
 });
 
-test('the Move row while Engaged is data: with no Behaviour allowed in it, the Regiment goes on marching', () => {
-  const { w, r } = marchWorld();
-  w.balance.utility.stance.moveEngaged = { rout: 'allowed', rally: 'allowed' };
-  untilEngaged(w, r);
-  settle(w);
-  assert.equal(r.movement, 'move');
-});
-
-test('when the fight is over it takes up its Move again and reaches its goal', () => {
-  const { w, r, attackers, goal } = marchWorld();
-  untilEngaged(w, r);
-  settle(w);
-  assert.equal(r.movement, 'advance');
-  for (const u of attackers) u.hp = 0;
-  seconds(w, 5);
-  assert.equal(r.movement, 'move', 'back under its Move');
-  assert.equal(r.behaviour, 'march');
-  assert.ok(!isEngaged(r, w.time));
-  seconds(w, 60);
-  assert.ok(distance(r.anchor, goal) < 15, `it reached its goal (${distance(r.anchor, goal).toFixed(1)} m off)`);
-  assert.equal(r.movement, 'move');
-});
-
-test('a Regiment that had already arrived fights back when attacked, then returns to its place', () => {
+test('a Regiment that has arrived fights back when attacked, then returns to its place', () => {
   const goal = { x: -50, z: 0 };
   const { w, r, attackers, marchers } = marchWorld({ goal, attackerAt: { x: 30, z: 0 }, attackers: 5 });
   commandRegiment(w, 1, 0, 'hold'); // nobody attacks it while it marches
   seconds(w, 20);
-  assert.ok(marchers.every(u => distance(u, u.goal) < w.balance.tuning.formations.movingDestinationThreshold + 3), 'it has arrived');
-  assert.equal(decisionHistory(w, r).at(-1)!.chosen, 'march');
+  assert.ok(marchers.every(u => distance(u, u.goal) < w.balance.tuning.regiments.movingDestinationThreshold + 3), 'it has arrived');
+  assert.ok(r.order!.stand, 'and stands guard');
   const place = { ...r.anchor };
   commandRegiment(w, 1, 0, 'advance', place);
   untilEngaged(w, r);
@@ -113,6 +88,6 @@ test('a Regiment that had already arrived fights back when attacked, then return
   assert.ok(attackers.some(u => u.hp < statsFor(w, u.kind).hp), 'and hurts them');
   for (const u of attackers) u.hp = 0;
   seconds(w, 20);
-  assert.equal(r.movement, 'move');
+  assert.equal(r.order!.movement, 'move');
   assert.ok(distance(r.anchor, goal) < 10, `back at its place (${distance(r.anchor, goal).toFixed(1)} m off)`);
 });

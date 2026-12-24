@@ -1,5 +1,5 @@
 import { applyAction, commandCard, distance, enemies, GRID_KEYS, localPlayer, orderGroups, planOrderRequest, regimentMembers, unitsInRect, type Command, type CommandSlot, type GameAction, type GridKey, type Order, type PanelId, type Point, type Unit, type World } from '../game/core';
-import { selectedRegiments, type Formation } from '../game/combat';
+import { selectedRegiments } from '../game/combat';
 import { isTroopDefinition, hasUnitFlag, isArmyUnit } from '../game/units';
 import { canGarrison, gatePosition, structureIdsForRole, hasTerritoryPanel, type StructureId } from '../game/structures';
 import { mapLane } from '../game/maps';
@@ -176,7 +176,6 @@ export class Input {
       case 'stop': this.stopSelection(); break;
       case 'hold': this.holdSelection(); break;
       case 'retreat': this.orderSelection('retreat'); break;
-      case 'formation': this.setFormation(command.formation); break;
       case 'escort': this.escortHero(); break;
       case 'engagement': case 'priority': {
         const indices = this.selectedRegimentIndices();
@@ -265,10 +264,6 @@ export class Input {
     this.dispatch({ type: 'escort', ids: [...this.selected], regiments: [...indices] });
   }
   holdHeroEscorts() { this.dispatch({ type: 'stopEscorts' }); }
-  setFormation(formation: Formation) {
-    this.refreshSelection();
-    this.dispatch({ type: 'formation', ids: [...this.selected], formation, regiments: this.selectedRegimentIndices() });
-  }
   private selectedRegimentIndices() {
     return [...new Set([...this.regiments, ...selectedRegiments(this.w, this.selected, this.activeRegiment, this.team).map(r => r.index)])];
   }

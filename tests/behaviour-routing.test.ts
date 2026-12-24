@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { decisionHistory, enableDecisionLog, evaluateConsiderations, fallBackPoint, lastDecision, rallyReady, regimentView } from '../src/game/behaviour';
-import { isRouting } from '../src/game/combat';
+import { isEngaged, isRouting } from '../src/game/combat';
 import { actionRefusal, applyAction, commandRegiment, createWorld, distance, spawn, step, type Point, type Regiment, type Unit, type World } from '../src/game/core';
 import { BALANCES, validateUtility } from '../src/game/balance';
 import { worldSnapshot } from '../src/network/delta';
@@ -46,8 +46,8 @@ test('Balance: the numbers of fallback, rout and rally are validated, and a Retr
   assert.deepEqual(names('rally'), ['rallyReady']);
   assert.equal(u.stance.retreat.fallback, 'forced');
   assert.equal(u.stance.retreat.rout, undefined, 'a Regiment that is already retreating does not rout');
-  for (const order of ['move', 'moveEngaged', 'advance', 'hold', 'attack', 'follow'] as const) assert.equal(u.stance[order].rout, 'allowed', order);
-  for (const order of ['move', 'hold', 'attack', 'follow', 'moveEngaged'] as const) assert.equal(u.stance[order].fallback, undefined, `no fallback under ${order}: an Attack is obeyed and a Move or Hold stays`);
+  for (const order of ['move', 'moveEngaged', 'stand', 'advance', 'hold', 'attack', 'follow'] as const) assert.equal(u.stance[order].rout, 'allowed', order);
+  for (const order of ['move', 'hold', 'attack', 'follow', 'moveEngaged', 'stand'] as const) assert.equal(u.stance[order].fallback, undefined, `no fallback under ${order}: an Attack is obeyed and a Move or Hold stays`);
   const bad = (change: (u: any) => void) => { const copy = structuredClone(u) as any; change(copy); return () => validateUtility(copy); };
   assert.throws(bad(x => { x.fallBackDistance = 0; }), /utility\.fallBackDistance must be greater than 0/);
   assert.throws(bad(x => { delete x.fallBackDistance; }), /utility\.fallBackDistance/);
@@ -142,9 +142,10 @@ test('the fall back point is fallBackDistance toward the muster point, and the m
 
 test('a losing Regiment under an Advance falls back in order before it breaks: an effective Move toward home, the standing order kept', () => {
   const { w, r, mine } = skirmish();
+  w.players[0].controller = 'ai'; // a human player's Regiment does not fall back on its own (ADR 0014 amendment 4)
   const home = w.map.territories[0].rally, start = distance(anchorOf(mine), home);
   let fell: { cohesion: number; movement: string } | undefined;
-  for (let t = 0; t < 20 * 40 && !isRouting(r); t++) {
+  for (let t = 0; t < 20 * 120 && !isRouting(r); t++) {
     step(w, DT);
     if (r.behaviour === 'fallback' && !fell) fell = { cohesion: r.cohesion, movement: r.movement };
   }
@@ -208,7 +209,7 @@ test('a Regiment at 0 Cohesion with bad odds and a threatened rear routs; at its
 });
 
 test('the Routing mark is on the wire exactly while rout is the current Behaviour', () => {
-  const { w, r, foes } = skirmish();
+  const { w, r, foes } = skirmish({ mine: 24, foes: 34 });
   let sawRout = false, sawRally = false, was = false, broke = Infinity;
   for (let t = 0; t < 20 * 120; t++) {
     step(w, DT);
@@ -257,12 +258,17 @@ test('orders to a Routing Regiment are refused as before, and a Regiment that ra
   assert.equal(r.movement, 'move');
 });
 
-test('a Regiment attacked on a Move stops, fights back and can be routed under the moveEngaged row', () => {
+test('a Regiment attacked on a Move goes on marching, and can still be routed under the moveEngaged row', () => {
   const { w, r } = skirmish({ order: 'move', goal: { x: 60, z: 0 }, at: { x: -70, z: 0 }, foes: 24, foeAt: { x: -70, z: 18 } });
-  for (let t = 0; t < 20 * 90 && !isRouting(r); t++) step(w, DT);
+  for (let t = 0; t < 20 * 30 && !isEngaged(r, w.time); t++) step(w, DT);
+  seconds(w, 2);
+  assert.equal(r.movement, 'move', 'under attack it is still moving');
+  r.cohesion = 0;
+  run(w, 1);
   assert.equal(isRouting(r), true, 'it was routed');
   const history = decisionHistory(w, r);
-  assert.ok(history.some(e => e.order === 'moveEngaged' && e.chosen !== 'march'), 'it stopped marching when attacked');
+  assert.ok(history.some(e => e.order === 'moveEngaged' && e.chosen === 'march'), 'attacked, it marched on');
+  assert.ok(history.slice(0, history.findIndex(e => e.chosen === 'rout')).every(e => e.chosen === 'march'), 'it never stopped to fight before it broke');
   const rout = history.find(e => e.chosen === 'rout')!;
   assert.equal(rout.order, 'moveEngaged');
   assert.equal(rout.scores.find(s => s.id === 'rout')!.mark, 'allowed');
@@ -289,16 +295,14 @@ test('a hero that comes within 20 m of a Regiment that is running hurries its ra
   assert.ok(Math.abs(w.time - broke - w.balance.routing.heroRallySeconds) < 0.11, `rallied ${(w.time - broke).toFixed(2)} s after breaking`);
 });
 
-test('a Regiment with its hero joined that is broken rallies at once and keeps the hero; a hero never joins a Regiment that is running', () => {
+test('a Regiment with its hero beside it that is broken rallies at once; an order to a hero and a Regiment that is running moves the hero alone', () => {
   const { w, r, mine } = skirmish({ foes: 0, order: 'hold' });
   const c = anchorOf(mine), hero = spawn(w, 0, 'hero', { x: c.x, z: c.z - 6 });
   assert.equal(applyAction(w, 0, { type: 'order', ids: [...mine.map(u => u.id), hero.id], regiments: [0], order: 'move', point: { x: -40, z: 30 } }), true);
-  assert.equal(r.hero, hero.id, 'the hero joined the Regiment');
   seconds(w, 1);
   r.cohesion = 0; seconds(w, 0.3);
   assert.equal(isRouting(r), false, 'it did not break');
   assert.equal(r.cohesion >= w.balance.routing.ralliedCohesion, true);
-  assert.equal(r.hero, hero.id, 'the hero stays joined: a rally is a Hold');
   // A Regiment that does run, with its hero far off: an order to both moves the hero alone.
   const far = skirmish({ foes: 0, order: 'hold' });
   const h2 = spawn(far.w, 0, 'hero', { x: -40 + 80, z: 80 });
@@ -306,7 +310,7 @@ test('a Regiment with its hero joined that is broken rallies at once and keeps t
   far.r.cohesion = 0; run(far.w, 2);
   assert.equal(isRouting(far.r), true);
   assert.equal(applyAction(far.w, 0, { type: 'order', ids: [...far.mine.map(u => u.id), h2.id], regiments: [0], order: 'move', point: { x: -20, z: 0 } }), true);
-  assert.equal(far.r.hero, undefined);
+  assert.equal(h2.order, 'move');
   assert.equal(far.r.movement, 'retreat');
 });
 

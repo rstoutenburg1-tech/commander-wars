@@ -21,7 +21,7 @@ function field() {
 test('a Regiment ordered across the field: every troop away from its place faces the way it walks (#174)', () => {
   const { w, troops, r } = field(), destination = { x: 40, z: 45 };
   commandRegiment(w, 0, 0, 'move', destination);
-  const arrival = w.balance.tuning.formations.movingDestinationThreshold;
+  const arrival = w.balance.tuning.regiments.movingDestinationThreshold;
   let checked = 0, worst = 0;
   for (let tick = 0; tick < 1200; tick++) {
     const before = troops.map(u => ({ x: u.x, z: u.z }));
@@ -44,7 +44,7 @@ test('on arrival every troop faces the Regiment facing (#174)', () => {
   commandRegiment(w, 0, 0, 'move', { x: 20, z: 30 });
   for (let tick = 0; tick < 1600; tick++) { stepRegiments(w, dt); stepCombat(w, dt); }
   for (const u of troops) {
-    assert.ok(distance(u, u.goal) <= w.balance.tuning.formations.movingDestinationThreshold, `troop ${u.id} did not arrive`);
+    assert.ok(distance(u, u.goal) <= w.balance.tuning.regiments.movingDestinationThreshold, `troop ${u.id} did not arrive`);
     assert.ok(angleBetween(u.facing, r.facing) < 0.05, `troop ${u.id} faces ${u.facing} not ${r.facing}`);
   }
 });

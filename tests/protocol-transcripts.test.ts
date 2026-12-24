@@ -132,7 +132,7 @@ test('the hud transcript shows a selection context, a troop card, Keep cards (di
   assert.ok(c2s.some(m => m.type === 'selection'), 'a selection context message');
   assert.ok(states.every(m => m.type === 'delta' || m.hud), 'start and snapshot always carry a hud');
   const huds = states.flatMap(m => m.hud ? [m.hud] : []);
-  assert.ok(huds.some(h => h.card.kind === 'troops' && h.card.slots.some(slot => slot.id === 'formation:wall' && slot.tooltip.body)), 'troop card');
+  assert.ok(huds.some(h => h.card.kind === 'troops' && h.card.slots.some(slot => slot.id.startsWith('engagement') && slot.tooltip.body)), 'troop card');
   const keep = huds.filter(h => h.card.kind === 'keep').map(h => h.card.slots.find(slot => slot.id === 'upgradeKeep')!);
   assert.ok(keep.some(slot => !slot.enabled && /Need \d+ gold/.test(slot.reason ?? '')), 'Keep upgrade disabled for cost');
   assert.ok(keep.some(slot => slot.enabled), 'Keep upgrade enabled once affordable');

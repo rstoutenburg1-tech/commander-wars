@@ -4,14 +4,14 @@ import { applyAction, bodyOverlapsBlockedGround, command, createWorld, defaultSe
 import { obstacleFile } from './fixtures/solid-match';
 import { MAPS, terrainBlocksAt } from '../src/game/maps';
 import { gateSide, setGateMode } from '../src/game/structures';
-import { artillerySpec, assignSlotIndices, ordinaryAttackModifier, resolveSiegeImpact, stepCombat, troopFormationSlots, type Formation } from '../src/game/combat';
+import { artillerySpec, ordinaryAttackModifier, resolveSiegeImpact, stepCombat } from '../src/game/combat';
 import { hasUnitFlag, isSiegeEngine, refreshStats, statsFor, trainableTroopKinds, unitDefinition } from '../src/game/units';
 import { stepEconomy, unlocked, unlockRequirement } from '../src/game/economy';
 import { stepAI } from '../src/game/ai';
 
 // #151: siege engines. A ram (slow, tough, strong against gates, nearly useless against soldiers, strikes a gate only while
 // its passage is clear) and a catapult (long range with a minimum, an arcing shot with flight time and a small area, bonus
-// against the Keep and gate towers). Both are trained like troops, unlocked by Keep Tier, and stand only at a formation's rear.
+// against the Keep and gate towers). Both are trained like troops, unlocked by Keep Tier.
 
 const TICK = 0.05, SITE = 1, ATTACKER = 0;
 const MAP = MAPS.default;
@@ -94,33 +94,6 @@ test('siege engines unlock by Keep Tier (ram at 2, catapult at 3), not by Barrac
   stepEconomy(world, TICK);
   assert.equal(world.units.filter(unit => unit.team === 0 && unit.kind === 'ram').length, 1);
   assert.equal(world.units.filter(unit => unit.team === 0 && unit.kind === 'catapult').length, 1);
-});
-
-test('siege engines never join the ranks: they take a rear place behind every soldier and the hero, in every formation', () => {
-  const world = createWorld();
-  const start = { x: -100, z: -40 };
-  for (const formation of ['line', 'wall', 'wedge', 'column'] as Formation[]) for (const [melee, ranged, engines, hero] of [[10, 4, 2, false], [6, 0, 4, true], [0, 5, 1, false], [0, 0, 3, false], [12, 6, 1, true]] as const) for (const facing of [0, Math.PI / 2, -2.1]) {
-    const troops: Unit[] = [
-      ...Array.from({ length: engines }, (_, i) => spawn(world, 3, i % 2 ? 'catapult' : 'ram', { ...start }, 5)),
-      ...Array.from({ length: melee }, () => spawn(world, 3, 'footman', { ...start }, 5)),
-      ...Array.from({ length: ranged }, () => spawn(world, 3, 'archer', { ...start }, 5)),
-    ];
-    assignSlotIndices(troops);
-    const leader = hero ? [{ ...troops[0], id: 99999, kind: 'hero' } as Unit] : [];
-    const slots = troopFormationSlots(formation, [...troops, ...leader], facing, world.balance);
-    const forward = (p: Point) => p.x * Math.sin(facing) + p.z * Math.cos(facing);
-    const soldiers = [...troops.filter(unit => !isSiegeEngine(unit.kind)), ...leader], machines = troops.filter(unit => isSiegeEngine(unit.kind));
-    const rear = Math.min(...soldiers.map(unit => forward(slots.get(unit.id)!)));
-    for (const machine of machines) {
-      const place = slots.get(machine.id)!;
-      if (soldiers.length) assert.ok(forward(place) <= rear - world.balance.tuning.siege.rankSpacing + 1e-9, `${formation}: an engine stands behind the last rank`);
-      for (const other of machines) if (other !== machine) assert.ok(distance(place, slots.get(other.id)!) >= statsFor(world, 'ram').radius * 2, `${formation}: engines stand clear of each other`);
-    }
-    // Soldiers stand exactly as they would without the engines.
-    const without = troopFormationSlots(formation, [...troops.filter(unit => !isSiegeEngine(unit.kind)), ...leader], facing, world.balance);
-    for (const unit of soldiers) assert.deepEqual(slots.get(unit.id), without.get(unit.id));
-    world.units = world.units.filter(unit => !troops.includes(unit));
-  }
 });
 
 test('a ram strikes a locked gate from reach without crossing it, many times harder than a footman does', () => {

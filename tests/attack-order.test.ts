@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { command, commandRegiment, distance, spawn, step, type Point, type Unit, type World } from '../src/game/core';
-import type { Formation } from '../src/game/combat';
 import { engagementWorld, inReach } from './fixtures/engagement-scenario';
+import { jitter } from './fixtures/jitter';
+import type { Start } from './fixtures/places';
 
 // #227: an Attack on one enemy unit is fought by the whole Regiment, and the named target does not drag it away.
 
@@ -11,17 +12,21 @@ const DT = 0.05, SEAT = 0;
 const TOLERANCE = 3;
 
 type Mode = 'advance' | 'footman' | 'heroBehind' | 'heroLeaves';
-const FORMATIONS: Formation[] = ['line', 'column', 'wedge'];
+const STARTS: Start[] = ['broad', 'deep', 'loose'];
 
 const soldiers = (side: readonly Unit[]) => side.filter(unit => unit.hp > 0);
 const centre = (units: readonly Unit[]) => ({ x: units.reduce((s, u) => s + u.x, 0) / units.length, z: units.reduce((s, u) => s + u.z, 0) / units.length });
 const regimentOf = (world: World) => world.regiments.find(entry => entry.team === SEAT && entry.index === 0)!;
 
-/** 35 footmen against 20 footmen and a hero; blows struck and enemy losses over 30 s after contact. */
-function fight(formation: Formation, mode: Mode) {
-  const { world, sides } = engagementWorld(formation, 'footman', 35, 50);
+/** 35 footmen against 20 footmen and a hero; blows struck and enemy losses over 30 s after contact, the mean of `SETUPS` runs. */
+const SETUPS = 4;
+function fight(start: Start, mode: Mode, run: number) {
+  const { world, sides } = engagementWorld(start, 'footman', 35, 50);
+  jitter(sides, run);
   for (const unit of sides[1].slice(20)) unit.hp = 0;
   const foes = sides[1].slice(0, 20);
+  // The Advance these are measured against is one that engages from three leashes, which is an AI player's now (ADR 0014 amendment 4).
+  world.players[SEAT].controller = 'ai';
   const hero = spawn(world, 1, 'hero', { x: -40, z: 32 });
   Object.assign(hero, { tactical: true, order: 'hold', goal: { x: hero.x, z: hero.z } });
   if (mode === 'footman') commandRegiment(world, SEAT, 0, 'attack', { x: foes[10].x, z: foes[10].z }, foes[10].id);
@@ -46,16 +51,19 @@ function fight(formation: Formation, mode: Mode) {
 }
 
 const runs = new Map<string, ReturnType<typeof fight>>();
-const result = (formation: Formation, mode: Mode) => {
-  const key = `${formation}:${mode}`;
+const result = (start: Start, mode: Mode) => {
+  const key = `${start}:${mode}`;
   let run = runs.get(key);
-  if (!run) runs.set(key, run = fight(formation, mode));
+  if (!run) {
+    const all = Array.from({ length: SETUPS }, (_, i) => fight(start, mode, i)), mean = (of: 'blows' | 'losses') => all.reduce((sum, one) => sum + one[of], 0) / SETUPS;
+    runs.set(key, run = { blows: mean('blows'), losses: mean('losses') });
+  }
   return run;
 };
 
-for (const formation of FORMATIONS) for (const [mode, name] of [['footman', 'a footman'], ['heroBehind', 'a hero behind its men'], ['heroLeaves', 'a hero that walks away']] as const) {
-  test(`${formation}: an Attack on ${name} strikes and kills at least 80% as much as an Advance`, () => {
-    const advance = result(formation, 'advance'), attack = result(formation, mode);
+for (const start of STARTS) for (const [mode, name] of [['footman', 'a footman'], ['heroBehind', 'a hero behind its men'], ['heroLeaves', 'a hero that walks away']] as const) {
+  test(`${start}: an Attack on ${name} strikes and kills at least 80% as much as an Advance`, () => {
+    const advance = result(start, 'advance'), attack = result(start, mode);
     assert.ok(attack.blows >= advance.blows * 0.8, `blows ${attack.blows} against ${advance.blows} under an Advance`);
     assert.ok(attack.losses >= advance.losses * 0.8, `enemy losses ${attack.losses} against ${advance.losses} under an Advance`);
   });
@@ -63,7 +71,7 @@ for (const formation of FORMATIONS) for (const [mode, name] of [['footman', 'a f
 
 /** 35 footmen ordered onto a lone hero 15 m off, which then runs far. The hero cannot die and does not strike. */
 function runningHero() {
-  const { world, sides } = engagementWorld('line', 'footman', 35, 50);
+  const { world, sides } = engagementWorld('broad', 'footman', 35, 50);
   for (const unit of sides[1]) unit.hp = 0;
   const hero = spawn(world, 1, 'hero', { x: -40, z: -10 });
   Object.assign(hero, { tactical: true, order: 'hold', goal: { x: hero.x, z: hero.z }, hp: 1e6, maxHp: 1e6, damage: 0, meleeDamage: 0 });
@@ -88,7 +96,7 @@ test('the Regiment never goes over 25 m from the ordered place after a running t
 });
 
 test('the Regiment stays where it is when the named target dies far from it', () => {
-  const { world, sides } = engagementWorld('line', 'footman', 35, 50);
+  const { world, sides } = engagementWorld('broad', 'footman', 35, 50);
   for (const unit of sides[1]) unit.hp = 0;
   const hero = spawn(world, 1, 'hero', { x: -40, z: 40 });
   Object.assign(hero, { tactical: true, order: 'hold', goal: { x: hero.x, z: hero.z } });
@@ -102,20 +110,23 @@ test('the Regiment stays where it is when the named target dies far from it', ()
 });
 
 test('the Regiment keeps fighting after the named target dies', () => {
-  const { world, sides } = engagementWorld('line', 'footman', 35, 30);
-  const foes = sides[1];
-  commandRegiment(world, SEAT, 0, 'attack', foes[10], foes[10].id);
-  for (let tick = 0; tick < 6 / DT; tick++) step(world, DT);
-  foes[10].hp = 0;
-  const before = soldiers(foes).length;
-  for (let tick = 0; tick < 20 / DT; tick++) step(world, DT);
-  assert.ok(soldiers(foes).length < before - 4, `enemy ${before} to ${soldiers(foes).length}`);
+  const killed = Array.from({ length: SETUPS }, (_, run) => {
+    const { world, sides } = engagementWorld('broad', 'footman', 35, 30), foes = sides[1];
+    jitter(sides, run);
+    commandRegiment(world, SEAT, 0, 'attack', foes[10], foes[10].id);
+    for (let tick = 0; tick < 6 / DT; tick++) step(world, DT);
+    foes[10].hp = 0;
+    const before = soldiers(foes).length;
+    for (let tick = 0; tick < 20 / DT; tick++) step(world, DT);
+    return before - soldiers(foes).length;
+  });
+  assert.ok(killed.reduce((sum, count) => sum + count, 0) / SETUPS > 4, `killed ${killed.join(', ')} more`);
 });
 
 /** Frozen enemies for the single-soldier cases: they neither move, strike nor die. */
 const freeze = (world: World, unit: Unit) => Object.assign(unit, { speed: 0, attackTimer: 1e9, hp: 1e6, maxHp: 1e6, tactical: true, order: 'hold', goal: { x: unit.x, z: unit.z } });
 function empty() {
-  const { world } = engagementWorld('line', 'footman', 1, 50);
+  const { world } = engagementWorld('broad', 'footman', 1, 50);
   world.units = world.units.filter(unit => unit.kind === 'base' || unit.kind === 'gate');
   return world;
 }
@@ -161,7 +172,7 @@ test('detached troops give up a named target that runs beyond the limit', () => 
 
 for (const kind of ['gate', 'base'] as const) {
   test(`an Attack on a ${kind === 'base' ? 'Keep' : 'Gate'} keeps its target`, () => {
-    const { world, sides } = engagementWorld('line', 'footman', 20, 50);
+    const { world, sides } = engagementWorld('broad', 'footman', 20, 50);
     for (const unit of sides[1]) unit.hp = 0;
     const structure = world.units.find(unit => unit.kind === kind && unit.team === 1)!;
     const foe = freeze(world, spawn(world, 1, 'footman', { x: -40, z: -10 }));

@@ -52,7 +52,7 @@ const CONTROLS: [string, string][] = [
   ['Ctrl + click', 'Select every soldier of that type on screen'],
   ['Right-click', 'Move, attack an enemy, or station ranged troops on your gate tower'],
   ['Q W E R', 'Move · Stop · Hold · Attack-move (the same for every selection)'],
-  ['A S D F · Z X C V', 'The rest of the command card: formations, abilities, training, upgrades'],
+  ['A S D F · Z X C V', 'The rest of the command card: regiment settings, abilities, training, upgrades'],
   ['Shift + command', 'Keep the command active (e.g. several moves) · remove a troop from a wave'],
   ['Tab', 'Select the hero · press twice to center the camera'],
   ['1 – 9', 'Select a regiment · press twice to center the camera'],
@@ -71,10 +71,10 @@ const CONTROLS: [string, string][] = [
 export function gameplayTips(balance: Balance) {
   return [
     'Win by destroying every opposing keep with your team. Destroying a keep also captures its territory.',
-    'Ordered soldiers leave their regiment formation until you give the whole regiment an order or press Rejoin (V).',
+    'Ordered soldiers leave their regiment until you give the whole regiment an order or press Rejoin (V).',
     'The barracks raises a wave of troops on a timer. Choose the wave on its command card and watch the budget in Production (V).',
     'Develop the gold mine, forest and quarry early: everything else is paid for from their income.',
-    'Keep ranged troops behind infantry. Shield walls block frontal charges, so send knights around the flank.',
+    'Keep ranged troops behind infantry, and send knights round the flank: a charge hits hardest after a run.',
     ...trainableTroopKinds().map(k => `${k[0].toUpperCase()}${k.slice(1)}: ${troopRoleDescription(k, balance)}`),
     `Archers deal ${Math.round(balance.attackModifiers.normal.archer.base * 100)}% and musketeers ${Math.round(balance.attackModifiers.normal.musketeer.base * 100)}% damage to keeps and gates. Siege ammunition from the workshop raises that to ${Math.round(balance.attackModifiers.siege * 100)}% for ${balance.support.siege.duration} seconds.`,
     `Closed gates stop ground troops. A gate tower holds ${balance.gates.capacity} archers or musketeers with +${balance.gates.rangeBonus} range and ${Math.round(balance.gates.mitigation * 100)}% protection.`,

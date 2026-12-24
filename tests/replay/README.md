@@ -8,8 +8,8 @@ nearby opposing footman to 1 HP, and opens the target approach. These fixture
 changes compress the capture and combat setup; the kills, territory capture,
 captured-Territory Structure construction, AI, production, upgrades, orders, abilities, and match
 simulation still run through `applyAction` and `step`. The troop-combat scenario
-uses opposing regiments to exercise line, wall and wedge formations, a braced
-frontal wall, cavalry charges, all four troop kinds, heroes, auras, siege damage
+uses opposing regiments to exercise fights at close
+quarters, cavalry charges, all four troop kinds, heroes, auras, siege damage
 against a Keep and gate, tower garrison mitigation, deaths, and cohesion loss.
 It includes mid-match assertions for the claimed interactions and an isolated
 auto-target probe at the aggressive, charge and defensive aggro boundaries.

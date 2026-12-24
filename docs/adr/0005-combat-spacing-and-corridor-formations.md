@@ -1,5 +1,7 @@
 # Troops keep their spacing in combat and march in formations that follow the corridor
 
+**The formation marches and corridors are replaced by [ADR 0015](0015-no-formations-troops-walk-and-fight-as-individuals.md) (2026-12-23); the spacing in combat stands.**
+
 Owner playtest, 2026-12-14: combat troops piled on top of one another, and a moving group did not adapt to gates, bridges and fords. Both are rules changes (the client only draws positions), made in `src/game/combat` and nothing else outside Balance data.
 
 ## Spacing in combat (#118)

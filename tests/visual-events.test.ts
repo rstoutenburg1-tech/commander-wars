@@ -105,13 +105,13 @@ test('basic combat emits melee strikes, arrows and musket shots from actual atta
 test('charged cavalry creates an impact event as well as its melee strike', () => {
   const w = isolatedWorld(), attacker = spawn(w, 0, 'knight', { x: 0, z: 0 });
   const target = spawn(w, 1, 'hero', { x: 2, z: 0 }); target.attackTimer = 100;
-  w.regiments[0].engagement = 'charge'; w.regiments[0].formation = 'wedge';
+  w.regiments[0].engagement = 'charge';
   attacker.order = 'attack'; attacker.target = target.id; attacker.travel = 10;
   const hp = target.hp, cohesion = w.regiments.find(r => r.team === 1 && r.index === target.regiment)!.cohesion;
   stepCombat(w, .05);
   assert.equal(target.hp, hp, 'the cavalry swing must show before charge damage lands');
   stepCombat(w, meleeHitDelay(attacker.kind));
-  assert.ok(hp - target.hp > attacker.damage * 2);
+  assert.ok(hp - target.hp > attacker.damage * 1.5);
   assert.ok(w.regiments.find(r => r.team === 1 && r.index === target.regiment)!.cohesion < cohesion);
   const impact = w.effects.find(e => e.kind === 'charge')!;
   assert.ok(impact); assert.equal(impact.source, attacker.id); assert.equal(impact.target, target.id);

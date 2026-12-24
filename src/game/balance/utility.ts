@@ -2,8 +2,11 @@
 
 export const BEHAVIOUR_IDS = ['hold', 'march', 'engage', 'charge', 'shoot', 'stepback', 'fallback', 'rout', 'rally', 'defend', 'pursue', 'regroup', 'garrison'] as const;
 export type BehaviourId = typeof BEHAVIOUR_IDS[number];
-/** The Stance rows. `moveEngaged` (#217, ADR 0014 amendment 1) is the row read for a standing Move while the Regiment is Engaged; the loop reads `<order>Engaged` when such a row exists. */
-export const STANCE_ORDERS = ['move', 'moveEngaged', 'advance', 'hold', 'attack', 'follow', 'retreat'] as const;
+/**
+ * The Stance rows. `moveEngaged` is the row read for a standing Move while the Regiment is Engaged; the loop reads `<order>Engaged` when such a row exists. `stand` is the row of a Move that has
+ * arrived and stands guard (ADR 0014 amendment 4).
+ */
+export const STANCE_ORDERS = ['move', 'moveEngaged', 'stand', 'advance', 'hold', 'attack', 'follow', 'retreat'] as const;
 export type StanceOrder = typeof STANCE_ORDERS[number];
 export const STANCE_DOCTRINES = ['aggressive', 'defensive', 'charge'] as const;
 export type StanceDoctrine = typeof STANCE_DOCTRINES[number];
@@ -54,7 +57,7 @@ export interface UtilityBalance {
   engageStandoff: number;
   /** Metres `stepback` moves a Regiment back (#187), and the distance behind it the Way back Consideration tests. */
   stepBackDistance: number;
-  /** Metres `fallback` moves a losing Regiment toward home in one go (#188), formation kept; it is cut short at home. */
+  /** Metres `fallback` moves a losing Regiment toward home in one go (#188); it is cut short at home. */
   fallBackDistance: number;
   /** Metres inside the Gate (on its base side) where `defend` stands a Regiment when the enemy is at the Gate and not inside (#189). */
   gateHoldDepth: number;
@@ -62,6 +65,12 @@ export interface UtilityBalance {
   pursueLimit: number;
   /** Metres from the place of an Attack on a troop or hero (where it stood when ordered) beyond which the named target is given up and not chased (#227). */
   attackChaseLimit: number;
+  /** A melee soldier that has got no nearer to its chosen enemy for this many seconds may choose another. */
+  commitStallSeconds: number;
+  /** Metres of a soldier's way in which a body starts a sidestep. */
+  sidestepLookAhead: number;
+  /** Seconds between two looks for a place by a soldier that is waiting for one. */
+  dealBeatSeconds: number;
   /** Seconds without an enemy inside the walls or at the Gate after which troops the `garrison` Behaviour put up come down (#190). */
   garrisonQuiet: number;
   considerations: ConsiderationBalance;
@@ -179,6 +188,9 @@ export function validateUtility(value: unknown): UtilityBalance {
     gateHoldDepth: number(raw.gateHoldDepth, 'utility.gateHoldDepth'),
     pursueLimit: positive(raw.pursueLimit, 'utility.pursueLimit'),
     attackChaseLimit: positive(raw.attackChaseLimit, 'utility.attackChaseLimit'),
+    commitStallSeconds: positive(raw.commitStallSeconds, 'utility.commitStallSeconds'),
+    sidestepLookAhead: positive(raw.sidestepLookAhead, 'utility.sidestepLookAhead'),
+    dealBeatSeconds: positive(raw.dealBeatSeconds, 'utility.dealBeatSeconds'),
     garrisonQuiet: number(raw.garrisonQuiet, 'utility.garrisonQuiet'),
     considerations, behaviours, stance, doctrineFit,
   };

@@ -165,15 +165,10 @@ export function stepAI(w: World, dt: number) {
     }
     for (const [index, ids] of assigned) send(w, p, { type: 'assign', ids, index });
     for (const r of w.regiments.filter(r => r.team === p.id && !isRouting(r))) {
-      // A long march goes in column (fastest, narrow); it shakes out into line when the target is near.
-      const longMarch = !threat && !retreat && distance(origin, goal) > (r.formation === 'column' ? tuning.columnReleaseDistance : tuning.columnMarchDistance);
       const musketeers = r.index === 1 && army.some(u => unitDefinition(u.kind).unlock === 'musketeerBarracksTier');
-      // Formation, engagement and priority are settings (ADR 0014, "The AI player", #192): given once when the situation they follow from changes, not on every think.
-      const situation = [retreat && 'retreat', threat && 'threat', longMarch && 'march', goal === target && !threat && 'assault', musketeers && 'musketeers'].filter(Boolean).join(' ');
+      // Engagement and priority are settings (ADR 0014, "The AI player", #192): given once when the situation they follow from changes, not on every think.
+      const situation = [retreat && 'retreat', threat && 'threat', goal === target && !threat && 'assault', musketeers && 'musketeers'].filter(Boolean).join(' ');
       if (situation !== r.aiSituation) {
-        const formation = r.index === 2 ? 'wedge' : threat && r.index === 0 ? 'wall' : longMarch ? 'column' : 'line';
-        // A formation action also re-forms the Regiment, so it is sent only when the formation differs.
-        if (formation !== r.formation) send(w, p, { type: 'formation', ids: [], regiments: [r.index], formation });
         // Known exception to #195, left for the planner's forces (#200; the economy planner of #199 does not command Regiments): the regimentSetting action clears the auto-target of every soldier of the seat;
         // sent on each threat flip it left the neighbours-allied match without a winner by 1500 s (615 s as a direct write).
         r.engagement = r.index === 2 ? 'charge' : threat ? 'defensive' : 'aggressive';

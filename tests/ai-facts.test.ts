@@ -160,16 +160,13 @@ test('each Gate is open or shut, and our own gate shows its mode, tower and heal
   assert.equal(facts(w)['gate.health'], 2);
 });
 
-test('hero state: healthy, hurt below retreatHp, dead; and the Regiment it fights in', () => {
+test('hero state: healthy, hurt below retreatHp, dead', () => {
   const w = bare(), hero = w.units.find(u => u.team === SEAT && hasUnitFlag(u.kind, 'hero'))!;
-  assert.deepEqual([facts(w).hero, facts(w).heroRegiment], ['healthy', -1]);
-  const regiment = w.regiments.find(r => r.team === SEAT && r.index === 0)!;
-  regiment.hero = hero.id;
-  assert.equal(facts(w).heroRegiment, 0);
+  assert.deepEqual([facts(w).hero], ['healthy']);
   hero.hp = hero.maxHp * w.balance.aiDifficulties[w.players[SEAT].difficulty].retreatHp * 0.9;
   assert.equal(facts(w).hero, 'hurt');
   hero.hp = 0;
-  assert.deepEqual([facts(w).hero, facts(w).heroRegiment], ['dead', -1]);
+  assert.deepEqual([facts(w).hero], ['dead']);
 });
 
 test('Facts are plain, repeatable and hashable, and reading them changes nothing', () => {

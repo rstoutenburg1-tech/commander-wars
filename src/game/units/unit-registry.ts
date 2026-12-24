@@ -48,7 +48,7 @@ export interface UnitDefinition {
     keep?: boolean;
     gate?: boolean;
     initialRecruit?: boolean;
-    /** A siege engine (#151): a large crewed machine. It takes only a rear place in a formation, never fights as an individual when its Regiment is engaged, and does not open an engagement. */
+    /** A siege engine (#151): a large crewed machine. It never fights as an individual when its Regiment is engaged, and does not open an engagement. */
     siege?: boolean;
     /** A ram (#151): strikes Structures from reach, hits gates hardest and only while no defender stands at the gate's passage; does not seek soldiers. */
     ram?: boolean;

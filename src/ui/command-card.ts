@@ -11,7 +11,7 @@ export function slotTooltip(slot: CommandSlot) {
 }
 
 const COMMAND_GLYPHS: Record<CommandSlot['command']['type'], string> = {
-  move: '➤', stop: '■', hold: '⬡', attackMove: '⚔', formation: '⬟', retreat: '↶',
+  move: '➤', stop: '■', hold: '⬡', attackMove: '⚔', retreat: '↶',
   escort: '⚑', engagement: '⚔', priority: '⌖', rejoin: '↻', ability: '✦', panel: '▤',
   upgradeStructure: '⌂', upgradeKeep: '♜', troop: '♟', support: '✚', gate: '▥', territoryRegiment: '▦',
 };

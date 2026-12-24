@@ -98,16 +98,13 @@ test('report 3b: a recruit of a captured Territory that joins a Routing Regiment
   assertRecruitNotRouting(w, r, recruit);
 });
 
-test('report 4 (passes today): a Regiment that marches, turns and re-forms with no enemy near keeps its Cohesion and never routs', () => {
+test('report 4 (passes today): a Regiment that marches and turns with no enemy near keeps its Cohesion and never routs', () => {
   const { w, r, troops } = field(16, { x: -100, z: -40 });
   const ids = troops.map(u => u.id);
   let lowest = 100;
   const go = (action: object, seconds: number) => { assert.equal(applyAction(w, 0, { ids, regiments: [0], ...action }), true, JSON.stringify(action)); for (let t = 0; t < seconds * 20; t++) { step(w, 0.05); lowest = Math.min(lowest, r.cohesion); assert.equal(r.routing, undefined, `routed at ${w.time.toFixed(1)} s`); } };
   go({ type: 'order', order: 'move', point: { x: 50, z: -40 } }, 40);
-  go({ type: 'formation', formation: 'wedge' }, 10);
   go({ type: 'order', order: 'move', point: { x: -90, z: -10 } }, 40); // turns about and marches back
-  go({ type: 'formation', formation: 'column' }, 10);
-  go({ type: 'formation', formation: 'wall' }, 10);
   go({ type: 'order', order: 'hold' }, 10);
   assert.equal(lowest, 100);
 });

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { command, commandRegiment, createWorld, distance, spawn, step, type Point } from '../src/game/core';
 import { gatePosition, gateSide, structureDefinition } from '../src/game/structures';
-import { formationSlot } from '../src/game/combat';
+import { startPlaces } from './fixtures/places';
 import { statsFor } from '../src/game/units';
 
 function marchingWorld(kind: 'footman' | 'archer' | 'musketeer' | 'knight' = 'footman', count = 40) {
@@ -12,7 +12,7 @@ function marchingWorld(kind: 'footman' | 'archer' | 'musketeer' | 'knight' = 'fo
   world.units = [];
   const structure = { id: 100_000, team: 0, site: 0, siteIndex: 100_000, structure: 'barracks' as const, x: 0, z: 0, level: 1 };
   world.structures.push(structure);
-  const spacing = world.balance.formations.line.spacing;
+  const spacing = 1.9;
   const troops = Array.from({ length: count }, (_, index) => spawn(world, 0, kind, {
     x: -50 - Math.floor(index / 8) * spacing,
     z: (3.5 - index % 8) * spacing,
@@ -21,15 +21,9 @@ function marchingWorld(kind: 'footman' | 'archer' | 'musketeer' | 'knight' = 'fo
   return { world, troops, structure };
 }
 
+/** Everybody stands, each on a place of his own within `tolerance` of one that was dealt: one who finds friends in his way stops beside them (ADR 0015). */
 function occupiesSlots(troops: ReturnType<typeof spawn>[], slots: Point[], tolerance: number) {
-  const unfilled = new Set(slots.map((_, index) => index));
-  return troops.every(unit => {
-    const nearest = [...unfilled].map(index => ({ index, distance: distance(unit, slots[index]) }))
-      .sort((a, b) => a.distance - b.distance || a.index - b.index)[0];
-    if (!nearest || nearest.distance >= tolerance) return false;
-    unfilled.delete(nearest.index);
-    return true;
-  });
+  return troops.every((unit, index) => distance(unit, unit.goal) <= 0.1 && distance(unit, slots[index]) < tolerance);
 }
 
 function assertRegimentPassesStructure(kind: 'footman' | 'archer' | 'musketeer' | 'knight') {
@@ -47,7 +41,7 @@ function assertRegimentPassesStructure(kind: 'footman' | 'archer' | 'musketeer' 
       assert.ok(Math.hypot(edgeX, edgeZ) >= statsFor(world, unit.kind).radius,
         `unit ${unit.id} entered the barracks footprint at ${unit.x.toFixed(2)},${unit.z.toFixed(2)}`);
     }
-    const reformed = occupiesSlots(troops, slots, 0.75);
+    const reformed = occupiesSlots(troops, slots, 2);
     if (reformed) {
       for (let i = 0; i < troops.length; i++) for (let j = i + 1; j < troops.length; j++) {
         assert.ok(distance(troops[i], troops[j]) >= (radii[i] + radii[j]) * 0.75,
@@ -59,8 +53,8 @@ function assertRegimentPassesStructure(kind: 'footman' | 'archer' | 'musketeer' 
   const furthest = Math.max(...troops.map(unit => Math.min(...slots.map(slot => distance(unit, slot)))));
   const laggards = troops.map((unit, index) => ({ unit, slot: slots[index], error: distance(unit, slots[index]) }))
     .sort((a, b) => b.error - a.error).slice(0, 5)
-    .map(({ unit, slot, error }) => `${unit.id}@${unit.x.toFixed(1)},${unit.z.toFixed(1)} -> ${slot.x.toFixed(1)},${slot.z.toFixed(1)} (${error.toFixed(1)}; offset=${unit.marchProgress?.offset.toFixed(1)} stuck=${unit.navigationStuck?.ticks ?? 0})`).join('; ');
-  assert.fail(`full ${kind} regiment did not reform after ${limitSeconds}s; path=${JSON.stringify(world.regiments[0].march?.points)} furthest slot error=${furthest.toFixed(2)}; ${laggards}`);
+    .map(({ unit, slot, error }) => `${unit.id}@${unit.x.toFixed(1)},${unit.z.toFixed(1)} -> ${slot.x.toFixed(1)},${slot.z.toFixed(1)} (${error.toFixed(1)}; stuck=${unit.navigationStuck?.ticks ?? 0})`).join('; ');
+  assert.fail(`full ${kind} regiment did not arrive after ${limitSeconds}s; furthest slot error=${furthest.toFixed(2)}; ${laggards}`);
 }
 
 for (const kind of ['footman', 'archer', 'musketeer', 'knight'] as const) {
@@ -82,9 +76,9 @@ function gateMarchingWorld(open: boolean, count: number) {
   const toBase = Math.hypot(territory.base.x - gatePoint.x, territory.base.z - gatePoint.z);
   const outward = { x: (territory.base.x - gatePoint.x) / toBase, z: (territory.base.z - gatePoint.z) / toBase };
   const start = { x: gatePoint.x + outward.x * 40, z: gatePoint.z + outward.z * 40 };
-  const facing = Math.atan2(-start.x, -start.z), spacing = world.balance.formations.line.spacing;
+  const places = startPlaces('broad', count, Math.atan2(-start.x, -start.z));
   const troops = Array.from({ length: count }, (_, index) => {
-    const slot = formationSlot('line', index, count, facing, world.balance);
+    const slot = places[index];
     return spawn(world, 0, 'footman', { x: start.x + slot.x, z: start.z + slot.z }, 0);
   });
   // On the arena side of the Gate and of the river crossing behind it (lane 0 runs from (-240, 240) to the centre).
@@ -92,17 +86,17 @@ function gateMarchingWorld(open: boolean, count: number) {
   return { world, gate, troops };
 }
 
-test('a full regiment passes through an open gate and reforms at the destination', () => {
+test('a full regiment passes through an open gate and stands at the destination', () => {
   const { world, gate, troops } = gateMarchingWorld(true, 40), slots = troops.map(unit => ({ ...unit.goal }));
   let arrived = false;
   for (let tick = 0; tick < 90 * 20; tick++) {
     step(world, 0.05);
-    if (troops.every(unit => gateSide(gate.site, unit, world.map) < 0) && occupiesSlots(troops, slots, 0.75)) {
+    if (troops.every(unit => gateSide(gate.site, unit, world.map) < 0) && occupiesSlots(troops, slots, 2)) {
       arrived = true;
       break;
     }
   }
-  assert.ok(arrived, 'full regiment did not pass the open gate and reform within 90s');
+  assert.ok(arrived, 'full regiment did not pass the open gate and arrive within 90s');
   for (let first = 0; first < troops.length; first++) for (let second = first + 1; second < troops.length; second++) {
     const radii = statsFor(world, troops[first].kind).radius + statsFor(world, troops[second].kind).radius;
     assert.ok(distance(troops[first], troops[second]) >= radii * 0.75, `units ${troops[first].id} and ${troops[second].id} overlap at arrival`);
@@ -115,16 +109,15 @@ test('a closed gate still blocks regiment movement across its lane', () => {
   assert.ok(troops.every(unit => gateSide(gate.site, unit, world.map) >= 0), 'troop crossed the closed gate');
 });
 
-test('a unit that stalls at a closed gate clears its route after the tuned stuck interval', () => {
+test('a unit that stalls at a closed gate takes a fresh route after the tuned stuck interval', () => {
   const { world, troops } = gateMarchingWorld(false, 1), [troop] = troops;
   world.balance.tuning.steering.gateSlideFraction = 0;
-  let cached = false, rerouted = false;
+  let stalled: typeof troop.navigationRoute, rerouted = false;
   for (let tick = 0; tick < 90 * 20; tick++) {
     step(world, 0.05);
-    cached ||= troop.navigationRoute !== undefined;
-    if (cached && troop.navigationRoute === undefined && !troop.navigationStuck) { rerouted = true; break; }
+    if (troop.navigationStuck) stalled = troop.navigationRoute; else if (stalled && troop.navigationRoute !== stalled) { rerouted = true; break; }
   }
-  assert.ok(rerouted, 'stuck troop did not clear its route after making no progress');
+  assert.ok(rerouted, 'stuck troop did not take a fresh route after making no progress');
   step(world, 0.05);
   assert.ok(troop.navigationRoute, 'troop did not build a fresh route from its current cell');
 });
@@ -136,7 +129,7 @@ function mixedSelectionWorld() {
   world.units = [];
   const structure = { id: 100_001, team: 0, site: 0, siteIndex: 100_001, structure: 'barracks' as const, x: 0, z: 0, level: 1 };
   world.structures.push(structure);
-  const spacing = world.balance.formations.line.spacing;
+  const spacing = 1.9;
   const troops = Array.from({ length: 8 }, (_, index) => spawn(world, 0, index < 4 ? 'footman' : 'archer', {
     x: -50,
     z: (3.5 - index) * spacing,
@@ -145,7 +138,7 @@ function mixedSelectionWorld() {
   return { world, troops, structure };
 }
 
-test('a mixed selection follows one group route and reforms into distinct destination slots', () => {
+test('a mixed selection goes round a Structure and stands on distinct spots', () => {
   const { world, troops, structure } = mixedSelectionWorld();
   const slots = troops.map(unit => ({ ...unit.goal }));
   for (let first = 0; first < troops.length; first++) for (let second = first + 1; second < troops.length; second++) {
@@ -161,9 +154,9 @@ test('a mixed selection follows one group route and reforms into distinct destin
       const edgeZ = Math.max(0, Math.abs(unit.z - structure.z) - footprint.halfDepth);
       assert.ok(Math.hypot(edgeX, edgeZ) >= statsFor(world, unit.kind).radius, `unit ${unit.id} entered the barracks footprint`);
     }
-    if (occupiesSlots(troops, slots, 0.75)) { arrived = true; break; }
+    if (occupiesSlots(troops, slots, 2)) { arrived = true; break; }
   }
-  assert.ok(arrived, 'mixed selection did not re-form within 90s');
+  assert.ok(arrived, 'mixed selection did not arrive within 90s');
   for (let first = 0; first < troops.length; first++) for (let second = first + 1; second < troops.length; second++) {
     const radii = statsFor(world, troops[first].kind).radius + statsFor(world, troops[second].kind).radius;
     assert.ok(distance(troops[first], troops[second]) >= radii * 0.75, `units ${troops[first].id} and ${troops[second].id} overlap at arrival`);
@@ -198,46 +191,3 @@ test('a cloned World mid-march predicts the same unit positions for both simulat
   );
 });
 
-test('a charging knight ordered against a holding wall regiment stays braced at the attack threshold', () => {
-  const world = createWorld();
-  world.aiEnabled = false;
-  for (const player of world.players) player.autoTracking = false;
-  world.units = world.units.filter(unit => unit.kind === 'base' || unit.kind === 'gate' || unit.kind === 'hero');
-  world.effects = [];
-  const addFighter = (team: 0 | 1, kind: 'footman' | 'knight', regiment: number, x: number, z: number) => {
-    const unit = spawn(world, team, kind, { x, z }, regiment);
-    unit.tactical = true;
-    unit.order = 'hold';
-    unit.goal = { x, z };
-    return unit;
-  };
-  const wallFront = addFighter(0, 'footman', 1, 10, 45);
-  const wallProbe = addFighter(0, 'footman', 1, 10, 49);
-  const wall = world.regiments.find(regiment => regiment.team === 0 && regiment.index === 1)!;
-  wall.formation = 'wall';
-  wall.cohesion = 100;
-  const attacker = addFighter(1, 'knight', 1, 21, 47.5);
-  addFighter(1, 'knight', 1, 23, 50);
-  const angle = world.map.territories[0].facingDegrees * Math.PI / 180 - Math.acos(0.455);
-  const probe = addFighter(1, 'knight', 4, wallProbe.x + Math.sin(angle) * 2.75, wallProbe.z + Math.cos(angle) * 2.75);
-  probe.travel = 9;
-  world.regiments.find(regiment => regiment.team === 1 && regiment.index === 1)!.formation = 'wall';
-  world.regiments.find(regiment => regiment.team === 1 && regiment.index === 1)!.engagement = 'charge';
-  world.regiments.find(regiment => regiment.team === 1 && regiment.index === 4)!.engagement = 'charge';
-  commandRegiment(world, 1, 1, 'move', { x: 12.5, z: 45.8 });
-  for (let tick = 0; tick < 20 * 20; tick++) step(world, 0.05);
-  commandRegiment(world, 1, 4, 'attack', { x: wallProbe.x, z: wallProbe.z }, wallProbe.id);
-  for (let tick = 0; tick < 20; tick++) step(world, 0.05);
-
-  assert.equal(world.effects.some(effect => effect.kind === 'charge' && effect.source === probe.id), false,
-    'the near-threshold frontal probe must not escape the wall brace after group movement');
-  assert.equal(wall.formation, 'wall');
-  assert.equal(wall.facing, world.map.territories[0].facingDegrees * Math.PI / 180,
-    'a holding wall regiment keeps its facing during another regiment’s march');
-  const attackBearing = Math.atan2(probe.x - wallProbe.x, probe.z - wallProbe.z);
-  const frontalCosine = Math.cos(attackBearing - wall.facing);
-  assert.ok(frontalCosine > world.balance.tuning.combat.frontalCosThreshold,
-    `the attack remained frontal (cosine ${frontalCosine.toFixed(3)})`);
-  assert.ok(wallProbe.hp < wallProbe.maxHp, 'the charging knight reached the wall and attacked');
-  assert.ok(attacker.x < 21 && wallFront.hp <= wallFront.maxHp, 'the attacking regiment completed its approach');
-});

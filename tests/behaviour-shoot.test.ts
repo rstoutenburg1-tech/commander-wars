@@ -18,6 +18,7 @@ function skirmish(o: Options = {}) {
   const w = createWorld();
   w.aiEnabled = false;
   for (const p of w.players) { p.production.interval = 0; p.autoTracking = true; }
+  w.players[0].controller = 'ai'; // `stepback` is AI players' only (ADR 0014 amendment 4)
   w.units = w.units.filter(u => u.kind === 'base' || u.kind === 'gate');
   enableDecisionLog(w);
   const at = o.at ?? { x: -42, z: 0 }, foeAt = o.foeAt ?? { x: -42, z: 45 };
@@ -48,19 +49,22 @@ test('Balance: the numbers of shoot and stepback are validated', () => {
 
 test('a ranged Regiment with a closing enemy and a clear way back steps back, and goes on shooting', () => {
   const { w, r, foes } = skirmish();
-  let stepped: { from: Point; to: Point } | undefined, sawMove = false;
+  let stepped: { from: Point; to: Point } | undefined, sawMove = false, shotsBefore = 0, shotsAfter = 0;
+  const shots = new Set<number>();
   for (let t = 0; t < 40 / DT; t++) {
     const before = { ...r.anchor }, behaviour = r.behaviour;
     step(w, DT);
+    for (const effect of w.effects) if (effect.kind === 'arrow' && effect.projectileId !== undefined && !shots.has(effect.projectileId)) { shots.add(effect.projectileId); if (stepped) shotsAfter++; else shotsBefore++; }
     if (r.behaviour === 'stepback' && behaviour !== 'stepback') stepped = { from: before, to: before };
     if (r.behaviour === 'stepback' && r.movement === 'move') { sawMove = true; if (stepped) stepped.to = { ...r.anchor }; }
   }
   const history = chosen(w, r);
-  assert.ok(history.includes('shoot'), 'it shot from where it stood');
+  assert.ok(shotsBefore > 0, 'it shot from where it stood');
   assert.ok(history.includes('stepback'), 'it stepped back');
   assert.ok(sawMove, 'a step back is an effective Move');
   assert.ok(stepped && stepped.to.z < stepped.from.z - 1, 'and went away from the enemy (the enemy comes from +z)');
-  assert.ok(history.slice(history.indexOf('stepback')).includes('shoot'), 'and it resumed shooting after stepping back');
+  // At a walk of 3.3 m/s against 2.4 it gets away from the footmen, so it shoots under `engage` as well as under `shoot`: what counts is the arrows.
+  assert.ok(shotsAfter > 2 * shotsBefore, `and it resumed shooting after stepping back (${shotsBefore} arrows before, ${shotsAfter} after)`);
   assert.ok(foeHealth(foes) < foes.length * foes[0].maxHp, 'the enemy was hurt');
   const entry = decisionHistory(w, r).find(e => e.chosen === 'stepback')!;
   assert.ok(entry.considerations.enemyClosing > 0 && entry.considerations.wayBack === 1 && entry.considerations.rangedShare === 1, 'the log shows why');
@@ -113,20 +117,24 @@ test('an Attack is kept: a ranged Regiment on an Attack shoots its target and do
   assert.ok(foes[0].hp < foes[0].maxHp);
 });
 
-test('a ranged Regiment attacked on the march shoots back', () => {
+test('a ranged Regiment attacked on the march does not stop to shoot back; arrived, it shoots what is near', () => {
   const goal = { x: 70, z: 0 }, from = { x: -70, z: 0 };
-  const { w, r, foes } = skirmish({ order: 'move', at: from, goal, foeAt: { x: -45, z: 16 }, archers: 8 });
-  let shotBack = false, stood: Point | undefined;
-  for (let t = 0; t < 40 / DT; t++) {
+  const { w, r, archers, foes } = skirmish({ order: 'move', at: from, goal, foeAt: { x: -45, z: 16 }, archers: 8 });
+  w.players[0].controller = 'human';
+  let engaged = false;
+  for (let t = 0; t < 120 / DT && !r.order!.stand; t++) {
     step(w, DT);
-    if (!shotBack && r.behaviour === 'shoot' && isEngaged(r, w.time)) { shotBack = true; stood = { ...r.anchor }; }
+    engaged ||= isEngaged(r, w.time);
+    if (!r.order!.stand) assert.ok(archers.every(u => u.autoTarget === undefined || u.order !== 'move'), 'no soldier on the march takes a target');
   }
-  assert.ok(shotBack, 'it was attacked and chose shoot');
-  const entry = decisionHistory(w, r).find(e => e.order === 'moveEngaged' && e.chosen === 'shoot')!;
-  assert.ok(entry, 'read from the Move-while-Engaged row');
-  assert.equal(r.order!.movement, 'move', 'its Move is the standing order');
+  assert.ok(engaged, 'it was attacked');
+  assert.ok(decisionHistory(w, r).every(e => e.chosen === 'march'), `chose ${[...new Set(chosen(w, r))]}`);
+  assert.equal(r.order!.movement, 'move');
+  assert.ok(r.order!.stand, 'it arrived');
+  // The attackers come after it; standing guard it shoots them.
+  commandRegiment(w, 1, 0, 'advance', { ...r.anchor });
+  seconds(w, 60);
   assert.ok(foes.some(u => u.hp < u.maxHp), 'the attackers were hurt by arrows');
-  assert.ok(stood !== undefined && stood.x > from.x, 'it had marched some way first');
 });
 
 test('the same fight twice gives the same decisions, tick for tick', () => {

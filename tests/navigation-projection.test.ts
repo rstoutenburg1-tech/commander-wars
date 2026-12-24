@@ -4,7 +4,7 @@ import { statsFor } from '../src/game/units';
 import { createWorld, defaultSettings, slotGround, step, freeGroundNear, projectWalkable, setProjectionModeForTests, type Point, type World } from '../src/game/core';
 import { importAuthoredMap, MAPS, registerAuthoredMap, type Obstacle } from '../src/game/maps';
 
-// #220: the projection that moves a formation slot out of a wall or rock was made faster; its answer must stay the one it always gave.
+// #220: the projection that moves a soldier's spot out of a wall or rock was made faster; its answer must stay the one it always gave.
 // The reference is kept in navigation.ts; each point is projected both ways and the results compared bit for bit.
 
 /** A small seeded generator (mulberry32), so a failure names a point that can be replayed. */

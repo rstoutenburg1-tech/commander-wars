@@ -9,7 +9,7 @@ import type { World, Unit, Point } from './types';
 import { createStructures, gatePosition } from '../structures';
 import { updateRegimentGoals } from '../combat';
 import { defaultSettings, validateSettings, type MatchSettings } from './match';
-/** Units whose spawn point was blocked and who were placed elsewhere; `createWorld` resets their goals once every spawn is done (later recruits re-deal the regiment's slots). */
+/** Units whose spawn point was blocked and who were placed elsewhere; `createWorld` resets their goals once every spawn is done (their spots were dealt from the blocked point). */
 const displacedAtSpawn = new WeakSet<Unit>();
 export function spawn(w: World, team: number, kind: Kind, pos: Point, regiment = 0): Unit {
   const s = statsFor(w, kind);
@@ -19,7 +19,7 @@ export function spawn(w: World, team: number, kind: Kind, pos: Point, regiment =
   w.units.push(unit);
   refreshStats(w, team);
   const r = isTroopDefinition(kind) && w.regiments.find(r => r.team === team && r.index === regiment);
-  if (r) updateRegimentGoals(w, r, { newMember: unit });
+  if (r) updateRegimentGoals(w, r);
   // A body never starts inside something solid: a spawn point that is blocked (an obstacle, a wall) moves to the nearest open ground, and the unit stays there (#142).
   if (hasBody(unit) && !hasUnitFlag(kind, 'boss')) { placeUnit(w, unit, pos); if (unit.x !== pos.x || unit.z !== pos.z) { unit.goal = { x: unit.x, z: unit.z }; displacedAtSpawn.add(unit); } }
   return unit;
@@ -34,7 +34,7 @@ export function createWorld(settings?: MatchSettings, options: { obstacles?: Obs
   const balance = cloneDefinition(BALANCES[match.balance ?? 'default']);
   const map = mapWithObstacles(cloneMap(MAPS[match.map ?? 'default']), options.obstacles, () => 1);
   const w: World = { time: 0, units: [], players: [], effects: [], projectileHits: [], meleeHits: [], events: ['Choose an opening: wood for archers, ore for musketeers, or workshop gear for your hero.'], nextId: 1, nextProjectileId: 1, winner: null, paused: false,
-    balance, map, regiments: [], movementGroups: [], structures: [], gates: [], territories: map.territories.map(({ site }) => ({ site, owner: match.slots[site].controller === 'closed' ? null : site, kind: 'home', regiment: 0 })), aiEnabled: true, invulnerable: false, bossTimer: 0, merchantGold: balance.tuning.world.merchantGold, settings: match };
+    balance, map, regiments: [], structures: [], gates: [], territories: map.territories.map(({ site }) => ({ site, owner: match.slots[site].controller === 'closed' ? null : site, kind: 'home', regiment: 0 })), aiEnabled: true, invulnerable: false, bossTimer: 0, merchantGold: balance.tuning.world.merchantGold, settings: match };
   map.territories.forEach((territory, team) => {
     const base = territory.base;
     const slot = match.slots[team];
@@ -45,9 +45,9 @@ export function createWorld(settings?: MatchSettings, options: { obstacles?: Obs
         cooldowns: Object.fromEntries(Object.keys(balance.abilities).map(id => [id, 0])),
       highestLevel: 1, skills: Object.fromEntries(Object.keys(balance.skills).map(id => [id, 0])) as Record<SkillId, number>, abilityOrder: [],
       aiTimer: 0, aiState: 'Muster', bankedXP: 0, items: {}, equipment: {}, itemAbilities: [], combatStyle: 'melee', training: { warfare: 0, vitality: 0, command: 0 },
-      autoTracking: true, heroPriority: 'closest', escortLayout: 'ring', marchWithArmy: true, siegeUntil: 0, supportReady: { resupply: 0, siege: 0 } });
+      autoTracking: true, heroPriority: 'closest', escortLayout: 'ring', siegeUntil: 0, supportReady: { resupply: 0, siege: 0 } });
     const facing = territory.facingDegrees * Math.PI / 180;
-    for (let index = 0; index < balance.rules.regimentCount; index++) w.regiments.push({ team, index, formation: 'line', movement: slot.controller === 'human' && index === 0 ? 'follow' : 'hold', engagement: 'aggressive', priority: 'closest', cohesion: 100, facing,
+    for (let index = 0; index < balance.rules.regimentCount; index++) w.regiments.push({ team, index, movement: slot.controller === 'human' && index === 0 ? 'follow' : 'hold', engagement: 'aggressive', priority: 'closest', cohesion: 100, facing,
       anchor: { ...territory.regimentAnchor }, goal: { ...territory.regimentAnchor } });
     if (slot.controller === 'closed') return;
     spawn(w, team, 'base', { x: base.x, z: base.z });

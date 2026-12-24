@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { decisionHistory, enableDecisionLog, lastDecision } from '../src/game/behaviour';
-import { formationBlow, isRouting, kill } from '../src/game/combat';
+import { regimentBlow, isRouting, kill } from '../src/game/combat';
 import { commandRegiment, distance, spawn, step, type Regiment, type World } from '../src/game/core';
 import { engagementWorld } from './fixtures/engagement-scenario';
 
@@ -11,8 +11,9 @@ const regiment = (w: World, team: number, index = 0) => w.regiments.find(r => r.
 const run = (w: World, steps: number) => { for (let i = 0; i < steps; i++) step(w, 0.05); };
 /** Two Regiments `gap` metres apart on open ground; both are ordered again so their standing orders are recorded. */
 function duel(gap: number, order: 'advance' | 'hold' = 'advance') {
-  const { world, sides } = engagementWorld('line', 'footman', 10, gap);
+  const { world, sides } = engagementWorld('broad', 'footman', 10, gap);
   enableDecisionLog(world);
+  world.players[0].controller = 'ai'; // `engage` from three leashes and the full list of Behaviours are AI players' (ADR 0014 amendment 4)
   commandRegiment(world, 0, 0, order, order === 'advance' ? { x: -40, z: gap * 2 } : undefined);
   commandRegiment(world, 1, 0, 'hold');
   return { world, sides, r0: regiment(world, 0), r1: regiment(world, 1) };
@@ -68,10 +69,10 @@ test('the first blow to the rear makes a Regiment decide on the next step; a blo
   run(world, 12);
   offBeat(world, r0);
   const victim = world.units.find(u => u.team === 0 && u.regiment === 0 && u.kind === 'footman')!;
-  r0.facing = 0;
-  formationBlow(world, r0, victim, { x: victim.x, z: victim.z + 2 });
+  victim.facing = 0;
+  regimentBlow(world, r0, victim, { x: victim.x, z: victim.z + 2 });
   assert.equal(r0.redecide, undefined, 'a blow from the front');
-  formationBlow(world, r0, victim, { x: victim.x, z: victim.z - 2 });
+  regimentBlow(world, r0, victim, { x: victim.x, z: victim.z - 2 });
   assert.equal(r0.redecide, true);
   const before = decisionHistory(world, r0).length;
   run(world, 1);
@@ -127,8 +128,8 @@ test('the debug read-out gives every scored Behaviour its last score and its Con
   assert.equal(lastDecision(world, r0), undefined, 'nothing before the first decision');
   run(world, 4);
   const d = lastDecision(world, r0)!;
-  const scored = ['hold', 'march', 'engage', 'shoot', 'stepback', 'fallback', 'rout', 'rally', 'defend', 'pursue', 'garrison'];
-  assert.deepEqual(d.scores.map(s => s.id), scored, 'every Behaviour in table order, but charge (not built) and regroup (AI players only, #218)');
+  const scored = ['hold', 'march', 'engage', 'shoot', 'stepback', 'fallback', 'rout', 'rally', 'defend', 'pursue', 'regroup', 'garrison'];
+  assert.deepEqual(d.scores.map(s => s.id), scored, 'every Behaviour in table order, but charge (not built)');
   const engage = d.scores.find(s => s.id === 'engage')!;
   assert.deepEqual(engage.values.map(v => v.consideration), ['enemyProximity', 'forceRatio', 'cohesion']);
   for (const v of engage.values) assert.ok(v.raw >= 0 && v.raw <= 1 && v.curved >= 0 && v.curved <= 1);

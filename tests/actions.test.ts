@@ -55,16 +55,17 @@ test('an attack whose target died in transit becomes attack-move without allowin
   assert.equal(applyAction(w, 1, { type: 'order', ids: [hero.id], order: 'attack', target: ally.id, point }), false);
 });
 
-test('production, hero settings and formations use the connection seat', () => {
+test('production and hero settings use the connection seat; a formation action is refused as any unknown one (ADR 0015)', () => {
   const w = match(), before = JSON.stringify(w.players[0]);
   assert.equal(applyAction(w, 1, { type: 'production', field: 'regiment', value: 8 }), true);
   assert.equal(applyAction(w, 1, { type: 'roster', kind: 'archer', delta: 1 }), true);
   assert.equal(applyAction(w, 1, { type: 'heroSetting', field: 'escortLayout', value: 'vanguard' }), true);
-  assert.equal(applyAction(w, 1, { type: 'formation', ids: [], regiments: [8], formation: 'wall' }), true);
+  const regiments = JSON.stringify(w.regiments);
+  assert.equal(applyAction(w, 1, { type: 'formation', ids: [], regiments: [8], formation: 'wall' }), false);
+  assert.equal(applyAction(w, 1, { type: 'noSuchAction' }), false);
+  assert.equal(JSON.stringify(w.regiments), regiments);
   assert.equal(w.players[1].production.regiment, 8); assert.equal(w.players[1].production.counts.archer, 1);
   assert.equal(w.players[1].escortLayout, 'vanguard');
-  assert.equal(w.regiments.find(r => r.team === 1 && r.index === 8)!.formation, 'wall');
-  assert.equal(w.regiments.find(r => r.team === 0 && r.index === 8)!.formation, 'line');
   assert.equal(JSON.stringify(w.players[0]), before);
 });
 

@@ -70,4 +70,4 @@ registerAbilityHook('statRefresh', 'martial', (world, player, _unit, isHero) => 
 registerAbilityHook('statRefresh', 'inspiration', (world, player, _unit, isHero, isTroop) => !isHero && isTroop
   ? { damageMultiplier: 1 + player.skills.inspiration * world.balance.tuning.hero.inspirationDamagePerRank } satisfies StatRefreshResult : undefined);
 registerAbilityHook('cohesionRecovery', 'discipline', ({ world, player, moving, nearHero }) =>
-  !moving || nearHero ? player.skills.discipline * world.balance.tuning.formations.disciplineRecoveryPerRank : 0);
+  !moving || nearHero ? player.skills.discipline * world.balance.tuning.regiments.disciplineRecoveryPerRank : 0);

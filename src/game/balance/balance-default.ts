@@ -414,44 +414,6 @@ const defaultBalance = {
       }
     }
   },
-  "formations": {
-    "line": {
-      "speed": 1,
-      "spacing": 1.9,
-      "frontalReduction": 0.1,
-      "flankIncrease": 0,
-      "minFiles": 2,
-      "maxFiles": 8,
-      "defaultFiles": 8
-    },
-    "wall": {
-      "speed": 0.65,
-      "spacing": 1.55,
-      "frontalReduction": 0.48,
-      "flankIncrease": 0,
-      "minFiles": 2,
-      "maxFiles": 6,
-      "defaultFiles": 6
-    },
-    "wedge": {
-      "speed": 1.12,
-      "spacing": 2.1,
-      "frontalReduction": 0,
-      "flankIncrease": 0,
-      "minFiles": 0,
-      "maxFiles": 0,
-      "defaultFiles": 0
-    },
-    "column": {
-      "speed": 1.2,
-      "spacing": 1.7,
-      "frontalReduction": 0,
-      "flankIncrease": 0.3,
-      "minFiles": 2,
-      "maxFiles": 4,
-      "defaultFiles": 3
-    }
-  },
   "doctrine": {
     "aggressive": {
       "aggro": 13,
@@ -480,6 +442,9 @@ const defaultBalance = {
     "gateHoldDepth": 12,
     "pursueLimit": 25,
     "attackChaseLimit": 25,
+    "commitStallSeconds": 1,
+    "sidestepLookAhead": 3,
+    "dealBeatSeconds": 0.5,
     "garrisonQuiet": 10,
     "considerations": {
       "forceRadius": 40,
@@ -829,9 +794,12 @@ const defaultBalance = {
         "rally": "allowed"
       },
       "moveEngaged": {
-        "hold": "allowed",
-        "engage": "allowed",
-        "shoot": "allowed",
+        "march": "allowed",
+        "rout": "allowed",
+        "rally": "allowed"
+      },
+      "stand": {
+        "march": "allowed",
         "rout": "allowed",
         "rally": "allowed"
       },
@@ -903,8 +871,8 @@ const defaultBalance = {
     "chargeLoss": 22,
     "recovery": 2.5,
     "separationDistance": 7,
-    "flankHitLoss": 0.5,
-    "rearHitLoss": 1.5,
+    "flankHitLoss": 0.4,
+    "rearHitLoss": 1.2,
     "heroDeathRadius": 60,
     "hitRange": 25,
     "hitInterval": 1,
@@ -1179,7 +1147,7 @@ const defaultBalance = {
         "footman": 1,
         "archer": 1,
         "musketeer": 1,
-        "knight": 1.4,
+        "knight": 1.7,
         "base": 1,
         "boss": 1,
         "gate": 1,
@@ -1301,7 +1269,7 @@ const defaultBalance = {
         "footman": 1,
         "archer": 1,
         "musketeer": 1,
-        "knight": 1.4,
+        "knight": 1.7,
         "base": 1.4,
         "boss": 1,
         "gate": 2.1,
@@ -1490,17 +1458,14 @@ const defaultBalance = {
       "maxWaterDepth": 0.6
     },
     "combat": {
-      "chargeWedgeMultiplier": 2.4,
-      "chargeOtherMultiplier": 1.8,
+      "chargeMultiplier": 1.8,
       "warcryMultiplier": 1.2,
       "warcryDamagePerRank": 0.1,
       "rallyAttackSpeedPerRank": 0.08,
       "standfastReduction": 0.2,
       "standfastReductionPerRank": 0.05,
       "retreatSpeedMultiplier": 1.15,
-      "nonFootmanFrontalFactor": 0.25,
       "bossXpFraction": 0.025,
-      "shieldWallMinCohesion": 50,
       "frontalCosThreshold": 0.45,
       "bossAwareness": 11,
       "defaultAwareness": 13,
@@ -1514,7 +1479,6 @@ const defaultBalance = {
       "targetPriorityBias": 30,
       "garrisonAwarenessBonus": 1,
       "holdAwarenessBonus": 1,
-      "heroEscortRadius": 22,
       "maxTravelDistance": 12,
       "slotGap": 0.15,
       "slotPitch": 1.7,
@@ -1567,7 +1531,7 @@ const defaultBalance = {
       "levelPerRank": 3,
       "maxActiveAbilities": 3
     },
-    "formations": {
+    "regiments": {
       "disciplineRecoveryPerRank": 0.4,
       "movingDestinationThreshold": 0.75,
       "heroCohesionRadius": 16
@@ -1577,11 +1541,6 @@ const defaultBalance = {
       "separationPushFactor": 0.3,
       "lateralGain": 0.8,
       "gateSlideFraction": 0.6,
-      "formationClearanceMargin": 2,
-      "formationRouteSpreadTolerance": 4,
-      "routeClearanceSearchStep": 1,
-      "routeLookaheadDistance": 2,
-      "formationReformDistance": 5,
       "stuckTicksBeforeReroute": 12,
       "stuckProgressEpsilon": 0.02,
       "overlapFloor": 0.95,
@@ -1664,9 +1623,7 @@ const defaultBalance = {
       "towerGoldThreshold": 1600,
       "territoryBarracksGoldThreshold": 600,
       "retreatBaseFactor": 0.9,
-      "regimentOffset": 8,
-      "columnMarchDistance": 110,
-      "columnReleaseDistance": 60
+      "regimentOffset": 8
     },
     "economy": {
       "musketeerBarracksTier": 2,
@@ -1675,7 +1632,6 @@ const defaultBalance = {
       "catapultKeepTier": 3
     },
     "siege": {
-      "rankSpacing": 5,
       "rankFiles": 3,
       "ramPassageClearRadius": 8,
       "artillery": {

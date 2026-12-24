@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, spawn, command, commandRegiment, distance } from '../src/game/core';
-import { stepRegiments, setSelectionFormation, gatherArmy, stepCombat } from '../src/game/combat';
+import { stepRegiments, gatherArmy, stepCombat } from '../src/game/combat';
 import { stepEconomy, stepTerritory } from '../src/game/economy';
 import { captureTerritory } from '../src/game/structures';
 
@@ -16,17 +16,15 @@ function setup() {
   return { w, troops, r };
 }
 
-test('scattered troops immediately head to destination slots without visiting an old formation center', () => {
+test('scattered troops immediately head to their own spots at the destination', () => {
   const { w, troops, r } = setup(), destination = { x: 30, z: 25 };
   r.anchor = { x: -45, z: -35 };
   commandRegiment(w, 0, 0, 'move', destination);
   assert.ok(troops.every(u => distance(u.goal, destination) < 8 && u.goal.x > 25));
-  // The block forms while it walks (#132): a soldier that stood ahead of the block's middle may step back into its place in the moving
-  // formation instead of marching alone, but the group as a whole is under way at once and nobody walks away from the destination for long.
-  const meanDistance = () => troops.reduce((sum, u) => sum + distance(u, destination), 0) / troops.length;
-  const startDistance = meanDistance();
+  // Nobody waits or walks into a place first (ADR 0015): two seconds at the walking speed bring everybody nearly that much nearer.
+  const before = troops.map(u => distance(u, u.goal));
   for (let tick = 0; tick < 40; tick++) { stepRegiments(w, .05); stepCombat(w, .05); }
-  assert.ok(meanDistance() < startDistance - 1, 'the group is on its way');
+  troops.forEach((u, i) => assert.ok(distance(u, u.goal) <= before[i] - 0.9 * u.speed * 2, `soldier ${u.id} is under way at his own speed`));
 });
 
 test('a replacement order interrupts the old destination and target on the next movement tick', () => {
@@ -42,7 +40,7 @@ test('a replacement order interrupts the old destination and target on the next 
   assert.ok(troops.reduce((sum, u) => sum + u.x, 0) < before.reduce((sum, x) => sum + x, 0) - 1, 'the regiment is under way for the new destination');
 });
 
-test('a partial selection uses one facing and distinct slots without pulling unselected troops along', () => {
+test('a partial selection gets distinct spots without pulling unselected troops along', () => {
   const { w, troops } = setup();
   Object.assign(troops[0], { x: -10, z: 0 }); Object.assign(troops[1], { x: 10, z: 0 });
   const unselected = troops.slice(2).map(u => ({ order: u.order, goal: { ...u.goal } }));
@@ -53,13 +51,12 @@ test('a partial selection uses one facing and distinct slots without pulling uns
   troops.slice(2).forEach((u, i) => { assert.equal(u.order, unselected[i].order); assert.deepEqual(u.goal, unselected[i].goal); });
 });
 
-test('troops settle into the chosen formation at the destination without a moving anchor', () => {
+test('troops walk to the spots they were given and stand there', () => {
   const { w, troops, r } = setup(), destination = { x: 15, z: 25 };
-  r.formation = 'wedge';
   commandRegiment(w, 0, 0, 'move', destination);
   const slots = troops.map(u => ({ ...u.goal }));
   for (let i = 0; i < 600; i++) { stepRegiments(w, .05); stepCombat(w, .05); }
-  troops.forEach((u, i) => { assert.deepEqual(u.goal, slots[i]); assert.ok(distance(u, slots[i]) < .1); });
+  troops.forEach((u, i) => { assert.ok(distance(u.goal, slots[i]) < .15); assert.ok(distance(u, slots[i]) < .15); });
   assert.deepEqual(r.goal, destination);
 });
 
@@ -83,8 +80,6 @@ test('hold freezes existing troops immediately while reinforcements join at thei
   for (let i = 0; i < 20; i++) { stepRegiments(w, .05); stepCombat(w, .05); }
   troops.forEach((u, i) => { assert.deepEqual(u.goal, positions[i]); assert.equal(distance(u, positions[i]), 0); });
   assert.ok(recruit.z > -20);
-  setSelectionFormation(w, new Set(troops.map(u => u.id)), 'wall');
-  assert.ok(troops.some((u, i) => distance(u.goal, positions[i]) > 1));
 });
 
 test('attack-moving troops engage nearby enemies while separated from their regiment', () => {

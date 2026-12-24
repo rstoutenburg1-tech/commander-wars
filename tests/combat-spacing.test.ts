@@ -35,7 +35,7 @@ for (const kind of ['footman', 'knight'] as const) {
     for (let tick = 0; tick < 20 * 75; tick++) {
       step(world, 0.05);
       // Soldiers in the fight keep their spacing: those with an enemy to strike or chase and, since #150, those routing. Once one
-      // side breaks, soldiers with no enemy left dress back into formation and marching soldiers flow through one another by
+      // side breaks, soldiers with no enemy left go back to their spots and marching soldiers flow through one another by
       // design (ADR 0005), and a routing soldier flows through its own side (ADR 0010); such pairs are not counted.
       const { ratio, pair } = worstOverlap(world, (a, b) => fightPair(world, a, b));
       assert.ok(ratio >= TOLERANCE, `units ${pair} overlap to ${(ratio * 100).toFixed(0)} percent of their radii at t=${world.time.toFixed(2)}`);

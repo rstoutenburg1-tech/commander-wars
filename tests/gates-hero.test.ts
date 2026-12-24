@@ -4,8 +4,7 @@ import { applyAction, buildHud, command, commandCard, commandRegiment, createWor
 import { MAPS } from '../src/game/maps';
 import { blockingGate, canGarrison, garrisonUnit, gatePosition, gateSide, setGateMode } from '../src/game/structures';
 import { worldSnapshot } from '../src/network/delta';
-import { CorridorProfile, CORRIDOR_EDGE_MARGIN, corridorPitch, pathLengths } from '../src/game/combat';
-import { formationSlot } from '../src/game/combat';
+import { startPlaces } from './fixtures/places';
 import { statsFor } from '../src/game/units';
 
 // #130: gates open for their owner's and allies' troops and hero, with Lock and Hold open; the hero is melee-only; a
@@ -177,7 +176,7 @@ test('a hero given an attack order on a footman, a gate and a Keep reduces their
 });
 test('a hero on an advance order acquires an enemy itself, closes to melee and hits it', () => {
   const { world, hero } = hero1v1((w, h) => {
-    Object.assign(h, OPEN); h.order = 'advance'; h.goal = { x: 40, z: 0 }; w.players[0].marchWithArmy = false;
+    Object.assign(h, OPEN); h.order = 'advance'; h.goal = { x: 40, z: 0 };
     const enemy = spawn(w, 1, 'footman', { x: 14, z: 0 }, 0); enemy.speed = 0; enemy.attackTimer = 1e9;
   });
   const enemy = world.units.find(unit => unit.team === 1)!, before = enemy.hp;
@@ -198,22 +197,13 @@ test('the hero cannot man a gate tower and the combat style setting no longer le
 });
 
 // Marching through the opening.
-test('a corridor the width of the gate opening carries six footmen or four knights abreast', () => {
-  const { world, at } = quiet(1);
-  const route = [at(-20, 0), at(20, 0)], profile = new CorridorProfile(world, route, pathLengths(route), 14);
-  const files = (kind: 'footman' | 'knight') => {
-    const radius = statsFor(world, kind).radius;
-    return profile.minFiles(10, 30, radius + CORRIDOR_EDGE_MARGIN, corridorPitch(radius), 8);
-  };
-  assert.equal(files('footman'), 6); assert.equal(files('knight'), 4);
-});
-test('a regiment of footmen marches through the gate opening six abreast and a regiment of knights four abreast', () => {
+test('a regiment of footmen goes through the gate opening side by side: six footmen or four knights abreast', () => {
   for (const [kind, abreast] of [['footman', 6], ['knight', 4]] as const) {
     const { world, at } = quiet(1), g = world.gates.find(entry => entry.site === 1)!;
     setGateMode(world, 1, 'heldOpen', 1);
     const end = MAP.territories[1].regimentAnchor, start = at(-40, 0);
-    const heading = { x: (end.x - start.x) / distance(start, end), z: (end.z - start.z) / distance(start, end) }, facing = Math.atan2(heading.x, heading.z);
-    const troops = Array.from({ length: 24 }, (_, index) => { const slot = formationSlot('line', index, 24, facing, world.balance); return spawn(world, 1, kind, { x: start.x + slot.x, z: start.z + slot.z }, 0); });
+    const heading = { x: (end.x - start.x) / distance(start, end), z: (end.z - start.z) / distance(start, end) }, places = startPlaces('broad', 24, Math.atan2(heading.x, heading.z));
+    const troops = Array.from({ length: 24 }, (_, index) => { const slot = places[index]; return spawn(world, 1, kind, { x: start.x + slot.x, z: start.z + slot.z }, 0); });
     commandRegiment(world, 1, 0, 'move', end);
     const side = (unit: Unit) => (unit.x - gatePosition(1, MAP).x) * Math.cos(Math.atan2(heading.x, heading.z)) - (unit.z - gatePosition(1, MAP).z) * Math.sin(Math.atan2(heading.x, heading.z));
     let widest = 0;
@@ -224,7 +214,7 @@ test('a regiment of footmen marches through the gate opening six abreast and a r
       if (troops.every(unit => gateSide(1, unit, MAP) > 8)) break;
     }
     assert.ok(g.open && troops.every(unit => gateSide(1, unit, MAP) > 0), `${kind}: the regiment got through`);
-    const pitch = corridorPitch(statsFor(world, kind).radius);
+    const pitch = 2 * statsFor(world, kind).radius + 0.45;
     assert.ok(widest >= (abreast - 1) * pitch - 1, `${kind}: ${widest.toFixed(1)} m abreast in the opening, wanted about ${((abreast - 1) * pitch).toFixed(1)}`);
     assert.ok(widest <= 10, `${kind}: ${widest.toFixed(1)} m is wider than the opening`);
   }

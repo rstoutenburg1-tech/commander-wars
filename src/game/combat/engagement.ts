@@ -8,12 +8,8 @@ import type { Regiment } from '../core';
  */
 export const ENGAGEMENT_RANGE = 25;
 export const ENGAGEMENT_LINGER = 3;
-/** Seconds after first contact during which every rank of a charging wedge strikes with the charge bonus. */
-export const CHARGE_WINDOW = 4;
 
 export const isEngaged = (regiment: Pick<Regiment, 'engagedUntil'> | undefined, time: number) => regiment?.engagedUntil !== undefined && time < regiment.engagedUntil;
-export const inChargeWindow = (regiment: Pick<Regiment, 'engagedSince' | 'engagedUntil'> | undefined, time: number) =>
-  isEngaged(regiment, time) && regiment!.engagedSince !== undefined && time - regiment!.engagedSince <= CHARGE_WINDOW;
 
 /** Starts, keeps or lets lapse a Regiment's engagement from what its soldiers see this tick. */
 export function updateEngagement(regiment: Regiment, time: number, contact: boolean, near: boolean) {

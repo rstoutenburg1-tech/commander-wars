@@ -85,10 +85,9 @@ test('troop command card uses the fixed QWER / ASDF / ZXCV layout', () => {
   const w = createWorld(), troops = footmen(w), ids = new Set(troops.map(u => u.id));
   assert.equal(cardKind(w, 0, { ids }), 'troops');
   const card = commandCard(w, 0, { ids });
-  assert.deepEqual(card.map(s => s.key), [...GRID_KEYS]);
-  assert.deepEqual(card.map(s => s.command.type), ['move', 'stop', 'hold', 'attackMove', 'formation', 'formation', 'formation', 'formation', 'escort', 'engagement', 'priority', 'retreat']);
-  assert.deepEqual(card.filter(s => s.command.type === 'formation').map(s => s.command.type === 'formation' && s.command.formation), ['line', 'wall', 'wedge', 'column']);
-  assert.equal(card.find(s => s.key === 'a')!.active, true, 'regiments start in line');
+  assert.deepEqual(card.map(s => s.key), GRID_KEYS.filter(key => !['a', 's', 'd', 'f'].includes(key)));
+  assert.deepEqual(card.map(s => s.command.type), ['move', 'stop', 'hold', 'attackMove', 'escort', 'engagement', 'priority', 'retreat']);
+  assert.equal(card.some(s => ['a', 's', 'd', 'f'].includes(s.key)), false, 'the formation keys do nothing (ADR 0015)');
   // The twelve-key grid has one slot for both: Rejoin takes over from Retreat while detached troops are selected.
   assert.equal(card.find(s => s.key === 'v')!.command.type, 'retreat');
   troops[0].tactical = true;

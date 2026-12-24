@@ -515,7 +515,8 @@ test('real home production and captured barracks recruits reach rally on both Ma
             assert.ok(Math.abs(unit.x - keep.x) > keepFootprint.halfWidth || Math.abs(unit.z - keep.z) > keepFootprint.halfDepth, `recruit entered the Keep at ${unit.x}, ${unit.z}`);
           }
           const goal = targets.get(unit.id)!;
-          if (Math.hypot(unit.x - goal.x, unit.z - goal.z) < 1) arrived.add(unit.id);
+          // Both are sent to the same point: the second stands beside the first (ADR 0015).
+          if (Math.hypot(unit.x - goal.x, unit.z - goal.z) < (arrived.size && !arrived.has(unit.id) ? 2 : 1)) arrived.add(unit.id);
         }
         if (arrived.size === recruits.length) break;
       }

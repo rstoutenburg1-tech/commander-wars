@@ -50,7 +50,7 @@ export function runScenario(s: Scenario, marcher: Kind, attacker: Kind, tweak?: 
   const ranged = attacker === 'archer';
   if (ranged) commandRegiment(w, 1, 0, 'hold'); else commandRegiment(w, 1, 0, 'advance', s.attackerGoal ?? s.goal);
   let offSum = 0, offCount = 0, walkSum = 0, arrivedAt: number | null = null;
-  const arrival = w.balance.tuning.formations.movingDestinationThreshold;
+  const arrival = w.balance.tuning.regiments.movingDestinationThreshold;
   for (let tick = 0; tick < s.seconds / DT; tick++) {
     const before = marchers.map(u => ({ x: u.x, z: u.z }));
     step(w, DT);

@@ -29,7 +29,7 @@ const anchor = (troops: Unit[]) => { const alive = troops.filter(u => u.hp > 0);
 /** Breaks the Regiment: cohesion to zero, then one step so the rule sees it. Returns the time it broke. */
 function rout(w: World, r: Regiment) { r.cohesion = 0; step(w, 0.05); assert.equal(isRouting(r), true, 'the regiment did not rout'); return w.time; }
 
-test('a Regiment whose cohesion reaches zero routs: formation dropped, orders cleared, every soldier runs', () => {
+test('a Regiment whose cohesion reaches zero routs: orders cleared, every soldier runs', () => {
   const { w, r, troops } = field(10);
   r.cohesion = w.balance.cohesion.casualtyLoss; // one more casualty breaks it
   const enemy = spawn(w, 1, 'footman', { x: -100, z: -100 });
@@ -39,25 +39,22 @@ test('a Regiment whose cohesion reaches zero routs: formation dropped, orders cl
   assert.equal(r.routing, true);
   assert.equal(r.movement, 'retreat');
   assert.equal(r.target, undefined);
-  assert.equal(r.march, undefined);
   for (const unit of troops.slice(0, 9)) { assert.equal(unit.order, 'retreat'); assert.equal(unit.target, undefined); }
   assert.equal(r.cohesion, 0);
 });
 
-test('a routing Regiment runs toward its own Keep at the run speed, whatever formation it was in', () => {
+test('a routing Regiment runs toward its own Keep at the run speed', () => {
   const { w, r, troops } = field(10);
-  r.formation = 'wall'; // a shield wall marches at 65%; a rout is a run, not a march
   const home = w.map.territories[0].rally, start = distance(anchor(troops), home);
   rout(w, r);
   run(w, 4);
   const covered = start - distance(anchor(troops), home);
   const runSpeed = w.balance.stats.footman.speed * w.balance.tuning.combat.retreatSpeedMultiplier;
   assert.ok(covered > runSpeed * 4 * 0.8, `covered ${covered.toFixed(1)} m toward the Keep in 4 s; run speed is ${runSpeed.toFixed(2)} m/s`);
-  assert.ok(covered > w.balance.formations.wall.speed * w.balance.stats.footman.speed * 4 * 1.2, 'ran no faster than a shield wall marches');
   assert.equal(r.routing, true);
 });
 
-test('orders and formation changes to a routing Regiment are refused with the reason "routing"; mixed orders reach the rest', () => {
+test('orders to a routing Regiment are refused with the reason "routing"; mixed orders reach the rest', () => {
   const { w, r, troops } = field(6);
   const other = Array.from({ length: 4 }, (_, i) => spawn(w, 0, 'footman', { x: -20 + i * 2, z: 10 }, 1));
   commandRegiment(w, 0, 1, 'hold');
@@ -66,7 +63,6 @@ test('orders and formation changes to a routing Regiment are refused with the re
   const refused = [
     { type: 'order', ids, order: 'move', point: { x: 0, z: 0 } },
     { type: 'order', ids: [], regiments: [0], order: 'hold' },
-    { type: 'formation', ids, formation: 'wedge' },
     { type: 'escort', ids, regiments: [0] },
     { type: 'assign', ids, index: 1 },
     { type: 'assign', ids: other.map(u => u.id), index: 0 },
@@ -77,7 +73,7 @@ test('orders and formation changes to a routing Regiment are refused with the re
     assert.equal(refusal?.reason, 'routing', JSON.stringify(action));
     assert.ok(refusal!.message.length > 0);
   }
-  assert.equal(r.movement, 'retreat'); assert.equal(r.formation, 'line'); assert.equal(r.routing, true);
+  assert.equal(r.movement, 'retreat'); assert.equal(r.routing, true);
   for (const unit of troops) { assert.equal(unit.order, 'retreat'); assert.equal(unit.regiment, 0); assert.equal(unit.tactical, false); }
   // Direct calls (the AI, escort-all) are ignored as well.
   commandRegiment(w, 0, 0, 'advance', { x: 0, z: 0 });
@@ -140,9 +136,8 @@ test('an enemy within 25 m keeps the Regiment routing; the clock starts when the
   assert.ok(Math.abs(w.time - quiet - 6) < 0.11, `rallied ${(w.time - quiet).toFixed(2)} s after the enemy fell`);
 });
 
-test('routing soldiers take 50% more damage from behind; their formation gives no frontal cover and no flank penalty', () => {
+test('routing soldiers take 50% more damage from behind; those who stand do not', () => {
   const { w, r, troops } = field(4);
-  r.formation = 'column'; // 30% more from the flanks while formed
   rout(w, r);
   const victim = troops[0];
   const hit = (dx: number, dz: number) => {
@@ -156,18 +151,18 @@ test('routing soldiers take 50% more damage from behind; their formation gives n
   assert.equal(w.balance.routing.rearDamageMultiplier, 1.5);
   assert.ok(Math.abs(hit(0, 2) - 20) < 1e-9, 'from the front');
   assert.ok(Math.abs(hit(2, 0) - 20) < 1e-9, 'from the side');
-  // A formed column hit from behind takes only its flank penalty.
-  const formed = field(4);
-  formed.r.formation = 'column'; formed.r.facing = 0;
-  const target = formed.troops[0], attacker = spawn(formed.w, 1, 'footman', { x: target.x, z: target.z - 2 });
-  damageUnit(formed.w, target, attacker, 20);
-  assert.ok(Math.abs(target.maxHp - target.hp - 20 * (1 + formed.w.balance.formations.column.flankIncrease)) < 1e-9);
+  const standing = field(4), target = standing.troops[0], attacker = spawn(standing.w, 1, 'footman', { x: target.x, z: target.z - 2 });
+  target.facing = 0;
+  damageUnit(standing.w, target, attacker, 20);
+  assert.ok(Math.abs(target.maxHp - target.hp - 20) < 1e-9);
 });
 
 test('cohesion falls with hits to the flank and rear, not to the front, and recovers only out of combat', () => {
   const { w, r, troops } = field(4);
-  r.facing = 0; r.cohesion = 100;
+  r.cohesion = 100;
   const victim = troops[0];
+  victim.facing = 0;
+  r.facing = Math.PI; // The way the Regiment was sent does not count, only the way the struck man looks (ADR 0015).
   const hit = (dx: number, dz: number) => {
     const before = r.cohesion, attacker = spawn(w, 1, 'footman', { x: victim.x + dx, z: victim.z + dz });
     damageUnit(w, victim, attacker, 1);
@@ -175,8 +170,8 @@ test('cohesion falls with hits to the flank and rear, not to the front, and reco
     return before - r.cohesion;
   };
   assert.equal(hit(0, 2), 0);
-  assert.equal(hit(2, 0), w.balance.cohesion.flankHitLoss);
-  assert.equal(hit(0, -2), w.balance.cohesion.rearHitLoss);
+  assert.ok(Math.abs(hit(2, 0) - w.balance.cohesion.flankHitLoss) < 1e-9);
+  assert.ok(Math.abs(hit(0, -2) - w.balance.cohesion.rearHitLoss) < 1e-9);
   assert.ok(w.balance.cohesion.rearHitLoss > w.balance.cohesion.flankHitLoss && w.balance.cohesion.flankHitLoss > 0);
   // Engaged: no recovery. Out of combat: the usual recovery.
   r.cohesion = 50; r.engagedSince = w.time; r.engagedUntil = w.time + 10;
@@ -193,12 +188,11 @@ test('AI Regiments rout and rally by the same rule and the AI cannot order a rou
   const { w, r, troops } = field(10, 'footman', settings);
   // This AI wants to march out at once, so it would order every Regiment it may.
   Object.assign(w.balance.aiDifficulties[w.players[0].difficulty], { firstAttack: 0, minAttackArmy: 1 });
-  const formation = r.formation;
   const broke = rout(w, r);
   w.aiEnabled = true;
   for (const player of w.players) player.aiTimer = 0;
   stepAI(w, 0.05);
-  assert.equal(r.movement, 'retreat'); assert.equal(r.formation, formation); assert.equal(r.routing, true);
+  assert.equal(r.movement, 'retreat'); assert.equal(r.routing, true);
   for (const unit of troops) { assert.equal(unit.order, 'retreat'); assert.equal(unit.regiment, 0); }
   w.aiEnabled = false;
   run(w, 7, () => !r.routing);
@@ -273,8 +267,8 @@ test('the server answers an order or a card command for a routing Regiment with 
   } finally { manager.close(); }
 });
 
-test('a charge shakes its target by 22 cohesion in all, shared over the riders: two charging wedges do not both break at first contact', () => {
-  const { world, sides } = engagementWorld('wedge', 'knight', 20, 60);
+test('a charge shakes its target by 22 cohesion in all, shared over the riders: two charging Regiments of knights do not both break at first contact', () => {
+  const { world, sides } = engagementWorld('loose', 'knight', 20, 60);
   const regiments = [0, 1].map(team => regiment(world, team, 0));
   for (const entry of regiments) entry.engagement = 'charge';
   let contact: number | undefined;
@@ -283,7 +277,7 @@ test('a charge shakes its target by 22 cohesion in all, shared over the riders: 
     contact ??= regiments[0].engagedSince;
     if (contact !== undefined) for (const entry of regiments) assert.equal(entry.routing, undefined, `team ${entry.team} broke ${(world.time - contact).toFixed(1)} s after contact with ${sides[entry.team].filter(u => u.hp > 0).length} riders alive`);
   }
-  assert.ok(contact !== undefined, 'the wedges never met');
+  assert.ok(contact !== undefined, 'the riders never met');
 });
 
 test('a long march with no enemy in sight costs no cohesion and never breaks the Regiment', () => {
@@ -291,10 +285,9 @@ test('a long march with no enemy in sight costs no cohesion and never breaks the
   w.aiEnabled = false;
   for (const player of w.players) player.production.interval = 0;
   w.units = w.units.filter(unit => unit.kind === 'base' || unit.kind === 'gate');
-  // Open ground: 150 m due east along z = -40 (as in formations-hold.test.ts).
+  // Open ground: 150 m due east along z = -40.
   const troops = Array.from({ length: 16 }, (_, i) => spawn(w, 0, 'footman', { x: -100 - (i % 4) * 2, z: -40 + Math.floor(i / 4) * 2 }, 0));
   const r = regiment(w, 0, 0);
-  r.formation = 'wall';
   assert.equal(applyAction(w, 0, { type: 'order', ids: troops.map(u => u.id), regiments: [0], order: 'move', point: { x: 50, z: -40 } }), true);
   let lowest = 100;
   for (let tick = 0; tick < 20 * 100; tick++) { step(w, 0.05); lowest = Math.min(lowest, r.cohesion); assert.equal(r.routing, undefined, `routed at ${w.time.toFixed(1)} s`); }
@@ -311,7 +304,7 @@ test('the boss within 25 m counts as an enemy near (as a Keep or soldiers in a t
   assert.equal(r.routing, true, 'rallied beside the boss');
 });
 
-// Joined with solid ground (#142, ADR 0009) and the hero in formation (#143, ADR 0008).
+// Joined with solid ground (#142, ADR 0009).
 
 test('routing soldiers pressed against their own base wall run round it, through the gate and home; no body touches solid ground', () => {
   const w: World = createWorld();

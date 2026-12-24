@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createWorld, distance, spawn, type Unit, type World } from '../src/game/core';
-import { formationRole, regimentTroops } from '../src/game/combat';
 import {
   beginDecisionPass, endDecisionPass, evaluateConsiderations, nearestEnemy, observeConsiderationTime, regimentView, type ConsiderationId, type RegimentView,
 } from '../src/game/behaviour';
@@ -35,14 +34,6 @@ test('the nearest enemy is the one the plain scan picks, ties to the first, on a
   }
   assert.deepEqual(nearestEnemy(view), plainNearest(view, () => true));
   assert.equal(nearestEnemy({ ...view, troops: [] }), undefined, 'no troops, no answer');
-});
-
-test('troops come in formation order: role, then slot, then id', () => {
-  const { w, r } = field(14, 0, i => ({ x: -60 + i, z: 0 }));
-  const troops = w.units.filter(u => u.team === 0 && u.regiment === 0 && u.kind !== 'base' && u.kind !== 'gate');
-  troops.forEach((u, i) => { u.slotIndex = i % 2 === 0 ? undefined : 20 - i; }); // some with no slot, some out of order
-  const expected = [...troops].sort((a, b) => formationRole(a.kind) - formationRole(b.kind) || (a.slotIndex ?? Infinity) - (b.slotIndex ?? Infinity) || a.id - b.id);
-  assert.deepEqual(regimentTroops(w, r).map(u => u.id), expected.map(u => u.id));
 });
 
 test('a decision pass shares the World scans but gives every Consideration the value it has without one', () => {
