@@ -146,7 +146,7 @@ export function setBuildingRegiment(w: World, seat: number, id: unknown, index: 
 }
 
 /** True when nothing solid lies between the building and `at`: a wall beside the building keeps its recruits on the building's side. */
-function ownSide(w: World, building: Unit, box: GroundBox, at: Point): boolean {
+export function ownSide(w: World, building: Unit, box: GroundBox, at: Point): boolean {
   const others = w.units.flatMap(u => u !== building && u.hp > 0 ? [buildingBox(w, u) ?? []].flat() : []);
   const count = Math.ceil(distance(box, at) / 0.2);
   for (let i = 1; i < count; i++) {
@@ -158,7 +158,7 @@ function ownSide(w: World, building: Unit, box: GroundBox, at: Point): boolean {
 }
 
 /** Free ground beside a building for a recruit, on the side toward `toward`; undefined while there is none. */
-function exitPoint(w: World, building: Unit, radius: number, toward: Point): Point | undefined {
+export function exitPoint(w: World, building: Unit, radius: number, toward: Point): Point | undefined {
   const box = buildingBox(w, building)!;
   for (const out of OUT) {
     const round = roundBox(box, radius + w.balance.kingdom.work.standOff + out), spots: Point[] = [];

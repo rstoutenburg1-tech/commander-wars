@@ -6,7 +6,7 @@ import { progressHero } from '../units';
 import { stepObjectives } from './objectives';
 import { stepGates } from '../structures';
 import { syncObstacles } from './world';
-import { isKingdom, stepGoods, stepKingdom, stepTiers, stepTraining } from '../kingdom';
+import { isKingdom, stepDefeat, stepGoods, stepKingdom, stepTiers, stepTraining } from '../kingdom';
 import { beginNavigationTick, endNavigationTick, refreshNavigationTick } from './navigation';
 export function step(w: World, dt: number) {
   if (w.paused || w.winner !== null) return;
@@ -34,7 +34,7 @@ export function step(w: World, dt: number) {
     endNavigationTick(w.structures);
   }
   // Kingdom: after the fighting, so that a fallen Keep takes its Tier with it at once; then recruits step out.
-  if (kingdom) { stepTiers(w, dt); stepTraining(w, dt); }
+  if (kingdom) { stepTiers(w, dt); stepTraining(w, dt); stepDefeat(w); }
   progressHero(w, dt);
   stepObjectives(w, dt);
   w.effects = w.effects.filter(e => {

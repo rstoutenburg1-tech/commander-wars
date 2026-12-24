@@ -15,3 +15,6 @@ export * from './goods';
 export * from './troops';
 export * from './training';
 export * from './tiers';
+export * from './plunder';
+export * from './defeat';
+export * from './hero-return';

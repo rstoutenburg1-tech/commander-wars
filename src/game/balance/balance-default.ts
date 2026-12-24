@@ -3693,6 +3693,14 @@ const defaultBalance = {
       "max": 50,
       "builders": 5,
       "queue": 10
+    },
+    "plunder": {
+      "keepStock": 0.5,
+      "buildingCost": 0.25
+    },
+    "defeat": {
+      "withoutKeep": 300,
+      "warning": 60
     }
   }
 } as const;

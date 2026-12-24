@@ -1,5 +1,5 @@
 import { resourceIncome } from '../economy';
-import { goodsInfo, trainingInfo, troopCap, type GoodsInfo, type TrainingInfo } from '../kingdom';
+import { defeatInfo, goodsInfo, trainingInfo, troopCap, type DefeatInfo, type GoodsInfo, type TrainingInfo } from '../kingdom';
 import { STRUCTURES, structureName } from '../structures';
 import { hasUnitFlag, maxMana, unitDefinition, type Kind } from '../units';
 import { allied } from './match';
@@ -45,7 +45,7 @@ export interface HudSelection {
   structure?: { id: number; structure: string; name: string; level: number; hp?: number; maxHp?: number };
   gate?: { site: number; name: string; mode: GateMode; open: boolean; tower: boolean; hp: number; maxHp: number };
 }
-export interface Hud {
+export interface Hud extends DefeatInfo {
   card: { kind: CardKind; slots: HudSlot[] };
   selection: HudSelection;
   /** Per-second income by resource; the stockpile is players[seat].gold/wood/ore in the snapshot. */
@@ -143,6 +143,6 @@ export function buildHud(w: World, team: number, ctx: CardContext): Hud {
     resources: { income: { gold: round(income.gold), wood: round(income.wood), ore: round(income.ore) } },
     result: w.winner === null ? 'ongoing' : w.winner >= 0 && allied(w, w.winner, team) ? 'victory' : 'defeat',
     ...rallyPoints.length ? { rallyPoints } : {},
-    ...w.kingdom ? { troopCap: troopCap(w, team) } : {},
+    ...w.kingdom ? { troopCap: troopCap(w, team), ...defeatInfo(w, team) } : {},
   };
 }

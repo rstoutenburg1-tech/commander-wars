@@ -422,6 +422,8 @@ test('a sensible opening, through actions only, reaches a first army and the hig
     if (!act({ type: 'train', building: source.id, kind, count })) return undefined;
     return () => troops(w, 0, kind).length + builders(w).length * Number(kind === 'builder') >= want;
   } });
+  // The other seats build nothing: without this their five minutes would end the match (kingdom-plunder.test.ts).
+  w.balance.kingdom.defeat.withoutKeep = Infinity;
   const tier = (to: number): Task => ({ name: `tier ${to}`, try: () => act({ type: 'upgradeKeep' }) ? () => p.tier >= to : undefined });
   const plan: Task[] = [
     build('keep'), build('lumbermill'), build('goldmine'), build('farm'), order('second builder', 'keep', 'builder', 1), build('barracks'),

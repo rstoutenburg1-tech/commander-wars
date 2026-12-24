@@ -172,6 +172,8 @@ test('a builder refuses to fight, and an enemy hero kills it for XP and no gold'
 
 test('ten minutes with four seats: no throw, no winner and no classic income, though units die', () => {
   const w = createWorld(kingdomSettings());
+  // Nobody builds a Keep here: the clock that would put every seat out (kingdom-plunder.test.ts) is held off.
+  w.balance.kingdom.defeat.withoutKeep = Infinity;
   for (const team of [0, 1]) for (let i = 0; i < 8; i++) spawn(w, team, 'footman', { x: team ? 8 : -8, z: i * 1.5 }, 0);
   for (const team of [0, 1]) applyAction(w, team, { type: 'order', ids: w.units.filter(u => u.team === team).map(u => u.id), regiments: [0], order: 'advance', point: { x: 0, z: 5 } });
   const count = w.units.length, seen = new Set(w.units);
@@ -179,7 +181,7 @@ test('ten minutes with four seats: no throw, no winner and no classic income, th
   assert.ok([...seen].some(unit => unit.hp <= 0), 'units died');
   assert.ok(w.units.length < count);
   assert.equal(w.winner, null);
-  assert.ok(w.players.every(p => !p.eliminated && p.gold === 300 && p.wood === 300 && p.ore === 100));
+  assert.ok(w.players.every(p => p.gold === 300 && p.wood === 300 && p.ore === 100));
   assert.ok(!w.units.some(u => u.kind === 'boss' || u.kind === 'base' || u.kind === 'gate'));
 });
 

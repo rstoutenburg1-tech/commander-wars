@@ -79,12 +79,14 @@ export interface Footprint { halfWidth: number; halfDepth: number; yaw: number }
 export interface ConstructionJob { to: number; remaining: number; total: number }
 export interface Effect extends Point {
   to?: Point; color: string; life: number; radius: number; duration?: number;
-  kind?: 'melee' | 'arrow' | 'shot' | 'stone' | 'impact' | 'charge' | 'boss-warning' | 'boss-smash' | Ability;
+  kind?: 'melee' | 'arrow' | 'shot' | 'stone' | 'impact' | 'charge' | 'boss-warning' | 'boss-smash' | 'plunder' | Ability;
   source?: number; target?: number; height?: number; toHeight?: number; flightTime?: number; projectileId?: number;
   /** An arcing shot (#151, kind `stone`): the apex of its flight above the straight line from launch to impact, in metres. */
   arc?: number;
   /** Radius in metres of the ground a siege shot hits (#151): on the `stone` in flight and on its `impact`. */
   area?: number;
+  /** Kingdom (kind `plunder`): the seat that took the goods and how much, at the place they were taken. */
+  seat?: number; loot?: Record<Resource, number>;
 }
 /**
  * A shot in flight. With `area` (an artillery shot, #151) it lands on that fixed point, not on its target, and hits every enemy whose body
@@ -124,6 +126,12 @@ export interface Player {
   notices?: string[];
   /** Kingdom: when this seat was last told that a Cart is attacked. Server side: not sent to clients. */
   cartWarnedAt?: number;
+  /** Kingdom: all this seat has plundered, and all that has been plundered from it. Absent means nothing yet. */
+  plundered?: Record<Resource, number>; lostGoods?: Record<Resource, number>;
+  /** Kingdom: the time since which this seat has had no finished Keep, and that it was warned (kingdom/defeat.ts). */
+  keepLostAt?: number; keepWarned?: true;
+  /** Kingdom: the hero's count is over and he waits for a finished Keep. */
+  heroWaiting?: true;
   /** The planner's state (#199); only an AI player under the planner Balance switch has one. */
   planner?: AiPlannerState;
 }

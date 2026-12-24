@@ -4,7 +4,7 @@ import { isTroopDefinition, refreshStats, hasUnitFlag, isRangedTroopDefinition, 
 import { inMerchantZone, equipmentBonuses } from '../items';
 import { blockingGate, gateInTheWay, moveWithGates, leaveTower, captureTerritory } from '../structures';
 import { skillDefinition, dispatchSkillHooks, type AuraTickResult } from '../abilities';
-import { buildingBox, cartAttacked, isDefence, isKingdom, targetGap, tellSeat } from '../kingdom';
+import { buildingBox, cartAttacked, isDefence, isKingdom, plunder, stepHeroReturn, targetGap, tellSeat } from '../kingdom';
 import { isUnitTarget, releaseDeadTarget } from './regiment-movement';
 import { launchSiegeShot, ramBlockers, resolveSiegeImpact, siegeMayStrike, siegeTargetable } from './siege';
 import { PROJECTILE_IMPACT_DURATION, projectileTiming } from './projectiles';
@@ -64,6 +64,7 @@ export function damageUnit(w: World, victim: Unit, attacker: Unit, amount: numbe
 export function kill(w: World, victim: Unit, attacker: Unit) {
   if (!enemies(w, attacker.team, victim.team)) return;
   victim.hp = 0;
+  if (isKingdom(w)) plunder(w, victim, attacker);
   leaveTower(w, victim);
   const p = w.players[attacker.team];
   const definition = unitDefinition(victim.kind);
@@ -976,7 +977,8 @@ export function stepCombat(w: World, dt: number) {
   for (const boss of w.units.filter(u => hasUnitFlag(u.kind, 'boss'))) clampBoss(w, boss);
   for (const p of w.players) {
     if (p.eliminated) continue;
-    if (p.respawn > 0) {
+    if (isKingdom(w)) stepHeroReturn(w, p, dt);
+    else if (p.respawn > 0) {
       p.respawn -= dt;
       if (p.respawn <= 0) spawn(w, p.id, 'hero', { ...home(w, p.id).heroSpawn });
     }
