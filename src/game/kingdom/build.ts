@@ -1,11 +1,12 @@
 import {
-  boxDistance, boxOnBlockedGround, boxSamples, boxCorners, boxOverlapsPolygon, clearRoute, distance, enemies, footprintCutsOff, hasBody, placeUnit, spawn, unitFootprint, bodyFits,
+  allied, boxDistance, boxOnBlockedGround, boxSamples, boxCorners, boxOverlapsPolygon, clearRoute, distance, enemies, footprintCutsOff, hasBody, placeUnit, spawn, unitFootprint, bodyFits,
   type ActionRefusal, type GroundBox, type Point, type Unit, type World,
 } from '../core';
 import { terrainHeightAt } from '../maps';
 import { hasUnitFlag, isBuilderKind, statsFor, unitDefinition } from '../units';
 import { buildingDefinition, isFinished, type BuildingDefinition } from './buildings';
 import type { KingdomDeposit } from './layout';
+import { assignJob, jobOf } from './work';
 
 /** Placing and cancelling Kingdom buildings (ADR 0016). `buildRefusal` only reads the World. */
 
@@ -31,6 +32,8 @@ const refusal = (reason: string, message = TEXT[reason]): ActionRefusal => ({ re
 
 interface Site { definition: BuildingDefinition; box: GroundBox; deposit?: KingdomDeposit; price: { gold: number; wood: number; ore: number } }
 
+/** Room left round the merchant's zone, in which nothing can be damaged, for builders and attackers to stand. */
+const MERCHANT_ROOM = 2;
 const living = (w: World, seat: number) => w.units.filter(u => u.team === seat && u.hp > 0);
 const stands = (w: World, seat: number, kind: string) => living(w, seat).some(u => u.kind === kind && isFinished(u));
 const boxOf = (u: Unit): GroundBox => { const footprint = unitFootprint(u)!; return { x: u.x, z: u.z, halfWidth: footprint.halfWidth, halfDepth: footprint.halfDepth, yaw: footprint.yaw ?? 0 }; };
@@ -72,6 +75,11 @@ function assess(w: World, seat: number, id: unknown, rawPoint: unknown, rawYaw: 
   }
   if (offMap()) return refusal('off-map');
   if (definition.woods && !w.kingdom.woods.some(place => boxDistance(place, box) <= rules.woodsReach)) return refusal('needs-woods');
+
+  const merchant = w.map.merchant;
+  if (boxDistance(merchant, box) < merchant.radius + MERCHANT_ROOM) return refusal('blocked');
+  // No building covers a Deposit or Woods point, but for the mine or quarry on its own Deposit.
+  if ([...w.kingdom.deposits, ...w.kingdom.woods].some(place => place.id !== deposit?.id && boxDistance(place, box) === 0)) return refusal('blocked');
 
   const grown = { ...box, halfWidth: box.halfWidth + rules.margin, halfDepth: box.halfDepth + rules.margin };
   if (w.units.some(u => u.hp > 0 && unitFootprint(u) && boxOverlapsPolygon(grown, boxCorners(boxOf(u))))) return refusal('blocked');
@@ -118,10 +126,10 @@ export function startBuild(w: World, seat: number, buildingId: string, point: Po
   const builders = living(w, seat).filter(u => isBuilderKind(u.kind));
   let workers = builders.filter(u => ids?.includes(u.id));
   if (!workers.length) {
-    const free = builders.filter(u => u.job === undefined || !w.units.some(site => site.id === u.job && site.hp > 0 && site.build));
+    const free = builders.filter(u => !jobOf(w, u));
     workers = free.sort((a, b) => distance(a, building) - distance(b, building) || a.id - b.id).slice(0, 1);
   }
-  for (const worker of workers) worker.job = building.id;
+  for (const worker of workers) assignJob(worker, building);
   return true;
 }
 
@@ -136,6 +144,6 @@ export function cancelBuild(w: World, seat: number, id: number): boolean {
   player.gold += paid.gold * left; player.wood += paid.wood * left; player.ore += paid.ore * left;
   building.hp = 0;
   w.units.splice(at, 1);
-  for (const unit of w.units) if (unit.job === id) delete unit.job;
+  for (const unit of w.units) if (unit.job === id) { delete unit.job; delete unit.working; delete unit.jobProgress; }
   return true;
 }

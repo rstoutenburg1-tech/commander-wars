@@ -35,6 +35,14 @@ export interface Unit extends Point {
   deposit?: string;
   /** A builder's job: the id of the building it is to work on. A move or hold order clears it. */
   job?: number;
+  /** A builder who is adding to a building or repairing it this step (ADR 0016); absent otherwise. */
+  working?: true;
+  /** A builder's repair waits because his seat cannot pay for it; its owner has been told. */
+  unpaid?: true;
+  /** How a builder is getting on toward his job: the least way left, on which walk grid, and since when he has not got nearer. Server side: not sent to clients. */
+  jobProgress?: { since: number; best?: number; signature?: string };
+  /** When a Kingdom building was last damaged: no repair for `kingdom.work.repairQuiet` seconds after it. */
+  damagedAt?: number;
 }
 /** Work done and needed, in seconds of one builder's work, and what was paid. */
 export interface BuildSite { done: number; need: number; paid: { gold: number; wood: number; ore: number } }
@@ -83,6 +91,8 @@ export interface Player {
   craft?: { item: ItemId; remaining: number };
   /** The Keep's Rally Point (#152): where new waves march from every production Structure that has none of its own. */
   rally?: Point;
+  /** Kingdom: the last five things this seat alone was told (see kingdom/notice.ts). */
+  notices?: string[];
   /** The planner's state (#199); only an AI player under the planner Balance switch has one. */
   planner?: AiPlannerState;
 }

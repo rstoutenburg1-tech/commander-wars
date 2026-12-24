@@ -906,6 +906,62 @@ export function boxDistance(p: Point, box: GroundBox): number {
   const dx = p.x - box.x, dz = p.z - box.z, sin = Math.sin(box.yaw), cos = Math.cos(box.yaw);
   return Math.hypot(Math.max(0, Math.abs(dx * cos - dz * sin) - box.halfWidth), Math.max(0, Math.abs(dx * sin + dz * cos) - box.halfDepth));
 }
+/** The point of the box's edge nearest p (p's own nearest edge when p is inside it). */
+export function nearestOnBox(p: Point, box: GroundBox): Point {
+  const dx = p.x - box.x, dz = p.z - box.z, sin = Math.sin(box.yaw), cos = Math.cos(box.yaw);
+  let across = clamp(dx * cos - dz * sin, -box.halfWidth, box.halfWidth), along = clamp(dx * sin + dz * cos, -box.halfDepth, box.halfDepth);
+  if (boxDistance(p, box) === 0) {
+    if (box.halfWidth - Math.abs(across) < box.halfDepth - Math.abs(along)) across = across < 0 ? -box.halfWidth : box.halfWidth;
+    else along = along < 0 ? -box.halfDepth : box.halfDepth;
+  }
+  return boxPoint(box, across, along);
+}
+/**
+ * The way round a box, `offset` metres out from it: straight along its sides and on a quarter circle round each corner. `at(s)` is the
+ * point `s` metres along it (wrapping), `nearest(p)` the metres at which it comes closest to p.
+ */
+export function roundBox(box: GroundBox, offset: number) {
+  const w = box.halfWidth, d = box.halfDepth, quarter = Math.PI / 2 * offset;
+  // Each side, followed by the quarter circle round its far corner, clockwise in (across, along) from the left end of the +along side; `out` is the way the side faces.
+  const sides = [
+    { from: [-w, d], step: [1, 0], out: 0, length: 2 * w }, { from: [w, d], step: [0, -1], out: Math.PI / 2, length: 2 * d },
+    { from: [w, -d], step: [-1, 0], out: Math.PI, length: 2 * w }, { from: [-w, -d], step: [0, 1], out: -Math.PI / 2, length: 2 * d },
+  ];
+  const length = 4 * (w + d + quarter);
+  const at = (s: number): Point => {
+    let left = ((s % length) + length) % length;
+    for (const side of sides) {
+      const x = side.from[0], z = side.from[1];
+      if (left <= side.length) return boxPoint(box, x + side.step[0] * left + Math.sin(side.out) * offset, z + side.step[1] * left + Math.cos(side.out) * offset);
+      left -= side.length;
+      if (left <= quarter) {
+        const angle = side.out + (offset > 0 ? left / offset : 0);
+        return boxPoint(box, x + side.step[0] * side.length + Math.sin(angle) * offset, z + side.step[1] * side.length + Math.cos(angle) * offset);
+      }
+      left -= quarter;
+    }
+    return boxPoint(box, -w, d + offset);
+  };
+  const nearest = (p: Point): number => {
+    const dx = p.x - box.x, dz = p.z - box.z, sin = Math.sin(box.yaw), cos = Math.cos(box.yaw);
+    const u = dx * cos - dz * sin, v = dx * sin + dz * cos;
+    let best = 0, bestGap = Infinity, before = 0;
+    for (const side of sides) {
+      const [x, z] = side.from, [sx, sz] = side.step, ox = Math.sin(side.out), oz = Math.cos(side.out);
+      const on = clamp((u - x) * sx + (v - z) * sz, 0, side.length);
+      let gap = Math.hypot(u - (x + sx * on + ox * offset), v - (z + sz * on + oz * offset));
+      if (gap < bestGap) { bestGap = gap; best = before + on; }
+      before += side.length;
+      const cx = x + sx * side.length, cz = z + sz * side.length;
+      const turn = clamp(Math.atan2(Math.sin(Math.atan2(u - cx, v - cz) - side.out), Math.cos(Math.atan2(u - cx, v - cz) - side.out)), 0, Math.PI / 2);
+      gap = Math.hypot(u - (cx + Math.sin(side.out + turn) * offset), v - (cz + Math.cos(side.out + turn) * offset));
+      if (gap < bestGap) { bestGap = gap; best = before + turn * offset; }
+      before += quarter;
+    }
+    return best;
+  };
+  return { length, at, nearest };
+}
 /** True when the box and the polygon share any ground. */
 export function boxOverlapsPolygon(box: GroundBox, polygon: readonly Point[]): boolean {
   const corners = boxCorners(box);

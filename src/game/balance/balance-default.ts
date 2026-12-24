@@ -2694,6 +2694,21 @@ const defaultBalance = {
       }
     },
     "unfinishedHealth": 0.1,
+    "work": {
+      "reach": 1.5,
+      "standOff": 0.4,
+      "rates": [
+        1,
+        0.6,
+        0.4,
+        0.3,
+        0.2
+      ],
+      "moreWorkRadius": 40,
+      "stuckSeconds": 10,
+      "repairCost": 0.35,
+      "repairQuiet": 3
+    },
     "placement": {
       "margin": 1,
       "unevenLimit": 1.5,

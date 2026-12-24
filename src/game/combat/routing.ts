@@ -1,5 +1,5 @@
 import { changeCohesion, distance, enemies, home, orderRegiment, type Point, type Regiment, type Unit, type World } from '../core';
-import { hasUnitFlag, isTroopDefinition, statsFor } from '../units';
+import { hasUnitFlag, isTroopDefinition, statsFor, isStructureUnit, unitDefinition } from '../units';
 import { invalidateDecisionPass } from '../behaviour';
 import { teamGates } from '../structures';
 
@@ -60,7 +60,7 @@ function heroNear(w: World, r: Regiment, troops: readonly Unit[]) {
  */
 function enemyNear(w: World, r: Regiment, troops: readonly Unit[]) {
   const radius = w.balance.routing.quietRadius;
-  const threats = w.units.filter(u => u.hp > 0 && !hasUnitFlag(u.kind, 'gate') && !hasUnitFlag(u.kind, 'builder') && enemies(w, r.team, u.team));
+  const threats = w.units.filter(u => u.hp > 0 && !hasUnitFlag(u.kind, 'gate') && !hasUnitFlag(u.kind, 'builder') && !(w.kingdom && isStructureUnit(u.kind) && unitDefinition(u.kind).attack.style === 'none') && enemies(w, r.team, u.team));
   return threats.some(e => { const reach = radius + statsFor(w, e.kind).radius; return troops.some(u => Math.abs(u.x - e.x) <= reach && Math.abs(u.z - e.z) <= reach && distance(u, e) <= reach); });
 }
 

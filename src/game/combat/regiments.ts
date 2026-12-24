@@ -1,3 +1,4 @@
+import { targetGap } from '../kingdom';
 import { isTroopDefinition, isRangedTroopDefinition, hasUnitFlag, statsFor } from '../units';
 import { distance, changeCohesion, commandRegiment, localPlayer, enemies, type World } from '../core';
 import { updateRegimentGoals } from './regiment-movement';
@@ -43,7 +44,7 @@ function stepRegimentsNow(w: World, dt: number) {
         const barrier = gateInTheWay(w, u, target, [target.garrison ?? -1, hasUnitFlag(target.kind, 'gate') ? target.id : -1]);
         if (barrier) target = enemies(w, u.team, barrier.team) ? barrier : undefined;
       }
-      return target && distance(u, target) - statsFor(w, target.kind).radius <= u.range + 1e-6;
+      return target && targetGap(w, u, target) <= u.range + 1e-6;
     }).map(u => u.id));
     // A soldier firing from its weapon reach is in position, not a straggler.
     const moving = troops.some(u => !firing.has(u.id) && distance(u, u.goal) > w.balance.tuning.regiments.movingDestinationThreshold);

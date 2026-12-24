@@ -6,7 +6,7 @@ import { progressHero } from '../units';
 import { stepObjectives } from './objectives';
 import { stepGates } from '../structures';
 import { syncObstacles } from './world';
-import { isKingdom } from '../kingdom';
+import { isKingdom, stepKingdom } from '../kingdom';
 import { beginNavigationTick, endNavigationTick, refreshNavigationTick } from './navigation';
 export function step(w: World, dt: number) {
   if (w.paused || w.winner !== null) return;
@@ -24,7 +24,8 @@ export function step(w: World, dt: number) {
   const structuresAtStart = w.structures;
   beginNavigationTick(w.map, w.structures, w.units);
   try {
-    if (!kingdom) stepAI(w, dt);
+    // Kingdom: builders are given their places and do their work (ADR 0016).
+    if (kingdom) stepKingdom(w, dt); else stepAI(w, dt);
     refreshNavigationTick(w.map, w.structures, w.units);
     stepRegiments(w, dt);
     stepCombat(w, dt);

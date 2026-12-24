@@ -1,6 +1,7 @@
 import { TEAMS, distance, enemies, type PendingProjectileHit, type Point, type Unit, type World } from '../core';
 import { hasUnitFlag, isStructureUnit, isTroopDefinition, statsFor, unitDefinition } from '../units';
 import { sideOfGate } from '../structures';
+import { targetGap } from '../kingdom';
 import { damageUnit, ordinaryAttackModifier } from './combat';
 
 /**
@@ -32,7 +33,7 @@ export function siegeShotTiming(spec: ArtillerySpec, range: number) {
   return { flightTime: spec.flightTime + range * spec.flightTimePerMetre, arc: range * spec.arcHeightPerMetre };
 }
 
-const gap = (w: World, from: Point, target: Unit) => distance(from, target) - statsFor(w, target.kind).radius;
+const gap = targetGap;
 
 /** Whether a siege engine may take `target` as its target at all: a ram only Structures, artillery nothing inside its minimum range. True for anything that is not a siege engine. */
 export function siegeTargetable(w: World, engine: Unit, target: Unit) {
@@ -106,7 +107,7 @@ function towerFactor(w: World, attacker: Unit, victim: Unit) {
 /** An artillery shot lands: every enemy whose body reaches into the area is hit, each with its own attack modifier. */
 export function resolveSiegeImpact(w: World, hit: PendingProjectileHit) {
   const area = hit.area!, attacker = hit.attacker;
-  const victims = w.units.filter(u => u.hp > 0 && enemies(w, attacker.team, u.team) && distance(u, area) - statsFor(w, u.kind).radius <= area.radius);
+  const victims = w.units.filter(u => u.hp > 0 && enemies(w, attacker.team, u.team) && gap(w, area, u) <= area.radius);
   for (const victim of victims) if (victim.hp > 0) damageUnit(w, victim, attacker, hit.damage * ordinaryAttackModifier(w, attacker, victim) * towerFactor(w, attacker, victim));
   w.effects.push({ x: area.x, z: area.z, height: 0, life: SIEGE_IMPACT_DURATION, duration: SIEGE_IMPACT_DURATION, radius: area.radius, area: area.radius,
     color: TEAMS[attacker.team]?.color ?? '#ffc872', kind: 'impact', projectileId: hit.projectileId, source: attacker.id, target: hit.target });

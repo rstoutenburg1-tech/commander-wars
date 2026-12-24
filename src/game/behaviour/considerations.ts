@@ -1,3 +1,4 @@
+import { targetGap } from '../kingdom';
 import { allied, bodyFits, connectedOnGround, distance, enemies, home, projectWalkable, type Point, type Regiment, type Unit, type World } from '../core';
 import { hitSide, inRoutingRegiment, isHome, isRouting, rallyReading, regimentArrived, regimentTroops } from '../combat';
 import { canGarrison, teamGates } from '../structures';
@@ -657,7 +658,7 @@ export function strikeNear(w: World, r: Regiment, view = regimentView(w, r)): nu
   let busy = 0;
   for (const u of view.troops) {
     const target = u.target ?? u.autoTarget;
-    if (target !== undefined && living.has(target) || structures.some(e => distance(u, e) - radiusOf(e.kind) <= aggro)) busy++;
+    if (target !== undefined && living.has(target) || structures.some(e => (w.kingdom ? targetGap(w, u, e) : distance(u, e) - radiusOf(e.kind)) <= aggro)) busy++;
   }
   return busy / view.troops.length;
 }

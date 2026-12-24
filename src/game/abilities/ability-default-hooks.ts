@@ -1,3 +1,4 @@
+import { buildingBox, targetGap } from '../kingdom';
 import { changeCohesion, distance, allied, enemies } from '../core';
 import { abilityRank } from './progression';
 import { hasUnitFlag, isTroopDefinition } from '../units';
@@ -13,7 +14,7 @@ registerAbilityHook('onCast', 'wind', ({ world, hero, rank }) => {
   hero.hp = Math.min(hero.maxHp, hero.hp + hero.maxHp * (world.balance.tuning.abilities.windHealBase + (rank - 1) * world.balance.tuning.abilities.windHealPerRank));
 });
 registerAbilityHook('onCast', 'cleave', ({ world, team, hero, rank, damageUnit }) => {
-  for (const unit of world.units) if (enemies(world, team, unit.team) && !hasUnitFlag(unit.kind, 'keep') && distance(unit, hero) < world.balance.abilities.cleave.radius) damageUnit(world, unit, hero, hero.meleeDamage * (world.balance.tuning.abilities.cleaveDamageBase + rank * world.balance.tuning.abilities.cleaveDamagePerRank));
+  for (const unit of world.units) if (enemies(world, team, unit.team) && (!hasUnitFlag(unit.kind, 'keep') || unit.build) && (buildingBox(world, unit) ? targetGap(world, hero, unit) : distance(unit, hero)) < world.balance.abilities.cleave.radius) damageUnit(world, unit, hero, hero.meleeDamage * (world.balance.tuning.abilities.cleaveDamageBase + rank * world.balance.tuning.abilities.cleaveDamagePerRank));
 });
 registerAbilityHook('onCast', 'warcry', ({ world, player }) => { player.auraTimers.warcry = world.time + world.balance.abilities.warcry.duration; });
 registerAbilityHook('onCast', 'standfast', ({ world, player }) => { player.auraTimers.standfast = world.time + world.balance.abilities.standfast.duration; });
