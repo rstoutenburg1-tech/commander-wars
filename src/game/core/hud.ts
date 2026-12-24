@@ -1,4 +1,5 @@
 import { resourceIncome } from '../economy';
+import { goodsInfo, troopCap, type GoodsInfo } from '../kingdom';
 import { STRUCTURES, structureName } from '../structures';
 import { hasUnitFlag, maxMana, unitDefinition, type Kind } from '../units';
 import { allied } from './match';
@@ -37,7 +38,7 @@ export interface HudSlot {
 export interface HudSelection {
   /** Heading for the selection panel. */
   title: string;
-  unit?: { id: number; kind: Kind; name: string; hp: number; maxHp: number; mana?: number; maxMana?: number; level?: number };
+  unit?: { id: number; kind: Kind; name: string; hp: number; maxHp: number; mana?: number; maxMana?: number; level?: number } & GoodsInfo;
   counts?: { kind: Kind; name: string; count: number }[];
   /** `routing` (#150) is present, and true, only while that Regiment is routing: it ignores orders until it rallies. */
   regiments?: { index: number; name: string; size: number; cohesion: number; routing?: true }[];
@@ -52,6 +53,8 @@ export interface Hud {
   result: 'ongoing' | 'victory' | 'defeat';
   /** This seat's Rally Points (#152), present only when at least one is set. `source` is the Structure id, or the Keep's unit id with `keep: true`. */
   rallyPoints?: { source: number; keep: boolean; x: number; z: number }[];
+  /** Kingdom only: the most troops this seat may have. */
+  troopCap?: number;
 }
 
 /** A selection as received from a client: plain, possibly hostile data. */
@@ -118,6 +121,7 @@ function summarise(w: World, team: number, ctx: CardContext, kind: CardKind): Hu
     const unit: NonNullable<HudSelection['unit']> = { id: u.id, kind: u.kind, name: definition.hud.name, hp: hp(u.hp), maxHp: hp(u.maxHp) };
     if (hero) { unit.mana = Math.floor(p.mana); unit.maxMana = Math.round(maxMana(p, w.balance)); unit.level = p.level; }
     if (keep) unit.level = p.tier;
+    Object.assign(unit, goodsInfo(w, u));
     return { title: definition.hud.name, unit, ...regiments.length ? { regiments } : {} };
   }
   if (units.length > 1) {
@@ -139,5 +143,6 @@ export function buildHud(w: World, team: number, ctx: CardContext): Hud {
     resources: { income: { gold: round(income.gold), wood: round(income.wood), ore: round(income.ore) } },
     result: w.winner === null ? 'ongoing' : w.winner >= 0 && allied(w, w.winner, team) ? 'victory' : 'defeat',
     ...rallyPoints.length ? { rallyPoints } : {},
+    ...w.kingdom ? { troopCap: troopCap(w, team) } : {},
   };
 }

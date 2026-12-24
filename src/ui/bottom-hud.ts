@@ -3,6 +3,7 @@ import { PLAYER_TIER_TITLES, TEAMS, spawn, localPlayer, allied, type PanelId, ty
 import { abilityRank, isShopTomeId, shopTomeDefinition, skillDefinition, skillDefinitions, skillPoints, skillReason, activeSlots, type SkillId } from '../game/abilities';
 import { targetPriorities, type Priority } from '../game/combat';
 import { isTroopDefinition, trainableTroopKinds, maxMana, refreshStats, xpRequired, hasUnitFlag, isBuilderKind, isCommandable, unitDefinition, unitDefinitionWithFlag, unitHudInfo, type TroopKind } from '../game/units';
+import { troopCap } from '../game/kingdom';
 import { cycleCost, costText, productionBurn, resourceIncome, unlocked, unlockRequirement, supportReason, type Support } from '../game/economy';
 import { troopRoleDescription, type Balance } from '../game/balance';
 import { hasTerritoryPanel, playerStructureRoleLevel, selectedStructure, gatePosition, STRUCTURES, type StructureId } from '../game/structures';
@@ -431,7 +432,8 @@ export class HUD {
     setText('res-gold', String(Math.floor(p.gold))); setText('res-wood', String(Math.floor(p.wood))); setText('res-ore', String(Math.floor(p.ore)));
     setText('rate-gold', `+${Math.round(income.gold * 60)}/m`); setText('rate-wood', `+${Math.round(income.wood * 60)}/m`); setText('rate-ore', `+${Math.round(income.ore * 60)}/m`);
     const supply = w.units.filter(u => u.team === this.team && u.hp > 0 && isTroopDefinition(u.kind)).length;
-    setText('res-supply', `${supply} / ${w.balance.rules.armyCap}`); document.querySelector('.res.supply')?.classList.toggle('capped', supply >= w.balance.rules.armyCap);
+    const cap = troopCap(w, this.team);
+    setText('res-supply', `${supply} / ${cap}`); document.querySelector('.res.supply')?.classList.toggle('capped', supply >= cap);
     setText('time', `${Math.floor(w.time / 60)}:${String(Math.floor(w.time % 60)).padStart(2, '0')}`);
     (document.querySelector('#paused-banner') as HTMLElement).hidden = this.showcaseMode || !w.paused || w.networked || w.winner !== null;
 

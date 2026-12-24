@@ -10,7 +10,7 @@ import { enemies } from './match';
 import { clamp } from './math';
 import { rallyPointRefusal, setRallyPoint, type ActionRefusal } from './rally';
 import { gameSpeedRefusal, setGameSpeed } from './speed';
-import { buildRefusal, buildWall, cancelBuild, cancelRefusal, demolish, demolishRefusal, garrisonTower, orderWork, startBuild, wallRefusal, workRefusal } from '../kingdom';
+import { buildRefusal, buildWall, cancelBuild, cancelRefusal, demolish, demolishRefusal, garrisonTower, orderWork, selectionLimit, startBuild, wallRefusal, workRefusal } from '../kingdom';
 export type GameAction =
   /** `facing` and `width` are from the time of formations (ADR 0015): an old client may send them, they are ignored. */
   | { type: 'order'; ids: number[]; regiments?: number[]; order: Order; point?: Point; target?: number; facing?: number; width?: number }
@@ -115,7 +115,7 @@ function dispatchAction(w: World, seat: number, input: unknown, ai: boolean): bo
   if (ai ? p.controller !== 'ai' : w.networked && p.controller !== 'human') return false;
   const a = input as GameAction;
   if (typeof a.type !== 'string') return false;
-  const selection = (ids: unknown) => list(ids, w.balance.rules.armyCap + 1, id => Number.isSafeInteger(id) && (id as number) > 0) &&
+  const selection = (ids: unknown) => list(ids, selectionLimit(w), id => Number.isSafeInteger(id) && (id as number) > 0) &&
     !(ids as number[]).some(id => w.units.some(u => u.id === id && u.team !== seat));
   const groups = (ids: unknown) => ids === undefined || list(ids, w.balance.rules.regimentCount, value => index(value));
   // A routing Regiment ignores orders until it rallies (#150); see actionRefusal for the reason sent back.

@@ -55,6 +55,8 @@ export interface UnitDefinition {
     tower?: boolean;
     /** A builder (ADR 0016): an unarmed worker that only moves and holds. */
     builder?: boolean;
+    /** A Cart (ADR 0016): a worker that carries a producer's goods to the Keep. Nobody commands it. */
+    cart?: boolean;
     initialRecruit?: boolean;
     /** A siege engine (#151): a large crewed machine. It never fights as an individual when its Regiment is engaged, and does not open an engagement. */
     siege?: boolean;
@@ -83,6 +85,7 @@ export const UNIT_DEFINITION_DATA = {
   gate: { id: 'gate', category: 'structure-unit', statsKey: 'gate', trainable: false, attack: { style: 'none' }, model: { type: 'gate', asset: 'wall_straight_gate', variantAssets: { closed: 'wall', open: 'gate' }, shadowRadius: 13, shadowHeight: 2.2, rotateWithFacing: true, healthBarWidth: 10 }, hud: { name: 'Gate', portrait: '⛫', role: 'A gate blocks attacks and ground movement while closed.' }, flags: { canGarrison: false, rangedTroop: false, gate: true } },
   // Kingdom mode only (ADR 0016).
   builder: { id: 'builder', category: 'worker', statsKey: 'builder', trainable: false, attack: { style: 'none' }, model: { type: 'character', asset: 'character_rogue', props: [], visibleProps: [], discScale: 0.8, healthBarWidth: 1.75 }, hud: { name: 'Builder', noun: 'builder', plural: 'builders', portrait: '⚒', role: 'An unarmed worker. It moves and holds where you send it and cannot fight.' }, flags: { canGarrison: false, rangedTroop: false, builder: true } },
+  cart: { id: 'cart', category: 'worker', statsKey: 'cart', trainable: false, attack: { style: 'none' }, model: { type: 'character', asset: 'character_rogue', props: [], visibleProps: [], discScale: 1.3, healthBarWidth: 2 }, hud: { name: 'Cart', noun: 'cart', plural: 'carts', portrait: '▣', role: 'Carries goods to the Keep. It cannot fight and takes no orders.' }, flags: { canGarrison: false, rangedTroop: false, cart: true } },
   // The Kingdom buildings besides the Keep (see kingdom/buildings.ts).
   farm: { id: 'farm', category: 'structure-unit', statsKey: 'farm', trainable: false, attack: { style: 'none' }, footprint: { halfWidth: 7, halfDepth: 7 }, model: { type: 'building', asset: 'building_lumbermill', rotateWithFacing: true, healthBarWidth: 5 }, hud: { name: 'Farm', portrait: '⚘', role: 'Raises the troop cap.' }, flags: { canGarrison: false, rangedTroop: false } },
   lumbermill: { id: 'lumbermill', category: 'structure-unit', statsKey: 'lumbermill', trainable: false, attack: { style: 'none' }, footprint: { halfWidth: 8.75, halfDepth: 8.75 }, model: { type: 'building', asset: 'building_lumbermill', rotateWithFacing: true, healthBarWidth: 5 }, hud: { name: 'Lumber Mill', portrait: '♣', role: 'Makes wood from the Woods beside it.' }, flags: { canGarrison: false, rangedTroop: false } },
@@ -147,6 +150,8 @@ export const isGateKind = (kind: string) => definitions.get(kind)?.flags.gate ==
 export const isStructureUnit = (kind: string) => definitions.get(kind)?.category === 'structure-unit';
 export const isArmyUnit = (kind: string) => isTroopDefinition(kind) || isHeroKind(kind);
 export const isBuilderKind = (kind: string) => definitions.get(kind)?.flags.builder === true;
+/** A builder or a Cart. */
+export const isWorkerKind = (kind: string) => definitions.get(kind)?.category === 'worker';
 /** A unit its owner can select and order one by one: an army unit or a builder. */
 export const isCommandable = (kind: string) => isArmyUnit(kind) || isBuilderKind(kind);
 /** A siege engine (#151): a ram or artillery. */

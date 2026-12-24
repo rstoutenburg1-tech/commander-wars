@@ -1,4 +1,4 @@
-import { hasUnitFlag, isTroopDefinition } from '../units';
+import { hasUnitFlag, isTroopDefinition, isWorkerKind } from '../units';
 import { copyPoint, distance, home, projectWalkable, type Point, type Regiment, type Unit, type World } from '../core';
 import { clumpRadius, freeSpot, looseSpots, spotGround, standHere } from './walking';
 
@@ -31,7 +31,7 @@ export function centroid(troops: readonly Point[]): Point {
 }
 
 /** A kind an Attack names as a unit (#227): a troop or a hero. A Keep, Gate, other Structure or the boss is attacked as it always was. */
-export const isUnitTarget = (kind: string) => isTroopDefinition(kind) || hasUnitFlag(kind, 'hero') || hasUnitFlag(kind, 'builder');
+export const isUnitTarget = (kind: string) => isTroopDefinition(kind) || hasUnitFlag(kind, 'hero') || isWorkerKind(kind);
 
 /** Every soldier is given a spot round the Regiment's goal from where he stands now (walking.ts). */
 export function dealSpots(w: World, r: Regiment, troops: readonly Unit[]) {

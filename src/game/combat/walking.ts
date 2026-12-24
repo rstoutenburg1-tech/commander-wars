@@ -1,5 +1,5 @@
 import { clearRoute, clearWay, copyPoint, distance, moveUnit, navigationSignature, route, slotGround, walkable, type Point, type Regiment, type Unit, type World } from '../core';
-import { hasUnitFlag, isRangedTroopDefinition, isSiegeEngine, statsFor } from '../units';
+import { hasUnitFlag, isRangedTroopDefinition, isSiegeEngine, isWorkerKind, statsFor } from '../units';
 
 /**
  * How a group walks (ADR 0015). There is no formation: every soldier has a spot of his own in a loose clump round the ordered point and walks to it at his own speed.
@@ -138,8 +138,8 @@ export function findWays(w: World, walkers: readonly { u: Unit; r: Regiment | un
       way.target = copyPoint(u.goal);
       continue;
     }
-    // Siege engines are too wide for a shared way; a man on his own has nobody to share with (builders have no Regiment to share it in).
-    if (isSiegeEngine(u.kind) || hasUnitFlag(u.kind, 'hero') || hasUnitFlag(u.kind, 'builder')) { u.navigationRoute = undefined; continue; }
+    // Siege engines are too wide for a shared way; a man on his own has nobody to share with (builders and Carts have no Regiment to share it in).
+    if (isSiegeEngine(u.kind) || hasUnitFlag(u.kind, 'hero') || isWorkerKind(u.kind)) { u.navigationRoute = undefined; continue; }
     const key = r && !u.tactical ? `${u.team}|${u.order}|${r.goal.x.toFixed(1)},${r.goal.z.toFixed(1)}` : `${u.team}|${u.regiment}`;
     const list = groups.get(key);
     if (list) list.push(u); else groups.set(key, [u]);

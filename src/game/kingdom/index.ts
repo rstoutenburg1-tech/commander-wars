@@ -11,3 +11,5 @@ export * from './walls';
 export * from './gate-tower';
 export * from './towers';
 export * from './demolish';
+export * from './goods';
+export * from './troops';

@@ -45,7 +45,22 @@ export interface Unit extends Point {
   jobProgress?: { since: number; best?: number; signature?: string };
   /** When a Kingdom building was last damaged: no repair for `kingdom.work.repairQuiet` seconds after it. */
   damagedAt?: number;
+  /** What a Kingdom producer has made and no Cart has taken yet (ADR 0016); not the seat's. */
+  store?: number;
+  /** When a producer makes the Carts it lacks; set from the step it is first found finished. */
+  cartsDue?: number[];
+  /** A Cart's producer, by id. */
+  producer?: number;
+  /** A Cart's load: what a seat is paid when it is unloaded. Still on the Unit when it is killed. */
+  carrying?: { resource: Resource; amount: number };
+  /** What a Cart is doing, and when its loading or unloading ends. */
+  haul?: CartHaul;
+  haulUntil?: number;
+  /** How a Cart is getting on: where it last was and since when, when it looks for a way again, and whether it has none. Server side: not sent to clients. */
+  cartRun?: { x?: number; z?: number; since?: number; tries?: number; look?: number; blocked?: true };
 }
+export type Resource = 'gold' | 'wood' | 'ore';
+export type CartHaul = 'loading' | 'toKeep' | 'unloading' | 'returning' | 'waiting';
 /** Work done and needed, in seconds of one builder's work, and what was paid. */
 export interface BuildSite { done: number; need: number; paid: { gold: number; wood: number; ore: number } }
 export interface Footprint { halfWidth: number; halfDepth: number; yaw: number }
@@ -95,6 +110,8 @@ export interface Player {
   rally?: Point;
   /** Kingdom: the last five things this seat alone was told (see kingdom/notice.ts). */
   notices?: string[];
+  /** Kingdom: when this seat was last told that a Cart is attacked. Server side: not sent to clients. */
+  cartWarnedAt?: number;
   /** The planner's state (#199); only an AI player under the planner Balance switch has one. */
   planner?: AiPlannerState;
 }

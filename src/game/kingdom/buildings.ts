@@ -1,4 +1,4 @@
-import type { Unit } from '../core';
+import type { Resource, Unit } from '../core';
 import type { Kind } from '../units';
 import type { KingdomDeposit } from './layout';
 
@@ -18,14 +18,18 @@ export interface BuildingDefinition {
   deposit?: KingdomDeposit['resource'];
   /** Stands near a Woods point. */
   woods?: true;
+  /** What it makes into its store once finished. */
+  makes?: Resource;
+  /** Each finished one raises the troop cap. */
+  raisesCap?: true;
 }
 
 const data: readonly BuildingDefinition[] = [
   { id: 'keep', kind: 'base', unique: true },
-  { id: 'farm', kind: 'farm' },
-  { id: 'lumbermill', kind: 'lumbermill', woods: true },
-  { id: 'goldmine', kind: 'goldmine', deposit: 'gold' },
-  { id: 'quarry', kind: 'quarry', deposit: 'ore' },
+  { id: 'farm', kind: 'farm', raisesCap: true },
+  { id: 'lumbermill', kind: 'lumbermill', woods: true, makes: 'wood' },
+  { id: 'goldmine', kind: 'goldmine', deposit: 'gold', makes: 'gold' },
+  { id: 'quarry', kind: 'quarry', deposit: 'ore', makes: 'ore' },
   { id: 'barracks', kind: 'barracks' },
   { id: 'archeryrange', kind: 'archeryrange', needs: 'lumbermill' },
   { id: 'gunsmith', kind: 'gunsmith', tier: 2, needs: 'quarry' },
