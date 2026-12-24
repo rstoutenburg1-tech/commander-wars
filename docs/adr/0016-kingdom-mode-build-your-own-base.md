@@ -20,8 +20,9 @@ Owner's request: "I want to create a new scheme where the game is closer to a Ci
 
 - `MatchSettings` gains `mode`: `classic` (the present game, and the default) or `kingdom`. Classic does not change: `tests/replay/baseline.json` stays byte-identical through all of this work.
 - Kingdom has its own economy step and its own AI. Movement, combat, Regiments, Cohesion, Routing, hero skills and items are shared.
-- It plays on the existing Maps. A pure function makes the Kingdom layout from a Map: each Territory's base point is a start, its Gold Mine and Quarry Sites become Deposits, its Forest Site marks Woods. Structure Sites, Gates, base walls and gate walls are dropped, and so are obstacles inside a base square. No Map file changes.
-- The server sends the layout (starts, Deposits, Woods) with the World, so that the client draws it and does not work it out again. The client hides the level's base scenery by its actor tags; levelled ground and painted wear stay.
+- It plays on the existing Maps. A pure function makes the Kingdom layout from a Map: each Territory's base point is a start, its Gold Mine and Quarry Sites become Deposits, its Forest Site marks Woods. Structure Sites, Gates, base walls and gate walls are dropped, and so are obstacles inside a base square and those whose id marks them as part of a ready-made base outside it (`bailey-` on Riverlands: the 23 pieces of Base 4's outer walls). Woods, crags, field fences and other scenery stay. No Map file changes.
+- **Riverlands is its first Map.** It has Deposits cut into mountains and Woods near every base. It is an authored Map, so this repo does not hold it: tests build their own Kingdom layout from the default Map, and the harness and local server read Riverlands through `--maps-dir`.
+- The server sends the layout (starts, Deposits, Woods) with the World, so that the client draws it and does not work it out again. The client hides the level's base scenery by its actor tags (`CwRole:authored_building`, `authored_yard`, `authored_postern` and `authored_bailey`); levelled ground and painted wear stay.
 - The boss is left out of the first version. The merchant stays: it is where trade goes.
 
 ### A building is a Unit

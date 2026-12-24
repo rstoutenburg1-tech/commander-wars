@@ -33,6 +33,8 @@ R4 comes first. R5 and R6 can then run side by side, then R7 and R8.
 
 ## Wave 4: the Unreal client
 
+Worktrees start from the current `main` of `commander-wars-unreal`. **Every client ticket's brief says:** draw with the Riverlands graphics, and read `docs/riverlands.md`, "Using these graphics elsewhere", before making a model or a material (owner, 2026-12-24). Judge looks in the running game only. Run one Unreal editor or Blender at a time, and no benchmark beside either.
+
 | Ticket | Goal |
 |---|---|
 | U1 | Read the new state; `hidden` is not a death; mode choice in Solo set-up and `-CwSoloMode=` |
@@ -40,7 +42,7 @@ R4 comes first. R5 and R6 can then run side by side, then R7 and R8.
 | U3 | Draw buildings from Units: building stages, damage, collapse; wall pieces of their own; level base scenery hidden |
 | U4 | Builders, Carts and Caravans; selecting and ordering builders |
 | U5 | Fog on the ground and the minimap |
-| U6 | Models that do not exist yet: archery range, gunsmith, siege workshop, market, farm, a drawn cart, a building motion for the peasant |
+| U6 | Farm, stables and archery range put together from the kit's models; new models in the kit's style for the gunsmith, siege workshop, market and a drawn cart; a building motion for the peasant |
 
 ## Wave 5: play it
 
