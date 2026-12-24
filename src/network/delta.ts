@@ -19,7 +19,10 @@ function wireRegiment({ aiSituation: _situation, peak: _peak, redecide: _redecid
   return regiment;
 }
 /** A Gate as clients get it: its geometry is the Map's, which the client has. */
-function wireGate({ x: _x, z: _z, facing: _facing, openingHalf: _opening, lineHalf: _line, passageHalf: _passage, ...gate }: Gate) {
+function wireGate(whole: Gate): Omit<Gate, 'x' | 'z' | 'facing' | 'openingHalf' | 'lineHalf' | 'passageHalf'> {
+  // A Kingdom Gate (`site` -1) is built in the match, so no Map has its place: it goes over the wire whole.
+  if (whole.site < 0) return whole;
+  const { x: _x, z: _z, facing: _facing, openingHalf: _opening, lineHalf: _line, passageHalf: _passage, ...gate } = whole;
   return gate;
 }
 /** The geometry a client gives a Gate, at the precision of every other number it holds from the server. */
@@ -174,7 +177,7 @@ export class SnapshotDecoder {
     const definition = MAPS[mapName];
     if (!definition) throw new Error(`Unknown local Map: ${mapName}`);
     const map = snapshot.kingdom ? kingdomLayout(cloneMap(definition)).map : cloneMap(definition);
-    const world = { ...snapshot, balance: structuredClone(balance), map, gates: snapshot.gates.map(gate => ({ ...gate, ...clientGeometry(map, gate.site) })) } as World;
+    const world = { ...snapshot, balance: structuredClone(balance), map, gates: snapshot.gates.map(gate => gate.site < 0 ? { ...gate } : { ...gate, ...clientGeometry(map, gate.site) }) } as World;
     this.world = world; this.seq = seq; return world;
   }
   /** Apply a delta. Returns undefined when it does not build on the state we hold (resync needed). */

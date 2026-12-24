@@ -5,12 +5,12 @@ import { SUPPORT, type Support, startKeepUpgrade, startStructureUpgrade, unlocke
 import { hasUnitFlag, isArmyUnit, isBuilderKind, isTroopDefinition, type TroopKind } from '../units';
 import type { Engagement, Order, Point, World } from './types';
 import { command, commandRegiment, recordStandingOrder, rejoinRegiment } from './commands';
-import { buildTower, garrisonUnit, leaveTower, repairGate, setGateMode, hasTerritoryPanel } from '../structures';
+import { buildTower, garrisonUnit, leaveTower, repairGate, setGateMode, setGateModeById, hasTerritoryPanel } from '../structures';
 import { enemies } from './match';
 import { clamp } from './math';
 import { rallyPointRefusal, setRallyPoint, type ActionRefusal } from './rally';
 import { gameSpeedRefusal, setGameSpeed } from './speed';
-import { buildRefusal, cancelBuild, cancelRefusal, orderWork, startBuild, workRefusal } from '../kingdom';
+import { buildRefusal, buildWall, cancelBuild, cancelRefusal, demolish, demolishRefusal, garrisonTower, orderWork, startBuild, wallRefusal, workRefusal } from '../kingdom';
 export type GameAction =
   /** `facing` and `width` are from the time of formations (ADR 0015): an old client may send them, they are ignored. */
   | { type: 'order'; ids: number[]; regiments?: number[]; order: Order; point?: Point; target?: number; facing?: number; width?: number }
@@ -34,8 +34,10 @@ export type GameAction =
   | { type: 'sell'; item: ItemId }
   | { type: 'consumable'; item: ConsumableId | ShopTomeId }
   | { type: 'support'; support: Support }
-  | { type: 'gate'; action: 'lock' | 'holdOpen' | 'auto' | 'repair' | 'tower'; site: number }
-  | { type: 'garrison'; unit: number; site: number }
+  /** A classic Gate is named by its Territory (`site`), a Kingdom one by its Unit id (`gate`), which takes no `repair` or `tower`. */
+  | { type: 'gate'; action: 'lock' | 'holdOpen' | 'auto' | 'repair' | 'tower'; site?: number; gate?: number }
+  /** Into the Gate tower of `site` (classic), or into the Kingdom Tower whose Unit id is `tower`. */
+  | { type: 'garrison'; unit: number; site?: number; tower?: number }
   | { type: 'dismount'; unit: number }
   | { type: 'territoryRegiment'; site: number; index: number }
   | { type: 'pause' }
@@ -44,7 +46,11 @@ export type GameAction =
   /** #152: 0, 0.5, 1 or 2; only in a match with exactly one human seat. */
   | { type: 'gameSpeed'; speed: number }
   /** Kingdom (ADR 0016): place a building as an unfinished site; `ids` are the builders to give it to (none: the nearest free one). */
-  | { type: 'build'; building: string; point: Point; yaw?: number; ids?: number[] }
+  | { type: 'build'; building: string; point: Point; yaw?: number; ids?: number[]; material?: 'timber' | 'stone' }
+  /** Kingdom: a line of wall from one point to another, timber unless `material` says stone. */
+  | { type: 'buildWall'; from: Point; to: Point; material?: 'timber' | 'stone'; ids?: number[] }
+  /** Kingdom: take down one's own finished building (not the Keep), for nothing back. */
+  | { type: 'demolish'; id: number }
   /** Kingdom: take back one's own unfinished building for the unbuilt share of what was paid. */
   | { type: 'cancelBuild'; id: number }
   /** Kingdom: the listed own builders work on the building `target`, own or allied: they build it or repair it. */
@@ -56,10 +62,12 @@ export type GameAction =
  */
 export function actionRefusal(w: World, seat: number, input: unknown): ActionRefusal | null {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
-  const a = input as { type?: unknown; source?: unknown; point?: unknown; speed?: unknown; building?: unknown; yaw?: unknown; ids?: unknown; target?: unknown };
+  const a = input as { type?: unknown; source?: unknown; point?: unknown; speed?: unknown; building?: unknown; yaw?: unknown; ids?: unknown; target?: unknown; material?: unknown; from?: unknown; to?: unknown; id?: unknown };
   if (a.type === 'rallyPoint') return rallyPointRefusal(w, seat, a.source, a.point);
   if (a.type === 'gameSpeed') return gameSpeedRefusal(w, a.speed);
-  if (a.type === 'build') return buildRefusal(w, seat, a.building, a.point, a.yaw);
+  if (a.type === 'build') return buildRefusal(w, seat, a.building, a.point, a.yaw, a.material);
+  if (a.type === 'buildWall') return wallRefusal(w, seat, a.from, a.to, a.material);
+  if (a.type === 'demolish') return demolishRefusal(w, seat, a.id);
   if (a.type === 'cancelBuild') return cancelRefusal(w);
   if (a.type === 'work') return workRefusal(w, seat, a.ids, a.target);
   if (routingOnly(w, seat, input as GameAction)) return ROUTING_REFUSAL;
@@ -193,10 +201,16 @@ function dispatchAction(w: World, seat: number, input: unknown, ai: boolean): bo
     case 'consumable': return (a.item === 'healing' || a.item === 'mana' || isShopTomeId(a.item)) && buyConsumable(w, a.item, seat);
     case 'support': return ownKey(SUPPORT, a.support) && useSupport(w, seat, a.support);
     case 'gate': {
+      if (w.kingdom) {
+        const mode = a.action === 'lock' ? 'locked' : a.action === 'holdOpen' ? 'heldOpen' : a.action === 'auto' ? 'auto' : undefined;
+        return !!mode && Number.isSafeInteger(a.gate) && setGateModeById(w, a.gate!, mode, seat);
+      }
       if (!index(a.site, 4)) return false;
-      return a.action === 'lock' ? setGateMode(w, a.site, 'locked', seat) : a.action === 'holdOpen' ? setGateMode(w, a.site, 'heldOpen', seat) : a.action === 'auto' ? setGateMode(w, a.site, 'auto', seat) : a.action === 'repair' ? repairGate(w, a.site, seat) : a.action === 'tower' && buildTower(w, a.site, seat);
+      return a.action === 'lock' ? setGateMode(w, a.site!, 'locked', seat) : a.action === 'holdOpen' ? setGateMode(w, a.site!, 'heldOpen', seat) : a.action === 'auto' ? setGateMode(w, a.site!, 'auto', seat) : a.action === 'repair' ? repairGate(w, a.site!, seat) : a.action === 'tower' && buildTower(w, a.site!, seat);
     }
-    case 'garrison': return index(a.site, 4) && Number.isSafeInteger(a.unit) && garrisonUnit(w, a.site, a.unit, seat);
+    case 'garrison':
+      if (w.kingdom) return Number.isSafeInteger(a.unit) && Number.isSafeInteger(a.tower) && garrisonTower(w, seat, a.tower!, a.unit);
+      return index(a.site, 4) && Number.isSafeInteger(a.unit) && garrisonUnit(w, a.site!, a.unit, seat);
     case 'dismount': { const u = w.units.find(u => u.id === a.unit && u.team === seat && u.hp > 0); if (!u) return false; leaveTower(w, u); return true; }
     case 'territoryRegiment': {
       if (!index(a.site, 4) || !index(a.index)) return false; const t = w.territories[a.site];
@@ -205,7 +219,9 @@ function dispatchAction(w: World, seat: number, input: unknown, ai: boolean): bo
     case 'pause': if (w.networked) return false; w.paused = !w.paused; return true;
     case 'rallyPoint': return setRallyPoint(w, seat, a.source, a.point);
     case 'gameSpeed': return setGameSpeed(w, a.speed);
-    case 'build': return (a.ids === undefined || selection(a.ids)) && startBuild(w, seat, a.building, a.point, a.yaw, a.ids);
+    case 'build': return (a.ids === undefined || selection(a.ids)) && startBuild(w, seat, a.building, a.point, a.yaw, a.ids, a.material);
+    case 'buildWall': return (a.ids === undefined || selection(a.ids)) && buildWall(w, seat, a.from, a.to, a.material, a.ids);
+    case 'demolish': return Number.isSafeInteger(a.id) && demolish(w, seat, a.id);
     case 'cancelBuild': return Number.isSafeInteger(a.id) && cancelBuild(w, seat, a.id);
     case 'work': return selection(a.ids) && orderWork(w, seat, a.ids, a.target);
     default: return false;

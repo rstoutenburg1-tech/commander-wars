@@ -1,7 +1,8 @@
 import { gateGeometry, mapGate, type MapDefinition } from '../maps';
 import { allied, bodyFits, distance, freeGroundNear, localPlayer, moveOnMap, moveOnMapSteered, moveUnit, placeUnit, walkable, notify, spawn, type Gate, type GateMode, type Point, type Unit, type World } from '../core';
 import { afford, pay } from '../economy';
-import { hasUnitFlag, isTroopDefinition, statsFor } from '../units';
+import { hasUnitFlag, isTroopDefinition, statsFor, unitDefinition } from '../units';
+import { stepOutOfTower } from '../kingdom';
 export const gatePosition = (site: number, map: MapDefinition): Point => { const gate = mapGate(map, site); return { x: gate.x, z: gate.z }; };
 /** Which side of a Gate's plane a point is on: metres along the way the Gate faces. */
 export const sideOfGate = (g: Pick<Gate, 'x' | 'z' | 'facing'>, p: Point) => (p.x - g.x) * Math.sin(g.facing) + (p.z - g.z) * Math.cos(g.facing);
@@ -96,7 +97,12 @@ export function moveWithGates(w: World, a: Point & Partial<Unit>, destination: P
  * A mode takes hold at once; `auto` is decided by the next `stepGates`.
  */
 export function setGateMode(w: World, site: number, mode: GateMode, team = localPlayer(w)) {
-  const g = w.gates.find(g => g.site === site), p = w.players[team];
+  return applyGateMode(w, w.gates.find(g => g.site === site), mode, team);
+}
+/** `setGateMode` for a Kingdom Gate, which is named by its Unit id (ADR 0016). */
+export const setGateModeById = (w: World, id: number, mode: GateMode, team = localPlayer(w)) => applyGateMode(w, w.gates.find(g => g.id === id), mode, team);
+function applyGateMode(w: World, g: Gate | undefined, mode: GateMode, team: number) {
+  const p = w.players[team];
   if (!g || !p || g.owner !== team || p.eliminated || !w.units.some(u => u.id === g.id && u.hp > 0)) return false;
   g.mode = mode; refreshGate(w, g);
   if (team === 0) notify(w, `Gate ${mode === 'locked' ? 'locked' : mode === 'heldOpen' ? 'held open' : 'on auto'}.`);
@@ -106,7 +112,7 @@ export function setGateMode(w: World, site: number, mode: GateMode, team = local
 function friendlyAtPassage(w: World, g: Gate, gate: Unit) {
   const t = w.balance.tuning.gates, half = g.passageHalf;
   for (const u of w.units) {
-    if (u.hp <= 0 || u.garrison !== undefined || !(isTroopDefinition(u.kind) || hasUnitFlag(u.kind, 'hero')) || !allied(w, u.team, g.owner)) continue;
+    if (u.hp <= 0 || u.garrison !== undefined || !(isTroopDefinition(u.kind) || hasUnitFlag(u.kind, 'hero') || unitDefinition(u.kind).category === 'worker') || !allied(w, u.team, g.owner)) continue;
     const d = distance(u, gate);
     if (d > t.autoOpenReach) continue;
     const side = sideOfGate(g, u), lateral = Math.sqrt(Math.max(0, d * d - side * side));
@@ -120,7 +126,8 @@ function friendlyAtPassage(w: World, g: Gate, gate: Unit) {
 /** The gate's open state from its mode and, in auto, from the friends at its passage. A destroyed gate stays open. */
 function refreshGate(w: World, g: Gate) {
   const gate = w.units.find(u => u.id === g.id && u.hp > 0);
-  g.open = !gate || (g.mode === 'heldOpen' ? true : g.mode === 'locked' ? false : friendlyAtPassage(w, g, gate));
+  // A Kingdom Gate still being built is solid, whatever its mode.
+  g.open = !gate || !gate.build && (g.mode === 'heldOpen' ? true : g.mode === 'locked' ? false : friendlyAtPassage(w, g, gate));
 }
 export function towerReason(w: World, site: number, team = localPlayer(w)) {
   const g = w.gates.find(g => g.site === site);
@@ -143,6 +150,7 @@ export function leaveTower(w: World, u: Unit) {
   const g = w.gates.find(g => g.id === u.garrison);
   if (g) g.garrison = g.garrison.filter(id => id !== u.id);
   if (g && u.hp > 0) placeUnit(w, u, { x: g.x + Math.sin(g.facing) * 3, z: g.z + Math.cos(g.facing) * 3 });
+  else if (!g && w.kingdom && u.hp > 0) stepOutOfTower(w, u);
   u.garrison = undefined; u.order = 'hold'; u.goal = { x: u.x, z: u.z }; u.target = undefined; u.autoTarget = undefined; u.autoTargetAnchor = undefined; u.reacquireAfter = undefined; u.tactical = true;
 }
 export function garrisonUnit(w: World, site: number, id: number, team = localPlayer(w)) {
@@ -156,6 +164,8 @@ function positionGarrison(w: World, g: Gate, u: Unit) {
   placeUnit(w, u, { x: g.x + Math.cos(g.facing) * offset, z: g.z - Math.sin(g.facing) * offset }); u.goal = { x: u.x, z: u.z };
 }
 export function stepGates(w: World, dt: number) {
+  // A Kingdom Gate's entry goes with its Unit; a classic one stays, to be rebuilt.
+  if (w.kingdom && w.gates.some(g => !w.units.some(u => u.id === g.id && u.hp > 0))) w.gates = w.gates.filter(g => w.units.some(u => u.id === g.id && u.hp > 0));
   for (const g of w.gates) {
     const gate = w.units.find(u => u.id === g.id && u.hp > 0);
     g.garrison = g.garrison.filter(id => w.units.some(u => u.id === id && u.hp > 0 && u.garrison === g.id));

@@ -8,7 +8,8 @@ import type { Point, Structure, Unit, World } from './types';
  * every production Structure without its own). New waves are sent there with an ordinary move order when they spawn.
  */
 export type RallyRefusalReason = 'invalid' | 'not-owned' | 'not-production' | 'off-map' | 'unreachable';
-export interface ActionRefusal { reason: string; message: string }
+/** `at`: where the trouble is, when the refusal says (a Kingdom wall line). */
+export interface ActionRefusal { reason: string; message: string; at?: { x: number; z: number } }
 
 const REFUSAL_TEXT: Record<RallyRefusalReason, string> = {
   invalid: 'A rally point needs a source and a ground point',

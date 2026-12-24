@@ -6,3 +6,8 @@ export * from './build';
 export * from './body';
 export * from './notice';
 export * from './work';
+export * from './defences';
+export * from './walls';
+export * from './gate-tower';
+export * from './towers';
+export * from './demolish';

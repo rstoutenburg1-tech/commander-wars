@@ -33,7 +33,9 @@ export function refreshStats(w: World, team: number) {
     const ratio = u.hp / u.maxHp;
     const troop = isTroopDefinition(u.kind);
     const modifiers = statRefreshValues(w, p, u, definition.flags.hero === true, troop);
-    u.maxHp = s.hp * factor * modifiers.hpMultiplier + (definition.flags.hero ? gear.hp + p.training.vitality * w.balance.tuning.hero.vitalityHpPerRank : 0);
+    // A Kingdom wall piece has its length's share of the health of a full one.
+    const length = definition.flags.wall && u.footprint ? Math.min(1, 2 * u.footprint.halfWidth / w.balance.kingdom.walls.pieceLength) : 1;
+    u.maxHp = s.hp * length * factor * modifiers.hpMultiplier + (definition.flags.hero ? gear.hp + p.training.vitality * w.balance.tuning.hero.vitalityHpPerRank : 0);
     u.hp = u.maxHp * ratio;
     u.damage = (s.damage * factor + (definition.flags.hero ? gear.ranged + p.training.warfare * w.balance.tuning.hero.warfareRangedDamagePerRank : 0)) * modifiers.damageMultiplier;
     u.meleeDamage = definition.flags.hero ? (s.damage * factor * w.balance.tuning.hero.meleeDamageMultiplier + gear.melee + p.training.warfare * w.balance.tuning.hero.warfareMeleeDamagePerRank) * modifiers.meleeDamageMultiplier : u.damage;

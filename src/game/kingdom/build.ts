@@ -6,6 +6,8 @@ import { terrainHeightAt } from '../maps';
 import { hasUnitFlag, isBuilderKind, statsFor, unitDefinition } from '../units';
 import { buildingDefinition, isFinished, type BuildingDefinition } from './buildings';
 import type { KingdomDeposit } from './layout';
+import { isJoiner, joinerRefusal, startJoiner } from './gate-tower';
+import { removeBuilding } from './demolish';
 import { assignJob, jobOf } from './work';
 
 /** Placing and cancelling Kingdom buildings (ADR 0016). `buildRefusal` only reads the World. */
@@ -27,8 +29,23 @@ const TEXT: Record<string, string> = {
   uneven: 'The ground is too uneven',
   'units-in-the-way': 'Enemies are in the way',
   'closes-in': 'That would close off part of the Map',
+  'too-short': 'A wall must be at least 2 m long',
+  'too-long': 'A wall may be at most 120 m long',
+  'not-yours': 'That is not a building of yours',
+  keep: 'The Keep cannot be demolished',
+  unfinished: 'Cancel a building that is not finished',
 };
 const refusal = (reason: string, message = TEXT[reason]): ActionRefusal => ({ reason, message });
+/** A refusal of a Kingdom building action; `at` is where the trouble is. */
+export function kingdomRefusal(reason: string, message?: string, at?: Point): ActionRefusal {
+  return at ? { ...refusal(reason, message), at } : refusal(reason, message);
+}
+
+/** The listed own builders, else the one who is free and nearest by `gap`. */
+export function buildersFor(w: World, seat: number, ids: readonly number[] | undefined, gap: (builder: Unit) => number): Unit[] {
+  const builders = living(w, seat).filter(u => isBuilderKind(u.kind)), listed = builders.filter(u => ids?.includes(u.id));
+  return listed.length ? listed : builders.filter(u => !jobOf(w, u)).sort((a, b) => gap(a) - gap(b) || a.id - b.id).slice(0, 1);
+}
 
 interface Site { definition: BuildingDefinition; box: GroundBox; deposit?: KingdomDeposit; price: { gold: number; wood: number; ore: number } }
 
@@ -97,7 +114,8 @@ function assess(w: World, seat: number, id: unknown, rawPoint: unknown, rawYaw: 
 }
 
 /** Why this building cannot be placed here by `seat`, or null when it can. */
-export function buildRefusal(w: World, seat: number, buildingId: unknown, point: unknown, yaw?: unknown): ActionRefusal | null {
+export function buildRefusal(w: World, seat: number, buildingId: unknown, point: unknown, yaw?: unknown, material?: unknown): ActionRefusal | null {
+  if (isJoiner(buildingId)) return joinerRefusal(w, seat, buildingId, point, yaw, material);
   const found = assess(w, seat, buildingId, point, yaw);
   return 'reason' in found ? found : null;
 }
@@ -106,7 +124,8 @@ export function buildRefusal(w: World, seat: number, buildingId: unknown, point:
  * Places the building as an unfinished site and takes its price. A mine or quarry goes onto its Deposit's point. The seat's and
  * its allies' bodies inside are put on free ground, and the listed builders (else the nearest free one) get it as their job.
  */
-export function startBuild(w: World, seat: number, buildingId: string, point: Point, yaw?: number, ids?: readonly number[]): boolean {
+export function startBuild(w: World, seat: number, buildingId: string, point: Point, yaw?: number, ids?: readonly number[], material?: unknown): boolean {
+  if (isJoiner(buildingId)) return startJoiner(w, seat, buildingId, point, yaw, material, ids);
   const found = assess(w, seat, buildingId, point, yaw);
   if ('reason' in found) return false;
   const { definition, box, deposit, price } = found, balance = w.balance.kingdom, player = w.players[seat];
@@ -123,13 +142,7 @@ export function startBuild(w: World, seat: number, buildingId: string, point: Po
     clearRoute(unit); unit.commitment = undefined;
     if (!bodyFits(unit.goal, statsFor(w, unit.kind).radius, w.map, w.structures, w.units)) unit.goal = { x: unit.x, z: unit.z };
   }
-  const builders = living(w, seat).filter(u => isBuilderKind(u.kind));
-  let workers = builders.filter(u => ids?.includes(u.id));
-  if (!workers.length) {
-    const free = builders.filter(u => !jobOf(w, u));
-    workers = free.sort((a, b) => distance(a, building) - distance(b, building) || a.id - b.id).slice(0, 1);
-  }
-  for (const worker of workers) assignJob(worker, building);
+  for (const worker of buildersFor(w, seat, ids, u => distance(u, building))) assignJob(worker, building);
   return true;
 }
 
@@ -138,12 +151,10 @@ export const cancelRefusal = (w: World): ActionRefusal | null => w.kingdom ? nul
 
 /** Removes the seat's own unfinished building and pays back the price times the share not built. */
 export function cancelBuild(w: World, seat: number, id: number): boolean {
-  const at = w.units.findIndex(u => u.id === id && u.team === seat && u.hp > 0 && u.build);
-  if (!w.kingdom || at < 0) return false;
-  const building = w.units[at], { done, need, paid } = building.build!, player = w.players[seat], left = Math.max(0, 1 - done / need);
+  const building = w.units.find(u => u.id === id && u.team === seat && u.hp > 0 && u.build);
+  if (!w.kingdom || !building) return false;
+  const { done, need, paid } = building.build!, player = w.players[seat], left = Math.max(0, 1 - done / need);
   player.gold += paid.gold * left; player.wood += paid.wood * left; player.ore += paid.ore * left;
-  building.hp = 0;
-  w.units.splice(at, 1);
-  for (const unit of w.units) if (unit.job === id) { delete unit.job; delete unit.working; delete unit.jobProgress; }
+  removeBuilding(w, building);
   return true;
 }

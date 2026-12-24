@@ -11,6 +11,8 @@ export interface UnitDefinition {
   footprint?: { halfWidth: number; halfDepth: number };
   statsKey: string;
   trainable: boolean;
+  /** What a Kingdom defence is made of (ADR 0016). */
+  material?: 'timber' | 'stone';
   attack: { style: AttackStyle; projectile?: 'arrow' | 'shot' | 'stone' };
   model: {
     type: 'character' | 'keep' | 'gate' | 'building';
@@ -48,6 +50,9 @@ export interface UnitDefinition {
     boss?: boolean;
     keep?: boolean;
     gate?: boolean;
+    /** A Kingdom wall piece or Tower (ADR 0016); a Kingdom Gate has `gate`. */
+    wall?: boolean;
+    tower?: boolean;
     /** A builder (ADR 0016): an unarmed worker that only moves and holds. */
     builder?: boolean;
     initialRecruit?: boolean;
@@ -90,6 +95,12 @@ export const UNIT_DEFINITION_DATA = {
   siegeworkshop: { id: 'siegeworkshop', category: 'structure-unit', statsKey: 'siegeworkshop', trainable: false, attack: { style: 'none' }, footprint: { halfWidth: 10, halfDepth: 10 }, model: { type: 'building', asset: 'building_blacksmith', rotateWithFacing: true, healthBarWidth: 5 }, hud: { name: 'Siege Workshop', portrait: '☄', role: 'Trains siege engines.' }, flags: { canGarrison: false, rangedTroop: false } },
   smithy: { id: 'smithy', category: 'structure-unit', statsKey: 'smithy', trainable: false, attack: { style: 'none' }, footprint: { halfWidth: 8.75, halfDepth: 8.75 }, model: { type: 'building', asset: 'building_blacksmith', rotateWithFacing: true, healthBarWidth: 5 }, hud: { name: 'Workshop', portrait: '⚒', role: 'Makes gear for the hero.' }, flags: { canGarrison: false, rangedTroop: false } },
   market: { id: 'market', category: 'structure-unit', statsKey: 'market', trainable: false, attack: { style: 'none' }, footprint: { halfWidth: 9, halfDepth: 9 }, model: { type: 'building', asset: 'building_tower_base', rotateWithFacing: true, healthBarWidth: 5 }, hud: { name: 'Market', portrait: '¤', role: 'Sends trade Caravans.' }, flags: { canGarrison: false, rangedTroop: false } },
+  timberwall: { id: 'timberwall', category: 'structure-unit', statsKey: 'timberwall', trainable: false, material: 'timber', attack: { style: 'none' }, footprint: { halfWidth: 4, halfDepth: 0.75 }, model: { type: 'building', asset: 'building_tower_base', rotateWithFacing: true, healthBarWidth: 4 }, hud: { name: 'Timber wall', portrait: '▬', role: 'A piece of wall.' }, flags: { canGarrison: false, rangedTroop: false, wall: true } },
+  stonewall: { id: 'stonewall', category: 'structure-unit', statsKey: 'stonewall', trainable: false, material: 'stone', attack: { style: 'none' }, footprint: { halfWidth: 4, halfDepth: 0.75 }, model: { type: 'building', asset: 'building_tower_base', rotateWithFacing: true, healthBarWidth: 4 }, hud: { name: 'Stone wall', portrait: '▬', role: 'A piece of wall.' }, flags: { canGarrison: false, rangedTroop: false, wall: true } },
+  timbergate: { id: 'timbergate', category: 'structure-unit', statsKey: 'timbergate', trainable: false, material: 'timber', attack: { style: 'none' }, model: { type: 'gate', asset: 'wall_straight_gate', variantAssets: { closed: 'wall', open: 'gate' }, rotateWithFacing: true, healthBarWidth: 6 }, hud: { name: 'Timber Gate', portrait: '⛫', role: 'Opens for your own and allied troops and workers, and shuts out everyone else.' }, flags: { canGarrison: false, rangedTroop: false, gate: true } },
+  stonegate: { id: 'stonegate', category: 'structure-unit', statsKey: 'stonegate', trainable: false, material: 'stone', attack: { style: 'none' }, model: { type: 'gate', asset: 'wall_straight_gate', variantAssets: { closed: 'wall', open: 'gate' }, rotateWithFacing: true, healthBarWidth: 6 }, hud: { name: 'Stone Gate', portrait: '⛫', role: 'Opens for your own and allied troops and workers, and shuts out everyone else.' }, flags: { canGarrison: false, rangedTroop: false, gate: true } },
+  timbertower: { id: 'timbertower', category: 'structure-unit', statsKey: 'timbertower', trainable: false, material: 'timber', attack: { style: 'none' }, footprint: { halfWidth: 2.5, halfDepth: 2.5 }, model: { type: 'building', asset: 'building_tower_base', rotateWithFacing: true, healthBarWidth: 4 }, hud: { name: 'Timber Tower', portrait: '♖', role: 'Archers and musketeers stationed in it shoot farther and harder, and are harder to hurt.' }, flags: { canGarrison: false, rangedTroop: false, tower: true } },
+  stonetower: { id: 'stonetower', category: 'structure-unit', statsKey: 'stonetower', trainable: false, material: 'stone', attack: { style: 'none' }, footprint: { halfWidth: 2.5, halfDepth: 2.5 }, model: { type: 'building', asset: 'building_tower_base', rotateWithFacing: true, healthBarWidth: 4 }, hud: { name: 'Stone Tower', portrait: '♖', role: 'Archers and musketeers stationed in it shoot farther and harder, and are harder to hurt.' }, flags: { canGarrison: false, rangedTroop: false, tower: true } },
 } satisfies Record<string, UnitDefinition>;
 
 export type Kind = keyof typeof UNIT_DEFINITION_DATA;

@@ -29,6 +29,8 @@ export interface Unit extends Point {
   spot?: Point;
   /** This Unit's own footprint, in place of its definition's. `yaw` is radians as `facing` is (0 looks along +z), halfWidth across that heading and halfDepth along it; it is not tied to `facing`. */
   footprint?: Footprint;
+  /** A Kingdom Gate (ADR 0016): half the width of its opening. Once it is finished only the two parts of its footprint beside the opening block the ground; the rule of the opening is its `Gate` entry. */
+  opening?: number;
   /** A Kingdom building still being built (ADR 0016); absent once it is finished, and on every other Unit. */
   build?: BuildSite;
   /** The id of the Kingdom Deposit a mine or quarry stands on: taken while that Unit is alive. */
@@ -166,7 +168,7 @@ export interface Structure extends Point { id: number; team: number; site: numbe
 export type GateMode = 'auto' | 'locked' | 'heldOpen';
 export interface Gate {
   id: number; site: number; owner: number; mode: GateMode; open: boolean; tower: boolean; towerRemaining: number; garrison: number[];
-  /** The Gate's own place and the way it faces (radians). The rules read these, never the Map. Server side only: a client fills them from its Map. */
+  /** The Gate's own place and the way it faces (radians). The rules read these, never the Map. Server side only: a client fills them from its Map. A Kingdom Gate (ADR 0016) has `site` -1 and they go over the wire. */
   x: number; z: number; facing: number;
   /** Half the width of the opening a ground step is stopped across; half the width of the line a closed Gate seals for sight, targeting and fire; half the width of the passage `auto` watches. */
   openingHalf: number; lineHalf: number; passageHalf: number;

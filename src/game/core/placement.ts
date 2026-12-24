@@ -105,10 +105,23 @@ export function freeGroundNear(w: World, near: Point, radius: number, from?: Poi
  */
 export function placeUnit(w: World, unit: Unit, near: Point): Point {
   const radius = hasBody(unit) || unit.garrison !== undefined ? statsFor(w, unit.kind).radius : 0;
-  const free = radius > 0 ? freeGroundNear(w, near, radius) : undefined;
+  // Kingdom: walls can close ground off, so a unit stays on the side it is put, not on the Map's main ground.
+  const free = radius > 0 ? (w.kingdom && freeGroundNear(w, near, radius, near)) || freeGroundNear(w, near, radius) : undefined;
   const at = free ?? projectWalkable(near, w.map, w.structures, w.units);
   unit.x = at.x; unit.z = at.z;
   return at;
+}
+
+/** `placeUnit` for ground that is on the same side of a wall as `from`: a body pushed out of new walls, or a man leaving a Tower. */
+export function placeBeside(w: World, unit: Unit, near: Point, from: Point): Point {
+  const at = freeGroundNear(w, near, statsFor(w, unit.kind).radius, from) ?? projectWalkable(near, w.map, w.structures, w.units, from);
+  unit.x = at.x; unit.z = at.z;
+  return at;
+}
+
+/** Sets a unit's place with no ground test: a man in a Tower stands inside its footprint, and a wall piece cut back keeps to its line. */
+export function stationUnit(unit: Unit, at: Point) {
+  unit.x = at.x; unit.z = at.z;
 }
 
 /**

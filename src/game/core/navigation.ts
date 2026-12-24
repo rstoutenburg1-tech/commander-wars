@@ -333,6 +333,13 @@ function staticPlacementData(map: MapDefinition): PlacementData {
   staticPlacementCache.set(map, { sites, data });
   return data;
 }
+/** A finished Gate with an opening (a Kingdom one) is told apart from the solid site it was, so the walk grid is taken again. */
+const unitPlacementId = (unit: Unit) => unit.opening && !unit.build ? `unit:${unit.id}:${unit.kind}:open` : `unit:${unit.id}:${unit.kind}`;
+/** The two parts of a Gate's footprint beside its opening. */
+function besideOpening(id: string, at: Point, { halfWidth, halfDepth, yaw = 0 }: { halfWidth: number; halfDepth: number; yaw?: number }, opening: number): Placement[] {
+  const half = (halfWidth - opening) / 2, out = opening + half;
+  return [-1, 1].map(side => makePlacement(`${id}:${side}`, at.x + side * out * Math.cos(yaw), at.z - side * out * Math.sin(yaw), { halfWidth: half, halfDepth, yaw }));
+}
 function livePlacementData(structures: readonly Structure[], units: readonly Unit[]): PlacementData {
   const cached = livePlacementCache.get(structures);
   let unchanged = cached?.structureMembers?.size === structures.length;
@@ -345,7 +352,7 @@ function livePlacementData(structures: readonly Structure[], units: readonly Uni
     const footprint = unit.hp > 0 ? unitFootprint(unit) : undefined;
     if (!footprint) continue;
     buildingUnits++;
-    if (!sameSignature(cached.unitMembers.get(unit), `unit:${unit.id}:${unit.kind}`, unit.x, unit.z, footprint.halfWidth, footprint.halfDepth, footprint.yaw)) { unchanged = false; break; }
+    if (!sameSignature(cached.unitMembers.get(unit), unitPlacementId(unit), unit.x, unit.z, footprint.halfWidth, footprint.halfDepth, footprint.yaw)) { unchanged = false; break; }
   } else unchanged = false;
   if (unchanged && cached?.unitMembers && buildingUnits !== cached.unitMembers.size) unchanged = false;
   if (unchanged && cached?.structureMembers) { cached.units = units; return cached; }
@@ -366,10 +373,11 @@ function livePlacementData(structures: readonly Structure[], units: readonly Uni
     // units with a footprint of their own or of their definition add blocked grid occupancy.
     const footprint = unitFootprint(unit);
     if (!footprint) continue;
-    const id = `unit:${unit.id}:${unit.kind}`;
+    const id = unitPlacementId(unit);
     const signature = { id, x: unit.x, z: unit.z, halfWidth: footprint.halfWidth, halfDepth: footprint.halfDepth, yaw: footprint.yaw ?? 0 };
     unitMembers.set(unit, signature);
-    placements.push(makePlacement(id, unit.x, unit.z, footprint));
+    if (unit.opening && !unit.build) placements.push(...besideOpening(id, unit, footprint, unit.opening));
+    else placements.push(makePlacement(id, unit.x, unit.z, footprint));
   }
   const data = makePlacementData(placements, structureMembers, unitMembers, units);
   livePlacementCache.set(structures, data);

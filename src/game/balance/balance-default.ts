@@ -219,6 +219,66 @@ const defaultBalance = {
       "cost": 0,
       "xp": 100,
       "radius": 7.5
+    },
+    "timberwall": {
+      "hp": 500,
+      "damage": 0,
+      "range": 0,
+      "speed": 0,
+      "cooldown": 1,
+      "cost": 0,
+      "xp": 0,
+      "radius": 1
+    },
+    "stonewall": {
+      "hp": 1500,
+      "damage": 0,
+      "range": 0,
+      "speed": 0,
+      "cooldown": 1,
+      "cost": 0,
+      "xp": 0,
+      "radius": 1
+    },
+    "timbergate": {
+      "hp": 800,
+      "damage": 0,
+      "range": 0,
+      "speed": 0,
+      "cooldown": 1,
+      "cost": 0,
+      "xp": 0,
+      "radius": 4
+    },
+    "stonegate": {
+      "hp": 2400,
+      "damage": 0,
+      "range": 0,
+      "speed": 0,
+      "cooldown": 1,
+      "cost": 0,
+      "xp": 0,
+      "radius": 4
+    },
+    "timbertower": {
+      "hp": 600,
+      "damage": 0,
+      "range": 0,
+      "speed": 0,
+      "cooldown": 1,
+      "cost": 0,
+      "xp": 0,
+      "radius": 2.5
+    },
+    "stonetower": {
+      "hp": 1800,
+      "damage": 0,
+      "range": 0,
+      "speed": 0,
+      "cooldown": 1,
+      "cost": 0,
+      "xp": 0,
+      "radius": 2.5
     }
   },
   "rules": {
@@ -1284,7 +1344,13 @@ const defaultBalance = {
         "stables": 1,
         "siegeworkshop": 1,
         "smithy": 1,
-        "market": 1
+        "market": 1,
+        "timberwall": 1,
+        "stonewall": 1,
+        "timbergate": 1,
+        "stonegate": 1,
+        "timbertower": 1,
+        "stonetower": 1
       },
       "archer": {
         "hero": 1,
@@ -1308,7 +1374,13 @@ const defaultBalance = {
         "stables": 0.55,
         "siegeworkshop": 0.55,
         "smithy": 0.55,
-        "market": 0.55
+        "market": 0.55,
+        "timberwall": 0.55,
+        "stonewall": 0.55,
+        "timbergate": 0.55,
+        "stonegate": 0.55,
+        "timbertower": 0.55,
+        "stonetower": 0.55
       },
       "musketeer": {
         "hero": 1.15,
@@ -1332,7 +1404,13 @@ const defaultBalance = {
         "stables": 0.8,
         "siegeworkshop": 0.8,
         "smithy": 0.8,
-        "market": 0.8
+        "market": 0.8,
+        "timberwall": 0.8,
+        "stonewall": 0.8,
+        "timbergate": 0.8,
+        "stonegate": 0.8,
+        "timbertower": 0.8,
+        "stonetower": 0.8
       },
       "knight": {
         "hero": 1,
@@ -1356,7 +1434,13 @@ const defaultBalance = {
         "stables": 1,
         "siegeworkshop": 1,
         "smithy": 1,
-        "market": 1
+        "market": 1,
+        "timberwall": 1,
+        "stonewall": 1,
+        "timbergate": 1,
+        "stonegate": 1,
+        "timbertower": 1,
+        "stonetower": 1
       },
       "hero": {
         "hero": 1,
@@ -1380,7 +1464,13 @@ const defaultBalance = {
         "stables": 0.75,
         "siegeworkshop": 0.75,
         "smithy": 0.75,
-        "market": 0.75
+        "market": 0.75,
+        "timberwall": 0.75,
+        "stonewall": 0.75,
+        "timbergate": 0.75,
+        "stonegate": 0.75,
+        "timbertower": 0.75,
+        "stonetower": 0.75
       },
       "base": {
         "hero": 1,
@@ -1404,7 +1494,13 @@ const defaultBalance = {
         "stables": 1,
         "siegeworkshop": 1,
         "smithy": 1,
-        "market": 1
+        "market": 1,
+        "timberwall": 1,
+        "stonewall": 1,
+        "timbergate": 1,
+        "stonegate": 1,
+        "timbertower": 1,
+        "stonetower": 1
       },
       "boss": {
         "hero": 1,
@@ -1428,7 +1524,13 @@ const defaultBalance = {
         "stables": 1,
         "siegeworkshop": 1,
         "smithy": 1,
-        "market": 1
+        "market": 1,
+        "timberwall": 1,
+        "stonewall": 1,
+        "timbergate": 1,
+        "stonegate": 1,
+        "timbertower": 1,
+        "stonetower": 1
       },
       "gate": {
         "hero": 1,
@@ -1452,7 +1554,13 @@ const defaultBalance = {
         "stables": 1,
         "siegeworkshop": 1,
         "smithy": 1,
-        "market": 1
+        "market": 1,
+        "timberwall": 1,
+        "stonewall": 1,
+        "timbergate": 1,
+        "stonegate": 1,
+        "timbertower": 1,
+        "stonetower": 1
       },
       "ram": {
         "hero": 0.1,
@@ -1476,7 +1584,13 @@ const defaultBalance = {
         "stables": 2.5,
         "siegeworkshop": 2.5,
         "smithy": 2.5,
-        "market": 2.5
+        "market": 2.5,
+        "timberwall": 2.5,
+        "stonewall": 2.5,
+        "timbergate": 6,
+        "stonegate": 6,
+        "timbertower": 2.5,
+        "stonetower": 2.5
       },
       "catapult": {
         "hero": 0.4,
@@ -1500,7 +1614,13 @@ const defaultBalance = {
         "stables": 3,
         "siegeworkshop": 3,
         "smithy": 3,
-        "market": 3
+        "market": 3,
+        "timberwall": 3,
+        "stonewall": 3,
+        "timbergate": 1.5,
+        "stonegate": 1.5,
+        "timbertower": 3,
+        "stonetower": 3
       },
       "builder": {
         "hero": 1,
@@ -1524,7 +1644,13 @@ const defaultBalance = {
         "stables": 1,
         "siegeworkshop": 1,
         "smithy": 1,
-        "market": 1
+        "market": 1,
+        "timberwall": 1,
+        "stonewall": 1,
+        "timbergate": 1,
+        "stonegate": 1,
+        "timbertower": 1,
+        "stonetower": 1
       },
       "farm": {
         "hero": 1,
@@ -1548,7 +1674,13 @@ const defaultBalance = {
         "stables": 1,
         "siegeworkshop": 1,
         "smithy": 1,
-        "market": 1
+        "market": 1,
+        "timberwall": 1,
+        "stonewall": 1,
+        "timbergate": 1,
+        "stonegate": 1,
+        "timbertower": 1,
+        "stonetower": 1
       },
       "lumbermill": {
         "hero": 1,
@@ -1572,7 +1704,13 @@ const defaultBalance = {
         "stables": 1,
         "siegeworkshop": 1,
         "smithy": 1,
-        "market": 1
+        "market": 1,
+        "timberwall": 1,
+        "stonewall": 1,
+        "timbergate": 1,
+        "stonegate": 1,
+        "timbertower": 1,
+        "stonetower": 1
       },
       "goldmine": {
         "hero": 1,
@@ -1596,7 +1734,13 @@ const defaultBalance = {
         "stables": 1,
         "siegeworkshop": 1,
         "smithy": 1,
-        "market": 1
+        "market": 1,
+        "timberwall": 1,
+        "stonewall": 1,
+        "timbergate": 1,
+        "stonegate": 1,
+        "timbertower": 1,
+        "stonetower": 1
       },
       "quarry": {
         "hero": 1,
@@ -1620,7 +1764,13 @@ const defaultBalance = {
         "stables": 1,
         "siegeworkshop": 1,
         "smithy": 1,
-        "market": 1
+        "market": 1,
+        "timberwall": 1,
+        "stonewall": 1,
+        "timbergate": 1,
+        "stonegate": 1,
+        "timbertower": 1,
+        "stonetower": 1
       },
       "barracks": {
         "hero": 1,
@@ -1644,7 +1794,13 @@ const defaultBalance = {
         "stables": 1,
         "siegeworkshop": 1,
         "smithy": 1,
-        "market": 1
+        "market": 1,
+        "timberwall": 1,
+        "stonewall": 1,
+        "timbergate": 1,
+        "stonegate": 1,
+        "timbertower": 1,
+        "stonetower": 1
       },
       "archeryrange": {
         "hero": 1,
@@ -1668,7 +1824,13 @@ const defaultBalance = {
         "stables": 1,
         "siegeworkshop": 1,
         "smithy": 1,
-        "market": 1
+        "market": 1,
+        "timberwall": 1,
+        "stonewall": 1,
+        "timbergate": 1,
+        "stonegate": 1,
+        "timbertower": 1,
+        "stonetower": 1
       },
       "gunsmith": {
         "hero": 1,
@@ -1692,7 +1854,13 @@ const defaultBalance = {
         "stables": 1,
         "siegeworkshop": 1,
         "smithy": 1,
-        "market": 1
+        "market": 1,
+        "timberwall": 1,
+        "stonewall": 1,
+        "timbergate": 1,
+        "stonegate": 1,
+        "timbertower": 1,
+        "stonetower": 1
       },
       "stables": {
         "hero": 1,
@@ -1716,7 +1884,13 @@ const defaultBalance = {
         "stables": 1,
         "siegeworkshop": 1,
         "smithy": 1,
-        "market": 1
+        "market": 1,
+        "timberwall": 1,
+        "stonewall": 1,
+        "timbergate": 1,
+        "stonegate": 1,
+        "timbertower": 1,
+        "stonetower": 1
       },
       "siegeworkshop": {
         "hero": 1,
@@ -1740,7 +1914,13 @@ const defaultBalance = {
         "stables": 1,
         "siegeworkshop": 1,
         "smithy": 1,
-        "market": 1
+        "market": 1,
+        "timberwall": 1,
+        "stonewall": 1,
+        "timbergate": 1,
+        "stonegate": 1,
+        "timbertower": 1,
+        "stonetower": 1
       },
       "smithy": {
         "hero": 1,
@@ -1764,7 +1944,13 @@ const defaultBalance = {
         "stables": 1,
         "siegeworkshop": 1,
         "smithy": 1,
-        "market": 1
+        "market": 1,
+        "timberwall": 1,
+        "stonewall": 1,
+        "timbergate": 1,
+        "stonegate": 1,
+        "timbertower": 1,
+        "stonetower": 1
       },
       "market": {
         "hero": 1,
@@ -1788,7 +1974,193 @@ const defaultBalance = {
         "stables": 1,
         "siegeworkshop": 1,
         "smithy": 1,
-        "market": 1
+        "market": 1,
+        "timberwall": 1,
+        "stonewall": 1,
+        "timbergate": 1,
+        "stonegate": 1,
+        "timbertower": 1,
+        "stonetower": 1
+      },
+      "timberwall": {
+        "hero": 1,
+        "footman": 1,
+        "archer": 1,
+        "musketeer": 1,
+        "knight": 1,
+        "base": 1,
+        "boss": 1,
+        "gate": 1,
+        "ram": 0.4,
+        "catapult": 1,
+        "builder": 1,
+        "farm": 1,
+        "lumbermill": 1,
+        "goldmine": 1,
+        "quarry": 1,
+        "barracks": 1,
+        "archeryrange": 1,
+        "gunsmith": 1,
+        "stables": 1,
+        "siegeworkshop": 1,
+        "smithy": 1,
+        "market": 1,
+        "timberwall": 1,
+        "stonewall": 1,
+        "timbergate": 1,
+        "stonegate": 1,
+        "timbertower": 1,
+        "stonetower": 1
+      },
+      "stonewall": {
+        "hero": 1,
+        "footman": 1,
+        "archer": 1,
+        "musketeer": 1,
+        "knight": 1,
+        "base": 1,
+        "boss": 1,
+        "gate": 1,
+        "ram": 0.4,
+        "catapult": 1,
+        "builder": 1,
+        "farm": 1,
+        "lumbermill": 1,
+        "goldmine": 1,
+        "quarry": 1,
+        "barracks": 1,
+        "archeryrange": 1,
+        "gunsmith": 1,
+        "stables": 1,
+        "siegeworkshop": 1,
+        "smithy": 1,
+        "market": 1,
+        "timberwall": 1,
+        "stonewall": 1,
+        "timbergate": 1,
+        "stonegate": 1,
+        "timbertower": 1,
+        "stonetower": 1
+      },
+      "timbergate": {
+        "hero": 1,
+        "footman": 1,
+        "archer": 1,
+        "musketeer": 1,
+        "knight": 1,
+        "base": 1,
+        "boss": 1,
+        "gate": 1,
+        "ram": 0.4,
+        "catapult": 1,
+        "builder": 1,
+        "farm": 1,
+        "lumbermill": 1,
+        "goldmine": 1,
+        "quarry": 1,
+        "barracks": 1,
+        "archeryrange": 1,
+        "gunsmith": 1,
+        "stables": 1,
+        "siegeworkshop": 1,
+        "smithy": 1,
+        "market": 1,
+        "timberwall": 1,
+        "stonewall": 1,
+        "timbergate": 1,
+        "stonegate": 1,
+        "timbertower": 1,
+        "stonetower": 1
+      },
+      "stonegate": {
+        "hero": 1,
+        "footman": 1,
+        "archer": 1,
+        "musketeer": 1,
+        "knight": 1,
+        "base": 1,
+        "boss": 1,
+        "gate": 1,
+        "ram": 0.4,
+        "catapult": 1,
+        "builder": 1,
+        "farm": 1,
+        "lumbermill": 1,
+        "goldmine": 1,
+        "quarry": 1,
+        "barracks": 1,
+        "archeryrange": 1,
+        "gunsmith": 1,
+        "stables": 1,
+        "siegeworkshop": 1,
+        "smithy": 1,
+        "market": 1,
+        "timberwall": 1,
+        "stonewall": 1,
+        "timbergate": 1,
+        "stonegate": 1,
+        "timbertower": 1,
+        "stonetower": 1
+      },
+      "timbertower": {
+        "hero": 1,
+        "footman": 1,
+        "archer": 1,
+        "musketeer": 1,
+        "knight": 1,
+        "base": 1,
+        "boss": 1,
+        "gate": 1,
+        "ram": 0.4,
+        "catapult": 1,
+        "builder": 1,
+        "farm": 1,
+        "lumbermill": 1,
+        "goldmine": 1,
+        "quarry": 1,
+        "barracks": 1,
+        "archeryrange": 1,
+        "gunsmith": 1,
+        "stables": 1,
+        "siegeworkshop": 1,
+        "smithy": 1,
+        "market": 1,
+        "timberwall": 1,
+        "stonewall": 1,
+        "timbergate": 1,
+        "stonegate": 1,
+        "timbertower": 1,
+        "stonetower": 1
+      },
+      "stonetower": {
+        "hero": 1,
+        "footman": 1,
+        "archer": 1,
+        "musketeer": 1,
+        "knight": 1,
+        "base": 1,
+        "boss": 1,
+        "gate": 1,
+        "ram": 0.4,
+        "catapult": 1,
+        "builder": 1,
+        "farm": 1,
+        "lumbermill": 1,
+        "goldmine": 1,
+        "quarry": 1,
+        "barracks": 1,
+        "archeryrange": 1,
+        "gunsmith": 1,
+        "stables": 1,
+        "siegeworkshop": 1,
+        "smithy": 1,
+        "market": 1,
+        "timberwall": 1,
+        "stonewall": 1,
+        "timbergate": 1,
+        "stonegate": 1,
+        "timbertower": 1,
+        "stonetower": 1
       }
     },
     "melee": {
@@ -1814,7 +2186,13 @@ const defaultBalance = {
         "stables": 1.4,
         "siegeworkshop": 1.4,
         "smithy": 1.4,
-        "market": 1.4
+        "market": 1.4,
+        "timberwall": 1.4,
+        "stonewall": 1.4,
+        "timbergate": 2.1,
+        "stonegate": 2.1,
+        "timbertower": 1.4,
+        "stonetower": 1.4
       },
       "archer": {
         "hero": 1,
@@ -1838,7 +2216,13 @@ const defaultBalance = {
         "stables": 0.55,
         "siegeworkshop": 0.55,
         "smithy": 0.55,
-        "market": 0.55
+        "market": 0.55,
+        "timberwall": 0.55,
+        "stonewall": 0.55,
+        "timbergate": 0.55,
+        "stonegate": 0.55,
+        "timbertower": 0.55,
+        "stonetower": 0.55
       },
       "musketeer": {
         "hero": 1.15,
@@ -1862,7 +2246,13 @@ const defaultBalance = {
         "stables": 1.12,
         "siegeworkshop": 1.12,
         "smithy": 1.12,
-        "market": 1.12
+        "market": 1.12,
+        "timberwall": 1.12,
+        "stonewall": 1.12,
+        "timbergate": 1.68,
+        "stonegate": 1.68,
+        "timbertower": 1.12,
+        "stonetower": 1.12
       },
       "knight": {
         "hero": 1,
@@ -1886,7 +2276,13 @@ const defaultBalance = {
         "stables": 1.05,
         "siegeworkshop": 1.05,
         "smithy": 1.05,
-        "market": 1.05
+        "market": 1.05,
+        "timberwall": 1.05,
+        "stonewall": 1.05,
+        "timbergate": 2.1,
+        "stonegate": 2.1,
+        "timbertower": 1.05,
+        "stonetower": 1.05
       },
       "hero": {
         "hero": 1,
@@ -1910,7 +2306,13 @@ const defaultBalance = {
         "stables": 1.4,
         "siegeworkshop": 1.4,
         "smithy": 1.4,
-        "market": 1.4
+        "market": 1.4,
+        "timberwall": 1.4,
+        "stonewall": 1.4,
+        "timbergate": 2.1,
+        "stonegate": 2.1,
+        "timbertower": 1.4,
+        "stonetower": 1.4
       },
       "base": {
         "hero": 1,
@@ -1934,7 +2336,13 @@ const defaultBalance = {
         "stables": 1,
         "siegeworkshop": 1,
         "smithy": 1,
-        "market": 1
+        "market": 1,
+        "timberwall": 1,
+        "stonewall": 1,
+        "timbergate": 1,
+        "stonegate": 1,
+        "timbertower": 1,
+        "stonetower": 1
       },
       "boss": {
         "hero": 1,
@@ -1958,7 +2366,13 @@ const defaultBalance = {
         "stables": 1,
         "siegeworkshop": 1,
         "smithy": 1,
-        "market": 1
+        "market": 1,
+        "timberwall": 1,
+        "stonewall": 1,
+        "timbergate": 1,
+        "stonegate": 1,
+        "timbertower": 1,
+        "stonetower": 1
       },
       "gate": {
         "hero": 1,
@@ -1982,7 +2396,13 @@ const defaultBalance = {
         "stables": 1,
         "siegeworkshop": 1,
         "smithy": 1,
-        "market": 1
+        "market": 1,
+        "timberwall": 1,
+        "stonewall": 1,
+        "timbergate": 1,
+        "stonegate": 1,
+        "timbertower": 1,
+        "stonetower": 1
       },
       "ram": {
         "hero": 0.1,
@@ -2006,7 +2426,13 @@ const defaultBalance = {
         "stables": 2.5,
         "siegeworkshop": 2.5,
         "smithy": 2.5,
-        "market": 2.5
+        "market": 2.5,
+        "timberwall": 2.5,
+        "stonewall": 2.5,
+        "timbergate": 6,
+        "stonegate": 6,
+        "timbertower": 2.5,
+        "stonetower": 2.5
       },
       "catapult": {
         "hero": 0.4,
@@ -2030,7 +2456,13 @@ const defaultBalance = {
         "stables": 3,
         "siegeworkshop": 3,
         "smithy": 3,
-        "market": 3
+        "market": 3,
+        "timberwall": 3,
+        "stonewall": 3,
+        "timbergate": 1.5,
+        "stonegate": 1.5,
+        "timbertower": 3,
+        "stonetower": 3
       },
       "builder": {
         "hero": 1,
@@ -2054,7 +2486,13 @@ const defaultBalance = {
         "stables": 1,
         "siegeworkshop": 1,
         "smithy": 1,
-        "market": 1
+        "market": 1,
+        "timberwall": 1,
+        "stonewall": 1,
+        "timbergate": 1,
+        "stonegate": 1,
+        "timbertower": 1,
+        "stonetower": 1
       },
       "farm": {
         "hero": 1,
@@ -2078,7 +2516,13 @@ const defaultBalance = {
         "stables": 1,
         "siegeworkshop": 1,
         "smithy": 1,
-        "market": 1
+        "market": 1,
+        "timberwall": 1,
+        "stonewall": 1,
+        "timbergate": 1,
+        "stonegate": 1,
+        "timbertower": 1,
+        "stonetower": 1
       },
       "lumbermill": {
         "hero": 1,
@@ -2102,7 +2546,13 @@ const defaultBalance = {
         "stables": 1,
         "siegeworkshop": 1,
         "smithy": 1,
-        "market": 1
+        "market": 1,
+        "timberwall": 1,
+        "stonewall": 1,
+        "timbergate": 1,
+        "stonegate": 1,
+        "timbertower": 1,
+        "stonetower": 1
       },
       "goldmine": {
         "hero": 1,
@@ -2126,7 +2576,13 @@ const defaultBalance = {
         "stables": 1,
         "siegeworkshop": 1,
         "smithy": 1,
-        "market": 1
+        "market": 1,
+        "timberwall": 1,
+        "stonewall": 1,
+        "timbergate": 1,
+        "stonegate": 1,
+        "timbertower": 1,
+        "stonetower": 1
       },
       "quarry": {
         "hero": 1,
@@ -2150,7 +2606,13 @@ const defaultBalance = {
         "stables": 1,
         "siegeworkshop": 1,
         "smithy": 1,
-        "market": 1
+        "market": 1,
+        "timberwall": 1,
+        "stonewall": 1,
+        "timbergate": 1,
+        "stonegate": 1,
+        "timbertower": 1,
+        "stonetower": 1
       },
       "barracks": {
         "hero": 1,
@@ -2174,7 +2636,13 @@ const defaultBalance = {
         "stables": 1,
         "siegeworkshop": 1,
         "smithy": 1,
-        "market": 1
+        "market": 1,
+        "timberwall": 1,
+        "stonewall": 1,
+        "timbergate": 1,
+        "stonegate": 1,
+        "timbertower": 1,
+        "stonetower": 1
       },
       "archeryrange": {
         "hero": 1,
@@ -2198,7 +2666,13 @@ const defaultBalance = {
         "stables": 1,
         "siegeworkshop": 1,
         "smithy": 1,
-        "market": 1
+        "market": 1,
+        "timberwall": 1,
+        "stonewall": 1,
+        "timbergate": 1,
+        "stonegate": 1,
+        "timbertower": 1,
+        "stonetower": 1
       },
       "gunsmith": {
         "hero": 1,
@@ -2222,7 +2696,13 @@ const defaultBalance = {
         "stables": 1,
         "siegeworkshop": 1,
         "smithy": 1,
-        "market": 1
+        "market": 1,
+        "timberwall": 1,
+        "stonewall": 1,
+        "timbergate": 1,
+        "stonegate": 1,
+        "timbertower": 1,
+        "stonetower": 1
       },
       "stables": {
         "hero": 1,
@@ -2246,7 +2726,13 @@ const defaultBalance = {
         "stables": 1,
         "siegeworkshop": 1,
         "smithy": 1,
-        "market": 1
+        "market": 1,
+        "timberwall": 1,
+        "stonewall": 1,
+        "timbergate": 1,
+        "stonegate": 1,
+        "timbertower": 1,
+        "stonetower": 1
       },
       "siegeworkshop": {
         "hero": 1,
@@ -2270,7 +2756,13 @@ const defaultBalance = {
         "stables": 1,
         "siegeworkshop": 1,
         "smithy": 1,
-        "market": 1
+        "market": 1,
+        "timberwall": 1,
+        "stonewall": 1,
+        "timbergate": 1,
+        "stonegate": 1,
+        "timbertower": 1,
+        "stonetower": 1
       },
       "smithy": {
         "hero": 1,
@@ -2294,7 +2786,13 @@ const defaultBalance = {
         "stables": 1,
         "siegeworkshop": 1,
         "smithy": 1,
-        "market": 1
+        "market": 1,
+        "timberwall": 1,
+        "stonewall": 1,
+        "timbergate": 1,
+        "stonegate": 1,
+        "timbertower": 1,
+        "stonetower": 1
       },
       "market": {
         "hero": 1,
@@ -2318,7 +2816,193 @@ const defaultBalance = {
         "stables": 1,
         "siegeworkshop": 1,
         "smithy": 1,
-        "market": 1
+        "market": 1,
+        "timberwall": 1,
+        "stonewall": 1,
+        "timbergate": 1,
+        "stonegate": 1,
+        "timbertower": 1,
+        "stonetower": 1
+      },
+      "timberwall": {
+        "hero": 1,
+        "footman": 1,
+        "archer": 1,
+        "musketeer": 1,
+        "knight": 1,
+        "base": 1,
+        "boss": 1,
+        "gate": 1,
+        "ram": 0.4,
+        "catapult": 1,
+        "builder": 1,
+        "farm": 1,
+        "lumbermill": 1,
+        "goldmine": 1,
+        "quarry": 1,
+        "barracks": 1,
+        "archeryrange": 1,
+        "gunsmith": 1,
+        "stables": 1,
+        "siegeworkshop": 1,
+        "smithy": 1,
+        "market": 1,
+        "timberwall": 1,
+        "stonewall": 1,
+        "timbergate": 1,
+        "stonegate": 1,
+        "timbertower": 1,
+        "stonetower": 1
+      },
+      "stonewall": {
+        "hero": 1,
+        "footman": 1,
+        "archer": 1,
+        "musketeer": 1,
+        "knight": 1,
+        "base": 1,
+        "boss": 1,
+        "gate": 1,
+        "ram": 0.4,
+        "catapult": 1,
+        "builder": 1,
+        "farm": 1,
+        "lumbermill": 1,
+        "goldmine": 1,
+        "quarry": 1,
+        "barracks": 1,
+        "archeryrange": 1,
+        "gunsmith": 1,
+        "stables": 1,
+        "siegeworkshop": 1,
+        "smithy": 1,
+        "market": 1,
+        "timberwall": 1,
+        "stonewall": 1,
+        "timbergate": 1,
+        "stonegate": 1,
+        "timbertower": 1,
+        "stonetower": 1
+      },
+      "timbergate": {
+        "hero": 1,
+        "footman": 1,
+        "archer": 1,
+        "musketeer": 1,
+        "knight": 1,
+        "base": 1,
+        "boss": 1,
+        "gate": 1,
+        "ram": 0.4,
+        "catapult": 1,
+        "builder": 1,
+        "farm": 1,
+        "lumbermill": 1,
+        "goldmine": 1,
+        "quarry": 1,
+        "barracks": 1,
+        "archeryrange": 1,
+        "gunsmith": 1,
+        "stables": 1,
+        "siegeworkshop": 1,
+        "smithy": 1,
+        "market": 1,
+        "timberwall": 1,
+        "stonewall": 1,
+        "timbergate": 1,
+        "stonegate": 1,
+        "timbertower": 1,
+        "stonetower": 1
+      },
+      "stonegate": {
+        "hero": 1,
+        "footman": 1,
+        "archer": 1,
+        "musketeer": 1,
+        "knight": 1,
+        "base": 1,
+        "boss": 1,
+        "gate": 1,
+        "ram": 0.4,
+        "catapult": 1,
+        "builder": 1,
+        "farm": 1,
+        "lumbermill": 1,
+        "goldmine": 1,
+        "quarry": 1,
+        "barracks": 1,
+        "archeryrange": 1,
+        "gunsmith": 1,
+        "stables": 1,
+        "siegeworkshop": 1,
+        "smithy": 1,
+        "market": 1,
+        "timberwall": 1,
+        "stonewall": 1,
+        "timbergate": 1,
+        "stonegate": 1,
+        "timbertower": 1,
+        "stonetower": 1
+      },
+      "timbertower": {
+        "hero": 1,
+        "footman": 1,
+        "archer": 1,
+        "musketeer": 1,
+        "knight": 1,
+        "base": 1,
+        "boss": 1,
+        "gate": 1,
+        "ram": 0.4,
+        "catapult": 1,
+        "builder": 1,
+        "farm": 1,
+        "lumbermill": 1,
+        "goldmine": 1,
+        "quarry": 1,
+        "barracks": 1,
+        "archeryrange": 1,
+        "gunsmith": 1,
+        "stables": 1,
+        "siegeworkshop": 1,
+        "smithy": 1,
+        "market": 1,
+        "timberwall": 1,
+        "stonewall": 1,
+        "timbergate": 1,
+        "stonegate": 1,
+        "timbertower": 1,
+        "stonetower": 1
+      },
+      "stonetower": {
+        "hero": 1,
+        "footman": 1,
+        "archer": 1,
+        "musketeer": 1,
+        "knight": 1,
+        "base": 1,
+        "boss": 1,
+        "gate": 1,
+        "ram": 0.4,
+        "catapult": 1,
+        "builder": 1,
+        "farm": 1,
+        "lumbermill": 1,
+        "goldmine": 1,
+        "quarry": 1,
+        "barracks": 1,
+        "archeryrange": 1,
+        "gunsmith": 1,
+        "stables": 1,
+        "siegeworkshop": 1,
+        "smithy": 1,
+        "market": 1,
+        "timberwall": 1,
+        "stonewall": 1,
+        "timbergate": 1,
+        "stonegate": 1,
+        "timbertower": 1,
+        "stonetower": 1
       }
     },
     "siege": 1.5
@@ -2708,6 +3392,72 @@ const defaultBalance = {
       "stuckSeconds": 10,
       "repairCost": 0.35,
       "repairQuiet": 3
+    },
+    "walls": {
+      "thickness": 1.5,
+      "pieceLength": 8,
+      "snap": 2.5,
+      "minLength": 2,
+      "maxLength": 120,
+      "unevenLimit": 3,
+      "stoneTier": 2,
+      "timber": {
+        "price": {
+          "gold": 0,
+          "wood": 2,
+          "ore": 0
+        },
+        "work": 6
+      },
+      "stone": {
+        "price": {
+          "gold": 0,
+          "wood": 1,
+          "ore": 2
+        },
+        "work": 12
+      }
+    },
+    "gates": {
+      "width": 8,
+      "opening": 6,
+      "snap": 6,
+      "timber": {
+        "cost": {
+          "gold": 0,
+          "wood": 80,
+          "ore": 0
+        },
+        "work": 20
+      },
+      "stone": {
+        "cost": {
+          "gold": 0,
+          "wood": 40,
+          "ore": 80
+        },
+        "work": 35
+      }
+    },
+    "towers": {
+      "size": 5,
+      "capacity": 4,
+      "timber": {
+        "cost": {
+          "gold": 0,
+          "wood": 80,
+          "ore": 0
+        },
+        "work": 15
+      },
+      "stone": {
+        "cost": {
+          "gold": 0,
+          "wood": 40,
+          "ore": 80
+        },
+        "work": 25
+      }
     },
     "placement": {
       "margin": 1,

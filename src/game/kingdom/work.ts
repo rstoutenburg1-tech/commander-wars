@@ -3,6 +3,7 @@ import { isBuilderKind, refreshStats, statsFor, unitDefinition } from '../units'
 import { buildingBox } from './body';
 import { buildingDefinition, kingdomBuildings } from './buildings';
 import { tellSeat } from './notice';
+import { defenceRepairPrice, isGate, isWall } from './defences';
 
 /** Builders at work (ADR 0016): where they stand, what they build and repair, and the `work` order. */
 
@@ -33,11 +34,14 @@ export function assignJob(builder: Unit, building: Unit) {
 }
 
 /** A place to stand and work from: within reach of the building, on ground the body fits on and can walk to, and nobody else's. */
-function standPlace(w: World, builder: Unit, box: GroundBox, others: readonly Point[]): Point | undefined {
+function standPlace(w: World, builder: Unit, box: GroundBox, others: readonly Point[], thin: boolean): Point | undefined {
   const radius = statsFor(w, builder.kind).radius, round = roundBox(box, radius + w.balance.kingdom.work.standOff);
   const spots: { at: Point; gap: number }[] = [];
   for (let s = 0; s < round.length; s += STAND_STEP) { const at = round.at(s); spots.push({ at, gap: distance(builder, at) }); }
-  spots.sort((a, b) => a.gap - b.gap);
+  // A wall or Gate is worked from the side the builder is on: the nearest place as the crow flies may be a long way round.
+  const side = (p: Point) => (p.x - box.x) * Math.sin(box.yaw) + (p.z - box.z) * Math.cos(box.yaw), own = thin ? side(builder) : 0;
+  const across = (at: Point) => Number(Math.abs(own) > box.halfDepth && side(at) * own < 0);
+  spots.sort((a, b) => across(a.at) - across(b.at) || a.gap - b.gap);
   const usable = (at: Point) => bodyFits(at, radius, w.map, w.structures, w.units) && connectedOnGround(builder, at, w.map, w.structures, w.units);
   const free = (at: Point) => others.every(other => distance(other, at) >= 2 * radius + 0.2);
   return (spots.find(({ at }) => free(at) && usable(at)) ?? spots.find(({ at }) => usable(at)))?.at;
@@ -77,7 +81,7 @@ function release(w: World, building: Unit) {
 /** Price of a full repair of this building. The Keep has its Balance price although it was built free. */
 function repairPrice(w: World, building: Unit) {
   const definition = kingdomBuildings().find(entry => entry.kind === building.kind);
-  if (!definition) return undefined;
+  if (!definition) return defenceRepairPrice(w, building);
   const { cost, work } = w.balance.kingdom.buildings[definition.id as keyof typeof w.balance.kingdom.buildings];
   const share = w.balance.kingdom.work.repairCost;
   return { gold: cost.gold * share, wood: cost.wood * share, ore: cost.ore * share, work };
@@ -122,7 +126,7 @@ export function stepKingdom(w: World, dt: number) {
     const good = boxDistance(builder.goal, box) <= rules.reach && bodyFits(builder.goal, radius, w.map, w.structures, w.units) &&
       connectedOnGround(builder, builder.goal, w.map, w.structures, w.units);
     if (!good) {
-      const place = standPlace(w, builder, box, others);
+      const place = standPlace(w, builder, box, others, isWall(building) || isGate(building));
       if (place) { builder.goal = copyPoint(place); clearRoute(builder); } else builder.goal = { x: builder.x, z: builder.z };
     }
     if (stalled(w, builder)) { dropJob(builder); stop(builder); }

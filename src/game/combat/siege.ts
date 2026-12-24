@@ -1,7 +1,7 @@
 import { TEAMS, distance, enemies, type PendingProjectileHit, type Point, type Unit, type World } from '../core';
 import { hasUnitFlag, isStructureUnit, isTroopDefinition, statsFor, unitDefinition } from '../units';
 import { sideOfGate } from '../structures';
-import { targetGap } from '../kingdom';
+import { isTower, targetGap } from '../kingdom';
 import { damageUnit, ordinaryAttackModifier } from './combat';
 
 /**
@@ -101,7 +101,9 @@ function towerFactor(w: World, attacker: Unit, victim: Unit) {
   const spec = artillerySpec(w, attacker.kind);
   if (!spec) return 1;
   const gate = hasUnitFlag(victim.kind, 'gate') ? w.gates.find(g => g.id === victim.id) : victim.garrison !== undefined ? w.gates.find(g => g.id === victim.garrison) : undefined;
-  return gate?.tower ? spec.towerMultiplier : 1;
+  // A Kingdom Tower, or a man in one (ADR 0016).
+  const tower = w.kingdom && (isTower(victim) || victim.garrison !== undefined && w.units.some(u => u.id === victim.garrison && isTower(u)));
+  return gate?.tower || tower ? spec.towerMultiplier : 1;
 }
 
 /** An artillery shot lands: every enemy whose body reaches into the area is hit, each with its own attack modifier. */
