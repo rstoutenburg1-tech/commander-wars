@@ -6,7 +6,7 @@ interface Remembered { time: number; nextId: number; keep?: Unit; key: string; h
 const remembered = new WeakMap<World, Remembered[]>();
 
 /**
- * Where a team is at home in a Kingdom match: at its Keep while it has one standing, else at its start. The muster point,
+ * Where a team is at home in a Kingdom match: at its Keep while it has a finished one standing, else at its start. The muster point,
  * the retreat point and the hero's point lie from there toward the middle of the Map, on open ground.
  */
 export function kingdomHome(w: World, team: number): Home {
@@ -15,7 +15,7 @@ export function kingdomHome(w: World, team: number): Home {
   const territory = w.map.territories[team], start = w.kingdom!.starts.find(s => s.site === territory?.site);
   // As in classic, a team with no Territory (the neutral one) has no home.
   if (!territory || !start) return undefined as unknown as Home;
-  const keep = w.units.find(u => u.team === team && u.hp > 0 && hasUnitFlag(u.kind, 'keep'));
+  const keep = w.units.find(u => u.team === team && u.hp > 0 && !u.build && hasUnitFlag(u.kind, 'keep'));
   const anchor = keep ?? start, key = `${anchor.x},${anchor.z},${w.nextId}`;
   const home = known?.key === key ? known.home : pointsRound(w, anchor, territory.base.half);
   let teams = remembered.get(w);

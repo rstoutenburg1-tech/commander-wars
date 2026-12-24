@@ -492,44 +492,41 @@ function geometryLayerFor(map: MapDefinition, key: string) {
   geometryBuildCount++;
   return layer;
 }
+/** Calls `block` for each grid cell a footprint shuts. */
+function forEachFootprintCell(geometry: { min: number; columns: number; rows: number }, placement: Placement, block: (index: number) => void) {
+  const margin = CELL_SIZE / 2, turn = placement.turn;
+  if (turn) {
+    // A cell is blocked when its square touches the turned box, as the margin of half a cell does for a box on the axes: an open cell is never asked about footprints.
+    const cellMargin = margin * (Math.abs(turn.sin) + Math.abs(turn.cos)), reachX = turn.reachX + margin, reachZ = turn.reachZ + margin;
+    const left = Math.max(0, Math.floor((placement.x - reachX - geometry.min) / CELL_SIZE)), right = Math.min(geometry.columns - 1, Math.floor((placement.x + reachX - geometry.min) / CELL_SIZE));
+    const top = Math.max(0, Math.floor((placement.z - reachZ - geometry.min) / CELL_SIZE)), bottom = Math.min(geometry.rows - 1, Math.floor((placement.z + reachZ - geometry.min) / CELL_SIZE));
+    for (let z = top; z <= bottom; z++) for (let x = left; x <= right; x++) {
+      const cell = { x: geometry.min + (x + 0.5) * CELL_SIZE, z: geometry.min + (z + 0.5) * CELL_SIZE };
+      if (Math.abs(cell.x - placement.x) > reachX || Math.abs(cell.z - placement.z) > reachZ || !insideTurned(cell, placement, turn, cellMargin)) continue;
+      block(z * geometry.columns + x);
+    }
+    return;
+  }
+  const left = Math.max(0, Math.floor((placement.x - placement.halfWidth - margin - geometry.min) / CELL_SIZE));
+  const right = Math.min(geometry.columns - 1, Math.floor((placement.x + placement.halfWidth + margin - geometry.min) / CELL_SIZE));
+  const top = Math.max(0, Math.floor((placement.z - placement.halfDepth - margin - geometry.min) / CELL_SIZE));
+  const bottom = Math.min(geometry.rows - 1, Math.floor((placement.z + placement.halfDepth + margin - geometry.min) / CELL_SIZE));
+  for (let z = top; z <= bottom; z++) {
+    const cellZ = geometry.min + (z + 0.5) * CELL_SIZE;
+    if (Math.abs(cellZ - placement.z) > placement.halfDepth + margin) continue;
+    for (let x = left; x <= right; x++) {
+      const cellX = geometry.min + (x + 0.5) * CELL_SIZE;
+      if (Math.abs(cellX - placement.x) > placement.halfWidth + margin) continue;
+      block(z * geometry.columns + x);
+    }
+  }
+}
 function walkabilityLayerFor(geometryKey: string, geometry: GeometryLayer, placementData: PlacementData) {
   const key = `${geometryKey}\u0000${placementData.signature}`;
   const cached = getRecentLayer(walkabilityLayers, key);
   if (cached) return cached;
   const walkable = geometry.walkable.slice(), footprintCells = new Uint8Array(walkable.length);
-  const margin = CELL_SIZE / 2;
-  for (const placement of placementData.placements) {
-    const turn = placement.turn;
-    if (turn) {
-      // A cell is blocked when its square touches the turned box, as the margin of half a cell does for a box on the axes: an open cell is never asked about footprints.
-      const cellMargin = margin * (Math.abs(turn.sin) + Math.abs(turn.cos)), reachX = turn.reachX + margin, reachZ = turn.reachZ + margin;
-      const left = Math.max(0, Math.floor((placement.x - reachX - geometry.min) / CELL_SIZE)), right = Math.min(geometry.columns - 1, Math.floor((placement.x + reachX - geometry.min) / CELL_SIZE));
-      const top = Math.max(0, Math.floor((placement.z - reachZ - geometry.min) / CELL_SIZE)), bottom = Math.min(geometry.rows - 1, Math.floor((placement.z + reachZ - geometry.min) / CELL_SIZE));
-      for (let z = top; z <= bottom; z++) for (let x = left; x <= right; x++) {
-        const cell = { x: geometry.min + (x + 0.5) * CELL_SIZE, z: geometry.min + (z + 0.5) * CELL_SIZE };
-        if (Math.abs(cell.x - placement.x) > reachX || Math.abs(cell.z - placement.z) > reachZ || !insideTurned(cell, placement, turn, cellMargin)) continue;
-        const index = z * geometry.columns + x;
-        footprintCells[index] = 1;
-        walkable[index] = 0;
-      }
-      continue;
-    }
-    const left = Math.max(0, Math.floor((placement.x - placement.halfWidth - margin - geometry.min) / CELL_SIZE));
-    const right = Math.min(geometry.columns - 1, Math.floor((placement.x + placement.halfWidth + margin - geometry.min) / CELL_SIZE));
-    const top = Math.max(0, Math.floor((placement.z - placement.halfDepth - margin - geometry.min) / CELL_SIZE));
-    const bottom = Math.min(geometry.rows - 1, Math.floor((placement.z + placement.halfDepth + margin - geometry.min) / CELL_SIZE));
-    for (let z = top; z <= bottom; z++) {
-      const cellZ = geometry.min + (z + 0.5) * CELL_SIZE;
-      if (Math.abs(cellZ - placement.z) > placement.halfDepth + margin) continue;
-      for (let x = left; x <= right; x++) {
-        const cellX = geometry.min + (x + 0.5) * CELL_SIZE;
-        if (Math.abs(cellX - placement.x) > placement.halfWidth + margin) continue;
-        const index = z * geometry.columns + x;
-        footprintCells[index] = 1;
-        walkable[index] = 0;
-      }
-    }
-  }
+  for (const placement of placementData.placements) forEachFootprintCell(geometry, placement, index => { footprintCells[index] = 1; walkable[index] = 0; });
   const { component, mainComponent } = labelComponents(walkable, geometry.columns, geometry.rows);
   const layer = { key, walkable, footprintCells, component, mainComponent, placements: placementData.placements };
   keepRecentLayer(walkabilityLayers, layer);
@@ -895,6 +892,85 @@ export function connectedOnMap(a: Point, b: Point, map: MapDefinition) {
 }
 export function routeOnMap(a: Point, destination: Point, map: MapDefinition): Point[] {
   return routeOnGrid(a, destination, map, staticGrid(map));
+}
+/** A box on the ground that may be turned: `yaw` as `Unit.footprint` has it. */
+export interface GroundBox extends Point { halfWidth: number; halfDepth: number; yaw: number }
+/** The point `across` along the box's width and `along` its depth from its centre. */
+function boxPoint(box: GroundBox, across: number, along: number): Point {
+  const sin = Math.sin(box.yaw), cos = Math.cos(box.yaw);
+  return { x: box.x + across * cos + along * sin, z: box.z - across * sin + along * cos };
+}
+export const boxCorners = (box: GroundBox): Point[] => ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([a, b]) => boxPoint(box, a * box.halfWidth, b * box.halfDepth));
+/** How far p is from the box; 0 inside it. */
+export function boxDistance(p: Point, box: GroundBox): number {
+  const dx = p.x - box.x, dz = p.z - box.z, sin = Math.sin(box.yaw), cos = Math.cos(box.yaw);
+  return Math.hypot(Math.max(0, Math.abs(dx * cos - dz * sin) - box.halfWidth), Math.max(0, Math.abs(dx * sin + dz * cos) - box.halfDepth));
+}
+/** True when the box and the polygon share any ground. */
+export function boxOverlapsPolygon(box: GroundBox, polygon: readonly Point[]): boolean {
+  const corners = boxCorners(box);
+  return polygon.some(p => boxDistance(p, box) === 0) || corners.some(p => insidePolygon(p, polygon)) ||
+    corners.some((a, i) => segmentHitsPolygon(a, corners[(i + 1) % 4], polygon));
+}
+/** Points over the whole box, edges included, no more than `spacing` apart. */
+export function boxSamples(box: GroundBox, spacing: number): Point[] {
+  const across = Math.ceil(box.halfWidth * 2 / spacing), along = Math.ceil(box.halfDepth * 2 / spacing), out: Point[] = [];
+  for (let i = 0; i <= across; i++) for (let j = 0; j <= along; j++) out.push(boxPoint(box, box.halfWidth * (2 * i / across - 1), box.halfDepth * (2 * j / along - 1)));
+  return out;
+}
+/** True when any of the box is on blocked Map ground: a blocking shape, ravine, cliff, deep water or ground outside what is played on. Footprints are not counted. */
+export function boxOnBlockedGround(box: GroundBox, map: MapDefinition): boolean {
+  const reach = Math.hypot(box.halfWidth, box.halfDepth);
+  if (map.ravines.some(area => boxOverlapsPolygon(box, area))) return true;
+  if (someBlockerInBox(map, box.x - reach, box.x + reach, box.z - reach, box.z + reach, area => boxOverlapsPolygon(box, area))) return true;
+  return boxSamples(box, CELL_SIZE / 2).some(p => !walkableGeometry(p, map));
+}
+/** How far round a new footprint the walk grid is searched for another way before the whole grid is. */
+const DETOUR_REACH = 12;
+/**
+ * Would a new footprint cut any of `targets` off from the Map's main ground? Targets inside a footprint are not asked about.
+ * Nothing can be cut off if the open cells round the new footprint that could reach each other still can, close by; only when
+ * they cannot is the whole walk grid labelled again.
+ */
+export function footprintCutsOff(box: GroundBox, targets: readonly Point[], map: MapDefinition, structures: readonly Structure[], units: readonly Unit[]): boolean {
+  const grid = runtimeGrid(map, structures, units), { columns, rows } = grid;
+  const placement = makePlacement('candidate', box.x, box.z, box), lost = new Set<number>();
+  forEachFootprintCell(grid, placement, index => { if (grid.walkable[index]) lost.add(index); });
+  if (!lost.size) return false;
+  let left = columns, right = 0, top = rows, bottom = 0;
+  for (const index of lost) { const x = index % columns, z = (index - x) / columns; left = Math.min(left, x); right = Math.max(right, x); top = Math.min(top, z); bottom = Math.max(bottom, z); }
+  left = Math.max(0, left - DETOUR_REACH); right = Math.min(columns - 1, right + DETOUR_REACH); top = Math.max(0, top - DETOUR_REACH); bottom = Math.min(rows - 1, bottom + DETOUR_REACH);
+  const beside = (index: number) => {
+    const x = index % columns, z = (index - x) / columns, out: number[] = [];
+    if (x > left) out.push(index - 1);
+    if (x < right) out.push(index + 1);
+    if (z > top) out.push(index - columns);
+    if (z < bottom) out.push(index + columns);
+    return out;
+  };
+  // The open cells round the footprint, by the ground they were on. A diagonal step needs both cells beside it, so four neighbours give the same regions.
+  const rings = new Map<number, Set<number>>();
+  for (const index of lost) for (const next of beside(index)) if (grid.walkable[next] && !lost.has(next)) {
+    const component = grid.component[next], ring = rings.get(component);
+    if (ring) ring.add(next); else rings.set(component, new Set([next]));
+  }
+  const stillJoined = (ring: Set<number>) => {
+    const first: number = ring.values().next().value!, seen = new Set([first]), queue = [first];
+    let found = 1;
+    for (let head = 0; head < queue.length && found < ring.size; head++) for (const next of beside(queue[head])) {
+      if (seen.has(next) || !grid.walkable[next] || lost.has(next)) continue;
+      seen.add(next); queue.push(next);
+      if (ring.has(next)) found++;
+    }
+    return found === ring.size;
+  };
+  if ([...rings.values()].every(stillJoined)) return false;
+  const walkable = grid.walkable.slice();
+  for (const index of lost) walkable[index] = 0;
+  const after = { ...grid, walkable, ...labelComponents(walkable, columns, rows) };
+  const placements = [...grid.placements, placement];
+  return targets.some(target => !occupies(target, placements) &&
+    grid.component[nearestWalkableCell(target, grid)] === grid.mainComponent && after.component[nearestWalkableCell(target, after)] !== after.mainComponent);
 }
 /** True when a unit of this radius at `p` would touch a Structure or gate footprint (each box grown by the radius). Terrain is not counted. */
 export function touchesFootprint(p: Point, radius: number, map: MapDefinition, structures: readonly Structure[], units: readonly Unit[]) {

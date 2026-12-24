@@ -75,7 +75,7 @@ export function isHome(w: World, team: number, p: Point): boolean {
     const { x, z, half } = own.base;
     return Math.abs(p.x - x) <= half && Math.abs(p.z - z) <= half;
   }
-  const keep = w.units.find(u => u.team === team && u.kind === 'base' && u.hp > 0) ?? own?.base;
+  const keep = w.units.find(u => u.team === team && u.kind === 'base' && u.hp > 0 && !u.build) ?? own?.base;
   return !!keep && distance(p, keep) <= w.balance.routing.homeRadius;
 }
 /** The heading a Regiment rallied at base takes: toward the nearest enemy within the quiet radius, else the nearest own Gate; undefined when there is neither. */

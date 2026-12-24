@@ -358,7 +358,8 @@ export function stepCombat(w: World, dt: number) {
       plans.push({ u, definition, r: undefined, hero: undefined, isHero: false, rally: undefined, ranged: false, attackRange: 0, enemy: undefined, d: Infinity, slotted: false, fighting: false, beyond: () => false, resting: distance(u, u.goal) <= AT_REST });
       continue;
     }
-    if (u.hp <= 0 || definition.flags.gate || definition.attack.style === 'none') continue;
+    // A building still being built does nothing (ADR 0016).
+    if (u.hp <= 0 || u.build || definition.flags.gate || definition.attack.style === 'none') continue;
     // Whatever cleared the soldier's targets also ended its commitment.
     if (u.commitment && u.autoTarget === undefined && u.target === undefined) delete u.commitment;
     u.attackTimer = Math.max(0, u.attackTimer - dt);

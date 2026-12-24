@@ -659,6 +659,7 @@ export class Battlefield {
         const choice = assetForKeep(tier);
         return { model: createAssetBuilding(this.assets!, choice.asset, u.team, 4.5, choice.props) };
       },
+      building: () => ({ model: createAssetBuilding(this.assets!, modelSpec.asset, u.team, 4.4) }),
       gate: () => {
         const asset = gate!.open ? PIPELINE_GATE_OPEN_ASSET : PIPELINE_GATE_STAGES.intact;
         if (this.assets?.pipeline?.[asset]) return { model: createPipelineGate(this.assets, gate!.open, u.team, gate!.tower) };
@@ -685,6 +686,7 @@ export class Battlefield {
         if (modelSpec.shadowRadius !== undefined) this.art.shadow(root, modelSpec.shadowRadius);
       },
       keep: () => this.art.shadow(root, radius),
+      building: () => this.art.shadow(root, radius),
       gate: () => this.art.shadow(root, gateWidth! / 2, radius),
     };
     shadowBuilders[modelSpec.type]();

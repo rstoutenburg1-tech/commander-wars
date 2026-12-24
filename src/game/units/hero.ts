@@ -27,7 +27,8 @@ export function refreshStats(w: World, team: number) {
     const s = w.balance.stats[definition.statsKey];
     // Keep tiers open technology; combat experience grows the hero. Army
     // upgrades stay small enough for composition and positioning to counter them.
-    const factor = definition.flags.keep ? 1 + (p.tier - 1) * w.balance.tuning.hero.baseHpPerTier : definition.flags.hero
+    // A Kingdom building's health is its Balance number: it gains nothing from the Tier (the Keep does).
+    const factor = definition.flags.keep ? 1 + (p.tier - 1) * w.balance.tuning.hero.baseHpPerTier : definition.category === 'structure-unit' ? 1 : definition.flags.hero
       ? 1 + (p.level - 1) * w.balance.tuning.hero.heroStatsPerLevel : 1 + (p.tier - 1) * w.balance.tuning.hero.unitStatsPerTier;
     const ratio = u.hp / u.maxHp;
     const troop = isTroopDefinition(u.kind);

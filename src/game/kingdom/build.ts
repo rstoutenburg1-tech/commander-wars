@@ -1,0 +1,141 @@
+import {
+  boxDistance, boxOnBlockedGround, boxSamples, boxCorners, boxOverlapsPolygon, clearRoute, distance, enemies, footprintCutsOff, hasBody, placeUnit, spawn, unitFootprint, bodyFits,
+  type ActionRefusal, type GroundBox, type Point, type Unit, type World,
+} from '../core';
+import { terrainHeightAt } from '../maps';
+import { hasUnitFlag, isBuilderKind, statsFor, unitDefinition } from '../units';
+import { buildingDefinition, isFinished, type BuildingDefinition } from './buildings';
+import type { KingdomDeposit } from './layout';
+
+/** Placing and cancelling Kingdom buildings (ADR 0016). `buildRefusal` only reads the World. */
+
+const TEXT: Record<string, string> = {
+  'not-kingdom': 'Buildings are placed in Kingdom matches only',
+  invalid: 'Building needs a building, a ground point and an angle',
+  'unknown-building': 'There is no such building',
+  'no-builder': 'You have no builder left',
+  'have-keep': 'You already have a Keep',
+  'needs-keep': 'Finish your Keep first',
+  'needs-tier': 'Upgrade your Keep first',
+  cost: 'Not enough resources',
+  'off-map': 'That is off the Map',
+  'needs-deposit': 'Place it on a Deposit',
+  'deposit-taken': 'That Deposit is taken',
+  'needs-woods': 'Place it beside Woods',
+  blocked: 'Something is in the way',
+  uneven: 'The ground is too uneven',
+  'units-in-the-way': 'Enemies are in the way',
+  'closes-in': 'That would close off part of the Map',
+};
+const refusal = (reason: string, message = TEXT[reason]): ActionRefusal => ({ reason, message });
+
+interface Site { definition: BuildingDefinition; box: GroundBox; deposit?: KingdomDeposit; price: { gold: number; wood: number; ore: number } }
+
+const living = (w: World, seat: number) => w.units.filter(u => u.team === seat && u.hp > 0);
+const stands = (w: World, seat: number, kind: string) => living(w, seat).some(u => u.kind === kind && isFinished(u));
+const boxOf = (u: Unit): GroundBox => { const footprint = unitFootprint(u)!; return { x: u.x, z: u.z, halfWidth: footprint.halfWidth, halfDepth: footprint.halfDepth, yaw: footprint.yaw ?? 0 }; };
+
+/** Where and for how much the building would be placed, or why it cannot be. The first thing a player would want to know comes first. */
+function assess(w: World, seat: number, id: unknown, rawPoint: unknown, rawYaw: unknown): Site | ActionRefusal {
+  if (!w.kingdom) return refusal('not-kingdom');
+  const p = rawPoint as { x?: unknown; z?: unknown } | undefined, yaw = rawYaw ?? 0;
+  if (typeof id !== 'string' || !p || typeof p !== 'object' || !Number.isFinite(p.x) || !Number.isFinite(p.z) || typeof yaw !== 'number' || !Number.isFinite(yaw)) return refusal('invalid');
+  const definition = buildingDefinition(id);
+  if (!definition) return refusal('unknown-building');
+  const player = w.players[seat], balance = w.balance.kingdom, rules = balance.placement;
+  if (!living(w, seat).some(u => isBuilderKind(u.kind))) return refusal('no-builder');
+  const hasKeep = living(w, seat).some(u => hasUnitFlag(u.kind, 'keep'));
+  if (definition.unique) {
+    if (living(w, seat).some(u => u.kind === definition.kind)) return refusal('have-keep');
+  } else {
+    if (!living(w, seat).some(u => hasUnitFlag(u.kind, 'keep') && isFinished(u))) return refusal('needs-keep');
+    const needed = definition.needs ? buildingDefinition(definition.needs)! : undefined;
+    if (needed && !stands(w, seat, needed.kind)) return refusal(`needs-${needed.id}`, `Needs a finished ${unitDefinition(needed.kind).hud.name}`);
+  }
+  if (definition.tier && player.tier < definition.tier) return refusal('needs-tier', `Needs a Tier ${definition.tier} Keep`);
+  const cost = balance.buildings[definition.id as keyof typeof balance.buildings].cost;
+  // A seat with no Keep pays nothing for one (ADR 0016): it could otherwise neither rebuild nor be beaten.
+  const price = definition.unique && !hasKeep ? { gold: 0, wood: 0, ore: 0 } : { gold: cost.gold, wood: cost.wood, ore: cost.ore };
+  if (player.gold < price.gold || player.wood < price.wood || player.ore < price.ore) return refusal('cost', `Need ${price.gold} gold, ${price.wood} wood and ${price.ore} ore`);
+
+  const footprint = unitDefinition(definition.kind).footprint!;
+  const box: GroundBox = { x: p.x as number, z: p.z as number, halfWidth: footprint.halfWidth, halfDepth: footprint.halfDepth, yaw };
+  const offMap = () => boxCorners(box).some(c => Math.abs(c.x) > w.map.size.half || Math.abs(c.z) > w.map.size.half);
+  if (Math.abs(box.x) > w.map.size.half || Math.abs(box.z) > w.map.size.half) return refusal('off-map');
+  let deposit: KingdomDeposit | undefined;
+  if (definition.deposit) {
+    const near = w.kingdom.deposits.filter(d => d.resource === definition.deposit && distance(d, box) <= rules.depositSnap).sort((a, b) => distance(a, box) - distance(b, box));
+    if (!near.length) return refusal('needs-deposit');
+    deposit = near.find(d => !w.units.some(u => u.hp > 0 && u.deposit === d.id));
+    if (!deposit) return refusal('deposit-taken');
+    box.x = deposit.x; box.z = deposit.z;
+  }
+  if (offMap()) return refusal('off-map');
+  if (definition.woods && !w.kingdom.woods.some(place => boxDistance(place, box) <= rules.woodsReach)) return refusal('needs-woods');
+
+  const grown = { ...box, halfWidth: box.halfWidth + rules.margin, halfDepth: box.halfDepth + rules.margin };
+  if (w.units.some(u => u.hp > 0 && unitFootprint(u) && boxOverlapsPolygon(grown, boxCorners(boxOf(u))))) return refusal('blocked');
+  if (boxOnBlockedGround(grown, w.map)) return refusal('blocked');
+  if (w.map.terrain?.heights) {
+    let low = Infinity, high = -Infinity;
+    for (const at of boxSamples(box, 1)) { const height = terrainHeightAt(w.map, at.x, at.z); low = Math.min(low, height); high = Math.max(high, height); }
+    if (high - low > rules.unevenLimit) return refusal('uneven');
+  }
+  if (w.units.some(u => hasBody(u) && enemies(w, seat, u.team) && boxDistance(u, box) < statsFor(w, u.kind).radius)) return refusal('units-in-the-way');
+  const { starts, deposits, woods } = w.kingdom;
+  const targets = [...starts, ...deposits, ...woods, ...living(w, seat).filter(u => isBuilderKind(u.kind))];
+  if (footprintCutsOff(box, targets, w.map, w.structures, w.units)) return refusal('closes-in');
+  return { definition, box, deposit, price };
+}
+
+/** Why this building cannot be placed here by `seat`, or null when it can. */
+export function buildRefusal(w: World, seat: number, buildingId: unknown, point: unknown, yaw?: unknown): ActionRefusal | null {
+  const found = assess(w, seat, buildingId, point, yaw);
+  return 'reason' in found ? found : null;
+}
+
+/**
+ * Places the building as an unfinished site and takes its price. A mine or quarry goes onto its Deposit's point. The seat's and
+ * its allies' bodies inside are put on free ground, and the listed builders (else the nearest free one) get it as their job.
+ */
+export function startBuild(w: World, seat: number, buildingId: string, point: Point, yaw?: number, ids?: readonly number[]): boolean {
+  const found = assess(w, seat, buildingId, point, yaw);
+  if ('reason' in found) return false;
+  const { definition, box, deposit, price } = found, balance = w.balance.kingdom, player = w.players[seat];
+  player.gold -= price.gold; player.wood -= price.wood; player.ore -= price.ore;
+  const inside = w.units.filter(u => hasBody(u) && boxDistance(u, box) < statsFor(w, u.kind).radius);
+  const building = spawn(w, seat, definition.kind, { x: box.x, z: box.z }, -1);
+  building.footprint = { halfWidth: box.halfWidth, halfDepth: box.halfDepth, yaw: box.yaw };
+  building.facing = box.yaw;
+  building.build = { done: 0, need: balance.buildings[definition.id as keyof typeof balance.buildings].work, paid: price };
+  if (deposit) building.deposit = deposit.id;
+  building.hp = building.maxHp * balance.unfinishedHealth;
+  for (const unit of inside) {
+    placeUnit(w, unit, unit);
+    clearRoute(unit); unit.commitment = undefined;
+    if (!bodyFits(unit.goal, statsFor(w, unit.kind).radius, w.map, w.structures, w.units)) unit.goal = { x: unit.x, z: unit.z };
+  }
+  const builders = living(w, seat).filter(u => isBuilderKind(u.kind));
+  let workers = builders.filter(u => ids?.includes(u.id));
+  if (!workers.length) {
+    const free = builders.filter(u => u.job === undefined || !w.units.some(site => site.id === u.job && site.hp > 0 && site.build));
+    workers = free.sort((a, b) => distance(a, building) - distance(b, building) || a.id - b.id).slice(0, 1);
+  }
+  for (const worker of workers) worker.job = building.id;
+  return true;
+}
+
+/** `cancelBuild` has one coded reason: the match is not a Kingdom one. */
+export const cancelRefusal = (w: World): ActionRefusal | null => w.kingdom ? null : refusal('not-kingdom');
+
+/** Removes the seat's own unfinished building and pays back the price times the share not built. */
+export function cancelBuild(w: World, seat: number, id: number): boolean {
+  const at = w.units.findIndex(u => u.id === id && u.team === seat && u.hp > 0 && u.build);
+  if (!w.kingdom || at < 0) return false;
+  const building = w.units[at], { done, need, paid } = building.build!, player = w.players[seat], left = Math.max(0, 1 - done / need);
+  player.gold += paid.gold * left; player.wood += paid.wood * left; player.ore += paid.ore * left;
+  building.hp = 0;
+  w.units.splice(at, 1);
+  for (const unit of w.units) if (unit.job === id) delete unit.job;
+  return true;
+}

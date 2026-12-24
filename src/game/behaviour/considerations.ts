@@ -351,7 +351,7 @@ export function homeGap(w: World, team: number, p: Point): number {
     const dx = Math.abs(p.x - x) - half, dz = Math.abs(p.z - z) - half;
     gap = Math.hypot(dx > 0 ? dx : 0, dz > 0 ? dz : 0);
   } else {
-    const keep = w.units.find(u => u.team === team && u.kind === 'base' && u.hp > 0) ?? own?.base;
+    const keep = w.units.find(u => u.team === team && u.kind === 'base' && u.hp > 0 && !u.build) ?? own?.base;
     if (keep) gap = distance(p, keep) - w.balance.routing.homeRadius;
   }
   const muster = own?.rally;
@@ -526,7 +526,7 @@ export function rallyReady(w: World, r: Regiment, view = regimentView(w, r)): nu
 }
 
 /** The Keep of the Regiment's Team, or its Territory's base centre when it has fallen: the point `defendRadius` is measured from. */
-function keepPoint(w: World, team: number): Point | undefined { return w.units.find(u => u.team === team && u.kind === 'base' && u.hp > 0) ?? home(w, team)?.base; }
+function keepPoint(w: World, team: number): Point | undefined { return w.units.find(u => u.team === team && u.kind === 'base' && u.hp > 0 && !u.build) ?? home(w, team)?.base; }
 
 /** Enemy troops and heroes inside the walls of the Regiment's base (`isHome`, or within `defendRadius` of its Keep). */
 const insideWalls = (w: World, team: number, keep: Point | undefined, e: Unit) => isHome(w, team, e) || !!keep && distance(e, keep) <= w.balance.utility.considerations.defendRadius;

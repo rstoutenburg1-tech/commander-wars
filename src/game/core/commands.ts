@@ -121,7 +121,7 @@ function orderBuilders(w: World, builders: readonly Unit[], others: readonly Uni
   const spots = looseSpots(w, [...others, ...builders]);
   for (const u of builders) {
     const spot = spots.get(u.id)!;
-    u.tactical = true; u.order = moving ? 'move' : 'hold'; u.target = undefined; forgetOldOrder(u);
+    u.tactical = true; u.order = moving ? 'move' : 'hold'; u.target = undefined; forgetOldOrder(u); delete u.job;
     u.goal = moving ? slotGround(w, { x: point!.x + spot.x, z: point!.z + spot.z }, u) : { x: u.x, z: u.z };
   }
 }

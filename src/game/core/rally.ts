@@ -24,7 +24,7 @@ function rallySource(w: World, seat: number, id: unknown): RallySource | undefin
   if (!Number.isSafeInteger(id) || (id as number) <= 0) return undefined;
   const structure = w.structures.find(s => s.id === id);
   if (structure) return structure.team === seat && w.territories[structure.site]?.owner === seat ? { kind: 'structure', structure } : undefined;
-  const keep = w.units.find(u => u.id === id && u.hp > 0 && u.team === seat && hasUnitFlag(u.kind, 'keep'));
+  const keep = w.units.find(u => u.id === id && u.hp > 0 && u.team === seat && !u.build && hasUnitFlag(u.kind, 'keep'));
   return keep ? { kind: 'keep', keep } : undefined;
 }
 function insideBox(p: Point, centre: Point, box: { halfWidth: number; halfDepth: number; yaw?: number }) {

@@ -29,7 +29,15 @@ export interface Unit extends Point {
   spot?: Point;
   /** This Unit's own footprint, in place of its definition's. `yaw` is radians as `facing` is (0 looks along +z), halfWidth across that heading and halfDepth along it; it is not tied to `facing`. */
   footprint?: Footprint;
+  /** A Kingdom building still being built (ADR 0016); absent once it is finished, and on every other Unit. */
+  build?: BuildSite;
+  /** The id of the Kingdom Deposit a mine or quarry stands on: taken while that Unit is alive. */
+  deposit?: string;
+  /** A builder's job: the id of the building it is to work on. A move or hold order clears it. */
+  job?: number;
 }
+/** Work done and needed, in seconds of one builder's work, and what was paid. */
+export interface BuildSite { done: number; need: number; paid: { gold: number; wood: number; ore: number } }
 export interface Footprint { halfWidth: number; halfDepth: number; yaw: number }
 export interface ConstructionJob { to: number; remaining: number; total: number }
 export interface Effect extends Point {

@@ -10,6 +10,7 @@ import { enemies } from './match';
 import { clamp } from './math';
 import { rallyPointRefusal, setRallyPoint, type ActionRefusal } from './rally';
 import { gameSpeedRefusal, setGameSpeed } from './speed';
+import { buildRefusal, cancelBuild, cancelRefusal, startBuild } from '../kingdom';
 export type GameAction =
   /** `facing` and `width` are from the time of formations (ADR 0015): an old client may send them, they are ignored. */
   | { type: 'order'; ids: number[]; regiments?: number[]; order: Order; point?: Point; target?: number; facing?: number; width?: number }
@@ -41,17 +42,23 @@ export type GameAction =
   /** #152: `source` is a production Structure id or the Keep's unit id; a point on the source itself clears its Rally Point. */
   | { type: 'rallyPoint'; source: number; point: Point }
   /** #152: 0, 0.5, 1 or 2; only in a match with exactly one human seat. */
-  | { type: 'gameSpeed'; speed: number };
+  | { type: 'gameSpeed'; speed: number }
+  /** Kingdom (ADR 0016): place a building as an unfinished site; `ids` are the builders to give it to (none: the nearest free one). */
+  | { type: 'build'; building: string; point: Point; yaw?: number; ids?: number[] }
+  /** Kingdom: take back one's own unfinished building for the unbuilt share of what was paid. */
+  | { type: 'cancelBuild'; id: number };
 
 /**
- * The machine-readable reason a `rallyPoint` or `gameSpeed` action is refused, or null (accepted, or another action
- * type: those have no specific reason). The server sends it as `error.code: "action-refused"` with `reason`.
+ * The machine-readable reason a `rallyPoint`, `gameSpeed` or `build` action is refused (or a `cancelBuild` in a classic
+ * match, or an order only routing Regiments would get), or null (accepted, or another action type: those have no specific reason). The server sends it as `error.code: "action-refused"` with `reason`.
  */
 export function actionRefusal(w: World, seat: number, input: unknown): ActionRefusal | null {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
-  const a = input as { type?: unknown; source?: unknown; point?: unknown; speed?: unknown };
+  const a = input as { type?: unknown; source?: unknown; point?: unknown; speed?: unknown; building?: unknown; yaw?: unknown };
   if (a.type === 'rallyPoint') return rallyPointRefusal(w, seat, a.source, a.point);
   if (a.type === 'gameSpeed') return gameSpeedRefusal(w, a.speed);
+  if (a.type === 'build') return buildRefusal(w, seat, a.building, a.point, a.yaw);
+  if (a.type === 'cancelBuild') return cancelRefusal(w);
   if (routingOnly(w, seat, input as GameAction)) return ROUTING_REFUSAL;
   return null;
 }
@@ -195,6 +202,8 @@ function dispatchAction(w: World, seat: number, input: unknown, ai: boolean): bo
     case 'pause': if (w.networked) return false; w.paused = !w.paused; return true;
     case 'rallyPoint': return setRallyPoint(w, seat, a.source, a.point);
     case 'gameSpeed': return setGameSpeed(w, a.speed);
+    case 'build': return (a.ids === undefined || selection(a.ids)) && startBuild(w, seat, a.building, a.point, a.yaw, a.ids);
+    case 'cancelBuild': return Number.isSafeInteger(a.id) && cancelBuild(w, seat, a.id);
     default: return false;
   }
 }
