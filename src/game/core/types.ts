@@ -58,6 +58,24 @@ export interface Unit extends Point {
   haulUntil?: number;
   /** How a Cart is getting on: where it last was and since when, when it looks for a way again, and whether it has none. Server side: not sent to clients. */
   cartRun?: { x?: number; z?: number; since?: number; tries?: number; look?: number; blocked?: true };
+  /** Kingdom: where the hero or a detached soldier was really ordered to, though walls may keep his `goal` short of it, his own spot there, and whether the order is to `fight`. Server side: not sent to clients. */
+  aim?: Point & { dx: number; dz: number; fight: boolean };
+  /** Kingdom: walls keep him from where he is ordered (kingdom/breach.ts). Server side: not sent to clients. */
+  breach?: Breach;
+}
+/** What a group shut out of its goal does about it: the `piece` it breaks, or none while it `wait`s, and where its men stand meanwhile. */
+export interface Breach {
+  /** When a way in was last looked for, and the walk grid it was looked for on. */
+  searched: number; signature: string;
+  piece?: number; wait?: true;
+  /** Open ground in front of the piece, the way out from it, and where the group stands. */
+  mouth?: Point; out?: Point; stage?: Point;
+  /** Metres and pieces, in metres, that lie behind the piece. */
+  beyond: number;
+  /** The owner has been told that they wait. */
+  told?: true;
+  /** This man's own place round `stage`. */
+  goal?: Point;
 }
 export type Resource = 'gold' | 'wood' | 'ore';
 export type CartHaul = 'loading' | 'toKeep' | 'unloading' | 'returning' | 'waiting';
@@ -119,6 +137,8 @@ export type Engagement = 'aggressive' | 'defensive' | 'charge';
 /** The player's standing order to a Regiment (ADR 0014, State): kept apart from `Regiment.movement`, `goal` and `target`, which a Behaviour may set (the effective order). */
 export interface StandingOrder {
   movement: Order; goal: Point; target?: number; facing: number;
+  /** Kingdom: the point asked for, when walls keep `goal` short of it. */
+  aim?: Point;
   /** A Move that has arrived (ADR 0014 amendment 4): the Regiment stands guard at the goal, its effective order an Advance to it. A new order is a new object without it. */
   stand?: true;
 }

@@ -1,0 +1,486 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { ordinaryAttackModifier, startRout } from '../src/game/combat';
+import { cast } from '../src/game/abilities';
+import {
+  actionRefusal, applyAction, bodyFits, boxDistance, createWorld, defaultSettings, freeGroundNear, placeUnit, spawn, step,
+  type GameAction, type Point, type Unit, type World,
+} from '../src/game/core';
+import { blowStopped, buildingBox, canHurt, isDefence, sameGround, wallRefusal } from '../src/game/kingdom';
+import { trainableTroopKinds, unitDefinition, statsFor, type Kind } from '../src/game/units';
+import { SnapshotEncoder, SnapshotDecoder } from '../src/network/delta';
+
+// Kingdom mode (ADR 0016): what breaks timber and stone, and how troops get into a closed base.
+
+const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
+const run = (w: World, seconds: number, each?: () => void) => { for (let i = 0; i < Math.round(seconds / 0.05); i++) { step(w, 0.05); each?.(); } };
+/** Steps until `done`; the simulated seconds it took. */
+function until(w: World, limit: number, done: () => boolean, what = 'done'): number {
+  const from = w.time;
+  while (!done()) { assert.ok(w.time - from < limit, `${what}: not within ${limit} s`); step(w, 0.05); }
+  return w.time - from;
+}
+function stand(w: World, team: number, kind: Kind, at: Point, yaw = 0): Unit {
+  const unit = spawn(w, team, kind, at, -1);
+  unit.footprint = { ...unitDefinition(kind).footprint!, yaw }; unit.facing = yaw;
+  return unit;
+}
+/** Four seats with Keeps and full stores; heroes and builders are off the field unless kept. */
+function field(keep = false): World {
+  const w = createWorld({ ...defaultSettings(), mode: 'kingdom' });
+  for (const p of w.players) { p.gold = p.wood = p.ore = 1e6; p.tier = 3; }
+  for (const s of w.kingdom!.starts) stand(w, s.site, 'base', s);
+  if (!keep) for (const u of w.units) if (u.kind === 'hero') { u.hp = 0; w.players[u.team].respawn = 0; }
+  return w;
+}
+const doAction = (w: World, seat: number, action: GameAction) => assert.equal(applyAction(w, seat, action), true, `${action.type}: ${actionRefusal(w, seat, action)?.reason}`);
+const finishAll = (w: World) => { for (const u of w.units) if (u.build) { delete u.build; u.hp = u.maxHp; } };
+const corners = (c: Point, radius: number, yaw: number, count = 4) => Array.from({ length: count }, (_, i) => ({ x: c.x + Math.cos(yaw + i / count * Math.PI * 2) * radius, z: c.z + Math.sin(yaw + i / count * Math.PI * 2) * radius }));
+/** Open, level ground for a ring and for a siege round it. */
+function groundFor(w: World, radius: number, yaw: number): Point {
+  for (let r = 0; r < 220; r += 4) for (let i = 0; i < 24; i++) {
+    const c = { x: 60 + r * Math.cos(i / 24 * Math.PI * 2), z: 60 + r * Math.sin(i / 24 * Math.PI * 2) };
+    if ([corners(c, radius, yaw), corners(c, radius + 25, yaw, 12)].every(line => line.every((a, k) => !wallRefusal(w, 0, a, line[(k + 1) % line.length])))) return c;
+  }
+  throw new Error('no ground');
+}
+const RADIUS = 18;
+/** A closed square of walls round `c`; side k runs from corner k to corner k + 1. */
+function ring(w: World, seat: number, c: Point, yaw: number, material: (side: number) => 'timber' | 'stone' = () => 'timber', skip = -1): Unit[] {
+  const points = corners(c, RADIUS, yaw), before = w.nextId;
+  points.forEach((from, k) => { if (k !== skip) doAction(w, seat, { type: 'buildWall', from, to: points[(k + 1) % 4], material: material(k) }); });
+  finishAll(w);
+  return w.units.filter(u => u.id >= before);
+}
+/** A point `away` from the middle, out through the middle of side k. */
+const outside = (c: Point, yaw: number, side: number, away: number) => { const a = yaw + (side + 0.5) * Math.PI / 2; return { x: c.x + Math.cos(a) * away, z: c.z + Math.sin(a) * away }; };
+const men = (w: World, team: number, kind: Kind, count: number, at: Point, regiment = 1) =>
+  Array.from({ length: count }, (_, i) => { const u = spawn(w, team, kind, { x: at.x + (i % 6) * 1.5 - 3.75, z: at.z + Math.floor(i / 6) * 1.5 }, regiment); placeUnit(w, u, u); u.goal = { x: u.x, z: u.z }; return u; });
+const order = (w: World, units: readonly Unit[], kind: 'advance' | 'attack' | 'move', point: Point, target?: number) => doAction(w, units[0].team, { type: 'order', ids: units.map(u => u.id), order: kind, point: { x: point.x, z: point.z }, target });
+const within = (c: Point, u: Unit) => distance(u, c) < RADIUS / Math.SQRT2 - 0.5;
+const fallen = (pieces: readonly Unit[]) => pieces.filter(p => p.hp <= 0);
+const told = (w: World, seat: number, text: RegExp) => (w.players[seat].notices ?? []).filter(line => text.test(line)).length;
+const refusedFor = (w: World, seat: number, action: unknown) => actionRefusal(w, seat, action)?.reason ?? null;
+const YAWS = [0, 0.4, 0.9];
+
+test('timber falls to melee slowly and to engines at full strength, stone to engines only, arrows and shot do nothing', t => {
+  const w = field(true), hero = w.units.find(u => u.kind === 'hero' && u.team === 1)!, lines: string[] = [];
+  for (const kind of [...trainableTroopKinds(), 'hero' as const]) {
+    const u = kind === 'hero' ? hero : spawn(w, 1, kind, { x: 60, z: 60 }, 1), engine = kind === 'ram' || kind === 'catapult', shoots = kind === 'archer' || kind === 'musketeer', melee = unitDefinition(kind).attack.style === 'melee';
+    for (const role of ['wall', 'gate', 'tower']) for (const material of ['timber', 'stone']) {
+      const victim = stand(w, 0, `${material}${role}` as Kind, { x: 40, z: 40 }), factor = ordinaryAttackModifier(w, u, victim, melee), table = (melee ? w.balance.attackModifiers.melee : w.balance.attackModifiers.normal)[kind][victim.kind];
+      assert.ok(Math.abs(factor - (engine ? table : shoots || material === 'stone' ? 0 : table * 0.2)) < 1e-9, `${kind} ${victim.kind} ${factor}`);
+      assert.equal(canHurt(w, u, victim), factor > 0);
+      victim.hp = 0;
+    }
+    lines.push(`${kind} ${ordinaryAttackModifier(w, u, { kind: 'timberwall' } as Unit, melee).toFixed(2)}/${ordinaryAttackModifier(w, u, { kind: 'stonewall' } as Unit, melee).toFixed(2)}`);
+    assert.ok(ordinaryAttackModifier(w, u, { kind: 'barracks' } as Unit, melee) > 0, 'an ordinary building as ever');
+  }
+  t.diagnostic(`share of strength against timber/stone: ${lines.join(', ')}`);
+  w.players[1].siegeUntil = w.time + 100;
+  assert.equal(ordinaryAttackModifier(w, { kind: 'archer', team: 1 } as Unit, { kind: 'timberwall' } as Unit), 0, 'nor with siege support');
+});
+
+test('six footmen need about 40 seconds for a full piece of timber, and a cleave is a melee blow', t => {
+  const w = field(true), c = groundFor(w, RADIUS, 0), piece = stand(w, 0, 'timberwall', c), stone = stand(w, 0, 'stonewall', { x: c.x, z: c.z + 6 });
+  const troops = men(w, 1, 'footman', 6, { x: c.x, z: c.z - 4 });
+  order(w, troops, 'attack', piece, piece.id);
+  until(w, 20, () => piece.hp < piece.maxHp);
+  const seconds = until(w, 80, () => piece.hp <= 0);
+  t.diagnostic(`${seconds.toFixed(1)} s`);
+  assert.ok(seconds > 32 && seconds < 50, `${seconds}`);
+  for (const u of troops) u.hp = 0;
+  const other = stand(w, 0, 'timberwall', c), hero = w.units.find(u => u.kind === 'hero' && u.team === 1)!;
+  placeUnit(w, hero, { x: c.x, z: c.z + 3 });
+  Object.assign(w.players[1], { mana: 1000, level: 10 }); w.players[1].skills.cleave = 1;
+  const near = men(w, 0, 'footman', 1, { x: c.x, z: c.z - 1.9 })[0];
+  assert.ok(blowStopped(w, hero, near));
+  assert.equal(cast(w, 1, 'cleave'), true);
+  const full = hero.meleeDamage * (w.balance.tuning.abilities.cleaveDamageBase + w.balance.tuning.abilities.cleaveDamagePerRank);
+  assert.ok(Math.abs(other.maxHp - other.hp - full * 0.2) < 1e-6, 'timber');
+  assert.equal(stone.hp, stone.maxHp);
+  assert.equal(near.hp, near.maxHp, 'not through the wall');
+});
+
+test('an Attack on a defence nobody named can hurt is refused, and when some can the others go along', () => {
+  const w = field(), c = groundFor(w, RADIUS, 0), timber = stand(w, 0, 'timberwall', c), stone = stand(w, 0, 'stonewall', { x: c.x + 12, z: c.z });
+  const footmen = men(w, 1, 'footman', 4, { x: c.x, z: c.z - 12 }), archers = men(w, 1, 'archer', 4, { x: c.x, z: c.z - 15 });
+  const attack = (units: Unit[], target: Unit, regiments?: number[]) => ({ type: 'order' as const, ids: units.map(u => u.id), regiments, order: 'attack' as const, point: { x: target.x, z: target.z }, target: target.id });
+  assert.equal(refusedFor(w, 1, attack(archers, timber)), 'needs-siege');
+  assert.equal(refusedFor(w, 1, attack(footmen, stone)), 'needs-siege');
+  assert.equal(refusedFor(w, 1, attack([], stone, [1])), 'needs-siege');
+  assert.match(actionRefusal(w, 1, attack(footmen, stone))!.message, /siege engines/);
+  assert.equal(applyAction(w, 1, attack(footmen, stone)), false);
+  assert.equal(refusedFor(w, 1, attack(footmen, timber)), null);
+  assert.equal(refusedFor(w, 1, attack([...footmen, ...archers], timber)), null);
+  doAction(w, 1, attack([...footmen, ...archers], timber));
+  run(w, 15);
+  assert.ok(timber.hp < timber.maxHp);
+  for (const u of archers) assert.ok(boxDistance(u, buildingBox(w, timber)!) < 14 && u.z < c.z, `an archer went along: ${distance(u, timber).toFixed(1)}`);
+  const enemy = men(w, 0, 'footman', 1, { x: c.x, z: c.z - 12 })[0];
+  enemy.damage = 0; enemy.speed = 0;
+  run(w, 6);
+  assert.ok(!w.units.includes(enemy) || enemy.hp < enemy.maxHp, 'and fights');
+  const [ram] = men(w, 1, 'ram', 1, { x: c.x + 12, z: c.z - 12 });
+  assert.equal(refusedFor(w, 1, attack([...footmen, ram], stone)), null);
+});
+
+test('no melee blow goes through a wall, a shut Gate or a Tower', () => {
+  const kinds: Kind[] = [...trainableTroopKinds().filter(kind => unitDefinition(kind).attack.style === 'melee'), 'hero'];
+  for (const kind of kinds) for (const barrier of ['stonewall', 'stonegate', 'stonetower'] as const) for (const yaw of [0, 0.7]) {
+    const w = field(), c = groundFor(w, RADIUS, 0), normal = { x: Math.sin(yaw), z: Math.cos(yaw) };
+    if (barrier === 'stonegate') { doAction(w, 0, { type: 'build', building: 'gate', material: 'stone', point: c, yaw }); finishAll(w); doAction(w, 0, { type: 'gate', action: 'lock', gate: w.gates[0].id }); } else stand(w, 0, barrier, c, yaw);
+    const half = barrier === 'stonetower' ? 2.5 : 0.75, at = (metres: number) => ({ x: c.x + normal.x * metres, z: c.z + normal.z * metres });
+    const u = spawn(w, 1, kind, c, 1), victim = spawn(w, 0, 'footman', c, 1);
+    // As near as bodies come from either side.
+    u.x = at(half + 0.15).x; u.z = at(half + 0.15).z; victim.x = at(-half - 0.15).x; victim.z = at(-half - 0.15).z;
+    u.goal = { x: u.x, z: u.z }; victim.goal = { x: victim.x, z: victim.z }; victim.speed = 0; u.speed = 0; victim.damage = 0;
+    if (kind === 'ram') u.attackTimer = 0;
+    run(w, 6);
+    assert.equal(victim.hp, victim.maxHp, `${kind} over a ${barrier}, ${yaw}`);
+    assert.ok(blowStopped(w, u, victim));
+    const free = spawn(w, 0, 'footman', c, 1);
+    free.x = at(half + 1.6).x; free.z = at(half + 1.6).z; free.goal = { x: free.x, z: free.z }; free.speed = 0; free.damage = 0;
+    run(w, 6);
+    if (kind !== 'ram') assert.ok(free.hp < free.maxHp, `${kind} strikes on his own side`);
+  }
+});
+
+test('archers shoot over a wall and a shut Gate, both ways, and swordsmen do not stand against it for them', () => {
+  for (const barrier of ['wall', 'gate']) {
+    const w = field(), c = groundFor(w, RADIUS, 0);
+    if (barrier === 'wall') doAction(w, 0, { type: 'buildWall', from: { x: c.x - 15, z: c.z }, to: { x: c.x + 15, z: c.z }, material: 'stone' });
+    else doAction(w, 0, { type: 'build', building: 'gate', material: 'stone', point: c, yaw: 0 });
+    finishAll(w);
+    if (barrier === 'gate') doAction(w, 0, { type: 'gate', action: 'lock', gate: w.gates[0].id });
+    const inner = men(w, 0, 'archer', 1, { x: c.x + 4, z: c.z + 3 })[0], outer = men(w, 1, 'archer', 1, { x: c.x + 4, z: c.z - 3 })[0];
+    inner.speed = outer.speed = 0;
+    run(w, 4);
+    assert.ok(inner.hp < inner.maxHp && outer.hp < outer.maxHp, barrier);
+  }
+});
+
+test('footmen on an Advance to a point in a timber ring break one piece, all go in and reach the point', t => {
+  for (const yaw of YAWS) {
+    const w = field(), c = groundFor(w, RADIUS, yaw), pieces = ring(w, 0, c, yaw), troops = men(w, 1, 'footman', 12, outside(c, yaw, 1, 34));
+    order(w, troops, 'advance', c);
+    const struck = new Set<number>();
+    const seconds = until(w, 90, () => { for (const p of pieces) if (p.hp < p.maxHp) struck.add(p.id); return troops.every(u => within(c, u)); }, 'all in');
+    run(w, 6);
+    t.diagnostic(`yaw ${yaw}: all in after ${seconds.toFixed(1)} s`);
+    assert.equal(struck.size, 1, 'one piece, and no other touched');
+    assert.equal(fallen(pieces).length, 1);
+    assert.ok(troops.filter(u => distance(u, c) < 6).length >= 10, troops.map(u => distance(u, c).toFixed(1)).join(' '));
+    assert.equal(told(w, 1, /cannot get/), 0);
+  }
+});
+
+test('the weakest place is chosen: a half-broken piece, or timber in a stone wall; and an open gap before any', () => {
+  const start = (w: World, c: Point, yaw: number) => { const troops = men(w, 1, 'footman', 8, outside(c, yaw, 0, 32)); order(w, troops, 'advance', c); return troops; };
+  for (const yaw of YAWS) {
+    {
+      const w = field(), c = groundFor(w, RADIUS, yaw), pieces = ring(w, 0, c, yaw), near = outside(c, yaw, 1, RADIUS / Math.SQRT2);
+      const weak = [...pieces].sort((a, b) => distance(a, near) - distance(b, near))[0];
+      weak.hp *= 0.1;
+      const troops = start(w, c, yaw);
+      until(w, 60, () => troops.every(u => within(c, u)), 'in by the weak piece');
+      assert.deepEqual(fallen(pieces), [weak]);
+      assert.ok(pieces.every(p => p === weak || p.hp === p.maxHp));
+    }
+    {
+      const w = field(), c = groundFor(w, RADIUS, yaw), pieces = ring(w, 0, c, yaw, side => side === 2 ? 'timber' : 'stone'), troops = start(w, c, yaw);
+      until(w, 120, () => troops.every(u => within(c, u)), 'in through the timber');
+      assert.deepEqual(fallen(pieces).map(p => p.kind), ['timberwall']);
+    }
+    {
+      const w = field(), c = groundFor(w, RADIUS, yaw), pieces = ring(w, 0, c, yaw), open = outside(c, yaw, 2, RADIUS / Math.SQRT2);
+      const gone = [...pieces].sort((a, b) => distance(a, open) - distance(b, open))[0];
+      doAction(w, 0, { type: 'demolish', id: gone.id });
+      const troops = start(w, c, yaw);
+      until(w, 60, () => troops.every(u => within(c, u)), 'in by the gap');
+      assert.ok(pieces.every(p => p === gone || p.hp === p.maxHp), 'nothing struck');
+    }
+  }
+});
+
+test('a shut enemy Gate is broken like a piece, walked round when there is a gap, and never walked into', () => {
+  for (const [yaw, gap] of [[0, false], [0.4, false], [0, true], [0.4, true]] as const) {
+    const w = field(), c = groundFor(w, RADIUS, yaw), pieces = ring(w, 0, c, yaw, () => 'stone', gap ? 2 : -1);
+    doAction(w, 0, { type: 'build', building: 'gate', material: 'timber', point: outside(c, yaw, 0, RADIUS / Math.SQRT2) }); finishAll(w);
+    const gate = w.units.find(u => u.kind === 'timbergate')!, troops = men(w, 1, 'footman', 8, outside(c, yaw, 0, 30));
+    order(w, troops, 'advance', c);
+    until(w, 120, () => troops.every(u => within(c, u)), `in, gap ${gap}`);
+    assert.equal(gate.hp <= 0, !gap);
+    if (gap) assert.equal(gate.hp, gate.maxHp);
+    assert.ok(pieces.every(p => p.hp <= 0 || p.hp === p.maxHp));
+  }
+});
+
+test('stone with no engine: they hold outside, still fight, and the owner hears it once; a ram or a catapult gets them in', () => {
+  const w = field(), c = groundFor(w, RADIUS, 0), pieces = ring(w, 0, c, 0, () => 'stone'), troops = men(w, 1, 'footman', 10, outside(c, 0, 1, 40));
+  order(w, troops, 'advance', c);
+  run(w, 30);
+  const at = troops.map(u => ({ x: u.x, z: u.z }));
+  for (const u of troops) assert.ok(pieces.every(p => boxDistance(u, buildingBox(w, p)!) > 2.5) && distance(u, c) < 40, `stands ${distance(u, c).toFixed(1)}`);
+  run(w, 20);
+  troops.forEach((u, i) => assert.ok(distance(u, at[i]) < 1, 'holds'));
+  assert.equal(told(w, 1, /cannot get through the stone wall without siege engines/), 1);
+  assert.ok(pieces.every(p => p.hp === p.maxHp));
+  const enemy = men(w, 0, 'footman', 1, { x: troops[0].x + 8, z: troops[0].z })[0];
+  enemy.damage = 0;
+  run(w, 15);
+  assert.ok(enemy.hp <= 0 || !w.units.includes(enemy), 'fights what it can reach');
+  for (const engine of ['ram', 'catapult'] as const) for (const yaw of YAWS) {
+    const w = field(), c = groundFor(w, RADIUS, yaw), pieces = ring(w, 0, c, yaw, () => 'stone'), troops = men(w, 1, 'footman', 8, outside(c, yaw, 1, 36));
+    // The engine is in a Regiment of its own, ordered with the others.
+    const [siege] = men(w, 1, engine, 1, outside(c, yaw, 1, 42), 2);
+    order(w, [...troops, siege], 'advance', c);
+    until(w, 120, () => troops.every(u => within(c, u)), `${engine} ${yaw}`);
+    assert.equal(fallen(pieces).length, 1, engine);
+  }
+});
+
+test('engines by themselves take the wall in the way before an ordinary building', () => {
+  for (const engine of ['ram', 'catapult'] as const) {
+    const w = field(), c = groundFor(w, RADIUS, 0), pieces = ring(w, 0, c, 0, () => 'stone'), at = outside(c, 0, 1, 36);
+    const farm = stand(w, 0, 'farm', { x: outside(c, 0, 1, 28).x + 14, z: outside(c, 0, 1, 28).z }), [siege] = men(w, 1, engine, 1, at);
+    order(w, [siege], 'advance', c);
+    until(w, 100, () => fallen(pieces).length > 0, engine);
+    assert.equal(farm.hp, farm.maxHp);
+  }
+});
+
+test('with the ring shut again behind them they fight on inside, and break out when ordered out', () => {
+  const w = field(), c = groundFor(w, RADIUS, 0.4), pieces = ring(w, 0, c, 0.4), troops = men(w, 1, 'footman', 8, outside(c, 0.4, 1, 30));
+  const barracks = stand(w, 0, 'barracks', { x: c.x, z: c.z }, 0.4);
+  order(w, troops, 'attack', barracks, barracks.id);
+  until(w, 90, () => troops.every(u => within(c, u)), 'in');
+  const hole = fallen(pieces)[0], again = stand(w, 0, 'stonewall', hole, hole.footprint!.yaw);
+  again.footprint = { ...hole.footprint! };
+  run(w, 0.1);
+  assert.equal(sameGround(w, 1, troops[0], outside(c, 0.4, 1, 40)), false, 'shut in');
+  until(w, 90, () => barracks.hp <= 0, 'the Barracks');
+  const out = outside(c, 0.4, 3, 40);
+  order(w, troops, 'advance', out);
+  until(w, 100, () => troops.every(u => distance(u, out) < 9), 'out');
+  assert.equal(fallen(pieces).length, 2);
+});
+
+test('a Barracks inside a ring is reached and destroyed under an Attack order, by a Regiment, by lone men and by the hero', () => {
+  for (const who of ['regiment', 'lone', 'hero'] as const) {
+    const w = field(who === 'hero'), c = groundFor(w, RADIUS, 0.9), pieces = ring(w, 0, c, 0.9), barracks = stand(w, 0, 'barracks', c, 0.2), at = outside(c, 0.9, 0, 32);
+    let units: Unit[];
+    if (who === 'hero') { const hero = w.units.find(u => u.kind === 'hero' && u.team === 1)!; placeUnit(w, hero, at); units = [hero]; w.units.find(u => u.kind === 'hero' && u.team === 0)!.hp = 0; } else units = men(w, 1, 'footman', who === 'lone' ? 12 : 10, at);
+    if (who === 'lone') { units = units.slice(0, 8); order(w, units, 'attack', barracks, barracks.id); assert.ok(units.every(u => u.tactical)); } else order(w, units, 'attack', barracks, barracks.id);
+    const seconds = until(w, 400, () => barracks.hp <= 0, who);
+    assert.equal(fallen(pieces).length, 1, `${who} ${seconds}`);
+  }
+});
+
+test('defenders behind a closed ring do not hold a Regiment that has something else to do', () => {
+  for (const order_ of ['advance', 'attack'] as const) {
+    const w = field(), c = groundFor(w, RADIUS, 0), pieces = ring(w, 0, c, 0, () => 'stone'), side = (away: number) => outside(c, 0, 1, away);
+    const inside = men(w, 0, 'footman', 8, side(9)), troops = men(w, 1, 'footman', 8, side(17));
+    for (const u of inside) doAction(w, 0, { type: 'order', ids: [u.id], order: 'hold' });
+    // Something reachable at the other end of the open ground, past the wall.
+    const goal = { x: side(17).x + 30, z: side(17).z + 4 }, farm = stand(w, 0, 'farm', freeGroundNear(w, goal, 7) ?? goal);
+    order(w, troops, order_, farm, order_ === 'attack' ? farm.id : undefined);
+    until(w, 40, () => farm.hp < farm.maxHp, order_);
+    const r = w.regiments.find(r => r.team === 1 && r.index === 1)!;
+    assert.ok(r.engagedUntil === undefined || r.engagedUntil < w.time, 'not engaged');
+    assert.ok(pieces.every(p => p.hp === p.maxHp));
+    until(w, 120, () => farm.hp <= 0, 'the Farm falls');
+  }
+});
+
+test('soldiers who can be reached come before the wall', () => {
+  const w = field(), c = groundFor(w, RADIUS, 0), pieces = ring(w, 0, c, 0), troops = men(w, 1, 'footman', 10, outside(c, 0, 1, 34));
+  order(w, troops, 'advance', c);
+  until(w, 60, () => pieces.some(p => p.hp < p.maxHp));
+  run(w, 3);
+  const enemies = men(w, 0, 'footman', 3, outside(c, 0, 1, 24));
+  for (const u of enemies) u.damage = 0;
+  until(w, 40, () => enemies.every(u => u.hp <= 0), 'the sally is met');
+  until(w, 90, () => troops.every(u => within(c, u)), 'then in');
+});
+
+test('move never attacks: it ends at the nearest ground, before a wall or a shut enemy Gate', () => {
+  for (const gate of [false, true]) {
+    const w = field(), c = groundFor(w, RADIUS, 0), pieces = ring(w, 0, c, 0);
+    if (gate) { doAction(w, 0, { type: 'build', building: 'gate', point: outside(c, 0, 1, RADIUS / Math.SQRT2) }); finishAll(w); }
+    const troops = men(w, 1, 'footman', 8, outside(c, 0, 1, 32));
+    order(w, troops, 'move', c);
+    run(w, 60);
+    assert.ok(w.units.filter(isDefence).every(p => p.hp === p.maxHp), 'nothing struck');
+    for (const u of troops) assert.ok(!within(c, u) && distance(u, c) < 34);
+    const at = troops.map(u => ({ x: u.x, z: u.z }));
+    run(w, 10);
+    troops.forEach((u, i) => assert.ok(distance(u, at[i]) < 1, 'stands'));
+    assert.equal(told(w, 1, /cannot get/), 0);
+    assert.ok(pieces.length);
+  }
+});
+
+test('a Regiment ordered out through its own locked Gate waits at it, the owner hears once, and it goes when the Gate opens', () => {
+  for (const kind of ['advance', 'move'] as const) {
+    const w = field(), c = groundFor(w, RADIUS, 0.4), pieces = ring(w, 1, c, 0.4), door = outside(c, 0.4, 0, RADIUS / Math.SQRT2);
+    doAction(w, 1, { type: 'build', building: 'gate', point: door }); finishAll(w);
+    const gate = w.gates[0], troops = men(w, 1, 'footman', 8, c), out = outside(c, 0.4, 2, 40);
+    doAction(w, 1, { type: 'gate', action: 'lock', gate: gate.id });
+    order(w, troops, kind, out);
+    run(w, 40);
+    assert.ok(w.units.filter(isDefence).every(p => p.hp === p.maxHp), 'never its own walls');
+    for (const u of troops) assert.ok(distance(u, gate) < 15 && distance(u, c) < RADIUS, `waits at the Gate: ${distance(u, gate).toFixed(1)}`);
+    assert.equal(told(w, 1, /locked Gate/), 1);
+    doAction(w, 1, { type: 'gate', action: 'auto', gate: gate.id });
+    until(w, 60, () => troops.every(u => distance(u, out) < 9), 'out');
+    assert.ok(pieces.length);
+  }
+});
+
+test('routing troops shut in or out run as far as the wall, stand clear of it and rally there', () => {
+  for (const inside of [true, false]) {
+    const w = field(), c = groundFor(w, RADIUS, 0);
+    let at: Point;
+    if (inside) { ring(w, 0, c, 0, () => 'stone'); at = c; }
+    else {
+      // The Regiment's own base is shut, with nobody to open it.
+      const start = w.kingdom!.starts[1]; at = c;
+      const r = 40, line = corners(start, r, Math.PI / 4);
+      line.forEach((from, k) => applyAction(w, 1, { type: 'buildWall', from, to: line[(k + 1) % 4], material: 'stone' }));
+      finishAll(w);
+    }
+    const troops = men(w, 1, 'footman', 8, at), r = w.regiments.find(r => r.team === 1 && r.index === 1)!;
+    run(w, 0.5);
+    r.cohesion = 0; startRout(w, r);
+    let pressed = 0, last = troops.map(u => ({ x: u.x, z: u.z }));
+    until(w, 120, () => {
+      const stuck = troops.some((u, i) => distance(u, u.goal) > 1 && distance(u, last[i]) < 0.01); last = troops.map(u => ({ x: u.x, z: u.z }));
+      pressed = stuck ? pressed + 0.05 : 0;
+      assert.ok(pressed < 6, 'pressing on a wall');
+      return !r.routing;
+    }, `rally, inside ${inside}`);
+    assert.ok(w.units.filter(isDefence).every(p => p.hp === p.maxHp));
+  }
+});
+
+test('a line that meets the side of a wall joins it at any angle and leaves no gap', () => {
+  for (const yaw of [0, 0.35, 1.2]) for (const angle of [30, 50, 70, 90, 115, 145]) for (const short of [0.4, 1.8, 3]) {
+    const w = field(), c = groundFor(w, RADIUS, 0), axis = { x: Math.cos(yaw), z: Math.sin(yaw) };
+    const at = (s: number) => ({ x: c.x + axis.x * s, z: c.z + axis.z * s });
+    doAction(w, 0, { type: 'buildWall', from: at(-16), to: at(16) });
+    const turned = yaw + angle * Math.PI / 180, dir = { x: Math.cos(turned), z: Math.sin(turned) }, foot = at(3.6);
+    const end = (s: number) => ({ x: foot.x + dir.x * s, z: foot.z + dir.z * s });
+    // `short` metres off the face, measured along the line.
+    const before = w.nextId;
+    doAction(w, 0, { type: 'buildWall', from: end(20), to: end(short) });
+    const line = w.units.filter(u => u.id >= before), wall = w.units.filter(u => u.id < before && isDefence(u));
+    finishAll(w);
+    // Along the line as it was built, from its end at the wall: no body gets between.
+    const tips = line.flatMap(u => { const box = buildingBox(w, u)!; return [-1, 1].map(k => ({ x: u.x + Math.cos(box.yaw) * box.halfWidth * k, z: u.z - Math.sin(box.yaw) * box.halfWidth * k })); }).sort((a, b) => distance(a, foot) - distance(b, foot));
+    assert.ok(wall.some(u => boxDistance(tips[0], buildingBox(w, u)!) < 0.05), `ends in the wall, ${angle} degrees, short ${short}`);
+    const far = tips[tips.length - 1], length = distance(tips[0], far);
+    for (let s = 0; s <= 3; s += 0.1) assert.ok(!bodyFits({ x: tips[0].x + (far.x - tips[0].x) * s / length, z: tips[0].z + (far.z - tips[0].z) * s / length }, 0.5, w.map, w.structures, w.units), `a body fits ${s.toFixed(1)} m out, ${angle} degrees, short ${short}`);
+  }
+});
+
+test('what the siege keeps is not sent, and the decoded World is the server\'s', () => {
+  const w = field(), c = groundFor(w, RADIUS, 0); ring(w, 0, c, 0);
+  const troops = men(w, 1, 'footman', 8, outside(c, 0, 1, 30));
+  order(w, troops, 'advance', c);
+  run(w, 5);
+  assert.ok(troops.every(u => u.breach?.piece !== undefined));
+  const encoder = new SnapshotEncoder(); encoder.next(w);
+  const text = encoder.full(w);
+  assert.ok(!/"breach"/.test(text));
+  const client = new SnapshotDecoder().full(JSON.parse(text));
+  run(client, 1);
+  assert.ok(client.units.filter(u => u.kind === 'footman' && u.team === 1).every(u => u.breach?.piece === troops[0].breach!.piece), 'a predicting client picks the same piece');
+});
+
+/**
+ * Four seats, each with a base closed by a ring of 40 pieces, and 50 soldiers a seat: 30 footmen, 18 archers and 2 rams. One Regiment of 25 (with a ram) goes for the
+ * Barracks in the next seat's base, the other stays at home.
+ */
+function fourSieges(walls: boolean) {
+  const w = field(), barracks: Unit[] = [], armies: { away: Unit[]; homeMen: Unit[] }[] = [], middles = [{ x: -130, z: 130 }, { x: -130, z: -130 }, { x: 130, z: -130 }, { x: 130, z: 130 }];
+  for (let seat = 0; seat < 4; seat++) {
+    // The pieces are put straight on the ground: 40 pieces of 8 m on a circle of 40 corners, a stone stretch in the timber, and one of them a Gate.
+    const c = middles[seat], radius = 4 / Math.tan(Math.PI / 40);
+    if (walls) for (let k = 0; k < 40; k++) {
+      const a = k / 40 * Math.PI * 2, at = { x: c.x + Math.cos(a) * radius, z: c.z + Math.sin(a) * radius }, yaw = Math.PI / 2 - a;
+      if (k !== 5) { stand(w, seat, k % 4 === 0 ? 'stonewall' : 'timberwall', at, yaw); continue; }
+      const gate = stand(w, seat, 'timbergate', at, Math.atan2(c.x - at.x, c.z - at.z)), half = w.balance.kingdom.gates.opening / 2;
+      gate.opening = half; gate.footprint = { halfWidth: 4, halfDepth: 0.75, yaw: gate.facing };
+      w.gates.push({ id: gate.id, site: -1, owner: seat, mode: 'auto', open: false, tower: false, towerRemaining: 0, garrison: [], x: at.x, z: at.z, facing: gate.facing, openingHalf: half, lineHalf: gate.footprint!.halfWidth, passageHalf: half });
+    }
+    barracks.push(stand(w, seat, 'barracks', c, 0.3));
+  }
+  for (let seat = 0; seat < 4; seat++) {
+    const c = middles[seat], next = middles[(seat + 1) % 4], way = { x: (next.x - c.x) / 260, z: (next.z - c.z) / 260 }, at = (metres: number) => ({ x: c.x + way.x * metres, z: c.z + way.z * metres });
+    const away = [...men(w, seat, 'footman', 15, at(75), 1), ...men(w, seat, 'archer', 9, at(70), 1), ...men(w, seat, 'ram', 1, at(64), 2)];
+    const homeMen = [...men(w, seat, 'footman', 15, at(24), 3), ...men(w, seat, 'archer', 9, at(18), 3), ...men(w, seat, 'ram', 1, at(-24), 4)];
+    armies.push({ away, homeMen });
+  }
+  return { w, barracks, armies };
+}
+const send = ({ w, barracks, armies }: ReturnType<typeof fourSieges>) => armies.forEach(({ away }, seat) => {
+  const target = barracks[(seat + 1) % 4], units = away.filter(u => u.hp > 0);
+  if (units.length) doAction(w, seat, { type: 'order', ids: units.map(u => u.id), order: 'advance', point: { x: target.x, z: target.z + 9 } });
+});
+
+test('ten minutes of four seats besieging each other: nothing throws and nobody stands idle in reach of work', t => {
+  const scene = fourSieges(true), { w, barracks, armies } = scene, pieces = w.units.filter(isDefence);
+  send(scene);
+  // Looked at every second. Idle: how long he has neither struck nor gone a metre while something he could strike or shoot from where he stands was there all the time.
+  // A Regiment with a piece to break is idle for as long as none of its men has struck or gone a metre since it was given that piece.
+  const last = new Map<number, { x: number; z: number; at: number; since: number; piece?: number }>();
+  let worst = 0, worstGroup = 0;
+  for (let tick = 0; tick < 12000; tick++) {
+    step(w, 0.05);
+    if (tick % 1200 === 1199) {
+      // Fresh men every minute, and the broken pieces put up again.
+      for (const piece of pieces) if (piece.hp <= 0 && !w.units.some(u => u.id === piece.id) && !w.units.some(u => u.hp > 0 && !isDefence(u) && boxDistance(u, { x: piece.x, z: piece.z, halfWidth: piece.footprint!.halfWidth, halfDepth: piece.footprint!.halfDepth, yaw: piece.footprint!.yaw! }) < 2)) {
+        const again = stand(w, piece.team, piece.kind, piece, piece.footprint!.yaw!); again.footprint = { ...piece.footprint! }; pieces[pieces.indexOf(piece)] = again;
+      }
+      for (let seat = 0; seat < 4; seat++) {
+        if (barracks[seat].hp <= 0) barracks[seat] = stand(w, seat, 'barracks', barracks[seat], 0.3);
+        const living = armies[seat].away.filter(u => u.hp > 0), start = w.kingdom!.starts[seat];
+        if (living.length < 15) armies[seat].away = [...living, ...men(w, seat, 'footman', 10, { x: start.x * 0.8, z: start.z * 0.8 }, 1), ...men(w, seat, 'ram', 1, { x: start.x * 0.78, z: start.z * 0.78 }, 2)];
+      }
+      send(scene);
+    }
+    if (tick % 20) continue;
+    const working = new Map<string, number>();
+    for (const u of w.units) {
+      if (u.hp <= 0 || !unitDefinition(u.kind).trainable || u.garrison !== undefined || u.order !== 'advance' && u.order !== 'attack') { last.delete(u.id); continue; }
+      const known = last.get(u.id);
+      if (!known || u.attackTimer > 0 || distance(u, known) > 1 || known.piece !== u.breach?.piece) last.set(u.id, { x: u.x, z: u.z, at: w.time, since: w.time, piece: u.breach?.piece });
+      const own = last.get(u.id)!, name = `${u.team}:${u.regiment}`;
+      if (u.breach?.piece !== undefined) working.set(name, Math.min(working.get(name) ?? Infinity, w.time - own.at));
+      const melee = unitDefinition(u.kind).attack.style === 'melee', artillery = u.kind === 'catapult';
+      const work = !artillery && w.units.some(e => e.team !== u.team && e.hp > 0 && distance(u, e) < 16 && e.garrison === undefined && unitDefinition(e.kind).category !== 'boss' && (!isDefence(e) || e.id === u.breach?.piece) && canHurt(w, u, e) && (u.kind !== 'ram' || !!e.footprint)
+        && (e.footprint ? boxDistance(u, buildingBox(w, e)!) : distance(u, e) - statsFor(w, e.kind).radius) <= u.range && !(melee && blowStopped(w, u, e)));
+      if (!work) own.since = w.time;
+      worst = Math.max(worst, w.time - own.since);
+    }
+    for (const idle of working.values()) worstGroup = Math.max(worstGroup, idle);
+  }
+  t.diagnostic(`longest idle in reach of work ${worst.toFixed(1)} s, longest idle Regiment with a piece to break ${worstGroup.toFixed(1)} s`);
+  assert.ok(worst <= 15, `${worst}`);
+  assert.ok(worstGroup <= 15, `Regiment ${worstGroup}`);
+});
+
+test('what the way-in searches cost: four ringed bases, 200 soldiers, half of them besieging', t => {
+  const measure = (walls: boolean) => {
+    const scene = fourSieges(walls), times: number[] = [];
+    run(scene.w, 1); send(scene);
+    for (let i = 0; i < 1200; i++) { const from = performance.now(); step(scene.w, 0.05); times.push(performance.now() - from); }
+    times.sort((a, b) => a - b);
+    return [times[600], times[1188], times[1199]];
+  };
+  measure(true); // warm
+  const plain = measure(false), walled = measure(true), text = (ms: number[]) => ms.map(x => x.toFixed(1)).join(' / ');
+  t.diagnostic(`median / 99th / worst step in ms: no walls ${text(plain)}, walls ${text(walled)}`);
+  assert.ok(walled[0] < 25, 'inside the tick');
+});

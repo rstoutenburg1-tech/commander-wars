@@ -10,7 +10,7 @@ import { enemies } from './match';
 import { clamp } from './math';
 import { rallyPointRefusal, setRallyPoint, type ActionRefusal } from './rally';
 import { gameSpeedRefusal, setGameSpeed } from './speed';
-import { buildRefusal, buildWall, cancelBuild, cancelRefusal, demolish, demolishRefusal, garrisonTower, orderWork, selectionLimit, startBuild, wallRefusal, workRefusal } from '../kingdom';
+import { buildRefusal, buildWall, cancelBuild, cancelRefusal, demolish, demolishRefusal, garrisonTower, orderWork, selectionLimit, siegeRefusal, startBuild, wallRefusal, workRefusal } from '../kingdom';
 export type GameAction =
   /** `facing` and `width` are from the time of formations (ADR 0015): an old client may send them, they are ignored. */
   | { type: 'order'; ids: number[]; regiments?: number[]; order: Order; point?: Point; target?: number; facing?: number; width?: number }
@@ -71,7 +71,7 @@ export function actionRefusal(w: World, seat: number, input: unknown): ActionRef
   if (a.type === 'cancelBuild') return cancelRefusal(w);
   if (a.type === 'work') return workRefusal(w, seat, a.ids, a.target);
   if (routingOnly(w, seat, input as GameAction)) return ROUTING_REFUSAL;
-  return null;
+  return a.type === 'order' ? siegeRefusal(w, seat, input) : null;
 }
 
 /** #150: the reason an order, escort or assign action is refused when it reaches only routing Regiments. */
@@ -127,7 +127,7 @@ function dispatchAction(w: World, seat: number, input: unknown, ai: boolean): bo
       if (['move', 'advance', 'attack'].includes(a.order) && !a.point) return false;
       if (a.target !== undefined && (!Number.isSafeInteger(a.target) || a.target <= 0)) return false;
       const target = a.target === undefined ? undefined : w.units.find(u => u.id === a.target && u.hp > 0);
-      if (target && !enemies(w, seat, target.team)) return false;
+      if (target && !enemies(w, seat, target.team) || siegeRefusal(w, seat, a)) return false;
       const point = a.point ? { x: clamp(a.point.x, -w.map.size.half, w.map.size.half), z: clamp(a.point.z, -w.map.size.half, w.map.size.half) } : undefined;
       // An enemy can die while an internet command is in flight. Keep the order
       // useful instead of rejecting the whole army's command against a stale ID.

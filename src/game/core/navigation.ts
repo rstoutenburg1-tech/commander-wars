@@ -51,12 +51,16 @@ interface NavGrid {
   geometryEdge: Uint8Array;
   /** Cells that may hold blocked ground (a blocked, Terrain-edge or polygon-edge cell), whether or not the search uses them. */
   hazard: Uint8Array;
+  /** Cells the search could use if no footprint stood on the Map. */
+  ground: Uint8Array;
   footprintCells: Uint8Array;
   component: Int32Array;
   mainComponent: number;
   placements: readonly Placement[];
   /** True when any placement is turned off the axes. */
   turned: boolean;
+  /** Only on one side's own grid (`gridShutting`): the placements and the Gate openings shut to that side, for the straight ways of a route. */
+  routePlacements?: readonly Placement[];
   cellPaths: Map<number, number[]>;
   search?: SearchScratch;
 }
@@ -84,7 +88,7 @@ const grids = new WeakMap<MapDefinition, GridCache>();
 const livePlacementCache = new WeakMap<readonly Structure[], PlacementData>();
 const staticPlacementCache = new WeakMap<MapDefinition, { sites: { territory: number; index: number; structure: string; x: number; z: number }[]; data: PlacementData }>();
 const geometryKeys = new WeakMap<MapDefinition, { key: string; snapshot: MapGeometrySnapshot; terrainKey: string }>();
-const activeNavigation = new WeakMap<readonly Structure[], { map: MapDefinition; units: readonly Unit[]; grid: NavGrid; geometryKey: string }>();
+const activeNavigation = new WeakMap<readonly Structure[], { map: MapDefinition; units: readonly Unit[]; grid: NavGrid; geometryKey: string; base?: NavGrid }>();
 const gridBuildCounts = new WeakMap<MapDefinition, number>();
 const geometryLayers: GeometryLayer[] = [];
 const walkabilityLayers: WalkabilityLayer[] = [];
@@ -548,7 +552,7 @@ function gridFor(map: MapDefinition, placementData: PlacementData, geometryKey =
   const layer = walkabilityLayerFor(geometryKey, geometry, placementData);
   const grid: NavGrid = {
     key: nextGridKey++, signature: stableSignature(`${geometryKey}|${placementData.signature}`), min: geometry.min, columns: geometry.columns, rows: geometry.rows,
-    walkable: layer.walkable, geometryEdge: geometry.geometryEdge, hazard: geometry.hazard, footprintCells: layer.footprintCells,
+    walkable: layer.walkable, geometryEdge: geometry.geometryEdge, hazard: geometry.hazard, ground: geometry.walkable, footprintCells: layer.footprintCells,
     component: layer.component, mainComponent: layer.mainComponent, placements: layer.placements,
     turned: layer.placements.some(placement => !!placement.turn),
     cellPaths: new Map<number, number[]>(),
@@ -572,8 +576,33 @@ export function refreshNavigationTick(map: MapDefinition, structures: readonly S
   const active = activeNavigation.get(structures);
   if (!active || active.map !== map) { beginNavigationTick(map, structures, units); return; }
   active.units = units;
+  active.base = undefined;
   active.grid = gridFor(map, livePlacementData(structures, units), active.geometryKey);
 }
+/** The walk grid as a rule may read it (kingdom/side-ground.ts). */
+export type WalkGrid = Readonly<Pick<NavGrid, 'key' | 'signature' | 'min' | 'columns' | 'rows' | 'walkable' | 'ground' | 'component' | 'mainComponent'>>;
+/** The walk grid as it stands, for everybody: no Gate opening is shut in it. */
+export function walkGrid(map: MapDefinition, structures: readonly Structure[], units: readonly Unit[]): WalkGrid {
+  const active = activeNavigation.get(structures);
+  return active?.map === map && active.units === units ? active.base ?? active.grid : runtimeGridUnprepared(map, structures, units);
+}
+/** A copy of the grid for one side, with the openings `shut` closed to its routes; `walkable` and `component` say so for the cells. */
+export function gridShutting(grid: WalkGrid, shut: readonly GroundBox[], walkable: Uint8Array, component: Int32Array, signature: string): WalkGrid {
+  const whole = grid as NavGrid;
+  const side: NavGrid = { ...whole, key: nextGridKey++, signature, walkable, component, cellPaths: new Map(), routePlacements: [...whole.placements, ...shut.map(box => makePlacement('shut', box.x, box.z, box))] };
+  return side;
+}
+/** Until the next call (or the end of the tick) every ground query of the tick is answered from `grid`; with none, from everybody's grid again. */
+export function walkOn(structures: readonly Structure[], grid?: WalkGrid) {
+  const active = activeNavigation.get(structures);
+  if (!active || !grid && !active.base) return;
+  active.base ??= active.grid;
+  active.grid = grid as NavGrid | undefined ?? active.base;
+}
+/** Every cell a box shuts, as a footprint does. */
+export const boxCells = (grid: WalkGrid, box: GroundBox, visit: (index: number) => void) => forEachFootprintCell(grid, makePlacement('box', box.x, box.z, box), visit);
+/** The open cell nearest p, of one component if given. */
+export const openCellNear = (grid: WalkGrid, p: Point, component?: number) => nearestWalkableCell(p, grid as NavGrid, component);
 export function endNavigationTick(structures: readonly Structure[]) { activeNavigation.delete(structures); }
 function runtimeGrid(map: MapDefinition, structures: readonly Structure[], units: readonly Unit[]) {
   const active = activeNavigation.get(structures);
@@ -1351,11 +1380,12 @@ function routeOnGrid(a: Point, destination: Point, map: MapDefinition, grid: Nav
   const startPoint = projectStartingPoint(a, map, grid);
   const start = nearestWalkableCell(startPoint, grid), component = grid.component[start];
   const target = projectOnComponent(destination, map, grid, component);
-  if (geometrySegmentWalkable(startPoint, target, map, grid.placements)) return [target];
+  const solid = grid.routePlacements ?? grid.placements;
+  if (geometrySegmentWalkable(startPoint, target, map, solid)) return [target];
   const goal = nearestWalkableCell(target, grid, component), cellPath = cellsBetween(start, goal, grid);
   const points = cellPath.map(index => cellPoint(grid, index));
   const end = points.at(-1) ?? cellPoint(grid, start);
-  if (geometrySegmentWalkable(end, target, map, grid.placements)) points.push(target);
+  if (geometrySegmentWalkable(end, target, map, solid)) points.push(target);
   return smooth(startPoint, points.length ? points : [cellPoint(grid, start)], map, grid);
 }
 export function route(a: Point, destination: Point, map: MapDefinition, structures: readonly Structure[], units: readonly Unit[]): Point[] {

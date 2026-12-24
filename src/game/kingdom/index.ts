@@ -13,3 +13,6 @@ export * from './towers';
 export * from './demolish';
 export * from './goods';
 export * from './troops';
+export * from './material';
+export * from './side-ground';
+export * from './breach';

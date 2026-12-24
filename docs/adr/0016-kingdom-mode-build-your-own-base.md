@@ -51,7 +51,7 @@ Owner's request: "I want to create a new scheme where the game is closer to a Ci
 
 - Rams and catapults share a building: both are Siege engines, and either alone would leave it idle for most of a match.
 - **Walls** are drawn as a line and become pieces of up to 8 m, each a Unit with its own health, so an attacker makes a hole and does not remove the wall. A Gate is placed on a wall line and replaces the pieces under it. Gates keep Lock, Hold open and Auto.
-- **What breaks a wall.** Any melee soldier can cut down timber, slowly. Stone takes damage only from Siege engines. The owner's idea that a wall with armed troops on it cannot be broken without siege tools (2026-12-14) comes with troops on walls, after the first version. Troops can stand in Towers from the start.
+- **What breaks a wall.** Any melee soldier, and the hero, can cut down timber, slowly; arrows and shot do nothing to it. Stone takes damage only from Siege engines. No blow goes through a wall, shots go over it. Troops on an Advance or Attack that are shut out break one piece, on the cheapest way in, and go through the hole; with no way in they wait outside and the player is told. A Move never breaks anything. The owner's idea that a wall with armed troops on it cannot be broken without siege tools (2026-12-14) comes with troops on walls, after the first version. Troops can stand in Towers from the start.
 
 ### Builders
 
