@@ -1,0 +1,103 @@
+# Kingdom mode: a player builds the whole base
+
+Status: Proposed, 2026-12-24. The points under "Agreed by the owner" are the owner's answers of that day. Everything else is a design choice made for them and is open to change. Every number is a starting value for the harness and playtests, and lives in Balance.
+
+Owner's request: "I want to create a new scheme where the game is closer to a Civilizations game. The scheme should start with just a hero and a builder. You then build your entire base. You build each wall, barracks, gates, towers, stables, lumber mill, ect. Each building can be destroyed. There will also be actual caravans carrying goods that can be ambushed. The new mode gives no gold reward for killing enemies, you just plunder enemies bases or caravans. There's a new building for each troop type."
+
+## Agreed by the owner (2026-12-24)
+
+1. **Placement** is free on open, fairly level ground. Walls are drawn as lines. Gold Mines and Quarries stand on a Deposit, Lumber Mills near forest.
+2. **Carts and trade, both.** Carts carry everything a mine, quarry or mill makes to the Keep, and the player is paid when a cart arrives. A Market adds longer trade runs.
+3. **Troops are queued by hand** in each troop building and paid for when ordered.
+4. **A player is out** when they have no Keep and no way to rebuild one. The hero comes back at the Keep, so with no Keep a dead hero stays dead.
+5. **Real time, 30 to 45 minutes.**
+6. **Fog of war from the first version.**
+7. **The first playable version** has a simple AI player: a set build order, carts, attacks.
+
+## Decision
+
+### A mode beside the present game
+
+- `MatchSettings` gains `mode`: `classic` (the present game, and the default) or `kingdom`. Classic does not change: `tests/replay/baseline.json` stays byte-identical through all of this work.
+- Kingdom has its own economy step and its own AI. Movement, combat, Regiments, Cohesion, Routing, hero skills and items are shared.
+- It plays on the existing Maps. A pure function makes the Kingdom layout from a Map: each Territory's base point is a start, its Gold Mine and Quarry Sites become Deposits, its Forest Site marks Woods. Structure Sites, Gates, base walls and gate walls are dropped, and so are obstacles inside a base square. No Map file changes.
+- The server sends the layout (starts, Deposits, Woods) with the World, so that the client draws it and does not work it out again. The client hides the level's base scenery by its actor tags; levelled ground and painted wear stay.
+- The boss is left out of the first version. The merchant stays: it is where trade goes.
+
+### A building is a Unit
+
+- Every building is a Unit of category `structure-unit`, like the Keep and the Gate today. It gets health, a footprint, selection, targeting, damage and the wire format from code that exists. `w.structures` (Sites that cannot be destroyed) is empty in Kingdom.
+- A building carries `build` (work done and work needed) until it is finished. It blocks ground from the moment it is placed, can be attacked while unfinished, and gains health as work is done. An unfinished building does nothing else.
+- At zero health it is removed and its ground is free again at once.
+- Footprints may be turned to any angle, because walls are.
+
+### Buildings
+
+| Building | Needs | Does |
+|---|---|---|
+| Keep | none standing | Takes in goods, trains builders, returns the hero. One per player. Upgrades to Tier 2 and 3 |
+| Farm | Keep | Raises the troop cap |
+| Lumber Mill | Woods within 15 m | Makes wood |
+| Gold Mine, Quarry | a Deposit | Makes gold, ore |
+| Barracks | Keep | Trains footmen |
+| Archery Range | Lumber Mill | Trains archers |
+| Gunsmith | Tier 2, Quarry | Trains musketeers |
+| Stables | Tier 2, Farm | Trains knights |
+| Siege Workshop | Tier 2 | Trains rams; catapults at Tier 3 |
+| Workshop | Keep | Hero gear, as today |
+| Market | Tier 2 | Sends trade Caravans |
+| Wall, Gate, Tower | Keep | Defence. Timber, then stone from Tier 2 |
+
+- Rams and catapults share a building: both are Siege engines, and either alone would leave it idle for most of a match.
+- **Walls** are drawn as a line and become pieces of up to 8 m, each a Unit with its own health, so an attacker makes a hole and does not remove the wall. A Gate is placed on a wall line and replaces the pieces under it. Gates keep Lock, Hold open and Auto.
+- **What breaks a wall.** Any melee soldier can cut down timber, slowly. Stone takes damage only from Siege engines. The owner's idea that a wall with armed troops on it cannot be broken without siege tools (2026-12-14) comes with troops on walls, after the first version. Troops can stand in Towers from the start.
+
+### Builders
+
+- A builder is an unarmed Unit that belongs to no Regiment. It builds, repairs and can be killed. The Keep trains more, up to 5.
+- Several builders on one building work faster, each adding less than the one before.
+- **The Keep is free when the player has none.** Otherwise a player who has lost Keep and stock could neither rebuild nor be beaten.
+- A player with no living builder and no Keep is out at once. A player with a builder but no finished Keep for 5 minutes is out too, so a match never ends in a hunt for a hidden builder.
+
+### Goods, Carts and Caravans
+
+- A mine, quarry or mill makes goods into its own store, which has a limit. When a load is ready one of its two Carts takes it to the Keep by road or open ground, unloads and goes back. Only then does the player own it. A longer way therefore earns less, and a Gate on Lock stops the player's own Carts.
+- A Cart is a Unit: it can be attacked, it does not fight, and the player does not steer it. A lost Cart is replaced after a delay at no cost. A Regiment can be told to escort one.
+- A Market sends a **Caravan** to the merchant and back. It pays by the distance between them, and it carries the profit only on the way home.
+
+### Plunder replaces bounties
+
+- A kill pays no gold in Kingdom. It still gives the hero XP.
+- **Cart or Caravan destroyed:** the attacker gets everything it was carrying.
+- **Mine, quarry or mill destroyed:** the attacker gets what was in its store.
+- **Any other finished building destroyed:** the attacker gets a quarter of its cost. Walls, Gates and Towers give nothing.
+- **Keep destroyed:** the attacker gets half of the owner's stock, and the owner loses it.
+- Losses without an enemy attacker pay no one.
+
+### Fog of war
+
+- A seat sees what is within the vision radius of its own and its allies' Units and buildings. The Map itself is always known.
+- **The server decides.** Each human seat gets its own snapshot with everything unseen left out, so a changed client cannot look through the fog. Hidden: enemy Units, their effects and Regiments, and the stock, training and plans of enemy players.
+- An enemy building once seen stays on that seat's picture as it was last seen, until the spot is looked at again.
+- **Out of sight is not dead.** The Unreal client takes a Unit that is missing from a message as killed: it leaves a body, shows damage and plays the sound. So in Kingdom each message lists what left the picture and why (`killed`, `destroyed` or `hidden`), and the client shows a death only for the first two.
+- Orders are checked against the same picture: a player cannot target what they cannot see. The AI player reads it through the same function (ADR 0013: it knows only what a player could).
+- Measured on this machine with 629 units: four views take 8 ms a tick (median; 12.5 ms at the 95th percentile) against 2.6 ms for the shared one, inside the 50 ms tick. A solo match needs one view.
+
+### The first AI player
+
+It follows a build order from Balance through the same actions as a human: Keep, mill, mine, farm, Barracks, a wall ring with a Gate toward the Map centre, then the other troop buildings as Tiers allow. It rebuilds what it loses, defends its base, and attacks with a set army, going for Carts it can see first and then the nearest building. It does not plan. The planner of ADR 0013 is written for Structure Sites and is not used in Kingdom yet.
+
+## Consequences
+
+- Gates are found by Territory number in many places (`mapGate(map, site)`, `gatePosition`, the `site` of the gate actions). A Gate must carry its own place, facing and opening. Classic fills those from the Map and keeps its behaviour.
+- `routing.ts`, `considerations.ts`, `commands.ts` and the hero's return read `map.territories[team]` for "home". They need one function that answers "where is this player's home", which in Kingdom is the Keep, or the start point when there is none.
+- A new footprint rebuilds the walk grid: 6.6 ms median and 20 ms at worst here. A drawn wall is built piece by piece, but all its pieces are placed at once, so placing it must cost one rebuild and not one for each piece.
+- A base can now be closed with no way in. Troops sent to a target they cannot reach must go for the wall or Gate in the way instead of standing.
+- In the Unreal client walls are Map scenery today, with no identity, health or picking, so Kingdom's wall pieces need a new way of drawing. The Gate actions of the wire send a Territory number; Kingdom sends the Gate's Unit id.
+- The wire gains building, builder and Cart fields and Kingdom's actions. The protocol version is raised only if a classic client would misread a classic match.
+
+## Considered options
+
+- *Make every Structure destructible and keep Sites.* Rejected: Structures have no health, targeting or body, so this would rebuild beside the Units what Units already have.
+- *Hide units in the client.* Rejected: simple and cheap, but every player's client would still hold the whole battlefield.
+- *A separate game or fork.* Rejected: movement and fighting are where most of the work of this repo went, and both modes should gain from each fix.
