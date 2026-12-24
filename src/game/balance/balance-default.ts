@@ -3407,6 +3407,41 @@ const defaultBalance = {
       "retreat": 20
     },
     "builderBeside": 3,
+    "sight": {
+      "attackSeconds": 2,
+      "unfinished": 10,
+      "rangeMargin": 5,
+      "radius": {
+        "hero": 45,
+        "footman": 38,
+        "archer": 38,
+        "musketeer": 38,
+        "knight": 38,
+        "ram": 38,
+        "catapult": 47,
+        "builder": 28,
+        "cart": 28,
+        "base": 45,
+        "farm": 34,
+        "lumbermill": 34,
+        "goldmine": 34,
+        "quarry": 34,
+        "barracks": 34,
+        "archeryrange": 34,
+        "gunsmith": 34,
+        "stables": 34,
+        "siegeworkshop": 34,
+        "smithy": 34,
+        "market": 34,
+        "gate": 34,
+        "timbergate": 34,
+        "stonegate": 34,
+        "timbertower": 55,
+        "stonetower": 55,
+        "timberwall": 12,
+        "stonewall": 12
+      }
+    },
     "buildings": {
       "keep": {
         "cost": {

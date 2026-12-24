@@ -1,5 +1,6 @@
 import { gateGeometry, mapGate, type MapDefinition } from '../maps';
 import { allied, bodyFits, distance, freeGroundNear, localPlayer, moveOnMap, moveOnMapSteered, moveUnit, placeUnit, walkable, notify, spawn, type Gate, type GateMode, type Point, type Unit, type World } from '../core';
+import { announceTo } from '../kingdom';
 import { afford, pay } from '../economy';
 import { hasUnitFlag, isTroopDefinition, statsFor, unitDefinition } from '../units';
 import { stepOutOfTower } from '../kingdom';
@@ -106,7 +107,7 @@ function applyGateMode(w: World, g: Gate | undefined, mode: GateMode, team: numb
   const p = w.players[team];
   if (!g || !p || g.owner !== team || p.eliminated || !w.units.some(u => u.id === g.id && u.hp > 0)) return false;
   g.mode = mode; refreshGate(w, g);
-  if (team === 0) notify(w, `Gate ${mode === 'locked' ? 'locked' : mode === 'heldOpen' ? 'held open' : 'on auto'}.`);
+  if (w.kingdom || team === 0) announceTo(w, [team], `Gate ${mode === 'locked' ? 'locked' : mode === 'heldOpen' ? 'held open' : 'on auto'}.`);
   return true;
 }
 /** Whether a unit of the gate's owner or an ally is at the passage: standing in it, or close and heading through it. */

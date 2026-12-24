@@ -51,6 +51,8 @@ export class NetworkClient {
   code = '';
   lobby?: LobbyState;
   world?: World;
+  /** Fog of war (Kingdom): what left this seat's picture with the last world message, and why. */
+  get left() { return this.decoder.left; }
   latencyMs?: number;
   get pendingCount() { return this.pending.length; }
   private playback = new SnapshotPlayback();
@@ -160,8 +162,8 @@ export class NetworkClient {
     else if (message.type === 'start' || message.type === 'snapshot' || message.type === 'delta') {
       if (message.type === 'start') this.seat = message.seat;
       const world = message.type === 'delta'
-        ? this.decoder.delta(message.seq, message.base, message.patch, message.fx)
-        : this.decoder.full(message.world, message.type === 'snapshot' ? message.seq : undefined);
+        ? this.decoder.delta(message.seq, message.base, message.patch, message.fx, message.left)
+        : this.decoder.full(message.world, message.type === 'snapshot' ? message.seq : undefined, message.left);
       // A delta that does not build on our state (e.g. after a reconnect race) needs a full snapshot.
       if (!world) { this.send({ type: 'resync' }); return; }
       this.authoritative = world;

@@ -3,6 +3,7 @@ import { leaveTower } from '../structures';
 import { hasUnitFlag, isStructureUnit } from '../units';
 import { kingdomRefusal } from './build';
 import { refundQueue } from './training';
+import { noteRemoved } from './sight';
 
 /** Taking a building away at once: cancelled, demolished or replaced by a Gate (ADR 0016). */
 
@@ -10,6 +11,7 @@ import { refundQueue } from './training';
 export function removeBuilding(w: World, building: Unit) {
   for (const unit of w.units) if (unit.garrison === building.id) leaveTower(w, unit);
   building.hp = 0;
+  noteRemoved(w, building);
   w.units.splice(w.units.indexOf(building), 1);
   w.gates = w.gates.filter(g => g.id !== building.id);
   for (const unit of w.units) if (unit.job === building.id) { delete unit.job; delete unit.working; delete unit.jobProgress; }

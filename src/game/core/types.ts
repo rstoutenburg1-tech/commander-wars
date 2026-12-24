@@ -5,7 +5,7 @@ import type { Priority } from '../combat';
 import type { StructureId } from '../structures';
 import type { Balance, BehaviourId } from '../balance';
 import type { MapDefinition } from '../maps';
-import type { KingdomLayout } from '../kingdom';
+import type { Fog, KingdomLayout } from '../kingdom';
 import type { MatchController, AIDifficulty, MatchSettings } from './match';
 export interface Point { x: number; z: number }
 export type Order = 'move' | 'advance' | 'hold' | 'attack' | 'follow' | 'retreat';
@@ -70,6 +70,9 @@ export interface Unit extends Point {
   rally?: Point;
   /** A Kingdom Keep's Tier upgrade under way. */
   upgrade?: ConstructionJob;
+  /** Fog of war: an enemy building shown as it was last seen, at `seenAt`. Only in a seat's picture, never in the server's World. */
+  remembered?: true;
+  seenAt?: number;
 }
 export type Resource = 'gold' | 'wood' | 'ore';
 export type CartHaul = 'loading' | 'toKeep' | 'unloading' | 'returning' | 'waiting';
@@ -177,6 +180,10 @@ export interface World {
   structures: Structure[]; gates: Gate[]; territories: Territory[];
   /** Present only in a Kingdom match (ADR 0016): the Map's starts, Deposits and Woods. */
   kingdom?: KingdomLayout;
+  /** Kingdom: what each alliance remembers of the fog of war (kingdom/sight.ts). Server side: not sent to clients. */
+  fog?: Fog;
+  /** This World is one seat's picture of a Kingdom match: a client holds it, and keeps no fog of its own. */
+  fogged?: true;
   /** Only when the match has an obstacle file (#139); see syncObstacles. */
   obstacleRules?: ObstacleRules;
   /** Game Speed (#152), only in a match with one human seat: 0, 0.5, 1 or 2 simulation steps per server tick. Absent means 1. step() never reads it. */

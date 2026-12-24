@@ -4,7 +4,7 @@ import { isTroopDefinition, refreshStats, hasUnitFlag, isRangedTroopDefinition, 
 import { inMerchantZone, equipmentBonuses } from '../items';
 import { blockingGate, gateInTheWay, moveWithGates, leaveTower, captureTerritory } from '../structures';
 import { skillDefinition, dispatchSkillHooks, type AuraTickResult } from '../abilities';
-import { buildingBox, cartAttacked, isDefence, isKingdom, targetGap, tellSeat } from '../kingdom';
+import { announceTo, buildingBox, cartAttacked, isDefence, isKingdom, revealAttacker, targetGap, tellSeat } from '../kingdom';
 import { isUnitTarget, releaseDeadTarget } from './regiment-movement';
 import { launchSiegeShot, ramBlockers, resolveSiegeImpact, siegeMayStrike, siegeTargetable } from './siege';
 import { PROJECTILE_IMPACT_DURATION, projectileTiming } from './projectiles';
@@ -58,6 +58,7 @@ export function damageUnit(w: World, victim: Unit, attacker: Unit, amount: numbe
   victim.hp -= amount;
   if (victimDefinition.flags.cart) cartAttacked(w, victim);
   if (w.kingdom && isStructureUnit(victim.kind)) victim.damagedAt = w.time;
+  if (w.kingdom) revealAttacker(w, attacker, victim);
   if (victimDefinition.flags.boss && w.players[attacker.team]) w.players[attacker.team].xp += Math.min(amount, victim.hp + amount) * w.balance.tuning.combat.bossXpFraction;
   if (victim.hp <= 0) kill(w, victim, attacker);
 }
@@ -88,7 +89,7 @@ export function kill(w: World, victim: Unit, attacker: Unit) {
     // The hero's death makes the Team's Regiments decide again on their next step, with no commit time (ADR 0014, Stability).
     for (const r of w.regiments) if (r.team === victim.team) r.redecide = true;
     for (const r of w.regiments.filter(r => r.team === victim.team && distance(r.anchor, victim) <= w.balance.cohesion.heroDeathRadius)) changeCohesion(w, r, 'heroDeath', { by: -w.balance.cohesion.heroDeathLoss }, () => noteFrom(r, victim));
-    notify(w, `${TEAMS[victim.team].name} commander fell. Respawning in ${owner.respawn}s.`);
+    announceTo(w, [victim.team, attacker.team], `${TEAMS[victim.team].name} commander fell. Respawning in ${owner.respawn}s.`);
   }
   const box = buildingBox(w, victim);
   // Kingdom (ADR 0016): a building that falls, the Keep too, is a building lost and nothing more. Its ground is open from the next step.
