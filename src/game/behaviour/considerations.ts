@@ -1,7 +1,6 @@
-import { allied, bodyFits, connectedOnGround, distance, enemies, projectWalkable, type Point, type Regiment, type Unit, type World } from '../core';
+import { allied, bodyFits, connectedOnGround, distance, enemies, home, projectWalkable, type Point, type Regiment, type Unit, type World } from '../core';
 import { hitSide, inRoutingRegiment, isHome, isRouting, rallyReading, regimentArrived, regimentTroops } from '../combat';
-import { canGarrison, gatePosition } from '../structures';
-import { mapGate } from '../maps';
+import { canGarrison, teamGates } from '../structures';
 import { hasUnitFlag, isArmyUnit, isRangedTroopDefinition, isStructureUnit, isTroopDefinition, statsFor } from '../units';
 
 /**
@@ -344,18 +343,18 @@ export function enemyProximity(w: World, r: Regiment, view = regimentView(w, r))
  */
 export function homeGap(w: World, team: number, p: Point): number {
   if (isHome(w, team, p)) return 0;
-  const territory = w.map.territories[team];
+  const own = home(w, team);
   let gap = Infinity;
-  const walled = !!w.map.fortifications?.find(f => f.territory === team)?.baseWall.length && !!territory;
+  const walled = !!w.map.fortifications?.find(f => f.territory === team)?.baseWall.length && !!own;
   if (walled) {
-    const { x, z, half } = territory.base;
+    const { x, z, half } = own.base;
     const dx = Math.abs(p.x - x) - half, dz = Math.abs(p.z - z) - half;
     gap = Math.hypot(dx > 0 ? dx : 0, dz > 0 ? dz : 0);
   } else {
-    const keep = w.units.find(u => u.team === team && u.kind === 'base' && u.hp > 0) ?? territory?.base;
+    const keep = w.units.find(u => u.team === team && u.kind === 'base' && u.hp > 0) ?? own?.base;
     if (keep) gap = distance(p, keep) - w.balance.routing.homeRadius;
   }
-  const muster = territory?.rally;
+  const muster = own?.rally;
   if (muster) { const g = distance(p, muster) - w.balance.routing.musterRadius; if (g < gap) gap = g; }
   return gap > 0 ? gap : 0;
 }
@@ -490,12 +489,12 @@ export function stepBackPoint(w: World, r: Regiment, view: RegimentView): Point 
  * is nearer; walkable ground. Undefined with no troops or when the centre is on it. It is the destination of `fallback`.
  */
 export function fallBackPoint(w: World, r: Regiment, view: RegimentView): Point | undefined {
-  const centre = view.centre, home = w.map.territories[r.team]?.rally;
-  if (!centre || !home) return undefined;
-  const gap = distance(centre, home);
+  const centre = view.centre, muster = home(w, r.team)?.rally;
+  if (!centre || !muster) return undefined;
+  const gap = distance(centre, muster);
   if (gap < 1e-6) return undefined;
   const step = Math.min(w.balance.utility.fallBackDistance, gap) / gap;
-  return projectWalkable({ x: centre.x + (home.x - centre.x) * step, z: centre.z + (home.z - centre.z) * step }, w.map, w.structures, w.units, view.troops[0]);
+  return projectWalkable({ x: centre.x + (muster.x - centre.x) * step, z: centre.z + (muster.z - centre.z) * step }, w.map, w.structures, w.units, view.troops[0]);
 }
 
 /**
@@ -527,13 +526,13 @@ export function rallyReady(w: World, r: Regiment, view = regimentView(w, r)): nu
 }
 
 /** The Keep of the Regiment's Team, or its Territory's base centre when it has fallen: the point `defendRadius` is measured from. */
-function keepPoint(w: World, team: number): Point | undefined { return w.units.find(u => u.team === team && u.kind === 'base' && u.hp > 0) ?? w.map.territories[team]?.base; }
+function keepPoint(w: World, team: number): Point | undefined { return w.units.find(u => u.team === team && u.kind === 'base' && u.hp > 0) ?? home(w, team)?.base; }
 
 /** Enemy troops and heroes inside the walls of the Regiment's base (`isHome`, or within `defendRadius` of its Keep). */
 const insideWalls = (w: World, team: number, keep: Point | undefined, e: Unit) => isHome(w, team, e) || !!keep && distance(e, keep) <= w.balance.utility.considerations.defendRadius;
 
-/** The Gate's place for a Team (undefined on a Map with none for it). */
-function gateOf(w: World, team: number): Point | undefined { return w.map.gates.some(g => g.territory === team) ? gatePosition(team, w.map) : undefined; }
+/** A Team's Gate, standing or destroyed, for its place and facing (undefined when it has none). */
+const gateOf = (w: World, team: number) => teamGates(w, team)[0];
 
 /** The enemy troops and heroes that threaten the Regiment's base: `inside` the walls, and `atGate` (within `gateRadius` of the Gate, not inside). */
 export function baseIntruders(w: World, r: Regiment, view: RegimentView): { inside: Unit[]; atGate: Unit[] } {
@@ -575,7 +574,7 @@ export function defendAim(w: World, r: Regiment, view: RegimentView): DefendAim 
   }
   const gate = gateOf(w, r.team);
   if (!atGate.length || !gate) return undefined;
-  const inward = mapGate(w.map, r.team).facingDegrees * Math.PI / 180, depth = w.balance.utility.gateHoldDepth;
+  const inward = gate.facing, depth = w.balance.utility.gateHoldDepth;
   const point = projectWalkable({ x: gate.x + Math.sin(inward) * depth, z: gate.z + Math.cos(inward) * depth }, w.map, w.structures, w.units, view.troops[0]);
   return { kind: 'gate', point, facing: inward + Math.PI };
 }
@@ -691,8 +690,8 @@ export function regroupPoint(w: World, r: Regiment, view: RegimentView): Point |
  * the Team's Gate, as many as the open places of its tower (`gates.capacity` less those taken). Empty with no Gate, no gate (the unit) left alive, no tower built or none open.
  */
 export function garrisonTroops(w: World, r: Regiment, view: RegimentView): { site: number; troops: Unit[] } | undefined {
-  const g = w.gates.find(g => g.site === r.team), gate = g && w.units.find(u => u.id === g.id && u.hp > 0);
-  if (!g || !gate || !g.tower || g.owner !== r.team) return undefined;
+  const g = gateOf(w, r.team), gate = g && w.units.find(u => u.id === g.id && u.hp > 0);
+  if (!g || !gate || !g.tower) return undefined;
   const places = w.balance.gates.capacity - g.garrison.length, reach = w.balance.tuning.gates.garrisonDistance;
   if (places <= 0) return undefined;
   const troops = view.troops.filter(u => hasUnitFlag(u.kind, 'aiGarrison') && canGarrison(u) && distance(u, gate) <= reach)

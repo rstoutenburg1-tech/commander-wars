@@ -1,6 +1,6 @@
 import { TEAMS, distance, enemies, type PendingProjectileHit, type Point, type Unit, type World } from '../core';
 import { hasUnitFlag, isStructureUnit, isTroopDefinition, statsFor, unitDefinition } from '../units';
-import { gateSide } from '../structures';
+import { sideOfGate } from '../structures';
 import { damageUnit, ordinaryAttackModifier } from './combat';
 
 /**
@@ -49,9 +49,9 @@ export function defenderAtPassage(w: World, ram: Unit, gate: Unit): Unit | undef
 function defendersAtPassage(w: World, ram: Unit, gate: Unit): Unit[] {
   const entry = w.gates.find(g => g.id === gate.id);
   if (!entry) return [];
-  const radius = w.balance.tuning.siege.ramPassageClearRadius, side = gateSide(entry.site, ram, w.map);
+  const radius = w.balance.tuning.siege.ramPassageClearRadius, side = sideOfGate(entry, ram);
   return w.units.filter(u => u.hp > 0 && u.garrison === undefined && (isTroopDefinition(u.kind) || hasUnitFlag(u.kind, 'hero')) && enemies(w, ram.team, u.team)
-    && distance(u, gate) <= radius && gateSide(entry.site, u, w.map) * side > 0);
+    && distance(u, gate) <= radius && sideOfGate(entry, u) * side > 0);
 }
 /**
  * The defenders that keep a ram from its gate this tick, each with the teams of the rams it blocks. The ram's side takes them

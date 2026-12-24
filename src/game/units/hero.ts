@@ -1,6 +1,6 @@
 import type { Balance } from '../balance';
 import { hasUnitFlag, isTroopDefinition, unitDefinition } from './unit-registry';
-import { distance, type World } from '../core';
+import { distance, home, type World } from '../core';
 import { dispatchSkillHooks, grantLevelPoints, type StatRefreshResult } from '../abilities';
 import { equipmentBonuses } from '../items';
 export const xpRequired = (level: number, balance: Balance) => level * balance.rules.hero.xpPerLevel;
@@ -56,7 +56,7 @@ export function progressHero(w: World, dt: number) {
     const hero = w.units.find(u => u.team === p.id && hasUnitFlag(u.kind, 'hero') && u.hp > 0);
     if (hero) {
       const modifiers = statRefreshValues(w, p, hero, true, false);
-      hero.hp = Math.min(hero.maxHp, hero.hp + (w.balance.rules.hero.hpRegen + modifiers.hpRegenBonus + gear.hpRegen) * (distance(hero, w.map.territories[p.id].base) < w.balance.tuning.hero.baseRegenRadius ? w.balance.tuning.hero.baseRegenMultiplier : 1) * dt);
+      hero.hp = Math.min(hero.maxHp, hero.hp + (w.balance.rules.hero.hpRegen + modifiers.hpRegenBonus + gear.hpRegen) * (distance(hero, home(w, p.id).base) < w.balance.tuning.hero.baseRegenRadius ? w.balance.tuning.hero.baseRegenMultiplier : 1) * dt);
     }
   }
 }

@@ -16,6 +16,8 @@ function replaySnapshot(world: World) {
   delete snapshot.balance;
   if (snapshot.settings) { delete snapshot.settings.balance; delete snapshot.settings.map; }
   delete (snapshot as { map?: unknown }).map;
+  // A Gate's geometry comes from the Map, which is not part of the baseline (tests/gate-geometry.test.ts pins it).
+  for (const gate of snapshot.gates as Partial<World['gates'][number]>[]) { delete gate.x; delete gate.z; delete gate.facing; delete gate.openingHalf; delete gate.lineHalf; delete gate.passageHalf; }
   for (const player of snapshot.players as unknown as (Record<string, unknown> & { auraTimers: Record<string, number> })[]) {
     player.rallyUntil = player.auraTimers.rally ?? 0;
     player.warcryUntil = player.auraTimers.warcry ?? 0;

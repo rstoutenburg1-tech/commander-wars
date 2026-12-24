@@ -1,6 +1,7 @@
-import { changeCohesion, distance, enemies, orderRegiment, type Point, type Regiment, type Unit, type World } from '../core';
+import { changeCohesion, distance, enemies, home, orderRegiment, type Point, type Regiment, type Unit, type World } from '../core';
 import { hasUnitFlag, isTroopDefinition, statsFor } from '../units';
 import { invalidateDecisionPass } from '../behaviour';
+import { teamGates } from '../structures';
 
 /**
  * Routing (#150, ADR 0010). A Regiment whose cohesion reaches zero breaks (the trigger is the `rout` Behaviour, ADR 0014): it runs toward its own
@@ -68,13 +69,13 @@ const routedAt = new WeakMap<Regiment, number>();
 
 /** Home (#178, ADR 0010): inside the walls of the Regiment's own base (the square the base wall line encloses, gap included), or within `routing.homeRadius` of its Keep when the Map has no base wall. */
 export function isHome(w: World, team: number, p: Point): boolean {
-  const territory = w.map.territories[team];
-  if (w.map.fortifications?.find(f => f.territory === team)?.baseWall.length && territory) {
+  const own = home(w, team);
+  if (w.map.fortifications?.find(f => f.territory === team)?.baseWall.length && own) {
     // The wall runs along the edges of the base square; its gap (at the lane mouth) is where the Gate is, so the mouth is home too.
-    const { x, z, half } = territory.base;
+    const { x, z, half } = own.base;
     return Math.abs(p.x - x) <= half && Math.abs(p.z - z) <= half;
   }
-  const keep = w.units.find(u => u.team === team && u.kind === 'base' && u.hp > 0) ?? territory?.base;
+  const keep = w.units.find(u => u.team === team && u.kind === 'base' && u.hp > 0) ?? own?.base;
   return !!keep && distance(p, keep) <= w.balance.routing.homeRadius;
 }
 /** The heading a Regiment rallied at base takes: toward the nearest enemy within the quiet radius, else the nearest own Gate; undefined when there is neither. */
@@ -82,7 +83,7 @@ function baseFacing(w: World, r: Regiment, troops: readonly Unit[]): number | un
   const centre = { x: troops.reduce((sum, u) => sum + u.x, 0) / troops.length, z: troops.reduce((sum, u) => sum + u.z, 0) / troops.length };
   let best: Point | undefined, bestDistance = Infinity;
   for (const e of w.units) if (e.hp > 0 && !hasUnitFlag(e.kind, 'gate') && enemies(w, r.team, e.team) && distance(centre, e) <= w.balance.routing.quietRadius && distance(centre, e) < bestDistance) { best = e; bestDistance = distance(centre, e); }
-  if (!best) for (const gate of w.map.gates) if (gate.territory === r.team && distance(centre, gate) < bestDistance) { best = gate; bestDistance = distance(centre, gate); }
+  if (!best) { const gate = teamGates(w, r.team)[0]; if (gate && distance(centre, gate) < bestDistance) { best = gate; bestDistance = distance(centre, gate); } }
   return best ? Math.atan2(best.x - centre.x, best.z - centre.z) : undefined;
 }
 
@@ -94,7 +95,7 @@ function baseFacing(w: World, r: Regiment, troops: readonly Unit[]): number | un
  */
 export function routingSelfDefence(w: World, u: Unit, candidates: readonly Unit[], gap: (t: Unit) => number, reach: number): Unit | undefined {
   // Home (owner decision 2026-12-18): the whole base as `isHome` has it, or the Territory's muster point within `routing.musterRadius`.
-  const muster = w.map.territories[u.team]?.rally;
+  const muster = home(w, u.team)?.rally;
   const atKeep = isHome(w, u.team, u) || !!muster && distance(u, muster) <= w.balance.routing.musterRadius;
   const runSpeed = u.speed * w.balance.tuning.combat.retreatSpeedMultiplier;
   let best: Unit | undefined, bestGap = Infinity;
@@ -149,9 +150,9 @@ export function rallyReading(w: World, r: Regiment): { ready: boolean; ramp: num
   const b = w.balance.routing;
   const field = livingTroops(w, r).filter(u => u.garrison === undefined);
   if (!field.length) return { ready: false, ramp: 0, atBase: false };
-  const home = field.filter(u => isHome(w, r.team, u)).length;
-  const atBase = home >= b.homeShare * field.length;
-  let ramp = b.homeShare > 0 ? home / (b.homeShare * field.length) : 1;
+  const atHome = field.filter(u => isHome(w, r.team, u)).length;
+  const atBase = atHome >= b.homeShare * field.length;
+  let ramp = b.homeShare > 0 ? atHome / (b.homeShare * field.length) : 1;
   let ready = atBase;
   if (isRouting(r)) {
     const broke = routedAt.get(r) ?? w.time, age = w.time - broke;

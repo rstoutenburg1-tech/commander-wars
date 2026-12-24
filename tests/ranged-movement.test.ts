@@ -4,7 +4,7 @@ import { createWorld, spawn, command, commandRegiment, distance, type Point } fr
 import { stepRegiments, stepCombat } from '../src/game/combat';
 import { type TroopKind } from '../src/game/units';
 import { gatePosition, gateSide } from '../src/game/structures';
-import { MAPS } from '../src/game/maps';
+import { MAPS, gateGeometry } from '../src/game/maps';
 
 function setup() {
   const w = createWorld(); w.units = []; w.gates = []; w.aiEnabled = false;
@@ -85,7 +85,7 @@ test('a plain move drops the target at once and is obeyed with an enemy in weapo
 
 test('an allied closed gate blocks ranged attacks until the owner opens it', () => {
   const w = setup(), point = gatePosition(0, MAPS.default), gate = spawn(w, 0, 'gate', point);
-  w.gates.push({ id: gate.id, site: 0, owner: 0, open: false, tower: false, towerRemaining: 0, garrison: [] });
+  w.gates.push({ id: gate.id, site: 0, owner: 0, open: false, tower: false, towerRemaining: 0, garrison: [], ...gateGeometry(MAPS.default, 0) });
   const ranged = spawn(w, 0, 'musketeer', { x: point.x - 4, z: point.z + 4 }), enemy = spawn(w, 1, 'footman', { x: point.x + 4, z: point.z - 4 });
   Object.assign(enemy, { speed: 0, attackTimer: 1000 }); const hp = enemy.hp;
   commandRegiment(w, 0, 0, 'attack', enemy, enemy.id);

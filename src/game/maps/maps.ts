@@ -1,9 +1,10 @@
 import type { StructureId } from '../structures';
+import { gateOpeningHalf } from './gate-walls';
 import type { MapTerrain } from './terrain';
 import { validateMap } from './map-validation';
 import { buildDefaultTerrain } from './default-terrain';
 import { buildDefaultFortifications } from './default-fortifications';
-import { cloneDefinition, deepFreeze, type Point } from '../core';
+import { cloneDefinition, deepFreeze, type Gate, type Point } from '../core';
 
 export interface MapLane { territory: number; from: Point; to: Point; width: number }
 export interface MapStructureSite extends Point { structure: StructureId; startingLevel?: number; barracksSpawns?: Point[] }
@@ -225,6 +226,17 @@ export function gateLineWidth(map: MapDefinition, site: number): number {
   const gate = map.gates.find(entry => entry.territory === site);
   if (gate?.lineWidth !== undefined) return gate.lineWidth;
   return map.lanes.find(entry => entry.territory === site)?.width ?? DEFAULT_GATE_LINE_WIDTH;
+}
+
+/**
+ * The geometry a Gate of this Map stands with (`Gate` in core). The ground of a gate line is walls and one opening (the gate wall
+ * strips, see gate-walls.ts): the walls block the ground, so a closed gate only has to seal the opening. A Map without gate walls
+ * has no opening to speak of, and the whole lane is the gate line. The line of sight reaches the whole line. Both reaches that
+ * take in the whole line have a 1.5 m margin; the passage `auto` watches has none.
+ */
+export function gateGeometry(map: MapDefinition, site: number): Pick<Gate, 'x' | 'z' | 'facing' | 'openingHalf' | 'lineHalf' | 'passageHalf'> {
+  const gate = mapGate(map, site), half = gateLineWidth(map, site) / 2, opening = gateOpeningHalf(map, site);
+  return { x: gate.x, z: gate.z, facing: gate.facingDegrees * Math.PI / 180, openingHalf: opening ?? half + 1.5, lineHalf: half + 1.5, passageHalf: opening ?? half };
 }
 
 export function mapLane(map: MapDefinition, site: number): MapLane {

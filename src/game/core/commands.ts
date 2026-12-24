@@ -6,6 +6,7 @@ import { clearRoute, projectWalkable } from './navigation';
 import { copyPoint, distance } from './math';
 import { slotGround } from './placement';
 import { enemies, localPlayer } from './match';
+import { home } from './world';
 
 /** What a unit was doing ends with a new order: its enemies, its commitment and its way. */
 function forgetOldOrder(u: Unit) {
@@ -31,7 +32,7 @@ export function orderRegiment(w: World, team: number, index: number, order: Orde
   r.target = target;
   if (point) r.goal = projectWalkable(point, w.map, w.structures, w.units, troops[0]);
   if (order === 'hold') r.goal = { ...r.anchor };
-  if (order === 'retreat') r.goal = { ...w.map.territories[team].rally };
+  if (order === 'retreat') r.goal = { ...home(w, team).rally };
   face(r);
   const sameWay = walks(order) && walks(before.movement) && distance(before.goal, r.goal) <= SAME_POINT && troops.every(u => u.spot && !u.tactical);
   for (const u of troops) { u.tactical = false; u.order = order; u.target = target; forgetOldOrder(u); }
@@ -106,7 +107,7 @@ export function command(w: World, ids: Set<number>, order: Order, point?: Point,
     const aim = hasUnitFlag(u.kind, 'hero') ? point : place;
     if (aim) { const spot = spots.get(u.id) ?? { x: 0, z: 0 }; u.goal = slotGround(w, { x: aim.x + spot.x, z: aim.z + spot.z }, u); }
     if (order === 'hold' || staying) u.goal = { x: u.x, z: u.z };
-    if (order === 'retreat') u.goal = { ...w.map.territories[team].retreat };
+    if (order === 'retreat') u.goal = { ...home(w, team).retreat };
   }
 }
 /** Return detached soldiers to their regiment and its current order; each takes a free spot. */

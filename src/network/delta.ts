@@ -1,6 +1,6 @@
-import type { Effect, World } from '../game/core';
+import type { Effect, Gate, World } from '../game/core';
 import { BALANCES } from '../game/balance';
-import { cloneMap, MAPS } from '../game/maps';
+import { cloneMap, gateGeometry, MAPS, type MapDefinition } from '../game/maps';
 
 /**
  * Wire encoding for match snapshots.
@@ -12,17 +12,24 @@ import { cloneMap, MAPS } from '../game/maps';
  */
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 type JsonObject = { [key: string]: Json };
-export type WorldSnapshot = Omit<World, 'balance' | 'map' | 'obstacleRules' | 'step'>;
+export type WorldSnapshot = Omit<World, 'balance' | 'map' | 'obstacleRules' | 'step' | 'gates'> & { gates: ReturnType<typeof wireGate>[] };
 /** A Regiment as clients get it. Of the Behaviour state (ADR 0014) `behaviour` is for display; `order` and `behaviourSince` are what the client's movement prediction needs to run the same loop (#192); the rest stays here. */
 function wireRegiment({ aiSituation: _situation, peak: _peak, redecide: _redecide, deferredSince: _deferred, pursuit: _pursuit, garrisoned: _garrisoned, garrisonThreatAt: _threat, ...regiment }: World['regiments'][number]) {
   return regiment;
 }
+/** A Gate as clients get it: its geometry is the Map's, which the client has. */
+function wireGate({ x: _x, z: _z, facing: _facing, openingHalf: _opening, lineHalf: _line, passageHalf: _passage, ...gate }: Gate) {
+  return gate;
+}
+/** The geometry a client gives a Gate, at the precision of every other number it holds from the server. */
+const clientGeometry = (map: MapDefinition, site: number) => quantize(gateGeometry(map, site)) as unknown as ReturnType<typeof gateGeometry>;
 export function worldSnapshot(world: World): WorldSnapshot {
   const { balance: _balance, map: _map, obstacleRules: _obstacleRules, step: _step, ...snapshot } = world; // obstacle rules are server-side only: thousands of entries would exceed the client's message limit
   return {
     ...snapshot,
     units: snapshot.units.map(({ navigationRoute: _route, commitment: _commitment, ...unit }) => unit),
     regiments: snapshot.regiments.map(wireRegiment),
+    gates: (snapshot.gates ?? []).map(wireGate),
   };
 }
 /** Object patch: s = set whole values, p = nested patches, d = deleted keys.
@@ -165,7 +172,8 @@ export class SnapshotDecoder {
     const mapName = snapshot.settings?.map ?? 'default';
     const definition = MAPS[mapName];
     if (!definition) throw new Error(`Unknown local Map: ${mapName}`);
-    const world = { ...snapshot, balance: structuredClone(balance), map: cloneMap(definition) } as World;
+    const map = cloneMap(definition);
+    const world = { ...snapshot, balance: structuredClone(balance), map, gates: snapshot.gates.map(gate => ({ ...gate, ...clientGeometry(map, gate.site) })) } as World;
     this.world = world; this.seq = seq; return world;
   }
   /** Apply a delta. Returns undefined when it does not build on the state we hold (resync needed). */
@@ -175,6 +183,8 @@ export class SnapshotDecoder {
     const before = world.time;
     const { effects } = world;
     applyPatch(world as unknown as Json, patch);
+    // A Gate the patch added or replaced (a rebuilt one has a new id) arrives without its geometry.
+    for (const gate of world.gates) if (gate.facing === undefined) Object.assign(gate, clientGeometry(world.map, gate.site));
     // Effects are not in the patch: age the ones we hold exactly like step(), then add new ones.
     const elapsed = world.time - before;
     world.effects = effects.filter(effect => (effect.life -= elapsed) > 1e-9).concat(fx);

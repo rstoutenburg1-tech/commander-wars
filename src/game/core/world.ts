@@ -2,11 +2,11 @@ import { BALANCES } from '../balance';
 import { cloneDefinition } from './definition-data';
 import { unitDefinition, hasUnitFlag, isTroopDefinition, refreshStats, statsFor, trainableTroopKinds, type Kind } from '../units';
 import { type SkillId } from '../abilities';
-import { cloneMap, MAPS, mapGate, mapWithObstacles, obstacleActive, obstaclePolygon, type ObstacleFile } from '../maps';
+import { cloneMap, gateGeometry, MAPS, mapWithObstacles, obstacleActive, obstaclePolygon, type MapTerritory, type ObstacleFile } from '../maps';
 import { bodyFits } from './navigation';
 import { hasBody, placeUnit } from './placement';
 import type { World, Unit, Point } from './types';
-import { createStructures, gatePosition } from '../structures';
+import { createStructures } from '../structures';
 import { updateRegimentGoals } from '../combat';
 import { defaultSettings, validateSettings, type MatchSettings } from './match';
 /** Units whose spawn point was blocked and who were placed elsewhere; `createWorld` resets their goals once every spawn is done (their spots were dealt from the blocked point). */
@@ -24,6 +24,10 @@ export function spawn(w: World, team: number, kind: Kind, pos: Point, regiment =
   if (hasBody(unit) && !hasUnitFlag(kind, 'boss')) { placeUnit(w, unit, pos); if (unit.x !== pos.x || unit.z !== pos.z) { unit.goal = { x: unit.x, z: unit.z }; displacedAtSpawn.add(unit); } }
   return unit;
 }
+/** Where a team is at home: the base centre, the muster point (`rally`), the retreat point and the point its hero returns to. */
+export type Home = Pick<MapTerritory, 'base' | 'rally' | 'retreat' | 'heroSpawn'>;
+/** A team's home: in a classic match its Map Territory's points. It allocates nothing. */
+export const home = (w: World, team: number): Home => w.map.territories[team];
 /**
  * Creates the World. `options.obstacles` is a checked obstacle file for the match's Map (see checkObstacles and
  * server/obstacles.ts): its obstacles block ground like the Map's own, and any unit found inside one is moved to the
@@ -52,8 +56,8 @@ export function createWorld(settings?: MatchSettings, options: { obstacles?: Obs
     if (slot.controller === 'closed') return;
     spawn(w, team, 'base', { x: base.x, z: base.z });
     createStructures(w, team);
-    const gateSite = mapGate(map, team), gate = spawn(w, team, 'gate', gatePosition(team, map)); gate.facing = gateSite.facingDegrees * Math.PI / 180;
-    w.gates.push({ id: gate.id, site: team, owner: team, mode: 'auto', open: false, tower: false, towerRemaining: 0, garrison: [] });
+    const geometry = gateGeometry(map, team), gate = spawn(w, team, 'gate', { x: geometry.x, z: geometry.z }); gate.facing = geometry.facing;
+    w.gates.push({ id: gate.id, site: team, owner: team, mode: 'auto', open: false, tower: false, towerRemaining: 0, garrison: [], ...geometry });
     spawn(w, team, 'hero', { ...territory.heroSpawn });
     for (let i = 0; i < balance.rules.startingFootmen; i++) {
       spawn(w, team, 'footman', { ...territory.startingTroops[i] });

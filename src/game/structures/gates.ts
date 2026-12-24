@@ -1,32 +1,33 @@
-import { gateLineWidth, gateOpeningHalf, mapGate, type MapDefinition } from '../maps';
+import { gateGeometry, mapGate, type MapDefinition } from '../maps';
 import { allied, bodyFits, distance, freeGroundNear, localPlayer, moveOnMap, moveOnMapSteered, moveUnit, placeUnit, walkable, notify, spawn, type Gate, type GateMode, type Point, type Unit, type World } from '../core';
 import { afford, pay } from '../economy';
 import { hasUnitFlag, isTroopDefinition, statsFor } from '../units';
 export const gatePosition = (site: number, map: MapDefinition): Point => { const gate = mapGate(map, site); return { x: gate.x, z: gate.z }; };
-export function gateSide(site: number, p: Point, map: MapDefinition) {
-  const center = gatePosition(site, map), facing = mapGate(map, site).facingDegrees * Math.PI / 180;
-  return (p.x - center.x) * Math.sin(facing) + (p.z - center.z) * Math.cos(facing);
-}
+/** Which side of a Gate's plane a point is on: metres along the way the Gate faces. */
+export const sideOfGate = (g: Pick<Gate, 'x' | 'z' | 'facing'>, p: Point) => (p.x - g.x) * Math.sin(g.facing) + (p.z - g.z) * Math.cos(g.facing);
+/** `sideOfGate` for the Gate the Map places at a Territory. */
+export const gateSide = (site: number, p: Point, map: MapDefinition) => sideOfGate(gateGeometry(map, site), p);
 /**
- * The ground of a gate line is walls and one opening (the gate wall strips, see maps/gate-walls.ts): the walls block
- * the ground, so a closed gate only has to seal the opening. For ground movement the gate blocks a step that crosses
- * its plane within the opening. A Map without gate walls has no opening to speak of, and the whole lane (plus a margin)
- * is the gate line.
+ * The Gates a team owns, standing or destroyed, its own Territory's Gate first: that is the one a caller takes when it
+ * means "this team's Gate".
  */
-const openingReach = (w: World, site: number) => gateOpeningHalf(w.map, site) ?? gateLineWidth(w.map, site) / 2 + 1.5;
-// The gate line, for the line of sight: a closed gate seals its whole line, wall and opening, as before the walls were real.
-const lineReach = (w: World, site: number) => gateLineWidth(w.map, site) / 2 + 1.5;
-function closedGateAcross(w: World, a: Point, b: Point, ignore: number | number[] | undefined, reach: (w: World, site: number) => number): Unit | undefined {
+export function teamGates(w: World, team: number): Gate[] {
+  return w.gates.filter(g => g.owner === team).sort((a, b) => Number(b.site === team) - Number(a.site === team));
+}
+// For ground movement a gate blocks a step that crosses its plane within its opening; for the line of sight a closed gate seals its whole line, wall and opening.
+const openingReach = (g: Gate) => g.openingHalf;
+const lineReach = (g: Gate) => g.lineHalf;
+function closedGateAcross(w: World, a: Point, b: Point, ignore: number | number[] | undefined, reach: (g: Gate) => number): Unit | undefined {
   let nearest: Unit | undefined, best = Infinity;
   for (const g of w.gates) {
     if (g.open || (Array.isArray(ignore) ? ignore.includes(g.id) : g.id === ignore)) continue;
     // Test the cheap side-of-gate geometry before scanning units for the gate.
-    const from = gateSide(g.site, a, w.map), to = gateSide(g.site, b, w.map);
+    const from = sideOfGate(g, a), to = sideOfGate(g, b);
     // A step crosses the plane when its ends lie on different sides (a point exactly on the plane counts as the far side). No size floor: a tolerance here lets a unit creep across in hops smaller than it (#117).
     if (from >= 0 === to >= 0) continue;
     const unit = w.units.find(u => u.id === g.id && u.hp > 0); if (!unit) continue;
     const t = from / (from - to), cross = { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t };
-    if (distance(cross, unit) > reach(w, g.site)) continue;
+    if (distance(cross, unit) > reach(g)) continue;
     const d = distance(a, cross); if (d < best) { nearest = unit; best = d; }
   }
   return nearest;
@@ -103,16 +104,16 @@ export function setGateMode(w: World, site: number, mode: GateMode, team = local
 }
 /** Whether a unit of the gate's owner or an ally is at the passage: standing in it, or close and heading through it. */
 function friendlyAtPassage(w: World, g: Gate, gate: Unit) {
-  const t = w.balance.tuning.gates, half = gateOpeningHalf(w.map, g.site) ?? gateLineWidth(w.map, g.site) / 2;
+  const t = w.balance.tuning.gates, half = g.passageHalf;
   for (const u of w.units) {
     if (u.hp <= 0 || u.garrison !== undefined || !(isTroopDefinition(u.kind) || hasUnitFlag(u.kind, 'hero')) || !allied(w, u.team, g.owner)) continue;
     const d = distance(u, gate);
     if (d > t.autoOpenReach) continue;
-    const side = gateSide(g.site, u, w.map), lateral = Math.sqrt(Math.max(0, d * d - side * side));
+    const side = sideOfGate(g, u), lateral = Math.sqrt(Math.max(0, d * d - side * side));
     if (Math.abs(side) <= t.passageHalfDepth && lateral <= half + t.passageMargin) return true;
     if (u.order === 'hold' || u.speed <= 0) continue;
     const aim = w.units.find(o => o.id === (u.target ?? u.autoTarget) && o.hp > 0) ?? u.goal;
-    if (side * gateSide(g.site, aim, w.map) < 0) return true;
+    if (side * sideOfGate(g, aim) < 0) return true;
   }
   return false;
 }
@@ -133,7 +134,7 @@ export function repairGate(w: World, site: number, team = localPlayer(w)) {
   const g = w.gates.find(g => g.site === site);
   if (!g || g.owner !== team || w.players[team].eliminated || w.units.some(u => u.id === g.id && u.hp > 0) || !afford(w.players[team], w.balance.gates.repair)) return false;
   pay(w.players[team], w.balance.gates.repair);
-  const u = spawn(w, team, 'gate', gatePosition(site, w.map)); u.facing = mapGate(w.map, site).facingDegrees * Math.PI / 180;
+  const u = spawn(w, team, 'gate', { x: g.x, z: g.z }); u.facing = g.facing;
   g.id = u.id; g.mode = 'auto'; g.open = true; g.tower = false; g.towerRemaining = 0; return true;
 }
 export const canGarrison = (u: Unit) => hasUnitFlag(u.kind, 'canGarrison');
@@ -141,7 +142,7 @@ export function leaveTower(w: World, u: Unit) {
   if (u.garrison === undefined) return;
   const g = w.gates.find(g => g.id === u.garrison);
   if (g) g.garrison = g.garrison.filter(id => id !== u.id);
-  if (g && u.hp > 0) { const center = gatePosition(g.site, w.map), facing = mapGate(w.map, g.site).facingDegrees * Math.PI / 180; placeUnit(w, u, { x: center.x + Math.sin(facing) * 3, z: center.z + Math.cos(facing) * 3 }); }
+  if (g && u.hp > 0) placeUnit(w, u, { x: g.x + Math.sin(g.facing) * 3, z: g.z + Math.cos(g.facing) * 3 });
   u.garrison = undefined; u.order = 'hold'; u.goal = { x: u.x, z: u.z }; u.target = undefined; u.autoTarget = undefined; u.autoTargetAnchor = undefined; u.reacquireAfter = undefined; u.tactical = true;
 }
 export function garrisonUnit(w: World, site: number, id: number, team = localPlayer(w)) {
@@ -151,8 +152,8 @@ export function garrisonUnit(w: World, site: number, id: number, team = localPla
   u.garrison = g.id; g.garrison.push(u.id); u.order = 'hold'; u.target = undefined; u.autoTarget = undefined; u.autoTargetAnchor = undefined; u.reacquireAfter = undefined; u.tactical = true; positionGarrison(w, g, u); return true;
 }
 function positionGarrison(w: World, g: Gate, u: Unit) {
-  const center = gatePosition(g.site, w.map), angle = mapGate(w.map, g.site).facingDegrees * Math.PI / 180, offset = (g.garrison.indexOf(u.id) - 1) * 2.2;
-  placeUnit(w, u, { x: center.x + Math.cos(angle) * offset, z: center.z - Math.sin(angle) * offset }); u.goal = { x: u.x, z: u.z };
+  const offset = (g.garrison.indexOf(u.id) - 1) * 2.2;
+  placeUnit(w, u, { x: g.x + Math.cos(g.facing) * offset, z: g.z - Math.sin(g.facing) * offset }); u.goal = { x: u.x, z: u.z };
 }
 export function stepGates(w: World, dt: number) {
   for (const g of w.gates) {
