@@ -214,7 +214,7 @@ test('an untouched seat has five minutes from the start, hears the clock and one
   assert.deepEqual(w.players.map(p => p.eliminated), [true, false, false, true]);
   assert.equal(notices(w, 0)[1], 'You are out: no Keep was built in time.');
   for (const seat of [1, 2]) assert.ok(notices(w, seat).includes(`Azure is out of the match.`) || notices(w, seat).some(n => n.endsWith('is out of the match.')));
-  assert.equal(w.events.filter(e => e.endsWith('is out of the match.')).length, 2);
+  for (const seat of [1, 2]) assert.equal(notices(w, seat).filter(n => n.endsWith('is out of the match.')).length, 2);
   assert.equal(own(w, 0).length, 0);
   assert.equal(w.winner, null);
 });
