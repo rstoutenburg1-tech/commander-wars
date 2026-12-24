@@ -1,6 +1,6 @@
 import type { Balance, Cost, TerritoryRuleProfile } from '../balance';
 import { trainableTroopKinds, isTroopDefinition, refreshStats, unitDefinition, type TroopKind } from '../units';
-import { command, notify, rallyPointFor, spawn, type Player, type Point, type Structure, type Territory, type World } from '../core';
+import { command, home, notify, rallyPointFor, spawn, type Player, type Point, type Structure, type Territory, type World } from '../core';
 import { playerStructureRoleLevel, structureName, STRUCTURES, type StructureId } from '../structures';
 import { isRouting, markRecruits } from '../combat';
 
@@ -201,7 +201,7 @@ function advanceStructureProduction(w: World, territory: Territory, sites: Struc
     if (routingRegiment) {
       const ids = new Set(w.units.filter(u => u.id >= firstId && u.team === owner && isTroopDefinition(u.kind)).map(u => u.id));
       markRecruits(w, routingRegiment, ids);
-      command(w, ids, 'move', rally ?? w.map.territories[owner].rally, undefined, [], owner);
+      command(w, ids, 'move', rally ?? home(w, owner).rally, undefined, [], owner);
     } else
     if (rally && wave.spawned) {
       const entry = rallies.get(`${rally.x},${rally.z}`) ?? { point: rally, ids: new Set<number>() };

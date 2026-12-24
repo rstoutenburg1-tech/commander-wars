@@ -1,7 +1,7 @@
 import { hasUnitFlag, isArmyUnit, isSiegeEngine, isStructureUnit, isTroopDefinition, trainableTroopKinds, unitDefinition } from '../units';
 import { cast, dispatchSkillHooks, skillDefinitions, trainSkill, type SkillId } from '../abilities';
-import { hasTerritoryPanel, homeStructure, homeStructureForRole, playerStructureIncomeLevel, playerStructureLevel, playerStructureRoleLevel, STRUCTURES, structureForIncome, structureIdsForRole, setGateMode, buildTower, gatePosition, type StructureId, type StructureRole } from '../structures';
-import { distance, enemies, projectWalkable, type Player, type Point, type Unit, type World } from '../core';
+import { hasTerritoryPanel, homeStructure, homeStructureForRole, playerStructureIncomeLevel, playerStructureLevel, playerStructureRoleLevel, STRUCTURES, structureForIncome, structureIdsForRole, setGateMode, buildTower, teamGates, type StructureId, type StructureRole } from '../structures';
+import { distance, enemies, home, projectWalkable, type Player, type Point, type Unit, type World } from '../core';
 import { composition, send, setProduction } from './ai-support';
 import { thinkEconomy } from './economy-plan';
 import { cycleCost, resourceIncome, startKeepUpgrade, startStructureUpgrade, structureUpgradeSpec, unlocked, useSupport } from '../economy';
@@ -92,9 +92,9 @@ function siegeTrainGoal(w: World, army: readonly Unit[], target: Unit | undefine
   // A ram of a routing Regiment (#150) is running home, not leading the assault.
   const tuning = w.balance.tuning.ai, rams = army.filter(u => hasUnitFlag(u.kind, 'ram') && !inRoutingRegiment(w, u));
   if (!target || !rams.length) return undefined;
-  const gate = w.gates.find(g => g.site === target.team && w.units.some(u => u.id === g.id && u.hp > 0));
-  if (!gate) return undefined;
-  const at = gatePosition(gate.site, w.map), train = rams.reduce((best, ram) => distance(ram, at) < distance(best, at) ? ram : best);
+  const gate = teamGates(w, target.team)[0];
+  if (!gate || !w.units.some(u => u.id === gate.id && u.hp > 0)) return undefined;
+  const at = { x: gate.x, z: gate.z }, train = rams.reduce((best, ram) => distance(ram, at) < distance(best, at) ? ram : best);
   const d = distance(train, at);
   if (d <= tuning.siegeEscortRelease) return undefined;
   const lead = Math.min(tuning.siegeEscortLead, d);
@@ -114,10 +114,10 @@ export function stepAI(w: World, dt: number) {
     if (!planner) for (const id of trainingOrder) if (definitions.some(definition => definition.id === id)) trainSkill(w, p.id, id);
     const hero = w.units.find(u => u.team === p.id && hasUnitFlag(u.kind, 'hero') && u.hp > 0);
     const army = w.units.filter(u => u.hp > 0 && u.team === p.id && isArmyUnit(u.kind));
-    const b = w.map.territories[p.id].base;
+    const b = home(w, p.id).base, ownGate = teamGates(w, p.id)[0];
     const visible = w.units.filter(u => u.hp > 0 && enemies(w, p.id, u.team) && u.team < 4 && isArmyUnit(u.kind) && (distance(u, hero ?? b) < w.balance.tuning.ai.visionRadius || distance(u, b) < w.balance.tuning.ai.defenseVisionRadius));
     if (planner) thinkEconomy(w, p, visible); else planEconomy(w, p, visible);
-    const threat = w.units.find(u => u.hp > 0 && enemies(w, p.id, u.team) && u.team < 4 && isArmyUnit(u.kind) && (distance(u, b) < w.balance.rules.ai.defendRadius || distance(u, gatePosition(p.id, w.map)) < w.balance.tuning.ai.defenseVisionRadius));
+    const threat = w.units.find(u => u.hp > 0 && enemies(w, p.id, u.team) && u.team < 4 && isArmyUnit(u.kind) && (distance(u, b) < w.balance.rules.ai.defendRadius || !!ownGate && distance(u, ownGate) < w.balance.tuning.ai.defenseVisionRadius));
     const bases = w.units.filter(u => u.hp > 0 && hasUnitFlag(u.kind, 'keep') && enemies(w, p.id, u.team));
     bases.sort((a, c) => distance(a, hero ?? b) - distance(c, hero ?? b));
     // Stable team tie-break prevents all three AIs opening on the human.
@@ -128,11 +128,10 @@ export function stepAI(w: World, dt: number) {
     if (difficulty.tactics && hero && army.some(u => distance(u, hero) < tuning.resupplyInjuryRadius && u.hp < u.maxHp * tuning.resupplyHealthThreshold) && !w.units.some(u => u.hp > 0 && enemies(w, p.id, u.team) && (isArmyUnit(u.kind) || hasUnitFlag(u.kind, 'boss') || hasUnitFlag(u.kind, 'keep')) && distance(u, hero) < tuning.resupplyEnemyRadius)) useSupport(w, p.id, 'resupply');
     if (difficulty.tactics && hero && army.filter(u => hasUnitFlag(u.kind, 'rangedTroop')).length >= tuning.siegeRangedMinimum && w.units.some(u => u.hp > 0 && enemies(w, p.id, u.team) && isStructureUnit(u.kind) && (!hasUnitFlag(u.kind, 'gate') || !w.gates.find(g => g.id === u.id)?.open) && distance(u, hero) < tuning.siegeEnemyRadius)) useSupport(w, p.id, 'siege');
     const ready = w.time >= numbers.firstAttack && army.length >= numbers.minAttackArmy;
-    const gate = w.gates.find(g => g.site === p.id)!;
     // Lock the gate under threat, keep it on auto otherwise: auto opens for the army and shuts behind it (#130).
     const gateMode = threat && !retreat ? 'locked' : 'auto';
-    if (gate.owner === p.id && gate.mode !== gateMode) setGateMode(w, p.id, gateMode, p.id);
-    if (p.tier >= tuning.towerPrerequisiteTier && p.gold > tuning.towerGoldThreshold) buildTower(w, p.id, p.id);
+    if (ownGate && ownGate.mode !== gateMode) setGateMode(w, ownGate.site, gateMode, p.id);
+    if (ownGate && p.tier >= tuning.towerPrerequisiteTier && p.gold > tuning.towerGoldThreshold) buildTower(w, ownGate.site, p.id);
     const capturedBuildOrder: StructureId[] = ['goldmine', 'forest', 'quarry', 'barracks'];
     for (const t of w.territories.filter(t => hasTerritoryPanel(w, t.site) && t.owner === p.id)) {
       const sites = w.structures.filter(s => s.site === t.site && s.team === p.id);

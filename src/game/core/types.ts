@@ -143,6 +143,12 @@ export interface Structure extends Point { id: number; team: number; site: numbe
   rally?: Point }
 /** `auto` opens for friendly troops, `locked` is shut for everyone, `heldOpen` stays open (#130). */
 export type GateMode = 'auto' | 'locked' | 'heldOpen';
-export interface Gate { id: number; site: number; owner: number; mode: GateMode; open: boolean; tower: boolean; towerRemaining: number; garrison: number[] }
+export interface Gate {
+  id: number; site: number; owner: number; mode: GateMode; open: boolean; tower: boolean; towerRemaining: number; garrison: number[];
+  /** The Gate's own place and the way it faces (radians). The rules read these, never the Map. Server side only: a client fills them from its Map. */
+  x: number; z: number; facing: number;
+  /** Half the width of the opening a ground step is stopped across; half the width of the line a closed Gate seals for sight, targeting and fire; half the width of the passage `auto` watches. */
+  openingHalf: number; lineHalf: number; passageHalf: number;
+}
 export type TerritoryKind = 'home' | 'captured';
 export interface Territory { site: number; owner: number | null; kind: TerritoryKind; regiment: number }

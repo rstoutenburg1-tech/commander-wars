@@ -8,7 +8,6 @@ export function captureTerritory(w: World, site: number, team: number) {
     structure.team = team; structure.level = 0; structure.construction = undefined; structure.rally = undefined;
     if (STRUCTURES[structure.structure].producesTroops) structure.spawnTimer = w.balance.rules.spawnInterval;
   }
-  const gate = w.gates.find(g => g.site === site);
-  if (gate) { gate.owner = team; gate.mode = 'auto'; gate.open = true; gate.tower = false; gate.towerRemaining = 0; gate.garrison = []; }
+  for (const gate of w.gates) if (gate.site === site) { gate.owner = team; gate.mode = 'auto'; gate.open = true; gate.tower = false; gate.towerRemaining = 0; gate.garrison = []; }
   if (team === 0) notify(w, 'Enemy territory captured. Select its ruined keep or Captured bases to build an outpost.');
 }

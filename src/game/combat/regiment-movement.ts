@@ -1,5 +1,5 @@
 import { hasUnitFlag, isTroopDefinition } from '../units';
-import { copyPoint, distance, projectWalkable, type Point, type Regiment, type Unit, type World } from '../core';
+import { copyPoint, distance, home, projectWalkable, type Point, type Regiment, type Unit, type World } from '../core';
 import { clumpRadius, freeSpot, looseSpots, spotGround, standHere } from './walking';
 
 /** Where Regiment `index` of `count` walks while it escorts the hero, from the hero: `radii` are the reaches of the escorts' clumps. */
@@ -83,7 +83,7 @@ export function updateRegimentGoals(w: World, r: Regiment) {
     const offset = escortOffset(w.players[r.team].escortLayout, Math.max(0, escorts.findIndex(({ group }) => group === r)), escorts.length, facing, escorts.map(({ men }) => clumpRadius(w, men)));
     r.goal = projectWalkable({ x: hero.x + offset.x, z: hero.z + offset.z }, w.map, w.structures, w.units, hero);
     r.facing = facing;
-  } else if (r.movement === 'retreat') r.goal = { ...w.map.territories[r.team].rally };
+  } else if (r.movement === 'retreat') r.goal = { ...home(w, r.team).rally };
   releaseDeadTarget(w, r, w.units.find(u => u.id === r.target));
   const target = w.units.find(u => u.id === r.target && u.hp > 0 && u.team !== r.team);
   // #227: a named troop or hero is chased no further than `attackChaseLimit` from the place of the order; beyond it the Regiment gives it up and goes to that place.
