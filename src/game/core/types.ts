@@ -5,6 +5,7 @@ import type { Priority } from '../combat';
 import type { StructureId } from '../structures';
 import type { Balance, BehaviourId } from '../balance';
 import type { MapDefinition } from '../maps';
+import type { KingdomLayout } from '../kingdom';
 import type { MatchController, AIDifficulty, MatchSettings } from './match';
 export interface Point { x: number; z: number }
 export type Order = 'move' | 'advance' | 'hold' | 'attack' | 'follow' | 'retreat';
@@ -125,6 +126,8 @@ export interface World {
   nextId: number; nextProjectileId: number; winner: number | null; paused: boolean; regiments: Regiment[];
   aiEnabled: boolean; invulnerable: boolean; bossTimer: number; merchantGold: number;
   structures: Structure[]; gates: Gate[]; territories: Territory[];
+  /** Present only in a Kingdom match (ADR 0016): the Map's starts, Deposits and Woods. */
+  kingdom?: KingdomLayout;
   /** Only when the match has an obstacle file (#139); see syncObstacles. */
   obstacleRules?: ObstacleRules;
   /** Game Speed (#152), only in a match with one human seat: 0, 0.5, 1 or 2 simulation steps per server tick. Absent means 1. step() never reads it. */

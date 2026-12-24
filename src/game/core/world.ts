@@ -8,6 +8,7 @@ import { hasBody, placeUnit } from './placement';
 import type { World, Unit, Point } from './types';
 import { createStructures } from '../structures';
 import { updateRegimentGoals } from '../combat';
+import { kingdomHome, kingdomLayout, spawnKingdomSeat } from '../kingdom';
 import { defaultSettings, validateSettings, type MatchSettings } from './match';
 /** Units whose spawn point was blocked and who were placed elsewhere; `createWorld` resets their goals once every spawn is done (their spots were dealt from the blocked point). */
 const displacedAtSpawn = new WeakSet<Unit>();
@@ -26,8 +27,8 @@ export function spawn(w: World, team: number, kind: Kind, pos: Point, regiment =
 }
 /** Where a team is at home: the base centre, the muster point (`rally`), the retreat point and the point its hero returns to. */
 export type Home = Pick<MapTerritory, 'base' | 'rally' | 'retreat' | 'heroSpawn'>;
-/** A team's home: in a classic match its Map Territory's points. It allocates nothing. */
-export const home = (w: World, team: number): Home => w.map.territories[team];
+/** A team's home: in a classic match its Map Territory's points, allocating nothing; in a Kingdom match see `kingdomHome`. */
+export const home = (w: World, team: number): Home => w.kingdom ? kingdomHome(w, team) : w.map.territories[team];
 /**
  * Creates the World. `options.obstacles` is a checked obstacle file for the match's Map (see checkObstacles and
  * server/obstacles.ts): its obstacles block ground like the Map's own, and any unit found inside one is moved to the
@@ -36,13 +37,16 @@ export const home = (w: World, team: number): Home => w.map.territories[team];
 export function createWorld(settings?: MatchSettings, options: { obstacles?: ObstacleFile } = {}): World {
   const match = validateSettings(settings ?? defaultSettings());
   const balance = cloneDefinition(BALANCES[match.balance ?? 'default']);
-  const map = mapWithObstacles(cloneMap(MAPS[match.map ?? 'default']), options.obstacles, () => 1);
-  const w: World = { time: 0, units: [], players: [], effects: [], projectileHits: [], meleeHits: [], events: ['Choose an opening: wood for archers, ore for musketeers, or workshop gear for your hero.'], nextId: 1, nextProjectileId: 1, winner: null, paused: false,
-    balance, map, regiments: [], structures: [], gates: [], territories: map.territories.map(({ site }) => ({ site, owner: match.slots[site].controller === 'closed' ? null : site, kind: 'home', regiment: 0 })), aiEnabled: true, invulnerable: false, bossTimer: 0, merchantGold: balance.tuning.world.merchantGold, settings: match };
+  const source = cloneMap(MAPS[match.map ?? 'default']), kingdom = match.mode === 'kingdom' ? kingdomLayout(source, options.obstacles) : undefined;
+  const obstacles = kingdom ? kingdom.obstacles : options.obstacles;
+  const map = mapWithObstacles(kingdom?.map ?? source, obstacles, () => 1);
+  const stock = kingdom ? balance.kingdom.start : { gold: balance.rules.startingGold, wood: balance.rules.startingWood, ore: balance.rules.startingOre };
+  const w: World = { time: 0, units: [], players: [], effects: [], projectileHits: [], meleeHits: [], events: [kingdom ? 'Your hero and builder are ready.' : 'Choose an opening: wood for archers, ore for musketeers, or workshop gear for your hero.'], nextId: 1, nextProjectileId: 1, winner: null, paused: false,
+    balance, map, regiments: [], structures: [], gates: [], territories: map.territories.map(({ site }) => ({ site, owner: match.slots[site].controller === 'closed' ? null : site, kind: 'home', regiment: 0 })), aiEnabled: true, invulnerable: false, bossTimer: 0, merchantGold: balance.tuning.world.merchantGold, settings: match, ...kingdom ? { kingdom: kingdom.layout } : {} };
   map.territories.forEach((territory, team) => {
     const base = territory.base;
     const slot = match.slots[team];
-    w.players.push({ id: team, ...slot, gold: balance.rules.startingGold, wood: balance.rules.startingWood, ore: balance.rules.startingOre,
+    w.players.push({ id: team, ...slot, gold: stock.gold, wood: stock.wood, ore: stock.ore,
       level: 1, xp: 0, respawn: 0, eliminated: slot.controller === 'closed', tier: 1, keepUpgrade: undefined,
       production: { interval: balance.rules.spawnInterval, counts: Object.fromEntries(trainableTroopKinds().map(kind => [kind, hasUnitFlag(kind, 'initialRecruit') ? balance.rules.startingCycleUnits : 0])), reserve: balance.tuning.world.startingReserve, timer: balance.rules.spawnInterval, regiment: 0, status: 'Ready' },
         mana: balance.rules.hero.mana, auraTimers: Object.fromEntries(Object.keys(balance.abilities).map(id => [id, 0])),
@@ -51,9 +55,11 @@ export function createWorld(settings?: MatchSettings, options: { obstacles?: Obs
       aiTimer: 0, aiState: 'Muster', bankedXP: 0, items: {}, equipment: {}, itemAbilities: [], combatStyle: 'melee', training: { warfare: 0, vitality: 0, command: 0 },
       autoTracking: true, heroPriority: 'closest', escortLayout: 'ring', siegeUntil: 0, supportReady: { resupply: 0, siege: 0 } });
     const facing = territory.facingDegrees * Math.PI / 180;
+    const anchor = kingdom ? kingdomHome(w, team).rally : territory.regimentAnchor;
     for (let index = 0; index < balance.rules.regimentCount; index++) w.regiments.push({ team, index, movement: slot.controller === 'human' && index === 0 ? 'follow' : 'hold', engagement: 'aggressive', priority: 'closest', cohesion: 100, facing,
-      anchor: { ...territory.regimentAnchor }, goal: { ...territory.regimentAnchor } });
+      anchor: { ...anchor }, goal: { ...anchor } });
     if (slot.controller === 'closed') return;
+    if (kingdom) { spawnKingdomSeat(w, team); return; }
     spawn(w, team, 'base', { x: base.x, z: base.z });
     createStructures(w, team);
     const geometry = gateGeometry(map, team), gate = spawn(w, team, 'gate', { x: geometry.x, z: geometry.z }); gate.facing = geometry.facing;
@@ -63,13 +69,13 @@ export function createWorld(settings?: MatchSettings, options: { obstacles?: Obs
       spawn(w, team, 'footman', { ...territory.startingTroops[i] });
     }
   });
-  spawn(w, 4, 'boss', { x: map.boss.x, z: map.boss.z });
-  if (options.obstacles?.obstacles.length) {
+  if (!kingdom) spawn(w, 4, 'boss', { x: map.boss.x, z: map.boss.z });
+  if (obstacles?.obstacles.length) {
     // Every Keep starts at Tier 1 and owns its own Territory, so Tier-gated obstacles start inactive (see syncObstacles).
     w.obstacleRules = {
       base: [...MAPS[match.map ?? 'default'].obstacles],
-      entries: options.obstacles.obstacles.map(o => ({ polygon: obstaclePolygon(o), territory: o.territory, minTier: o.minTier })),
-      tiers: map.territories.map(() => 1), active: options.obstacles.obstacles.map(o => obstacleActive(o, () => 1)),
+      entries: obstacles.obstacles.map(o => ({ polygon: obstaclePolygon(o), territory: o.territory, minTier: o.minTier })),
+      tiers: map.territories.map(() => 1), active: obstacles.obstacles.map(o => obstacleActive(o, () => 1)),
     };
     pushOutOfObstacles(w, false);
   }

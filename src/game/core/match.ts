@@ -6,7 +6,10 @@ import type { World } from './types';
 export type MatchController = 'human' | 'ai' | 'closed';
 export type AIDifficulty = 'easy' | 'normal' | 'hard';
 export interface MatchSlot { controller: MatchController; alliance: number; difficulty: AIDifficulty; name: string }
-export interface MatchSettings { slots: MatchSlot[]; balance?: string; map?: string }
+export interface MatchSettings { slots: MatchSlot[]; balance?: string; map?: string;
+  /** Absent means classic. */
+  mode?: MatchMode }
+export type MatchMode = 'classic' | 'kingdom';
 
 export function defaultSettings(): MatchSettings {
   return { balance: 'default', map: 'default', slots: TEAMS.slice(0, 4).map((team, index) => ({ controller: index === 0 ? 'human' : 'ai', alliance: index, difficulty: 'normal', name: team.name })) };
@@ -14,14 +17,17 @@ export function defaultSettings(): MatchSettings {
 
 /** Validate external lobby data before it reaches simulation state. */
 export function validateSettings(value: unknown): MatchSettings {
-  if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).some(key => !['slots', 'balance', 'map'].includes(key))) throw new Error('Invalid match settings');
+  if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).some(key => !['slots', 'balance', 'map', 'mode'].includes(key))) throw new Error('Invalid match settings');
   const balance = (value as { balance?: unknown }).balance ?? 'default';
   if (typeof balance !== 'string' || !Object.hasOwn(BALANCES, balance)) throw new Error('Unknown match Balance');
   const map = (value as { map?: unknown }).map ?? 'default';
   if (typeof map !== 'string' || !Object.hasOwn(MAPS, map)) throw new Error(typeof map === 'string' ? `Unknown match Map '${map.slice(0, 60)}': this server does not have it` : 'Unknown match Map');
+  const mode = (value as { mode?: unknown }).mode;
+  if (mode !== undefined && mode !== 'classic' && mode !== 'kingdom') throw new Error("Unknown match mode: use 'classic' or 'kingdom'");
   const slots = (value as { slots?: unknown }).slots;
   if (!Array.isArray(slots) || slots.length !== 4) throw new Error('A match requires exactly four slots');
-  return { balance, map, slots: slots.map((value, index) => {
+  // A classic match carries no mode, so its settings are as they have always been.
+  return { balance, map, ...mode === 'kingdom' ? { mode } : {}, slots: slots.map((value, index) => {
     if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).some(key => !['controller', 'alliance', 'difficulty', 'name'].includes(key))) throw new Error(`Invalid slot ${index + 1}`);
     const slot = value as Record<string, unknown>;
     if (!['human', 'ai', 'closed'].includes(slot.controller as string)) throw new Error(`Invalid controller in slot ${index + 1}`);

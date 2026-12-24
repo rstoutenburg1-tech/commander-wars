@@ -99,6 +99,16 @@ const defaultBalance = {
       "cost": 160,
       "xp": 70,
       "radius": 1.4
+    },
+    "builder": {
+      "hp": 220,
+      "damage": 0,
+      "range": 0,
+      "speed": 2.6,
+      "cooldown": 1,
+      "cost": 0,
+      "xp": 16,
+      "radius": 0.6
     }
   },
   "rules": {
@@ -1152,7 +1162,8 @@ const defaultBalance = {
         "boss": 1,
         "gate": 1,
         "ram": 1.5,
-        "catapult": 1.3
+        "catapult": 1.3,
+        "builder": 1
       },
       "archer": {
         "hero": 1,
@@ -1164,7 +1175,8 @@ const defaultBalance = {
         "boss": 1,
         "gate": 0.55,
         "ram": 0.35,
-        "catapult": 1
+        "catapult": 1,
+        "builder": 1
       },
       "musketeer": {
         "hero": 1.15,
@@ -1176,7 +1188,8 @@ const defaultBalance = {
         "boss": 1,
         "gate": 0.8,
         "ram": 0.5,
-        "catapult": 1
+        "catapult": 1,
+        "builder": 1
       },
       "knight": {
         "hero": 1,
@@ -1188,7 +1201,8 @@ const defaultBalance = {
         "boss": 1,
         "gate": 1,
         "ram": 1.4,
-        "catapult": 1.6
+        "catapult": 1.6,
+        "builder": 1
       },
       "hero": {
         "hero": 1,
@@ -1200,7 +1214,8 @@ const defaultBalance = {
         "boss": 1,
         "gate": 0.75,
         "ram": 1.4,
-        "catapult": 1.3
+        "catapult": 1.3,
+        "builder": 1
       },
       "base": {
         "hero": 1,
@@ -1212,7 +1227,8 @@ const defaultBalance = {
         "boss": 1,
         "gate": 1,
         "ram": 0.4,
-        "catapult": 1
+        "catapult": 1,
+        "builder": 1
       },
       "boss": {
         "hero": 1,
@@ -1224,7 +1240,8 @@ const defaultBalance = {
         "boss": 1,
         "gate": 1,
         "ram": 1,
-        "catapult": 1
+        "catapult": 1,
+        "builder": 1
       },
       "gate": {
         "hero": 1,
@@ -1236,7 +1253,8 @@ const defaultBalance = {
         "boss": 1,
         "gate": 1,
         "ram": 1,
-        "catapult": 1
+        "catapult": 1,
+        "builder": 1
       },
       "ram": {
         "hero": 0.1,
@@ -1248,7 +1266,8 @@ const defaultBalance = {
         "boss": 0.1,
         "gate": 6,
         "ram": 0.5,
-        "catapult": 1
+        "catapult": 1,
+        "builder": 1
       },
       "catapult": {
         "hero": 0.4,
@@ -1260,7 +1279,21 @@ const defaultBalance = {
         "boss": 0.3,
         "gate": 1.5,
         "ram": 1.2,
-        "catapult": 1.5
+        "catapult": 1.5,
+        "builder": 1
+      },
+      "builder": {
+        "hero": 1,
+        "footman": 1,
+        "archer": 1,
+        "musketeer": 1,
+        "knight": 1,
+        "base": 1,
+        "boss": 1,
+        "gate": 1,
+        "ram": 1,
+        "catapult": 1,
+        "builder": 1
       }
     },
     "melee": {
@@ -1274,7 +1307,8 @@ const defaultBalance = {
         "boss": 1,
         "gate": 2.1,
         "ram": 1.5,
-        "catapult": 1.3
+        "catapult": 1.3,
+        "builder": 1
       },
       "archer": {
         "hero": 1,
@@ -1286,7 +1320,8 @@ const defaultBalance = {
         "boss": 1,
         "gate": 0.55,
         "ram": 0.35,
-        "catapult": 1
+        "catapult": 1,
+        "builder": 1
       },
       "musketeer": {
         "hero": 1.15,
@@ -1298,7 +1333,8 @@ const defaultBalance = {
         "boss": 1,
         "gate": 1.68,
         "ram": 0.5,
-        "catapult": 1
+        "catapult": 1,
+        "builder": 1
       },
       "knight": {
         "hero": 1,
@@ -1310,7 +1346,8 @@ const defaultBalance = {
         "boss": 1,
         "gate": 2.1,
         "ram": 1.4,
-        "catapult": 1.6
+        "catapult": 1.6,
+        "builder": 1
       },
       "hero": {
         "hero": 1,
@@ -1322,7 +1359,8 @@ const defaultBalance = {
         "boss": 1,
         "gate": 2.1,
         "ram": 1.4,
-        "catapult": 1.3
+        "catapult": 1.3,
+        "builder": 1
       },
       "base": {
         "hero": 1,
@@ -1334,7 +1372,8 @@ const defaultBalance = {
         "boss": 1,
         "gate": 1,
         "ram": 0.4,
-        "catapult": 1
+        "catapult": 1,
+        "builder": 1
       },
       "boss": {
         "hero": 1,
@@ -1346,7 +1385,8 @@ const defaultBalance = {
         "boss": 1,
         "gate": 1,
         "ram": 1,
-        "catapult": 1
+        "catapult": 1,
+        "builder": 1
       },
       "gate": {
         "hero": 1,
@@ -1358,7 +1398,8 @@ const defaultBalance = {
         "boss": 1,
         "gate": 1,
         "ram": 1,
-        "catapult": 1
+        "catapult": 1,
+        "builder": 1
       },
       "ram": {
         "hero": 0.1,
@@ -1370,7 +1411,8 @@ const defaultBalance = {
         "boss": 0.1,
         "gate": 6,
         "ram": 0.5,
-        "catapult": 1
+        "catapult": 1,
+        "builder": 1
       },
       "catapult": {
         "hero": 0.4,
@@ -1382,7 +1424,21 @@ const defaultBalance = {
         "boss": 0.3,
         "gate": 1.5,
         "ram": 1.2,
-        "catapult": 1.5
+        "catapult": 1.5,
+        "builder": 1
+      },
+      "builder": {
+        "hero": 1,
+        "footman": 1,
+        "archer": 1,
+        "musketeer": 1,
+        "knight": 1,
+        "base": 1,
+        "boss": 1,
+        "gate": 1,
+        "ram": 1,
+        "catapult": 1,
+        "builder": 1
       }
     },
     "siege": 1.5
@@ -1646,6 +1702,19 @@ const defaultBalance = {
         }
       }
     }
+  },
+  "kingdom": {
+    "start": {
+      "gold": 400,
+      "wood": 400,
+      "ore": 150
+    },
+    "home": {
+      "hero": 16,
+      "muster": 26,
+      "retreat": 20
+    },
+    "builderBeside": 3
   }
 } as const;
 

@@ -2,7 +2,7 @@ import { hasAbilityDefinition, hasSkillDefinition, isShopTomeId, trainSkill, cas
 import { targetPriorities, gatherArmy, inRoutingRegiment, isRouting, type Priority } from '../combat';
 import { ITEMS, buyConsumable, buyItem, equipItem, sellItem, startCraft, trainHero, unequipItem, type ConsumableId, type ItemId, type ItemSlot, type Training } from '../items';
 import { SUPPORT, type Support, startKeepUpgrade, startStructureUpgrade, unlocked, useSupport } from '../economy';
-import { hasUnitFlag, isArmyUnit, isTroopDefinition, type TroopKind } from '../units';
+import { hasUnitFlag, isArmyUnit, isBuilderKind, isTroopDefinition, type TroopKind } from '../units';
 import type { Engagement, Order, Point, World } from './types';
 import { command, commandRegiment, recordStandingOrder, rejoinRegiment } from './commands';
 import { buildTower, garrisonUnit, leaveTower, repairGate, setGateMode, hasTerritoryPanel } from '../structures';
@@ -72,9 +72,11 @@ function routingOnly(w: World, seat: number, a: GameAction): boolean {
   if (a.type === 'escort' && a.all) return false;
   // The hero takes move orders; an escort is for Regiments only.
   const heroObeys = a.type === 'order' && units.some(u => !isTroopDefinition(u.kind));
+  // A builder belongs to no Regiment, so it obeys a move order too.
+  const builderObeys = a.type === 'order' && w.units.some(u => ids.includes(u.id) && u.team === seat && u.hp > 0 && isBuilderKind(u.kind));
   // A waiting recruit (#180) obeys like a troop of a steady Regiment.
   const reached = [...regiments, ...troops.filter(u => !u.waiting).map(u => u.regiment)];
-  return reached.length > 0 && reached.every(routing) && !heroObeys && !troops.some(u => u.waiting);
+  return reached.length > 0 && reached.every(routing) && !heroObeys && !builderObeys && !troops.some(u => u.waiting);
 }
 
 // All UI and network commands enter through this player-scoped dispatcher.

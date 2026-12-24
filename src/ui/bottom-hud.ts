@@ -2,7 +2,7 @@ import { ITEMS, consumablePrice, inMerchantZone, isConsumableId, quickBuyConsuma
 import { PLAYER_TIER_TITLES, TEAMS, spawn, localPlayer, allied, type PanelId, type World, type Engagement, type Order, type Unit } from '../game/core';
 import { abilityRank, isShopTomeId, shopTomeDefinition, skillDefinition, skillDefinitions, skillPoints, skillReason, activeSlots, type SkillId } from '../game/abilities';
 import { targetPriorities, type Priority } from '../game/combat';
-import { isTroopDefinition, trainableTroopKinds, maxMana, refreshStats, xpRequired, hasUnitFlag, isArmyUnit, unitDefinition, unitDefinitionWithFlag, unitHudInfo, type TroopKind } from '../game/units';
+import { isTroopDefinition, trainableTroopKinds, maxMana, refreshStats, xpRequired, hasUnitFlag, isBuilderKind, isCommandable, unitDefinition, unitDefinitionWithFlag, unitHudInfo, type TroopKind } from '../game/units';
 import { cycleCost, costText, productionBurn, resourceIncome, unlocked, unlockRequirement, supportReason, type Support } from '../game/economy';
 import { troopRoleDescription, type Balance } from '../game/balance';
 import { hasTerritoryPanel, playerStructureRoleLevel, selectedStructure, gatePosition, STRUCTURES, type StructureId } from '../game/structures';
@@ -215,7 +215,7 @@ export class HUD {
   // ── Info panel (center of the bottom bar) ────────────────────────────────
   private selection() {
     const w = this.w, input = this.input, s = selectedStructure(w, input.selected, input.selectedTerritorySite);
-    const units = w.units.filter(u => input.selected.has(u.id) && u.hp > 0 && u.team === this.team && (isArmyUnit(u.kind) || hasUnitFlag(u.kind, 'keep')));
+    const units = w.units.filter(u => input.selected.has(u.id) && u.hp > 0 && u.team === this.team && (isCommandable(u.kind) || hasUnitFlag(u.kind, 'keep')));
     return { s, units };
   }
   private infoKeyFor() {
@@ -243,9 +243,9 @@ export class HUD {
       const keep = hasUnitFlag(u.kind, 'keep');
       html = `${portrait(unitDefinition(u.kind).hud.portrait, `kind-${u.kind}`)}<div class="info-main"><h2 id="info-name"></h2>${keep ? '<div class="progress" id="info-progress-wrap" hidden><b id="info-progress-fill"></b><span id="info-progress"></span></div>' : bar('info-hp', 'hp')}${hero ? bar('info-mana', 'mana') + bar('info-xp', 'xp') : ''}<p id="info-stats"></p><p id="info-extra"></p><div class="info-actions">${hero
         ? '<button type="button" data-panel="hero">Skills & training</button><button type="button" data-panel="items">Equipment</button><button type="button" data-panel="merchant">Merchant</button><button type="button" data-action="gather" data-tip="Every regiment escorts the hero">Gather army</button>'
-        : keep ? '<button type="button" data-panel="hero">Hero skills</button><button type="button" data-panel="territories">Captured bases</button>' : '<button type="button" data-panel="regiment">Regiment settings</button>'}</div></div>`;
+        : keep ? '<button type="button" data-panel="hero">Hero skills</button><button type="button" data-panel="territories">Captured bases</button>' : isBuilderKind(u.kind) ? '' : '<button type="button" data-panel="regiment">Regiment settings</button>'}</div></div>`;
     } else if (units.length) {
-      html = `<div class="info-main group"><h2 id="info-name"></h2><p id="info-stats"></p><div class="troop-list">${units.slice(0, 40).map(u => `<button type="button" class="unit-tile kind-${u.kind}" data-unit="${u.id}" data-tip="${unitName(u.kind)} · regiment ${u.regiment + 1}${u.tactical ? ' (detached)' : ''} · click to select only this one, Shift-click to drop it"><span>${unitDefinition(u.kind).hud.portrait}</span><i><b data-hp="${u.id}"></b></i></button>`).join('')}${units.length > 40 ? `<span class="more">+${units.length - 40}</span>` : ''}</div><div class="info-actions"><button type="button" data-panel="regiment">Regiment settings</button><button type="button" data-action="gather" data-tip="Every regiment escorts the hero">Gather army</button></div></div>`;
+      html = `<div class="info-main group"><h2 id="info-name"></h2><p id="info-stats"></p><div class="troop-list">${units.slice(0, 40).map(u => `<button type="button" class="unit-tile kind-${u.kind}" data-unit="${u.id}" data-tip="${unitName(u.kind)}${isBuilderKind(u.kind) ? '' : ` · regiment ${u.regiment + 1}`}${u.tactical ? ' (detached)' : ''} · click to select only this one, Shift-click to drop it"><span>${unitDefinition(u.kind).hud.portrait}</span><i><b data-hp="${u.id}"></b></i></button>`).join('')}${units.length > 40 ? `<span class="more">+${units.length - 40}</span>` : ''}</div><div class="info-actions"><button type="button" data-panel="regiment">Regiment settings</button><button type="button" data-action="gather" data-tip="Every regiment escorts the hero">Gather army</button></div></div>`;
     } else if (key.startsWith('empty-')) {
       const n = this.input.activeRegiment! + 1;
       html = `<div class="info-main"><h2>Regiment ${n} is empty</h2><p>Select troops (0 selects the whole army), then press Ctrl+${n} to move them into this regiment.</p></div>`;
@@ -282,6 +282,10 @@ export class HUD {
         const capped = p.level === p.tier * w.balance.tuning.hero.levelsPerTier; setBar('info-xp-fill', capped ? 1 : p.xp, capped ? 1 : xpRequired(p.level, w.balance)); setText('info-xp', capped ? `Level cap · upgrade the keep${p.bankedXP ? ` · ${Math.floor(p.bankedXP)} XP banked` : ''}` : `${Math.floor(p.xp)} / ${xpRequired(p.level, w.balance)} XP`);
         setText('info-stats', `Melee ${Math.round(u.meleeDamage)} · Speed ${u.speed.toFixed(1)} · Close combat`);
         const points = skillPoints(p); setText('info-extra', points ? `${points} unspent skill point${points === 1 ? '' : 's'} · open Skills & training` : 'Abilities are on the command card.');
+      } else if (isBuilderKind(u.kind)) {
+        hpBar(u);
+        setText('info-name', unitName(u.kind));
+        setText('info-stats', `Speed ${u.speed.toFixed(1)}`); setText('info-extra', unitDefinition(u.kind).hud.role);
       } else {
         hpBar(u);
         const r = w.regiments.find(r => r.team === this.team && r.index === u.regiment);

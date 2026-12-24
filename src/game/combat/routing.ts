@@ -55,12 +55,12 @@ function heroNear(w: World, r: Regiment, troops: readonly Unit[]) {
   return !!hero && troops.some(u => distance(u, hero) <= w.balance.routing.heroRadius);
 }
 /**
- * True when an enemy is within `routing.quietRadius` of any of the soldiers: any hostile unit but a gate (troops, also in a
+ * True when an enemy is within `routing.quietRadius` of any of the soldiers: any hostile unit but a gate or a builder (troops, also in a
  * tower, heroes, the boss, a Keep). The boss counts: Regiments it mauled rallied beside it and were broken again.
  */
 function enemyNear(w: World, r: Regiment, troops: readonly Unit[]) {
   const radius = w.balance.routing.quietRadius;
-  const threats = w.units.filter(u => u.hp > 0 && !hasUnitFlag(u.kind, 'gate') && enemies(w, r.team, u.team));
+  const threats = w.units.filter(u => u.hp > 0 && !hasUnitFlag(u.kind, 'gate') && !hasUnitFlag(u.kind, 'builder') && enemies(w, r.team, u.team));
   return threats.some(e => { const reach = radius + statsFor(w, e.kind).radius; return troops.some(u => Math.abs(u.x - e.x) <= reach && Math.abs(u.z - e.z) <= reach && distance(u, e) <= reach); });
 }
 

@@ -31,7 +31,7 @@ export function centroid(troops: readonly Point[]): Point {
 }
 
 /** A kind an Attack names as a unit (#227): a troop or a hero. A Keep, Gate, other Structure or the boss is attacked as it always was. */
-export const isUnitTarget = (kind: string) => isTroopDefinition(kind) || hasUnitFlag(kind, 'hero');
+export const isUnitTarget = (kind: string) => isTroopDefinition(kind) || hasUnitFlag(kind, 'hero') || hasUnitFlag(kind, 'builder');
 
 /** Every soldier is given a spot round the Regiment's goal from where he stands now (walking.ts). */
 export function dealSpots(w: World, r: Regiment, troops: readonly Unit[]) {

@@ -6,13 +6,16 @@ import { progressHero } from '../units';
 import { stepObjectives } from './objectives';
 import { stepGates } from '../structures';
 import { syncObstacles } from './world';
+import { isKingdom } from '../kingdom';
 import { beginNavigationTick, endNavigationTick, refreshNavigationTick } from './navigation';
 export function step(w: World, dt: number) {
   if (w.paused || w.winner !== null) return;
   const effectsAtStart = new Set(w.effects);
   w.time += dt;
   w.step = (w.step ?? 0) + 1;
-  stepEconomy(w, dt);
+  // A Kingdom match has no classic income, waves or construction, and no classic AI (ADR 0016); it spawns no boss.
+  const kingdom = isKingdom(w);
+  if (!kingdom) stepEconomy(w, dt);
   stepGates(w, dt);
   syncObstacles(w);
   // The AI's orders place every soldier on ground its body fits on (slotGround, #142): hundreds of ground queries a tick, so they
@@ -21,7 +24,7 @@ export function step(w: World, dt: number) {
   const structuresAtStart = w.structures;
   beginNavigationTick(w.map, w.structures, w.units);
   try {
-    stepAI(w, dt);
+    if (!kingdom) stepAI(w, dt);
     refreshNavigationTick(w.map, w.structures, w.units);
     stepRegiments(w, dt);
     stepCombat(w, dt);

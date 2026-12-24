@@ -1,5 +1,5 @@
 import type { Order, Point, Regiment, StandingOrder, Unit, World } from './types';
-import { hasUnitFlag, isArmyUnit, isTroopDefinition } from '../units';
+import { hasUnitFlag, isArmyUnit, isBuilderKind, isTroopDefinition } from '../units';
 import { leaveTower } from '../structures';
 import { centroid, dealSpots, inRoutingRegiment, isRouting, isUnitTarget, looseSpots, regimentTroops, updateRegimentGoals } from '../combat';
 import { clearRoute, projectWalkable } from './navigation';
@@ -101,6 +101,7 @@ export function command(w: World, ids: Set<number>, order: Order, point?: Point,
     for (const u of regimentTroops(w, r)) u.spot = spots.get(u.id)!;
     updateRegimentGoals(w, r);
   }
+  orderBuilders(w, w.units.filter(u => ids.has(u.id) && u.team === team && u.hp > 0 && isBuilderKind(u.kind)), together, order, point);
   for (const u of independent) {
     u.tactical = true; delete u.spot;
     u.order = order; u.target = target; forgetOldOrder(u);
@@ -108,6 +109,20 @@ export function command(w: World, ids: Set<number>, order: Order, point?: Point,
     if (aim) { const spot = spots.get(u.id) ?? { x: 0, z: 0 }; u.goal = slotGround(w, { x: aim.x + spot.x, z: aim.z + spot.z }, u); }
     if (order === 'hold' || staying) u.goal = { x: u.x, z: u.z };
     if (order === 'retreat') u.goal = { ...home(w, team).retreat };
+  }
+}
+/**
+ * Builders take move and hold. Any other order walks them to its point, if it has one, and is otherwise ignored: they neither
+ * fight nor follow. `others` are those who share the point with them.
+ */
+function orderBuilders(w: World, builders: readonly Unit[], others: readonly Unit[], order: Order, point: Point | undefined) {
+  const moving = order !== 'hold';
+  if (!builders.length || moving && !point) return;
+  const spots = looseSpots(w, [...others, ...builders]);
+  for (const u of builders) {
+    const spot = spots.get(u.id)!;
+    u.tactical = true; u.order = moving ? 'move' : 'hold'; u.target = undefined; forgetOldOrder(u);
+    u.goal = moving ? slotGround(w, { x: point!.x + spot.x, z: point!.z + spot.z }, u) : { x: u.x, z: u.z };
   }
 }
 /** Return detached soldiers to their regiment and its current order; each takes a free spot. */

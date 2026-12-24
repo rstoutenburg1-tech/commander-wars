@@ -4,6 +4,7 @@ import { isTroopDefinition, refreshStats, hasUnitFlag, isRangedTroopDefinition, 
 import { inMerchantZone, equipmentBonuses } from '../items';
 import { blockingGate, gateInTheWay, moveWithGates, leaveTower, captureTerritory } from '../structures';
 import { skillDefinition, dispatchSkillHooks, type AuraTickResult } from '../abilities';
+import { isKingdom } from '../kingdom';
 import { isUnitTarget, releaseDeadTarget } from './regiment-movement';
 import { launchSiegeShot, ramBlockers, resolveSiegeImpact, siegeMayStrike, siegeTargetable } from './siege';
 import { PROJECTILE_IMPACT_DURATION, projectileTiming } from './projectiles';
@@ -64,7 +65,8 @@ export function kill(w: World, victim: Unit, attacker: Unit) {
   leaveTower(w, victim);
   const p = w.players[attacker.team];
   const definition = unitDefinition(victim.kind);
-  if (p && attacker.team !== victim.team) { p.gold += w.balance.stats[definition.statsKey].cost * w.balance.rules.killBounty; p.xp += w.balance.stats[definition.statsKey].xp; }
+  // A Kingdom kill pays no gold (ADR 0016: plunder replaces bounties); the XP stays.
+  if (p && attacker.team !== victim.team) { if (!isKingdom(w)) p.gold += w.balance.stats[definition.statsKey].cost * w.balance.rules.killBounty; p.xp += w.balance.stats[definition.statsKey].xp; }
   const regiment = w.regiments.find(r => r.team === victim.team && r.index === victim.regiment);
   if (regiment && isTroopDefinition(victim.kind)) changeCohesion(w, regiment, 'casualty', { by: -w.balance.cohesion.casualtyLoss });
   if (definition.flags.gate) {
@@ -351,6 +353,11 @@ export function stepCombat(w: World, dt: number) {
   const blockers = ramBlockers(w);
   for (const u of living) {
     const definition = unitDefinition(u.kind);
+    // A builder has no weapon and seeks nobody: it only walks, stands and is pushed about like anyone.
+    if (u.hp > 0 && definition.flags.builder) {
+      plans.push({ u, definition, r: undefined, hero: undefined, isHero: false, rally: undefined, ranged: false, attackRange: 0, enemy: undefined, d: Infinity, slotted: false, fighting: false, beyond: () => false, resting: distance(u, u.goal) <= AT_REST });
+      continue;
+    }
     if (u.hp <= 0 || definition.flags.gate || definition.attack.style === 'none') continue;
     // Whatever cleared the soldier's targets also ended its commitment.
     if (u.commitment && u.autoTarget === undefined && u.target === undefined) delete u.commitment;
@@ -676,7 +683,7 @@ export function stepCombat(w: World, dt: number) {
   for (const p of plans) if (p.slotted && !p.isHero && (p.fighting || atStructure(p) || atBoss(p)) && !p.waiting && p.slot && p.d > p.attackRange) {
     const { u } = p, radius = statsFor(w, u.kind).radius, goal = p.slot.point, held = u.commitment;
     // In a fight with a troop or hero the walk is the one it was dealt: straight, or by its waypoints.
-    if (p.fighting && (isTroopDefinition(p.enemy!.kind) || hasUnitFlag(p.enemy!.kind, 'hero')) && !inRoutingRegiment(w, p.enemy!) && (u.target === undefined || p.named)) {
+    if (p.fighting && isUnitTarget(p.enemy!.kind) && !inRoutingRegiment(w, p.enemy!) && (u.target === undefined || p.named)) {
       if (held?.path) { if (openWay(u, held.path[0], radius)) p.via = held.path[0]; else dropPlace(u); }
       continue;
     }

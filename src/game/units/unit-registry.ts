@@ -1,7 +1,8 @@
 import type { Balance } from '../balance';
 import { cloneDefinition, deepFreeze, type World } from '../core';
 
-export type UnitCategory = 'troop' | 'hero' | 'boss' | 'structure-unit';
+/** A 'worker' is neither a troop nor an army unit: it joins no Regiment and nothing that counts, trains or commands troops sees it. */
+export type UnitCategory = 'troop' | 'hero' | 'boss' | 'structure-unit' | 'worker';
 export type AttackStyle = 'melee' | 'ranged' | 'none';
 export interface UnitDefinition {
   id: string;
@@ -47,6 +48,8 @@ export interface UnitDefinition {
     boss?: boolean;
     keep?: boolean;
     gate?: boolean;
+    /** A builder (ADR 0016): an unarmed worker that only moves and holds. */
+    builder?: boolean;
     initialRecruit?: boolean;
     /** A siege engine (#151): a large crewed machine. It never fights as an individual when its Regiment is engaged, and does not open an engagement. */
     siege?: boolean;
@@ -73,6 +76,8 @@ export const UNIT_DEFINITION_DATA = {
   ram: { id: 'ram', category: 'troop', statsKey: 'ram', trainable: true, attack: { style: 'melee' }, model: { type: 'character', asset: 'character_knight', scale: 1.3, props: [], visibleProps: [], discScale: 2.4, healthBarWidth: 3.2, ringScale: 2.4, attackDuration: 1.6, hitFrame: 0.9, size: { halfWidth: 1.5, halfDepth: 3 } }, hud: { name: 'Ram', noun: 'ram', plural: 'rams', portrait: '⛏', role: '+{bonus:gate} damage to gates and +{bonus:base} to keeps, almost none to soldiers. Strikes a gate only while no defender stands at its passage; needs an escort.' }, flags: { canGarrison: false, rangedTroop: false, siege: true, ram: true }, unlock: 'ramKeepTier', unlockAt: 'keep' },
   catapult: { id: 'catapult', category: 'troop', statsKey: 'catapult', trainable: true, attack: { style: 'ranged', projectile: 'stone' }, model: { type: 'character', asset: 'character_rogue', scale: 1.2, props: [], visibleProps: [], discScale: 2.2, healthBarWidth: 3, ringScale: 2.2, attackDuration: 1.4, hitFrame: 0.8, size: { halfWidth: 1.4, halfDepth: 2.2 } }, hud: { name: 'Catapult', noun: 'catapult', plural: 'catapults', portrait: '☄', role: 'Long-range arcing shot that hits everyone where it lands: +{bonus:base} damage to keeps, more against gate towers. Cannot fire at close range; fragile.' }, flags: { canGarrison: false, rangedTroop: false, siege: true, artillery: true }, unlock: 'catapultKeepTier', unlockAt: 'keep' },
   gate: { id: 'gate', category: 'structure-unit', statsKey: 'gate', trainable: false, attack: { style: 'none' }, model: { type: 'gate', asset: 'wall_straight_gate', variantAssets: { closed: 'wall', open: 'gate' }, shadowRadius: 13, shadowHeight: 2.2, rotateWithFacing: true, healthBarWidth: 10 }, hud: { name: 'Gate', portrait: '⛫', role: 'A gate blocks attacks and ground movement while closed.' }, flags: { canGarrison: false, rangedTroop: false, gate: true } },
+  // Kingdom mode only (ADR 0016).
+  builder: { id: 'builder', category: 'worker', statsKey: 'builder', trainable: false, attack: { style: 'none' }, model: { type: 'character', asset: 'character_rogue', props: [], visibleProps: [], discScale: 0.8, healthBarWidth: 1.75 }, hud: { name: 'Builder', noun: 'builder', plural: 'builders', portrait: '⚒', role: 'An unarmed worker. It moves and holds where you send it and cannot fight.' }, flags: { canGarrison: false, rangedTroop: false, builder: true } },
 } satisfies Record<string, UnitDefinition>;
 
 export type Kind = keyof typeof UNIT_DEFINITION_DATA;
@@ -118,6 +123,9 @@ export const isKeepKind = (kind: string) => definitions.get(kind)?.flags.keep ==
 export const isGateKind = (kind: string) => definitions.get(kind)?.flags.gate === true;
 export const isStructureUnit = (kind: string) => definitions.get(kind)?.category === 'structure-unit';
 export const isArmyUnit = (kind: string) => isTroopDefinition(kind) || isHeroKind(kind);
+export const isBuilderKind = (kind: string) => definitions.get(kind)?.flags.builder === true;
+/** A unit its owner can select and order one by one: an army unit or a builder. */
+export const isCommandable = (kind: string) => isArmyUnit(kind) || isBuilderKind(kind);
 /** A siege engine (#151): a ram or artillery. */
 export const isSiegeEngine = (kind: string) => definitions.get(kind)?.flags.siege === true;
 export function statsFor(worldOrBalance: Pick<World, 'balance'> | Balance, kind: string) {

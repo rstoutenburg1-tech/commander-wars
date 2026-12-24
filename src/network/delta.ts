@@ -1,5 +1,6 @@
 import type { Effect, Gate, World } from '../game/core';
 import { BALANCES } from '../game/balance';
+import { kingdomLayout } from '../game/kingdom';
 import { cloneMap, gateGeometry, MAPS, type MapDefinition } from '../game/maps';
 
 /**
@@ -172,7 +173,7 @@ export class SnapshotDecoder {
     const mapName = snapshot.settings?.map ?? 'default';
     const definition = MAPS[mapName];
     if (!definition) throw new Error(`Unknown local Map: ${mapName}`);
-    const map = cloneMap(definition);
+    const map = snapshot.kingdom ? kingdomLayout(cloneMap(definition)).map : cloneMap(definition);
     const world = { ...snapshot, balance: structuredClone(balance), map, gates: snapshot.gates.map(gate => ({ ...gate, ...clientGeometry(map, gate.site) })) } as World;
     this.world = world; this.seq = seq; return world;
   }

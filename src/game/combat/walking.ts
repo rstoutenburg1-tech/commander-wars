@@ -138,8 +138,8 @@ export function findWays(w: World, walkers: readonly { u: Unit; r: Regiment | un
       way.target = copyPoint(u.goal);
       continue;
     }
-    // Siege engines are too wide for a shared way; a man on his own has nobody to share with.
-    if (isSiegeEngine(u.kind) || hasUnitFlag(u.kind, 'hero')) { u.navigationRoute = undefined; continue; }
+    // Siege engines are too wide for a shared way; a man on his own has nobody to share with (builders have no Regiment to share it in).
+    if (isSiegeEngine(u.kind) || hasUnitFlag(u.kind, 'hero') || hasUnitFlag(u.kind, 'builder')) { u.navigationRoute = undefined; continue; }
     const key = r && !u.tactical ? `${u.team}|${u.order}|${r.goal.x.toFixed(1)},${r.goal.z.toFixed(1)}` : `${u.team}|${u.regiment}`;
     const list = groups.get(key);
     if (list) list.push(u); else groups.set(key, [u]);

@@ -1,6 +1,6 @@
 import { applyAction, commandCard, distance, enemies, GRID_KEYS, localPlayer, orderGroups, planOrderRequest, regimentMembers, unitsInRect, type Command, type CommandSlot, type GameAction, type GridKey, type Order, type PanelId, type Point, type Unit, type World } from '../game/core';
 import { selectedRegiments } from '../game/combat';
-import { isTroopDefinition, hasUnitFlag, isArmyUnit } from '../game/units';
+import { isTroopDefinition, hasUnitFlag, isCommandable } from '../game/units';
 import { canGarrison, gatePosition, structureIdsForRole, hasTerritoryPanel, type StructureId } from '../game/structures';
 import { mapLane } from '../game/maps';
 import type { Battlefield } from './cartoon-battlefield';
@@ -199,7 +199,7 @@ export class Input {
     this.onChange();
   }
   private hasCommandableUnits() {
-    return this.regiments.size > 0 || this.w.units.some(u => this.selected.has(u.id) && u.team === this.team && u.hp > 0 && isArmyUnit(u.kind));
+    return this.regiments.size > 0 || this.w.units.some(u => this.selected.has(u.id) && u.team === this.team && u.hp > 0 && isCommandable(u.kind));
   }
   private fireTargeting(x: number, y: number, keep: boolean) {
     const point = this.view.ground(x, y); if (!point) return;
@@ -282,7 +282,7 @@ export class Input {
     const unit = w.units.find(u => u.id === id && u.team === this.team && u.hp > 0);
     const structure = w.structures.find(s => s.id === id && s.team === this.team);
     const gate = w.gates.find(g => g.id === id && g.owner === this.team);
-    const soldier = unit && isArmyUnit(unit.kind) ? unit : undefined;
+    const soldier = unit && isCommandable(unit.kind) ? unit : undefined;
     const now = performance.now(), doubled = !!soldier && this.lastClick?.id === soldier.id && now - this.lastClick.time < DOUBLE_CLICK_MS;
     this.lastClick = soldier ? { id: soldier.id, time: now } : undefined;
     if (soldier && ctrl) {
