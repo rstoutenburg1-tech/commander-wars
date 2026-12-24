@@ -33,8 +33,6 @@ test('nearby cavalry changes reinforcements but distant enemy composition does n
   const enemies = [spawn(w, 0, 'knight', { x: 250, z: 237.5 }), spawn(w, 0, 'knight', { x: 252, z: 237.5 })];
   stepAI(w, .05);
   assert.deepEqual(p.production.counts, { footman: 2, archer: 0, musketeer: 2, knight: 0, ram: 0, catapult: 0 });
-  assert.equal(w.regiments.find(r => r.team === 3 && r.index === 0)!.formation, 'wall');
-  assert.equal(w.regiments.find(r => r.team === 3 && r.index === 1)!.formation, 'line');
   for (const u of enemies) Object.assign(u, MAP.territories[0].base);
   p.aiTimer = 0; stepAI(w, .05);
   assert.deepEqual(p.production.counts, { footman: 1, archer: 2, musketeer: 0, knight: 1, ram: 0, catapult: 0 });
@@ -88,7 +86,6 @@ test('attacking bots place ranged regiments behind infantry and cavalry on a fla
   assert.ok(Math.abs((cavalry.goal.x - front.goal.x) * direction.x + (cavalry.goal.z - front.goal.z) * direction.z) < .001);
   assert.ok(Math.abs(Math.hypot(cavalry.goal.x - front.goal.x, cavalry.goal.z - front.goal.z) - 8) < .001);
   assert.ok(Math.hypot(front.goal.x - MAP.boss.x, front.goal.z - MAP.boss.z) > MAP.boss.radius + 10);
-  assert.equal(front.formation, 'line'); assert.equal(ranged.formation, 'line'); assert.equal(cavalry.formation, 'wedge');
 });
 
 test('AI resupply heals a withdrawn army and waits when an enemy remains nearby', () => {

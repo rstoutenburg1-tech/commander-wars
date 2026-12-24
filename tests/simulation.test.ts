@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, spawn, step, command, commandRegiment, stepObjectives, routeOnMap, walkableOnMap, moveOnMapStatic } from '../src/game/core';
 import { stepEconomy, startKeepUpgrade, startStructureUpgrade } from '../src/game/economy';
-import { kill, damageUnit, meleeHitDelay, stepCombat, formationSlot, stepRegiments } from '../src/game/combat';
+import { kill, damageUnit, meleeHitDelay, stepCombat, stepRegiments } from '../src/game/combat';
 import { progressHero } from '../src/game/units';
 import { cast, trainSkill, skillPoints, skillReason, grantLevelPoints } from '../src/game/abilities';
 import { merchant, startCraft, inMerchantZone } from '../src/game/items';
@@ -55,14 +55,6 @@ test('three AIs develop armies and advance during a five-minute simulation', () 
   assert.ok(w.units.length <= 4 * (w.balance.rules.armyCap + 3) + 1); assert.ok(w.units.every(u => Number.isFinite(u.hp) && Number.isFinite(u.x)));
 });
 
-test('shield wall protection depends on frontage and cohesion', () => {
-  const w = createWorld(), victim = w.units.find(u => u.team === 0 && u.kind === 'footman')!, attacker = w.units.find(u => u.team === 1 && u.kind === 'hero')!;
-  victim.x = 0; victim.z = 0; attacker.x = 0; attacker.z = 5;
-  const r = w.regiments[0]; r.formation = 'wall'; r.facing = 0; r.cohesion = 100;
-  const hp = victim.hp; damageUnit(w, victim, attacker, 20); assert.ok(Math.abs(hp - victim.hp - 10.4) < 0.001);
-  attacker.z = -5; const backHp = victim.hp; damageUnit(w, victim, attacker, 20); assert.equal(backHp - victim.hp, 20);
-  attacker.z = 5; r.cohesion = 0; const brokenHp = victim.hp; damageUnit(w, victim, attacker, 20); assert.equal(brokenHp - victim.hp, 20);
-});
 test('regiment movement follows hero while individual orders remain independent', () => {
   const w = createWorld(), hero = w.units.find(u => u.team === 0 && u.kind === 'hero')!;
   // Beside the starting army: troops walk at 2.4 m/s and a base is 280 m from the centre.
@@ -73,7 +65,6 @@ test('regiment movement follows hero while individual orders remain independent'
   const troop = w.units.find(u => u.team === 0 && u.kind === 'footman')!;
   command(w, new Set([troop.id]), 'move', { x: 20, z: 20 }); stepRegiments(w, 0.1);
   assert.equal(troop.tactical, true); assert.equal(troop.goal.x, 20);
-  assert.notDeepEqual(formationSlot('line', 5, 8, 0, w.balance), formationSlot('wedge', 5, 8, 0, w.balance));
 });
 test('ranged target priority changes which in-range enemy is attacked', () => {
   const w = createWorld(), friendly = w.units.find(u => u.team === 0 && u.kind === 'footman')!, enemyHero = w.units.find(u => u.team === 1 && u.kind === 'hero')!;

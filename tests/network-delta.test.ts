@@ -12,12 +12,9 @@ function sameState(client: World, server: World) {
   const { effects: _a, map: clientMap, ...a } = client, { effects: _b, map: serverMap, ...b } = server;
   a.units = a.units.map(({ navigationRoute: _route, ...unit }) => unit);
   b.units = b.units.map(({ navigationRoute: _route, ...unit }) => unit);
-  a.regiments = a.regiments.map(regiment => regiment.march ? { ...regiment, march: { ...regiment.march, points: [] } } : regiment);
   // These are server side only (#192): taken from the server alone, so a client that got one would differ.
   delete b.step;
-  b.regiments = b.regiments.map(({ aiSituation: _situation, peak: _peak, redecide: _redecide, deferredSince: _deferred, pursuit: _pursuit, garrisoned: _garrisoned, garrisonThreatAt: _threat, ...regiment }) => regiment.march ? { ...regiment, march: { ...regiment.march, points: [] } } : regiment);
-  a.movementGroups = a.movementGroups.map(group => ({ ...group, points: [] }));
-  b.movementGroups = b.movementGroups.map(group => ({ ...group, points: [] }));
+  b.regiments = b.regiments.map(({ aiSituation: _situation, peak: _peak, redecide: _redecide, deferredSince: _deferred, pursuit: _pursuit, garrisoned: _garrisoned, garrisonThreatAt: _threat, ...regiment }) => regiment);
   assert.deepEqual(JSON.parse(JSON.stringify(a)), quantize(b));
   assert.deepEqual(clientMap, serverMap, 'both worlds resolve the same local Map definition');
   assert.equal(live(client), live(server), 'effects arrive once and age like the simulation');
@@ -66,16 +63,9 @@ test('a client rebuilt from a full snapshot without route caches predicts the sa
   const seq = encoder.next(server), full = JSON.parse(encoder.full(server)) as Record<string, unknown>;
   const serializedUnits = full.units as Array<Record<string, unknown>>;
   assert.ok(serializedUnits.every(unit => !Object.hasOwn(unit, 'navigationRoute')), 'derived unit routes are omitted from the snapshot');
-  assert.ok((full.regiments as Array<{ march?: { points?: unknown[] } }>).every(regiment => !regiment.march || regiment.march.points?.length === 0), 'regiment route points are omitted from the snapshot');
-  assert.ok((full.movementGroups as Array<{ points?: unknown[] }>).every(group => group.points?.length === 0), 'selection group route points are omitted from the snapshot');
   const routeCaches = new Map(server.units.map(unit => [unit.id, structuredClone(unit.navigationRoute)]));
   const authority = authorityDecoder.full(full as Parameters<SnapshotDecoder['full']>[0], seq);
   for (const unit of authority.units) unit.navigationRoute = routeCaches.get(unit.id);
-  for (let index = 0; index < authority.regiments.length; index++) {
-    const sourceMarch = server.regiments[index].march;
-    if (sourceMarch && authority.regiments[index].march) authority.regiments[index].march!.points = structuredClone(sourceMarch.points);
-  }
-  for (let index = 0; index < authority.movementGroups.length; index++) authority.movementGroups[index].points = structuredClone(server.movementGroups[index].points);
   client.full(full as Parameters<SnapshotDecoder['full']>[0], seq);
   for (let tick = 0; tick < 100; tick++) {
     step(authority, 0.05);

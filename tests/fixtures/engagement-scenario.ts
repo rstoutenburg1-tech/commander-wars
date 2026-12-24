@@ -1,11 +1,11 @@
 import { commandRegiment, createWorld, distance, enemies, spawn, step, type Unit, type World } from '../../src/game/core';
-import { troopFormationSlots, type Formation } from '../../src/game/combat';
 import { statsFor } from '../../src/game/units';
+import { startPlaces, type Start } from './places';
 
 type TroopKind = 'footman' | 'archer' | 'musketeer' | 'knight';
 
-/** Two regiments of `count` soldiers in the same formation facing across open ground, ordered to attack (#140). */
-export function engagementWorld(formation: Formation, kind: TroopKind, count = 20, gap = 60) {
+/** Two regiments of `count` soldiers who start in the same way (places.ts), facing across open ground, ordered to attack (#140). */
+export function engagementWorld(start: Start, kind: TroopKind, count = 20, gap = 60) {
   const world: World = createWorld();
   world.aiEnabled = false;
   for (const player of world.players) player.production.interval = 0;
@@ -14,11 +14,9 @@ export function engagementWorld(formation: Formation, kind: TroopKind, count = 2
   const sides: Unit[][] = [];
   for (const [team, direction] of [[0, -1], [1, 1]] as const) {
     const facing = direction > 0 ? Math.PI : 0;
-    const regiment = world.regiments.find(entry => entry.team === team && entry.index === 0)!;
-    regiment.formation = formation;
     const troops = Array.from({ length: count }, () => spawn(world, team, kind, { x: centre.x, z: centre.z + direction * gap / 2 }, 0));
-    const slots = troopFormationSlots(formation, troops, facing, world.balance);
-    troops.forEach(unit => { const slot = slots.get(unit.id)!; unit.x = centre.x + slot.x; unit.z = centre.z + direction * gap / 2 + slot.z; unit.goal = { x: unit.x, z: unit.z }; });
+    const places = startPlaces(start, count, facing);
+    troops.forEach((unit, i) => { const slot = places[i]; unit.x = centre.x + slot.x; unit.z = centre.z + direction * gap / 2 + slot.z; unit.goal = { x: unit.x, z: unit.z }; });
     sides.push(troops);
   }
   commandRegiment(world, 0, 0, 'advance', { x: centre.x, z: centre.z + gap / 2 });

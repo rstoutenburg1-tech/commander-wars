@@ -54,10 +54,10 @@ test('the hero is melee-only: close attacks deal three times basic damage and no
 });
 test('tracking retains moving targets, obeys type priorities and explicit orders, and reacquires after death', () => {
   const w = createWorld(), h = w.units.find(u => u.team === 0 && u.kind === 'hero')!;
-  Object.assign(h, { x: 0, z: 0, order: 'advance', goal: { x: 25, z: 0 } }); w.players[0].marchWithArmy = false;
+  Object.assign(h, { x: 0, z: 0, order: 'advance', goal: { x: 25, z: 0 } });
   const a = spawn(w, 1, 'footman', { x: 6, z: 0 }), b = spawn(w, 1, 'archer', { x: 7, z: 0 }); w.units = [h, a, b]; a.attackTimer = b.attackTimer = 100;
   stepCombat(w, 0.05); assert.equal(h.autoTarget, a.id);
-  a.x = 10; b.x = 3; stepCombat(w, 0.05); assert.equal(h.autoTarget, a.id);
+  a.x = 10; b.x = 5; stepCombat(w, 0.05); assert.equal(h.autoTarget, a.id);
   w.players[0].heroPriority = 'archer'; stepCombat(w, 0.05); assert.equal(h.autoTarget, b.id);
   command(w, new Set([h.id]), 'attack', a, a.id); const x = h.x; stepCombat(w, 0.05); assert.equal(h.target, a.id); assert.ok(h.x > x);
   command(w, new Set([h.id]), 'move', { x: -20, z: 0 }); stepCombat(w, 0.05); assert.equal(h.autoTarget, undefined);
@@ -69,13 +69,12 @@ test('automatic engagement resumes once a plain move reaches its destination', (
   w.units = [h, enemy]; Object.assign(h, { x: 0, z: 0 }); command(w, new Set([h.id]), 'move', { x: 0, z: 0 }); stepCombat(w, .05);
   assert.equal(h.order, 'advance'); assert.equal(h.autoTarget, enemy.id);
 });
-test('paid command training buffs nearby troops and the hero march toggle controls actual speed', () => {
+test('paid command training buffs nearby troops, and the hero walks at his own speed with escorts behind him', () => {
   const w = createWorld(), p = w.players[0], h = w.units.find(u => u.team === 0 && u.kind === 'hero')!, a = w.units.find(u => u.team === 0 && u.kind === 'footman')!, b = spawn(w, 1, 'footman', { x: 2, z: 0 });
   w.units = [h, a, b]; Object.assign(h, { x: -5, z: 0, order: 'hold', goal: { x: -5, z: 0 } }); Object.assign(a, { x: 0, z: 0, target: b.id, order: 'attack' }); b.facing = Math.PI; b.attackTimer = 100; w.regiments.find(r => r.team === 1 && r.index === 0)!.facing = Math.PI;
   p.gold = 1000; p.ore = 1000; assert.equal(trainHero(w, 'command'), true); const hp = b.hp; stepCombat(w, .05); stepCombat(w, meleeHitDelay(a.kind)); assert.ok(Math.abs(hp - b.hp - a.damage * 1.05) < .001);
   w.units = [h, a]; Object.assign(h, { x: 0, z: 0, order: 'move', goal: { x: 20, z: 0 } }); Object.assign(a, { x: -8, z: 0, goal: { x: -8, z: 0 }, order: 'hold', target: undefined }); w.regiments[0].movement = 'follow';
-  p.marchWithArmy = true; stepCombat(w, .05); const march = h.x;
-  h.x = 0; p.marchWithArmy = false; stepCombat(w, .05); assert.ok(h.x > march * 1.5);
+  stepCombat(w, .05); assert.ok(Math.abs(h.x - h.speed * .05) < 1e-6);
 });
 test('army escorts occupy distinct positions and an independent regiment detaches', () => {
   const w = createWorld(), h = w.units.find(u => u.team === 0 && u.kind === 'hero')!;

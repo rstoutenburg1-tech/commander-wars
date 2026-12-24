@@ -1,5 +1,7 @@
 # Routing
 
+**Flank and rear are judged by the struck soldier's own facing, with new losses, since [ADR 0015](0015-no-formations-troops-walk-and-fight-as-individuals.md) (2026-12-23), and nothing re-forms; the rest stands.**
+
 Owner decision 2026-12-15 (issue #138, ticket #150): "a Regiment whose cohesion reaches zero breaks and runs toward its Keep, ignoring orders, until it rallies (a few seconds out of combat, sooner near its hero); routing troops take extra damage from behind." A rules change in `src/game/combat` (`routing.ts`, with small hooks in `formations.ts` and `combat.ts`); the client draws the state it is sent.
 
 ## Decision

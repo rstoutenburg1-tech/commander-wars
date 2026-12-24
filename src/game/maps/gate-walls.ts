@@ -56,7 +56,7 @@ export function gateOpeningHalf(map: MapDefinition, territory: number): number |
 export const GATE_BODY_HALF_WIDTH = 5;
 /**
  * The narrowest opening a Gate may have, in metres. Everything that walks through is a single soldier (the widest
- * is the hero, radius 1, so 2 m), and a regiment is not a rigid block: its soldiers each steer to a formation slot and
+ * is the hero, radius 1, so 2 m), and a regiment is not a rigid block: its soldiers each steer to a spot and
  * file through a narrow place one after another, as they already do over the 8 m bridges. So the opening must be at
  * least as wide as a bridge.
  */

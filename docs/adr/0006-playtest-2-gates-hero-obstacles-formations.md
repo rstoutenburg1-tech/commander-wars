@@ -1,5 +1,7 @@
 # Playtest 2: gates open for friends, a melee-only hero, obstacles from the level, formations that hold
 
+**The parts on formations are replaced by [ADR 0015](0015-no-formations-troops-walk-and-fight-as-individuals.md) (2026-12-23); gates, the melee hero and obstacles stand.**
+
 Owner playtest 2, 2026-12-15. These are rules changes made in the rules repo; the client only draws and sends orders. Each ticket adds its own section.
 
 ## Gates open for friends, with Lock and Hold open (#130)

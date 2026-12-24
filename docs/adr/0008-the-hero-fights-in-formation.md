@@ -1,5 +1,7 @@
 # The hero fights in formation
 
+**Replaced by [ADR 0015](0015-no-formations-troops-walk-and-fight-as-individuals.md) (2026-12-23).**
+
 Owner playtest 3, 2026-12-15: "Hero should be able to be in formation with troops (leading cavalry charges, in the middle of a battle line, etc.)." A rules change in `src/game/combat` and `src/game/core` (#143). The client draws positions and sends the same orders as before; its selection mirror changes (below).
 
 ## Before

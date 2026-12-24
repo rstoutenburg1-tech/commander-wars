@@ -1,5 +1,7 @@
 # Utility AI for troops
 
+**There are no formations since [ADR 0015](0015-no-formations-troops-walk-and-fight-as-individuals.md) (2026-12-23): where this ADR or an amendment names a formation, a slot or a joined hero, that part is replaced.**
+
 Status: Accepted, 2026-12-19 (#183, plan #159). The owner agreed the five points under "Agreed by the owner" as written; the marks **[Owner]** show where they apply.
 
 Owner request after the playtest of 2026-12-16: "All troops should be designed with Utility AI architecture. Troops should act based on in-game context." Today a Regiment's behaviour is a set of hard switches: the order it holds (`Regiment.movement`), its engagement doctrine (`Regiment.engagement`: aggressive, defensive, charge, read for aggro and leash in `combat.ts` and for the charge bonus in the damage rule), whether it is Engaged (ADR 0007), whether it is Routing (ADR 0010, `routing.ts`), whether its hero is Joined (ADR 0008), plus special cases for rams, catapults and the boss. This ADR fixes the names and the design so the build tickets (#184 to #193) need no further design decisions. Where it gives a number it is a starting value, to be set by the harness (#191) and kept in Balance (one block, `utility`).
@@ -88,11 +90,13 @@ Each is evaluated once per decision for one Regiment. Its troops are those of `r
 
 ## Stance
 
-An order maps to a row of the Balance table `utility.stance`. F is forced (the only Behaviour scored), A allowed, a dash forbidden. A Move that has been carried out stays a Move: the Regiment stands where it arrived and starts no fight (amendment 2 below). Rout and Rally are allowed under every order but a Retreat (amendment 1 below), since a Routing Regiment ignores orders (ADR 0010).
+An order maps to a row of the Balance table `utility.stance`. F is forced (the only Behaviour scored), A allowed, a dash forbidden. A Move that has been carried out stands guard where it arrived: it reads the row Stand and its soldiers take on what comes within aggro (amendment 4 below). Rout and Rally are allowed under every order but a Retreat (amendment 1 below), since a Routing Regiment ignores orders (ADR 0010).
 
 | Order | hold | march | engage | charge | shoot | stepback | fallback | defend | pursue | regroup | garrison |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | Move | - | F | - | - | - | - | - | - | - | - | - |
+| Move, Engaged or at `routBelow` | - | A | - | - | - | - | - | - | - | - | - |
+| Stand (a finished Move) | - | A | - | - | - | - | - | - | - | - | - |
 | Advance | A | A | A | A | A | A | A | A | A | A | A |
 | Hold | A | - | - | - | A | - | - | - | - | - | - |
 | Attack (target) | - | A | - | A | A | - | - | - | - | - | - |
@@ -101,13 +105,15 @@ An order maps to a row of the Balance table `utility.stance`. F is forced (the o
 
 The doctrine then weights the allowed Behaviours (`utility.doctrineFit`; 0 forbids): `aggressive` favours engage, charge and pursue; `defensive` favours hold, shoot, stepback and defend and forbids charge and pursue; `charge` allows `charge` (only a Regiment with a mounted share) and favours engage.
 
-1. **An order is never overruled.** The scorer never returns a forbidden Behaviour and always returns the forced one. A Hold never advances; a Retreat always withdraws; a Move marches to its goal and starts no fight on the way, but a Regiment attacked on the march stops and fights back (amendment 1 below); an Attack on a Structure or the boss stays on its target while it is alive and reachable; an Attack on a troop or hero prefers it, is fought by the whole Regiment and chases it no further than `utility.attackChaseLimit` (amendment 3 below).
+1. **An order is never overruled.** The scorer never returns a forbidden Behaviour and always returns the forced one. A Hold never advances; a Retreat always withdraws; a Move marches to its goal and starts no fight on the way, also when attacked (amendment 4 below); an Attack on a Structure or the boss stays on its target while it is alive and reachable; an Attack on a troop or hero prefers it, is fought by the whole Regiment and chases it no further than `utility.attackChaseLimit` (amendment 3 below).
 2. **A Hold stays held, also at home [Owner].** The spec's story 13 (a Hold is always obeyed) and its ticket #189 ("a Regiment at base with an enemy inside the walls engages it, whatever its last order short of Retreat") disagree. This ADR keeps the Hold: a Regiment on Hold at home does not leave its place, but its troops strike what comes within the Hold's reach, as they do today (`holdAwarenessBonus`). `defend` is allowed under Advance and Follow only. #189 is then to read "whatever its last order but Retreat, Hold and a Move not yet carried out".
 3. **An Attack is not given up [Owner].** The spec's story 6 (a Regiment that is losing falls back before it breaks) and story 15 (an Attack keeps the Regiment on its target while it is able) disagree for an Attack order. This ADR obeys the Attack: no `fallback` under it. An Advance, the order a right-click and the AI player give by default, leaves the Regiment the discretion. Rout is the one way off an Attack.
 4. **A new order takes effect at once.** It forces a decision on the next tick and waives the commit time (see Stability).
 5. **A Routing Regiment refuses orders as ADR 0010 and #158 have it.** The refusal, `reason: "routing"` and the recruits' waiting are unchanged.
 
 ### Amendment 1: attacked on the march (owner, 2026-12-19)
+
+**Replaced by amendment 4**, except that `rout` stays possible under a Move and that a retreating Regiment does not rout.
 
 The owner decided: when a Regiment is marching and gets attacked, it stops marching and fights back; once it is fighting it can be routed. This replaces "fights nothing on the way" and closes the gap that a forced `march` could never lose to `rout`.
 
@@ -120,6 +126,8 @@ The owner decided: when a Regiment is marching and gets attacked, it stops march
 
 ### Amendment 2: a finished Move, and how engage is carried out (owner, 2026-12-19)
 
+**Its first point (a finished Move stays put) is replaced by amendment 4.** The second stands.
+
 - **A Regiment that has finished a Move stays put.** It is not read as an Advance: it starts no fight and fights back only when attacked (amendment 1). A Move means "go there and stand"; an Advance is the order for "go there and fight". Found in #186: read as an Advance, a Regiment that had just arrived marched three leashes at an enemy.
 - **`engage` is an effective `advance` toward the nearest enemy troop,** not an `attack` on it. An Attack on one troop gives every soldier the same target and skips the individual target choice and queueing of ADR 0007.
 
@@ -131,6 +139,28 @@ The playtest showed that a large Regiment told to attack one enemy unit wandered
 - **The chase ends `utility.attackChaseLimit` (25 m) from the place of the last order**, which is where the target stood when the order was given (the standing order's goal; a detached soldier's own goal). Beyond it the named target is not gone after, whether or not other enemies are near; an enemy in reach is still struck. The Regiment gives the target up and goes to the ordered place, fighting as under an Advance. Once it (or the detached soldier) is within the limit of that place, it goes after no enemy beyond it. A new order sets a new place. The Stance row stays Attack: there is still no `fallback` (rule 3).
 - **When the named troop or hero dies the Regiment fights on where it is.**
 - Unchanged: an Attack on a Keep, Gate, other Structure or the boss; a hero ordered alone; siege engines; Move, Hold, Retreat and Follow.
+
+### Amendment 4: orders work as in The Scouring (2026-12-23)
+
+Owner's request: orders work as in The Scouring. A player's order is obeyed, and a Regiment standing or attack-moving fights on its own what comes near. This replaces amendment 1 (stop and fight back when attacked on the march) and the first point of amendment 2 (a finished Move starts no fight), and limits the discretion of a human player's Regiment.
+
+- **A Move is obeyed at once and to the end**, also while Engaged and under attack: the troops walk to the goal, start no fight and do not turn to fight back. The row `moveEngaged` allows `march`, `rout` and `rally` only. While it is Engaged the block is not formed up on the way: each soldier walks straight to its place at the goal, and a Move given in a fight deals the places again from where the soldiers stand, so that no one has to cross the block. The places are dealt again in the same way for a Move or an Advance, a player's or an AI's, that goes more than 90 degrees off the way the block faces as the men stand, so they walk straight off instead of countermarching.
+- **A finished Move stands guard.** Arrived is three quarters of the formed troops within 2 m of their own places. The standing order is then marked (`Regiment.order.stand`) and the effective order is an `advance` to the same goal, facing, width and formation kept: the soldiers acquire enemies within the doctrine's aggro, fight and return to their places. The row `stand` allows `march`, `rout` and `rally` only, so the block is not marched at anything further off. A new order clears it.
+- **A human player's Regiment does not leave its order on its own**: it never takes `fallback`, `stepback`, `pursue`, `defend` or `garrison` (a Retreat's forced `fallback` is the order itself; `regroup` was already for AI players only). It takes `engage` under an Advance only when the nearest enemy troop is within the doctrine's aggro plus `tuning.combat.acquireRangeMargin` of one of its troops. AI players' Regiments are as before. `rout` and `rally` are for everyone.
+- **A new order takes effect at once**: it clears the Behaviour, so the rule that keeps a Behaviour while Engaged never holds it back.
+- Unchanged: Hold, Attack (amendment 3), Retreat, Follow and routing (ADR 0010).
+
+### Amendment 5: a soldier commits to one enemy (2026-12-23)
+
+Owner's request: fights work as in The Scouring. Each melee soldier takes an enemy near him, goes to it and fights it until it is dead. Formations and routing stay. This changes how ADR 0007 picks targets inside an Engaged Regiment; the Behaviours above are not changed.
+
+- **The commitment** (`Unit.commitment`) is World state: the enemy, the place to swing from reserved for him, the way to it and his progress. A new order clears it and it is not sent to clients. It ends when the enemy dies, or after `utility.commitStallSeconds` (1) without getting nearer. A soldier who strikes turns to another enemy in reach only when at least three fewer men are on it. He still leaves a Gate or Structure for a preferred enemy.
+- **Dealing.** When a Regiment's fight begins, and then every `utility.dealBeatSeconds` (0.5) on its own beat, its soldiers without an enemy in reach are dealt free places round the enemies within 25 m, the shortest real walk first (`combat/walks.ts`: one flood over a 0.25 m grid between the bodies, shared by the Regiment). An enemy gets no more men than ring 0 has room for; a second ring lies at weapon's reach. A preferred or named enemy is worth 6 m of walk. A joined hero is dealt his place before his soldiers. When several fights begin in one step, one Regiment is dealt at once and the others on their beat.
+- **The flank walk** is the dealt way itself: he follows its corners and does not choose again on the way. Held up for 0.4 s he tries the other side.
+- **Waiting.** A soldier with no free place he can walk to stands behind the fight on his own side of it and is dealt again on the next beat.
+- **A running enemy is chased, not surrounded.** Places round a soldier of a Routing Regiment are given up, and a routing soldier who is boxed in forces his way out at half pace. Without this a broken Regiment could not get away: a third of its men were alive after 10 s, against about 70% before this amendment and with this rule.
+- **The boss lane.** Men going for a place at the boss walk round outside its strikers, a sixth of a turn at a time; those without a place wait.
+- `utility.sidestepLookAhead` (3) is how near a body must be to start a sidestep on the way to a Gate or Structure.
 
 ## Scoring, determinism and stability
 

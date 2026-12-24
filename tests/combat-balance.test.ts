@@ -25,7 +25,7 @@ test('ordinary troop attacks have distinct infantry, armor and ranged matchups',
   assert.ok(Math.abs(attack('musketeer', 'knight') - BALANCES.default.stats.musketeer.damage * 1.35) < .001);
   assert.ok(Math.abs(attack('musketeer', 'hero') - BALANCES.default.stats.musketeer.damage * 1.15) < .001);
   assert.ok(Math.abs(attack('musketeer', 'footman') - BALANCES.default.stats.musketeer.damage * .85) < .001);
-  assert.ok(Math.abs(attack('footman', 'knight') - BALANCES.default.stats.footman.damage * 1.4) < .001);
+  assert.ok(Math.abs(attack('footman', 'knight') - BALANCES.default.stats.footman.damage * 1.7) < .001);
   assert.ok(Math.abs(attack('knight', 'archer') - BALANCES.default.stats.knight.damage * 1.35) < .001);
   assert.ok(Math.abs(attack('knight', 'musketeer') - BALANCES.default.stats.knight.damage * 1.35) < .001);
 });
@@ -73,36 +73,29 @@ test('siege ammunition expires and does not alter ordinary unit or spell damage'
   assert.equal(attack('archer', 'hero', true), attack('archer', 'hero'));
 });
 
-function charge(side: number, cohesion: number, formation: 'wall' | 'line' = 'wall') {
+function charge(side: number, cohesion: number) {
   const w = createWorld(), knight = spawn(w, 1, 'knight', { x: 20, z: 20 + side * 2 }), foot = spawn(w, 0, 'footman', { x: 20, z: 20 });
   w.units = [knight, foot]; w.players[0].autoTracking = false;
   const attacker = w.regiments.find(r => r.team === 1 && r.index === 0)!, defender = w.regiments[0];
-  attacker.formation = 'wedge'; attacker.engagement = 'charge'; defender.formation = formation; defender.facing = 0; defender.cohesion = cohesion;
+  attacker.engagement = 'charge'; foot.facing = 0; defender.cohesion = cohesion;
   knight.travel = 12; knight.order = 'attack'; knight.target = foot.id; foot.attackTimer = 100;
   const hp = foot.hp; stepCombat(w, .05); stepCombat(w, meleeHitDelay(knight.kind));
   return { damage: hp - foot.hp, cohesion: defender.cohesion, effects: w.effects.map(e => e.kind) };
 }
 
-test('cohesive frontal shield walls stop charge bonuses and charge cohesion loss', () => {
-  const frontal = charge(1, 100);
-  assert.ok(Math.abs(frontal.damage - BALANCES.default.stats.knight.damage * .52) < .001);
-  assert.equal(frontal.cohesion, 100); assert.equal(frontal.effects.includes('charge'), false);
-  const threshold = charge(1, 50); assert.ok(Math.abs(threshold.damage - BALANCES.default.stats.knight.damage * .76) < .001);
+test('a charge strikes a footman with its bonus from the side and from behind and shakes his Regiment; one who faces the rider braces', () => {
+  const { chargeMultiplier } = BALANCES.default.tuning.combat, full = BALANCES.default.stats.knight.damage * chargeMultiplier;
+  // From behind: the charge's 22 and, since #150, the rear blow's own 1.2 (ADR 0015).
+  const rear = charge(-1, 100); assert.ok(Math.abs(rear.damage - full) < .001); assert.equal(rear.cohesion, 100 - 22 - 1.2); assert.ok(rear.effects.includes('charge'));
+  const front = charge(1, 100); assert.ok(Math.abs(front.damage - BALANCES.default.stats.knight.damage) < .001); assert.equal(front.cohesion, 100); assert.ok(!front.effects.includes('charge'));
 });
 
-test('flanking, broken walls and ordinary lines remain vulnerable to cavalry charges', () => {
-  // From behind: the charge's 22 and, since #150, the rear blow's own 1.5.
-  const flank = charge(-1, 100); assert.ok(Math.abs(flank.damage - BALANCES.default.stats.knight.damage * 2.4) < .001); assert.equal(flank.cohesion, 100 - 22 - 1.5); assert.ok(flank.effects.includes('charge'));
-  const broken = charge(1, 49); assert.ok(Math.abs(broken.damage - BALANCES.default.stats.knight.damage * 2.4 * (1 - .48 * .49)) < .001, `expected broken-wall charge damage, got ${broken.damage}`); assert.equal(broken.cohesion, 27);
-  const line = charge(1, 100, 'line'); assert.ok(Math.abs(line.damage - BALANCES.default.stats.knight.damage * 2.4 * .9) < .001);
-});
-
-test('a cheaper tier-one shield infantry group can defeat a tier-three cavalry charge', () => {
+test('a cheaper tier-one infantry group can defeat a tier-three cavalry charge', () => {
   const w = createWorld(); w.players[1].tier = 3;
   const knight = spawn(w, 1, 'knight', { x: 20, z: 22 }), troops = [-1, 0, 1].map(x => spawn(w, 0, 'footman', { x: 20 + x, z: 20 }));
   w.units = [knight, ...troops]; refreshStats(w, 1);
-  const enemy = w.regiments.find(r => r.team === 1 && r.index === 0)!; enemy.formation = 'wedge'; enemy.engagement = 'charge';
-  w.regiments[0].formation = 'wall'; w.regiments[0].facing = 0; knight.travel = 12;
+  const enemy = w.regiments.find(r => r.team === 1 && r.index === 0)!; enemy.engagement = 'charge';
+  knight.travel = 12;
   knight.order = 'attack'; knight.target = troops[0].id;
   for (const u of troops) { u.order = 'attack'; u.target = knight.id; }
   for (let i = 0; i < 1800 && knight.hp > 0 && troops.some(u => u.hp > 0); i++) { w.time += .05; stepCombat(w, .05); }

@@ -4,7 +4,7 @@ import { unlocked } from '../economy';
 
 /**
  * The AI plays through the same actions as a human (#195, ADR 0013): production counts and reserve, Regiment
- * membership, formation, engagement, priority and every order go through `applyAiAction` and its checks. The AI only sends
+ * membership, engagement, priority and every order go through `applyAiAction` and its checks. The AI only sends
  * what it expects to be accepted; an observer (tests) sees each action and whether it was, and a refusal there is a defect.
  */
 type AiActionObserver = (seat: number, action: GameAction, accepted: boolean) => void;

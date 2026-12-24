@@ -57,9 +57,6 @@ export class SlotBook {
     return { ring, index, count, point: slotPoint(this.target, radius, index, count) };
   }
 
-  /** Give a claimed slot back (a soldier that found a better one). */
-  release(slot: Slot) { this.taken.delete(slotKey(slot.ring, slot.index)); }
-
   /** Like `claim`, but only up to ring `maxRing` (0: a place to swing from), and undefined when none of those is free (#140). */
   tryClaim(attacker: Point, attackerRadius: number, usable?: (point: Point, ring: number) => Point | undefined, maxRing = this.tune.maxRings): Slot | undefined {
     for (let ring = 0; ring <= Math.min(maxRing, this.tune.maxRings); ring++) {

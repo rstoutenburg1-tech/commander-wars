@@ -59,7 +59,7 @@ test('Balance: the numbers of garrison and regroup are validated and only an Adv
   assert.deepEqual(names('garrison'), ['baseThreat', 'towerOpen']);
   for (const id of ['regroup', 'garrison'] as const) {
     assert.equal(u.stance.advance[id], 'allowed');
-    for (const order of ['move', 'moveEngaged', 'hold', 'attack', 'follow', 'retreat'] as const) assert.equal(u.stance[order][id], undefined, `no ${id} under ${order}`);
+    for (const order of ['move', 'moveEngaged', 'stand', 'hold', 'attack', 'follow', 'retreat'] as const) assert.equal(u.stance[order][id], undefined, `no ${id} under ${order}`);
   }
   const bad = (change: (x: any) => void) => { const copy = structuredClone(u) as any; change(copy); return () => validateUtility(copy); };
   assert.throws(bad(x => { x.garrisonQuiet = -1; }), /utility\.garrisonQuiet must be a number of at least 0/);
@@ -86,15 +86,13 @@ test('Hero far: 0 near the hero, in proportion between, 1 at heroFalloff, and 0 
   hero.hp = 0; assert.equal(value(), 0, 'a dead hero');
 });
 
-test('Hero far is 0 for a hero Joined to the Regiment, and the regroup point lies short of the hero on the Regiment side', () => {
+test('The regroup point lies short of the hero on the Regiment side', () => {
   const { w, r } = base({ at: MID, archers: 0, footmen: 5 });
   const hero = spawn(w, 0, 'hero', { x: MID.x, z: MID.z + 100 }, 0);
   const view = regimentView(w, r);
   const point = regroupPoint(w, r, view)!;
   near(distance(point, hero), w.balance.routing.heroRadius / 2, 'half the hero radius short of the hero');
   assert.ok(point.z < hero.z && point.z > view.centre!.z, 'on the Regiment side');
-  r.hero = hero.id; hero.regiment = r.index; hero.tactical = false;
-  assert.equal(heroFar(w, r, regimentView(w, r)), 0, 'Joined');
   hero.hp = 0;
   assert.equal(regroupPoint(w, r, regimentView(w, r)), undefined);
 });
@@ -140,16 +138,19 @@ test('Strike near: 0 with nothing to strike, in proportion to the troops that ha
 });
 
 test('Order done: 1 at the standing goal, 0 short of it, 0 with an attack target or no standing order', () => {
-  const { w, r } = base({ at: MID, archers: 0, footmen: 4 });
+  const { w, r, footmen } = base({ at: MID, archers: 0, footmen: 4 });
   const value = () => orderDone(w, r, regimentView(w, r));
-  const threshold = w.balance.tuning.formations.movingDestinationThreshold;
   assert.equal(value(), 0, 'no standing order recorded yet');
-  r.order = { movement: 'advance', goal: { x: r.anchor.x, z: r.anchor.z }, facing: 0 };
+  r.goal = { x: r.anchor.x, z: r.anchor.z }; for (const u of footmen) u.goal = { x: u.x, z: u.z };
+  r.order = { movement: 'advance', goal: { ...r.goal }, facing: 0 };
   assert.equal(value(), 1, 'arrived');
-  r.order.goal = { x: r.anchor.x + threshold - 0.05, z: r.anchor.z }; assert.equal(value(), 1, 'just inside the arrival threshold');
-  r.order.goal = { x: r.anchor.x + threshold + 0.05, z: r.anchor.z }; assert.equal(value(), 0, 'just outside it');
-  r.order.goal = { x: r.anchor.x + 40, z: r.anchor.z }; assert.equal(value(), 0, 'on the way');
-  r.order.goal = { x: r.anchor.x, z: r.anchor.z }; r.order.target = 99; assert.equal(value(), 0, 'an attack target is an order not done');
+  // Arrived is three of four men within 2 m of their own spots (ADR 0015).
+  footmen[0].goal = { x: footmen[0].x + 9, z: footmen[0].z }; assert.equal(value(), 1, 'one straggler does not hold it up');
+  footmen[1].goal = { x: footmen[1].x + 1.9, z: footmen[1].z }; assert.equal(value(), 1, 'a man just inside the distance');
+  footmen[1].goal = { x: footmen[1].x + 2.1, z: footmen[1].z }; assert.equal(value(), 0, 'just outside it');
+  for (const u of footmen) u.goal = { x: u.x, z: u.z };
+  r.order.goal = { x: r.goal.x + 40, z: r.goal.z }; assert.equal(value(), 0, 'on the way');
+  r.order.goal = { ...r.goal }; r.order.target = 99; assert.equal(value(), 0, 'an attack target is an order not done');
 });
 
 test('Hero far and Tower open are among the evaluated Considerations and stay in 0 to 1', () => {
@@ -176,7 +177,7 @@ test(`garrison: archers man the open tower when the base is threatened, with no 
   assert.ok(footmen.every(u => u.garrison === undefined), 'footmen are not of a kind flagged aiGarrison');
   assert.deepEqual([...(reg().garrisoned ?? [])].sort(), [...g.garrison].sort(), 'it is the Regiment that put them up');
   assert.ok(chosen(w, reg()).includes('garrison'));
-  // The enemy goes: they stay for garrisonQuiet seconds without a threat, then come down and rejoin the formation.
+  // The enemy goes: they stay for garrisonQuiet seconds without a threat, then come down and rejoin the Regiment.
   foes[0].hp = 0;
   const gone = w.time;
   seconds(w, w.balance.utility.garrisonQuiet - 2);
@@ -186,7 +187,7 @@ test(`garrison: archers man the open tower when the base is threatened, with no 
   assert.ok(down !== undefined, 'they came down');
   assert.ok(down! - gone >= w.balance.utility.garrisonQuiet - 0.3, `after the quiet time: ${down! - gone}`);
   assert.ok(down! - gone < w.balance.utility.garrisonQuiet + 1.5, `and soon after it: ${down! - gone}`);
-  assert.ok(archers.every(u => u.garrison === undefined && u.tactical === false), 'out of the tower and back in the formation');
+  assert.ok(archers.every(u => u.garrison === undefined && u.tactical === false), 'out of the tower and back with the Regiment');
   assert.equal(reg().garrisoned, undefined);
 });
 
@@ -217,6 +218,7 @@ for (const order of ['hold', 'move', 'attack', 'retreat', 'follow'] as const) {
 
 test('garrison: a standing order that stops allowing it brings the troops down at once, and a troop the player took down by hand stays detached', () => {
   const { w, r, g, archers } = base({ foes: [INSIDE] });
+  w.players[0].controller = 'ai'; // `garrison` is AI players' only (ADR 0014 amendment 4); the orders and the hand-taken troop below are as a player's
   seconds(w, 6);
   assert.equal(g.garrison.length, 3);
   // The player takes one down by hand: it is detached and the Behaviour does not put it up again or bring it down.
@@ -232,6 +234,7 @@ test('garrison: a standing order that stops allowing it brings the troops down a
   assert.equal(r.garrisoned, undefined);
 
   const second = base({ foes: [INSIDE] });
+  second.w.players[0].controller = 'ai';
   seconds(second.w, 6);
   const [taken] = second.g.garrison;
   const unit = second.archers.find(a => a.id === taken)!;
@@ -278,7 +281,7 @@ function field(o: FieldOptions = {}) {
   return { w, r, mine, hero, foes };
 }
 
-test(`regroup: an idle Regiment (its order done) whose hero is far goes to the hero once and stays, without Joining it`, () => {
+test(`regroup: an idle Regiment (its order done) whose hero is far goes to the hero once and stays`, () => {
   const { w, r, mine, hero } = field();
   const start = distance(centre(mine), hero);
   let entered = 0, previous: string | undefined;
@@ -286,7 +289,6 @@ test(`regroup: an idle Regiment (its order done) whose hero is far goes to the h
   assert.ok(chosen(w, r).includes('regroup'), `${chosen(w, r)}`);
   assert.ok(distance(centre(mine), hero) < start - 55, `it went to the hero: ${start} to ${distance(centre(mine), hero)}`);
   assert.ok(distance(centre(mine), hero) <= w.balance.routing.heroRadius + 6, `beside it: ${distance(centre(mine), hero)}`);
-  assert.equal(r.hero, undefined, 'it did not Join the hero (ADR 0008)');
   assert.equal(r.order?.movement, 'advance', 'the standing order is still an Advance');
   assert.ok(distance(r.order!.goal, hero) < w.balance.routing.heroRadius, 'its standing goal is now the place by the hero');
   // No yo-yo: it stays there for the rest of 120 s.
@@ -310,7 +312,6 @@ test(`regroup: a Regiment on its way to an Advance goal is never pulled off it; 
   assert.ok(arrived, 'it reached its Advance goal');
   assert.ok(entered <= 1, `no oscillation: regroup began ${entered} times in 120 s`);
   assert.ok(distance(centre(mine), hero) <= w.balance.routing.heroRadius + 6, `and then it went to the far hero: ${distance(centre(mine), hero)}`);
-  assert.equal(r.hero, undefined);
 });
 
 test(`regroup: a new Advance order replaces the regroup goal and is carried out`, () => {
@@ -319,8 +320,10 @@ test(`regroup: a new Advance order replaces the regroup goal and is carried out`
   assert.ok(chosen(w, r).includes('regroup'));
   const goal = { x: MID.x + 30, z: MID.z - 60 };
   commandRegiment(w, 0, 0, 'advance', goal);
-  seconds(w, 70);
-  assert.ok(distance(centre(mine), goal) < 8, `${JSON.stringify(centre(mine))}`);
+  // Carried out means it gets there; once there its order is done and it may regroup with the hero again, so the closest it came is what is asked.
+  let closest = Infinity;
+  for (let i = 0; i < 70 / DT; i++) { step(w, DT); closest = Math.min(closest, distance(centre(mine), goal)); }
+  assert.ok(closest < 8, `came within ${closest.toFixed(1)} m: ${JSON.stringify(centre(mine))}`);
 });
 
 test(`regroup: not with an enemy near, and not with the hero already near`, () => {
@@ -368,7 +371,7 @@ test('AI player: regroup is chosen only for a Regiment whose order is done, and 
   let regroups = 0, undone = 0;
   for (let i = 0; i < 300 / DT; i++) {
     step(w, DT);
-    for (const r of w.regiments) if (r.order?.movement === 'advance' && regimentView(w, r).troops.length && distance(r.anchor, r.order.goal) <= w.balance.tuning.formations.movingDestinationThreshold + 1) reached.add(`${r.team}:${r.index}`);
+    for (const r of w.regiments) if (r.order?.movement === 'advance' && regimentView(w, r).troops.length && distance(r.anchor, r.order.goal) <= w.balance.tuning.regiments.movingDestinationThreshold + 1) reached.add(`${r.team}:${r.index}`);
   }
   for (const entries of log.values()) for (const e of entries) if (e.chosen === 'regroup') { regroups++; if (e.considerations.orderDone !== 1) undone++; }
   assert.equal(undone, 0, `regroup was chosen ${undone} times of ${regroups} with the order not done`);

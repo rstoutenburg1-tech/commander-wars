@@ -11,7 +11,7 @@ import type { Facts } from './planner';
 // Keys: gold, wood, ore, income.<resource>; tier, keepUpgrading; structure.<id> (home level), building.<id>, sitesFree;
 // territories.owned / .enemy / .neutral, enemyKeeps; regiment.<n>.strength / .place (home, marching, atTarget) / .routing / .engaged, for each Regiment with soldiers alive, the place taken from the middle of its soldiers;
 // siege.<kind>; enemy.total, enemy.gate, enemy.territory.<site> (strength seen on each approach); threat;
-// gate.<site>.open for every Gate, gate.mode, gate.tower, gate.health for the AI's own; hero, heroRegiment.
+// gate.<site>.open for every Gate, gate.mode, gate.tower, gate.health for the AI's own; hero.
 
 /** Enemy army units this AI player may know of: inside `visionRadius` of its hero (its base with no hero) or of one of its Regiments, or inside `defenseVisionRadius` of its base or gate. Keeps are known to all and are not in this list. */
 /** The living army soldiers of one of the player's Regiments, and where their middle is (absent for an empty Regiment). */
@@ -93,6 +93,5 @@ export function extractFacts(w: World, playerId: number): Facts {
   // Hero: dead, healthy or hurt (below the difficulty's retreatHp), and which Regiment it fights in.
   const hero = w.units.find(u => u.team === playerId && hasUnitFlag(u.kind, 'hero') && alive(u));
   facts.hero = !hero ? 'dead' : hero.hp < hero.maxHp * w.balance.aiDifficulties[p.difficulty].retreatHp ? 'hurt' : 'healthy';
-  facts.heroRegiment = hero ? w.regiments.find(r => r.team === playerId && r.hero === hero.id)?.index ?? -1 : -1;
   return facts;
 }

@@ -122,9 +122,9 @@ test('a card command equals the browser action for the same slot and is refused 
   try {
     const footmen = mine(s.world, 0, 'footman').slice(0, 2).map(u => u.id);
     s.send(s.host, { type: 'selection', ids: footmen });
-    s.send(s.host, { type: 'card', id: 'formation:wall', sequence: 1 });
+    s.send(s.host, { type: 'card', id: 'escort', sequence: 1 });
     const regiments = new Set(s.world.units.filter(u => footmen.includes(u.id)).map(u => u.regiment));
-    assert.ok(s.world.regiments.filter(r => r.team === 0 && regiments.has(r.index)).every(r => r.formation === 'wall'));
+    assert.ok(s.world.regiments.filter(r => r.team === 0 && regiments.has(r.index)).every(r => r.movement === 'follow'));
     // move needs a point
     s.send(s.host, { type: 'card', id: 'move', sequence: 2 });
     assert.equal(s.host.received.filter(m => m.type === 'actionResult').at(-1)!.accepted, false);

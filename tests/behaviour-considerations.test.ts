@@ -126,7 +126,7 @@ test('distance to base: 1 at home, 0 at homeFalloff beyond it, a ramp between', 
   assert.equal(distanceToBase(w, r), 0, 'no troops, nothing at home');
 });
 
-test('hero near: 1 joined or within routing.heroRadius, 0 at heroFalloff or with no hero alive, a ramp between', () => {
+test('hero near: 1 within routing.heroRadius, 0 at heroFalloff or with no hero alive, a ramp between', () => {
   const { w, r, troops } = field(5);
   assert.equal(heroNear(w, r), 0, 'no hero in the World');
   const hero = spawn(w, 0, 'hero', { x: troops[0].x, z: troops[0].z + 3 }, 0);
@@ -141,8 +141,6 @@ test('hero near: 1 joined or within routing.heroRadius, 0 at heroFalloff or with
   assert.ok(heroNear(w, r) > 0 && heroNear(w, r) < 1);
   hero.hp = 0;
   assert.equal(heroNear(w, r), 0, 'dead hero');
-  hero.hp = 100; hero.z = troops[0].z + 200; r.hero = hero.id;
-  assert.equal(heroNear(w, r), 1, 'joined, wherever it stands');
 });
 
 test('under fire without reply: 0 with no shooter or one that is answered, 1 when every troop can be hit and none can reply, a share between', () => {

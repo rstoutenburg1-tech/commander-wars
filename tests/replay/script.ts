@@ -97,8 +97,6 @@ function makeScript(world: World, seats: number[], targets: Map<number, number>,
     add(0, seat, { type: 'production', field: 'regiment', value: 1 });
     add(0, seat, { type: 'roster', kind: 'archer', delta: 1 });
     add(0, seat, { type: 'assign', ids: [troops[0].id], index: 1 });
-    add(0, seat, { type: 'formation', ids: [], regiments: [0], formation: 'wall' });
-    add(0, seat, { type: 'formation', ids: [], regiments: [1], formation: 'wedge' });
     add(0, seat, { type: 'regimentSetting', indices: [0, 1], field: 'engagement', value: 'charge' });
     add(0, seat, { type: 'order', ids: [troops[1].id], order: 'move', point: { x: MAP.boss.x - 8, z: MAP.boss.z } });
     add(0, seat, { type: 'order', ids: [troops[2].id, troops[3].id], regiments: [0], order: 'advance', point: MAP.boss });
@@ -331,10 +329,6 @@ export function runCombatReplay() {
   const actions: ScheduledAction[] = [];
   const add = (at: number, seat: number, action: GameAction) => actions.push({ at, seat, action });
   for (const seat of [0, 1]) {
-    add(0, seat, { type: 'formation', ids: [], regiments: [0, 3, 4, 6, 7, 8], formation: 'line' });
-    add(0, seat, { type: 'formation', ids: [], regiments: [1], formation: 'wall' });
-    add(0, seat, { type: 'formation', ids: [], regiments: [2], formation: 'wedge' });
-    add(0, seat, { type: 'formation', ids: [], regiments: [5], formation: 'wedge' });
   }
   add(0, 0, { type: 'regimentSetting', indices: [2], field: 'engagement', value: 'charge' });
   add(0, 0, { type: 'regimentSetting', indices: [7], field: 'engagement', value: 'charge' });
@@ -396,13 +390,12 @@ export function runCombatReplay() {
 
   const checkpoints: number[] = [];
   const combatSnapshot: { at: Record<string, number>; hp: Record<string, number> } = { at: {}, hp: {} };
-  let formationMovementSnapshot: Record<string, number> = {};
+  let movementSnapshot: Record<string, number> = {};
   let rallyMovementSnapshot: Record<string, number> = {};
   let retreatMovementSnapshot: Record<string, number> = {};
   const doctrineBoundarySnapshot = runDoctrineProbes();
   let sawWedgeCharge = false;
   let sawLineCharge = false;
-  let sawWallCharge = false;
   let sawAurasDuringCombat = false;
   const chargeSources = new Set<number | undefined>();
   let chargeEffectSnapshot: Record<string, number> = {};
@@ -468,6 +461,8 @@ export function runCombatReplay() {
     observeFirstDamage('footmanVsKnight', wallKnight);
     // #227: the footman's named knight is just out of reach, so it strikes the second knight, which is in reach.
     observeFirstDamage('footmanVsKnight', wallKnightReserve);
+    // Without its wall (ADR 0015) the third knight stands in reach on the footman's way.
+    observeFirstDamage('footmanVsKnight', wallBraceProbe);
     observeFirstDamage('wallFrontalDamage', wallFootman);
     observeFirstDamage('wallAngleDamage', wallAngleFootman);
     observeFirstDamage('knightChargeVsArcher', chargeArcher);
@@ -490,8 +485,7 @@ export function runCombatReplay() {
     }
     sawWedgeCharge ||= chargeSources.has(chargeKnight.id);
     sawLineCharge ||= chargeSources.has(knightMusketeer.id) || chargeSources.has(lineChargeKnight.id);
-    sawWallCharge ||= chargeSources.has(wallKnight.id) || chargeSources.has(wallKnightReserve.id) || chargeSources.has(wallBraceProbe.id);
-    if (tick + 1 === actionTime(1)) formationMovementSnapshot = { lineX: lineArcher.x, wallX: wallKnight.x, wedgeX: wedgeReserveA.x };
+    if (tick + 1 === actionTime(1)) movementSnapshot = { lineX: lineArcher.x, wallX: wallKnight.x, wedgeX: wedgeReserveA.x };
     if (tick + 1 === actionTime(21)) rallyMovementSnapshot = { runnerX: rallyRunner.x };
     if (tick + 1 === actionTime(41)) retreatMovementSnapshot = { runnerX: retreatRunner.x };
     const at = tick + 1;
@@ -500,9 +494,8 @@ export function runCombatReplay() {
       checkpoints.push(second);
       if (second === 25) {
         assert.ok(sawAurasDuringCombat, 'Rally, War Cry and Stand Fast were active during the troop engagement');
-        assert.ok(sawWedgeCharge, 'a wedge regiment completed a charge');
-        assert.ok(sawLineCharge, 'a line regiment completed a charge');
-        assert.equal(sawWallCharge, false, 'a frontal wall brace stopped the attacking knight charge');
+        assert.ok(sawWedgeCharge, 'a charging knight struck an archer with the charge');
+        assert.ok(sawLineCharge, 'a charging knight struck a musketeer or a footman with the charge');
         assert.deepEqual(Object.keys(combatSnapshot.hp).sort(), [
           'archerVsFootman', 'commandAura', 'footmanVsKnight', 'knightChargeVsArcher', 'knightVsArcher',
           'knightVsMusketeer', 'lineChargeDamage', 'musketeerVsFootman', 'musketeerVsHero', 'musketeerVsKnight', 'wallAngleDamage', 'wallFrontalDamage',
@@ -512,7 +505,7 @@ export function runCombatReplay() {
         assert.ok(!world.units.some(unit => unit.id === hero0.id), 'opposing heroes fought to a hero death');
         // Since #181 the hero's death shakes only Regiments within `cohesion.heroDeathRadius` of where it fell: regiment 6 stands at its base, far from the arena, and keeps its cohesion.
         assert.equal(world.regiments.find(regiment => regiment.team === 0 && regiment.index === 6)!.cohesion, 100, 'a hero death far away left the regiment alone');
-        assert.ok(wallFootman.hp < wallFootman.maxHp, 'a frontal attacker engaged the wall formation');
+        assert.ok(wallFootman.hp < wallFootman.maxHp, 'a frontal attacker engaged the footman');
       }
       if (second === 60) assert.ok(world.regiments.find(regiment => regiment.team === 0 && regiment.index === 1)!.cohesion < 100,
         'a troop casualty reduced its regiment cohesion');
@@ -534,7 +527,7 @@ export function runCombatReplay() {
   assert.deepEqual(checkpoints, [25, 30, 40, 60]);
   assert.deepEqual(Object.keys(heroArmorSnapshot.hp).sort(), ['armor', 'bulwark', 'runicarmor'], 'each armor tier reduced hero damage in combat');
   assert.ok(garrisonSnapshot.hp < garrisonArcher.maxHp, 'garrison mitigation has a recorded combat result');
-  return { abilitySnapshot, auraRadiusSnapshot, combatSnapshot, formationMovementSnapshot, rallyMovementSnapshot, retreatMovementSnapshot, doctrineBoundarySnapshot, chargeEffectSnapshot, projectileHeightSnapshot, garrisonSnapshot, heroArmorSnapshot, final: replaySnapshot(world) };
+  return { abilitySnapshot, auraRadiusSnapshot, combatSnapshot, movementSnapshot, rallyMovementSnapshot, retreatMovementSnapshot, doctrineBoundarySnapshot, chargeEffectSnapshot, projectileHeightSnapshot, garrisonSnapshot, heroArmorSnapshot, final: replaySnapshot(world) };
 }
 
 

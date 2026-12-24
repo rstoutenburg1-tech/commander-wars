@@ -1,7 +1,7 @@
 import { type Kind, type TroopKind } from '../units';
 import { type SkillId, type Ability } from '../abilities';
 import { type ItemId, type ItemSlot } from '../items';
-import type { Formation, Priority } from '../combat';
+import type { Priority } from '../combat';
 import type { StructureId } from '../structures';
 import type { Balance, BehaviourId } from '../balance';
 import type { MapDefinition } from '../maps';
@@ -14,12 +14,18 @@ export interface Unit extends Point {
   order: Order; goal: Point; target?: number; autoTarget?: number; autoTargetAnchor?: Point; reacquireAfter?: number; facing: number; regiment: number; travel: number; tactical: boolean; garrison?: number;
   /** A recruit that joined its Regiment while it was Routing (#180, ADR 0010): not Routing itself, ordered on its own (tactical) and waiting at the Rally Point or muster point; a plain member again when the Regiment rallies. */
   waiting?: true;
+  /**
+   * A melee soldier's commitment to the enemy it chose: `best` the least gap reached and `at` when it last got nearer (or struck), `left` the enemy it
+   * came from, which it does not go back to, and the way round bodies it chose (`via`, the `side`, and the least distance to it),
+   * and whether it held a place to swing from (`placed`). Server-side: not sent to clients.
+   */
+  commitment?: { target: number; best: number; at: number; left?: number; via?: Point; viaBest?: number; side?: number; placed?: boolean;
+    /** The place to swing from reserved for him (where it lies from the enemy), the waypoints of his walk to it, and that he `wait`s, having nowhere to go. */
+    place?: Point; failed?: Point; path?: Point[]; pathBest?: number; wait?: boolean };
   navigationStuck?: { goal: Point; ticks: number };
   navigationRoute?: { target: Point; points: Point[]; signature: string };
-  marchProgress?: { signature: string; offset: number };
-  /** The soldier's place in its regiment's formation, counted from the front among soldiers of the same weapon role (melee or ranged). Fixed for as long as the soldier lives; only a death behind it or a recruit can move it (#132). */
-  slotIndex?: number;
-  movementGroup?: number;
+  /** The soldier's own spot, from the Regiment's goal (ADR 0015): dealt when an order is given, moved to where he stands when he arrives or steps aside. Absent on a detached soldier. */
+  spot?: Point;
 }
 export interface ConstructionJob { to: number; remaining: number; total: number }
 export interface Effect extends Point {
@@ -60,7 +66,7 @@ export interface Player {
   highestLevel: number; skills: Record<SkillId, number>; abilityOrder: Ability[];
   bankedXP: number; items: Partial<Record<ItemId, boolean>>; equipment: Partial<Record<ItemSlot, ItemId>>; itemAbilities: Ability[];
   combatStyle: 'melee' | 'ranged'; training: { warfare: number; vitality: number; command: number };
-  autoTracking: boolean; heroPriority: Priority; escortLayout: 'ring' | 'vanguard' | 'rearguard'; marchWithArmy: boolean;
+  autoTracking: boolean; heroPriority: Priority; escortLayout: 'ring' | 'vanguard' | 'rearguard';
   siegeUntil: number; supportReady: { resupply: number; siege: number };
   craft?: { item: ItemId; remaining: number };
   /** The Keep's Rally Point (#152): where new waves march from every production Structure that has none of its own. */
@@ -70,19 +76,16 @@ export interface Player {
 }
 export type Engagement = 'aggressive' | 'defensive' | 'charge';
 /** The player's standing order to a Regiment (ADR 0014, State): kept apart from `Regiment.movement`, `goal` and `target`, which a Behaviour may set (the effective order). */
-export interface StandingOrder { movement: Order; goal: Point; target?: number; facing: number; width?: number; facingOrdered?: boolean }
+export interface StandingOrder {
+  movement: Order; goal: Point; target?: number; facing: number;
+  /** A Move that has arrived (ADR 0014 amendment 4): the Regiment stands guard at the goal, its effective order an Advance to it. A new order is a new object without it. */
+  stand?: true;
+}
 export interface Regiment {
-  team: number; index: number; formation: Formation; movement: Order;
+  team: number; index: number; movement: Order;
   engagement: Engagement; priority: Priority; cohesion: number; facing: number; anchor: Point; goal: Point; target?: number;
-  /** Ordered width in metres (clamped to what the formation allows); absent: the formation's own width. */
-  width?: number;
-  /** True when the order carried its own facing; the block then arrives facing that way. */
-  facingOrdered?: boolean;
-  march?: { goal: Point; points: Point[]; signature: string; navigationSignature: string; formationSignature: string; reformSlots?: Record<number, Point> };
   /** Engagement (#140, ADR 0007): when the current fight began and until when the regiment stays engaged (refreshed while an enemy is within 25 m). */
   engagedSince?: number; engagedUntil?: number;
-  /** The hero fighting in this Regiment's formation (#143): its unit id while it is joined, absent otherwise. */
-  hero?: number;
   /**
    * Routing (#150, ADR 0010): present (true) from the moment its cohesion reached zero until it rallies. A routing Regiment
    * runs toward its Keep on a Retreat order, refuses orders and fights no one; absent when it is not routing.
@@ -110,18 +113,13 @@ export interface Regiment {
    * an enemy was last inside the walls or at the Gate, for `utility.garrisonQuiet`.
    */
   garrisoned?: number[]; garrisonThreatAt?: number;
-  /** The situation in which the AI player last gave this Regiment its formation, engagement and priority (#192); it gives them again only when that changes. Server side only: not in the snapshot. */
+  /** The situation in which the AI player last gave this Regiment its engagement and priority (#192); it gives them again only when that changes. Server side only: not in the snapshot. */
   aiSituation?: string;
-}
-export interface MovementGroup {
-  id: number; team: number; memberIds: number[]; anchor: Point; goal: Point; facing: number;
-  slots: Record<number, Point>; points: Point[]; signature: string; navigationSignature: string;
-  reformSlots?: Record<number, Point>; complete?: boolean;
 }
 export interface World {
   localPlayer?: number; networked?: boolean; settings?: MatchSettings; balance: Balance; map: MapDefinition;
   time: number; units: Unit[]; players: Player[]; effects: Effect[]; projectileHits: PendingProjectileHit[]; meleeHits: PendingMeleeHit[]; events: string[];
-  nextId: number; nextProjectileId: number; winner: number | null; paused: boolean; regiments: Regiment[]; movementGroups: MovementGroup[];
+  nextId: number; nextProjectileId: number; winner: number | null; paused: boolean; regiments: Regiment[];
   aiEnabled: boolean; invulnerable: boolean; bossTimer: number; merchantGold: number;
   structures: Structure[]; gates: Gate[]; territories: Territory[];
   /** Only when the match has an obstacle file (#139); see syncObstacles. */

@@ -190,7 +190,6 @@ export class HUD {
     const r = w.regiments.find(r => r.team === this.team && r.index === this.editingRegiment)!;
     if (field.id === 'hero-priority') input.dispatch({ type: 'heroSetting', field: 'heroPriority', value: field.value });
     if (field.id === 'auto-tracking') input.dispatch({ type: 'heroSetting', field: 'autoTracking', value: field.checked });
-    if (field.id === 'march-army') input.dispatch({ type: 'heroSetting', field: 'marchWithArmy', value: field.checked });
     const site = this.territorySite ?? s?.site;
     if (field.id === 'territory-regiment' && site !== undefined && hasTerritoryPanel(w, site)) input.dispatch({ type: 'territoryRegiment', site, index: Number(field.value) });
     if (field.id === 'interval') input.dispatch({ type: 'production', field: 'interval', value: Number(field.value) });
@@ -329,7 +328,7 @@ export class HUD {
     const w = this.w, p = w.players[this.team];
     const regimentOptions = (id: string) => `<select id="${id}">${Array.from({ length: w.balance.rules.regimentCount }, (_, i) => `<option value="${i}">Regiment ${i + 1}</option>`).join('')}</select>`;
     let html = '';
-    if (panel === 'hero') html = `<h2>Hero command</h2><div class="buttons"><button data-action="gather">Gather army</button><button data-action="stop-escorts">Stop hero & escorts</button></div><p id="escort-status"></p><h3>Escort layout</h3><div class="buttons"><button data-escort-layout="ring">Ring</button><button data-escort-layout="vanguard">Vanguard</button><button data-escort-layout="rearguard">Rear guard</button></div><label>March at army speed<input id="march-army" type="checkbox"></label><label>Hero target priority<select id="hero-priority">${Object.entries(targetPriorities()).map(([id, label]) => `<option value="${id}">${label}</option>`).join('')}</select></label><label>Automatic engagement<input id="auto-tracking" type="checkbox"></label>${heroProgressionPanel(w.balance)}`;
+    if (panel === 'hero') html = `<h2>Hero command</h2><div class="buttons"><button data-action="gather">Gather army</button><button data-action="stop-escorts">Stop hero & escorts</button></div><p id="escort-status"></p><h3>Escort layout</h3><div class="buttons"><button data-escort-layout="ring">Ring</button><button data-escort-layout="vanguard">Vanguard</button><button data-escort-layout="rearguard">Rear guard</button></div><label>Hero target priority<select id="hero-priority">${Object.entries(targetPriorities()).map(([id, label]) => `<option value="${id}">${label}</option>`).join('')}</select></label><label>Automatic engagement<input id="auto-tracking" type="checkbox"></label>${heroProgressionPanel(w.balance)}`;
     else if (panel === 'items') html = equipmentPanel(p, w.balance);
     else if (panel === 'merchant') html = merchantPanel(p, w.balance);
     else if (panel === 'workshop') html = workshopPanel(w.balance);
@@ -368,7 +367,7 @@ export class HUD {
       const escorts = w.regiments.filter(r => r.team === this.team && r.movement === 'follow' && w.units.some(u => u.hp > 0 && u.team === this.team && u.regiment === r.index && isTroopDefinition(u.kind) && u.garrison === undefined && !u.tactical));
       setText('escort-status', `${escorts.length} regiment${escorts.length === 1 ? '' : 's'} following · Hold (E) on the hero also stops escorts`);
       this.field('hero-priority', p.heroPriority);
-      for (const [id, value] of [['auto-tracking', p.autoTracking], ['march-army', p.marchWithArmy]] as const) { const f = document.querySelector<HTMLInputElement>(`#${id}`); if (f) f.checked = value; }
+      for (const [id, value] of [['auto-tracking', p.autoTracking]] as const) { const f = document.querySelector<HTMLInputElement>(`#${id}`); if (f) f.checked = value; }
     }
     if (panel === 'production') {
       for (const kind of trainableTroopKinds()) {
@@ -388,7 +387,7 @@ export class HUD {
     if (panel === 'regiment') {
       const r = w.regiments.find(r => r.team === this.team && r.index === this.editingRegiment)!;
       const count = w.units.filter(u => u.team === this.team && u.hp > 0 && isTroopDefinition(u.kind) && u.regiment === r.index).length;
-      setText('regiment-status', `${count} troops · Cohesion ${Math.round(r.cohesion)}% · Formation: ${r.formation}`);
+      setText('regiment-status', `${count} troops · Cohesion ${Math.round(r.cohesion)}%`);
       this.field('edit-regiment', r.index); for (const k of ['movement', 'engagement', 'priority'] as const) this.field(k, r[k]);
       const title = `Regiment ${r.index + 1} settings`; setText('panel-title', title);
     }

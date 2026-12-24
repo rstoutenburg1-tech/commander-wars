@@ -26,6 +26,7 @@ function base(o: Options = {}) {
   const w = createWorld();
   w.aiEnabled = false;
   for (const p of w.players) { p.production.interval = 0; p.autoTracking = true; }
+  w.players[0].controller = 'ai'; // these Behaviours are AI players' only (ADR 0014 amendment 4)
   w.units = w.units.filter(u => u.kind === 'base' || u.kind === 'gate');
   enableDecisionLog(w);
   const at = o.at ?? AT_HOME;
@@ -51,7 +52,7 @@ test('Balance: the numbers of defend are validated and only an Advance and a Fol
   assert.equal(u.gateHoldDepth, 12);
   assert.deepEqual(u.behaviours.find(b => b.id === 'defend')!.considerations.map(c => c.consideration), ['baseThreat', 'distanceToBase']);
   for (const order of ['advance', 'follow'] as const) assert.equal(u.stance[order].defend, 'allowed', order);
-  for (const order of ['move', 'moveEngaged', 'hold', 'attack', 'retreat'] as const) assert.equal(u.stance[order].defend, undefined, `no defend under ${order}`);
+  for (const order of ['move', 'moveEngaged', 'stand', 'hold', 'attack', 'retreat'] as const) assert.equal(u.stance[order].defend, undefined, `no defend under ${order}`);
   const bad = (change: (x: any) => void) => { const copy = structuredClone(u) as any; change(copy); return () => validateUtility(copy); };
   assert.throws(bad(x => { x.considerations.defendRadius = 0; }), /utility\.considerations\.defendRadius must be greater than 0/);
   assert.throws(bad(x => { delete x.considerations.gateRadius; }), /utility\.considerations\.gateRadius/);

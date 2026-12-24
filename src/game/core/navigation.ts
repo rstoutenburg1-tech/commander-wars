@@ -229,9 +229,44 @@ function nearEdge(p: Point, polygon: readonly Point[], reach: number) {
   return false;
 }
 const RING_DX = Array.from({ length: 8 }, (_, i) => Math.cos(i * Math.PI / 4)), RING_DZ = Array.from({ length: 8 }, (_, i) => Math.sin(i * Math.PI / 4));
+const groundCorners = new WeakMap<MapDefinition, Point[]>();
+/**
+ * Where the blocked ground outside the arena, the bases and the lanes comes to a point: the crossings of their edges that lie inside none of them. Such a tip can reach into a body
+ * between two of the samples round it, so it is asked for by itself (ADR 0009).
+ */
+function blockedCorners(map: MapDefinition): Point[] {
+  const known = groundCorners.get(map);
+  if (known) return known;
+  const corners: Point[] = [];
+  if (!authoredMap(map)) {
+    const squares = [map.arena, ...map.territories.map(territory => territory.base)];
+    const edges: { zone: number; a: Point; b: Point }[] = squares.flatMap(({ x, z, half }, zone) => {
+      const at = [{ x: x - half, z: z - half }, { x: x + half, z: z - half }, { x: x + half, z: z + half }, { x: x - half, z: z + half }];
+      return at.map((a, i) => ({ zone, a, b: at[(i + 1) % 4] }));
+    });
+    map.lanes.forEach((lane, i) => {
+      const length = distance(lane.from, lane.to) || 1, nx = -(lane.to.z - lane.from.z) / length * lane.width / 2, nz = (lane.to.x - lane.from.x) / length * lane.width / 2;
+      for (const side of [1, -1]) edges.push({ zone: squares.length + i, a: { x: lane.from.x + nx * side, z: lane.from.z + nz * side }, b: { x: lane.to.x + nx * side, z: lane.to.z + nz * side } });
+    });
+    const inside = (p: Point) => squares.some(({ x, z, half }) => Math.abs(p.x - x) < half - 1e-6 && Math.abs(p.z - z) < half - 1e-6) || map.lanes.some(lane => distance(p, projectSegment(p, lane.from, lane.to)) < lane.width / 2 - 1e-6);
+    for (let i = 0; i < edges.length; i++) for (let j = i + 1; j < edges.length; j++) {
+      const { zone, a, b } = edges[i], other = edges[j];
+      if (zone === other.zone) continue;
+      const rx = b.x - a.x, rz = b.z - a.z, sx = other.b.x - other.a.x, sz = other.b.z - other.a.z, cross = rx * sz - rz * sx;
+      if (Math.abs(cross) < 1e-9) continue;
+      const t = ((other.a.x - a.x) * sz - (other.a.z - a.z) * sx) / cross, u = ((other.a.x - a.x) * rz - (other.a.z - a.z) * rx) / cross;
+      if (t < 0 || t > 1 || u < 0 || u > 1) continue;
+      const corner = { x: a.x + rx * t, z: a.z + rz * t };
+      if (!inside(corner)) corners.push(corner);
+    }
+  }
+  groundCorners.set(map, corners);
+  return corners;
+}
 /** Exact test that a body of `radius` centred on p stands wholly on walkable Map ground: no blocking shape, ravine, Terrain or edge of the playable ground within the radius. Structures are not counted. */
 function geometryFits(p: Point, map: MapDefinition, radius: number) {
   if (!walkableGeometry(p, map)) return false;
+  for (const corner of blockedCorners(map)) if (Math.abs(corner.x - p.x) < radius && Math.abs(corner.z - p.z) < radius && distance(corner, p) < radius) return false;
   if (map.terrain && terrainBlocksWithin(map, p.x, p.z, radius)) return false;
   for (const area of map.ravines) if (nearEdge(p, area, radius)) return false;
   if (someBlockerInBox(map, p.x - radius, p.x + radius, p.z - radius, p.z + radius, area => nearEdge(p, area, radius))) return false;
@@ -547,7 +582,7 @@ function nearestWalkableCell(p: Point, grid: NavGrid, component?: number): numbe
   return reference;
 }
 /**
- * The same cell as the reference, visiting only the cells on each ring (#220b): a point far from open ground (a formation slot deep in rock, or off the Map) used to scan the whole
+ * The same cell as the reference, visiting only the cells on each ring (#220b): a point far from open ground (a soldier's spot deep in rock, or off the Map) used to scan the whole
  * square of every ring, a cost that grew with the cube of the distance. The best cell is the smallest squared distance, then the smallest index, whatever order the ring is walked in.
  */
 function nearestWalkableCellFast(p: Point, grid: NavGrid, component?: number): number {
@@ -664,7 +699,7 @@ function nearestGeometryPointAmong(p: Point, map: MapDefinition, grid: NavGrid, 
   }
   return reference;
 }
-// Candidate points of one projection, in scratch arrays reused between calls (a projection runs for every blocked formation slot of a burst).
+// Candidate points of one projection, in scratch arrays reused between calls (a projection runs for every blocked spot of a burst).
 let candX = new Float64Array(256), candZ = new Float64Array(256), candD = new Float64Array(256), candOrder = new Int32Array(256), candCount = 0;
 function addCandidate(x: number, z: number, px: number, pz: number) {
   if (candCount === candX.length) {
@@ -1128,6 +1163,10 @@ function routeOnGrid(a: Point, destination: Point, map: MapDefinition, grid: Nav
 }
 export function route(a: Point, destination: Point, map: MapDefinition, structures: readonly Structure[], units: readonly Unit[]): Point[] {
   return routeOnGrid(a, destination, map, runtimeGrid(map, structures, units));
+}
+/** True when the straight way from a to b is open, by the test the routes themselves are smoothed with. */
+export function clearWay(a: Point, b: Point, map: MapDefinition, structures: readonly Structure[], units: readonly Unit[]) {
+  return segmentWalkable(a, b, map, runtimeGrid(map, structures, units));
 }
 /** Stable across server and prediction processes; unlike cache keys it is safe to store in match state. */
 export function navigationSignature(map: MapDefinition, structures: readonly Structure[], units: readonly Unit[]) {

@@ -1,4 +1,4 @@
-import { FORMATIONS, selectedRegiments, targetPriorities, type Formation, type Priority } from '../combat';
+import { selectedRegiments, targetPriorities, type Priority } from '../combat';
 import { SUPPORT, keepUpgradeReason, structureUpgradeReason, structureUpgradeSpec, supportReason, unlocked, unlockRequirement, type Support } from '../economy';
 import { hasUnitFlag, isTroopDefinition, trainableTroopKinds, unitDefinition } from '../units';
 import { abilityDefinition, learnedAbilities, type Ability } from '../abilities';
@@ -15,7 +15,7 @@ export type PanelId = 'hero' | 'items' | 'merchant' | 'workshop' | 'production' 
 
 export type Command =
   | { type: 'move' } | { type: 'stop' } | { type: 'hold' } | { type: 'attackMove' }
-  | { type: 'formation'; formation: Formation } | { type: 'retreat' }
+  | { type: 'retreat' }
   | { type: 'escort' } | { type: 'engagement'; value: Engagement } | { type: 'priority'; value: Priority } | { type: 'rejoin' }
   | { type: 'ability'; ability: Ability } | { type: 'panel'; panel: PanelId }
   | { type: 'upgradeStructure'; id: number } | { type: 'upgradeKeep' } | { type: 'troop'; kind: string } | { type: 'support'; support: Support }
@@ -41,11 +41,6 @@ const ENGAGEMENT_NAMES: Record<Engagement, string> = { aggressive: 'Aggressive',
 export const nextEngagement = (e: Engagement) => ENGAGEMENTS[(ENGAGEMENTS.indexOf(e) + 1) % ENGAGEMENTS.length];
 export const nextPriority = (p: Priority) => { const all = Object.keys(targetPriorities()) as Priority[]; return all[(all.indexOf(p) + 1) % all.length]; };
 
-const formationTip = (formation: Formation, balance: World['balance']) => formation === 'wall'
-  ? `Slow, tight shield wall that blocks ${Math.round(balance.formations.wall.frontalReduction * 100)}% of frontal damage.`
-  : formation === 'line' ? 'Balanced formation at full speed.'
-  : formation === 'column' ? `Narrow ${balance.formations.column.minFiles} to ${balance.formations.column.maxFiles} files, the fastest on the march (${Math.round(balance.formations.column.speed * 100)}% speed). No frontal protection and ${Math.round(balance.formations.column.flankIncrease * 100)}% more damage taken from the flanks.`
-  : 'Fast, loose wedge for charging and flanking.';
 function upgradeTip(structure: StructureId, balance: World['balance']) {
   return (STRUCTURES[structure].upgradeTip ?? '').replace('{musketeerBarracksTier}', String(balance.tuning.economy.musketeerBarracksTier))
     .replace('{knightBarracksTier}', String(balance.tuning.economy.knightBarracksTier));
@@ -96,17 +91,16 @@ export function commandCard(w: World, team: number, ctx: CardContext): CommandSl
     const indices = new Set([...groups.map(r => r.index), ...ctx.regiments ?? []]);
     const regiments = w.regiments.filter(r => r.team === team && indices.has(r.index));
     const same = <T>(get: (r: typeof regiments[number]) => T) => regiments.length && regiments.every(r => get(r) === get(regiments[0])) ? get(regiments[0]) : undefined;
-    const formation = same(r => r.formation), engagement = same(r => r.engagement), priority = same(r => r.priority);
+    const engagement = same(r => r.engagement), priority = same(r => r.priority);
     const detached = w.units.some(u => ctx.ids.has(u.id) && u.team === team && u.hp > 0 && isTroopDefinition(u.kind) && u.tactical && u.garrison === undefined);
     const noRegiment = regiments.length ? undefined : 'Select troops first';
     return [
       ...orderRow(),
-      ...(['line', 'wall', 'wedge', 'column'] as Formation[]).map((f, i) => slot((['a', 's', 'd', 'f'] as const)[i], { type: 'formation', formation: f }, FORMATIONS[f].name, { active: formation === f, reason: noRegiment, description: formationTip(f, w.balance) })),
       slot('z', { type: 'escort' }, 'Escort hero', { reason: hero ? undefined : 'Hero is down', description: 'The selected regiments follow and guard the hero until they get their own order.' }),
       slot('x', { type: 'engagement', value: nextEngagement(engagement ?? 'charge') }, 'Engagement', { detail: engagement ? ENGAGEMENT_NAMES[engagement] : regiments.length ? 'Mixed' : undefined, reason: noRegiment, description: 'Cycle how far the regiment chases enemies: Aggressive, Defensive or Charge.' }),
       slot('c', { type: 'priority', value: nextPriority(priority ?? 'base') }, 'Target priority', { detail: priority ? targetPriorities()[priority] : regiments.length ? 'Mixed' : undefined, reason: noRegiment, description: 'Cycle which enemies the regiment attacks first.' }),
       // The grid has twelve keys: Retreat gives way to Rejoin while detached soldiers are selected.
-      detached ? slot('v', { type: 'rejoin' }, 'Rejoin', { description: "Send detached soldiers back to their regiment's formation." })
+      detached ? slot('v', { type: 'rejoin' }, 'Rejoin', { description: "Send detached soldiers back to their regiment." })
         : slot('v', { type: 'retreat' }, 'Retreat', { description: 'Fall back toward your keep without stopping to fight.' }),
     ];
   }

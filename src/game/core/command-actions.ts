@@ -12,7 +12,6 @@ import type { Order, Point, World } from './types';
  */
 export function commandId(command: Command): string {
   switch (command.type) {
-    case 'formation': return `formation:${command.formation}`;
     case 'ability': return `ability:${command.ability}`;
     case 'panel': return `panel:${command.panel}`;
     case 'upgradeStructure': return `upgradeStructure:${command.id}`;
@@ -53,7 +52,6 @@ export function commandActions(w: World, team: number, ctx: CardContext, command
       return [...order('hold'), ...heroSelected ? [{ type: 'stopEscorts' } as const] : []];
     }
     case 'retreat': return order('retreat');
-    case 'formation': return [{ type: 'formation', ids: [...selected], formation: command.formation, regiments: regimentIndices() }];
     case 'escort': {
       if (!hero) return [];
       const troops = w.units.filter(u => selected.has(u.id) && u.team === team && u.hp > 0 && isTroopDefinition(u.kind) && u.garrison === undefined);

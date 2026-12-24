@@ -1,5 +1,5 @@
 import { allied, bodyFits, connectedOnGround, distance, enemies, projectWalkable, type Point, type Regiment, type Unit, type World } from '../core';
-import { hitSide, inRoutingRegiment, isHome, isRouting, ledHero, rallyReading, regimentTroops, sortTroops } from '../combat';
+import { hitSide, inRoutingRegiment, isHome, isRouting, rallyReading, regimentArrived, regimentTroops } from '../combat';
 import { canGarrison, gatePosition } from '../structures';
 import { mapGate } from '../maps';
 import { hasUnitFlag, isArmyUnit, isRangedTroopDefinition, isStructureUnit, isTroopDefinition, statsFor } from '../units';
@@ -56,7 +56,7 @@ const anyRouting = (w: World) => { for (const g of w.regiments) if (isRouting(g)
 
 /** What the Considerations of one Regiment share, built once per decision. */
 export interface RegimentView {
-  /** `regimentTroops`: formed, alive, not garrisoned, not detached. */
+  /** `regimentTroops`: alive, not garrisoned, not detached. */
   troops: readonly Unit[];
   /** The mean position of `troops`; undefined when there are none. */
   centre: Point | undefined;
@@ -108,7 +108,7 @@ function troopsOf(w: World, r: Regiment): Unit[] {
     }
   }
   const list = pass.troops.get(r.team)?.get(r.index);
-  return list ? sortTroops(list.length < 2 ? [...list] : list) : [];
+  return list ?? [];
 }
 
 /** True when the Regiment has a troop on the field (read from the decision pass's one scan when there is a pass). */
@@ -266,17 +266,19 @@ export function forceRatio(w: World, r: Regiment, view = regimentView(w, r)): nu
 
 /**
  * Flank or rear threat: 0 none, 1 all the enemy power near is behind it. Enemy power within `forceRadius` of the centre in the
- * arcs of the Regiment's facing (`hitSide`): the rear counts in full, a flank `flankThreatWeight`, the front not at all, over all
+ * arcs of the way its soldiers face, taken together (`hitSide`): the rear counts in full, a flank `flankThreatWeight`, the front not at all, over all
  * the enemy power within `forceRadius`. 0 with none.
  */
 export function flankRearThreat(w: World, r: Regiment, view = regimentView(w, r)): number {
   const centre = view.centre;
   if (!centre) return 0;
   const { forceRadius, flankThreatWeight } = w.balance.utility.considerations;
-  let total = 0, behind = 0;
+  let total = 0, behind = 0, sin = 0, cos = 0;
+  for (const u of view.troops) { sin += Math.sin(u.facing); cos += Math.cos(u.facing); }
+  const facing = Math.atan2(sin, cos);
   for (const e of view.enemies) {
     if (!within(e, centre, forceRadius)) continue;
-    const p = power(e), side = hitSide(w, centre, e, r.facing);
+    const p = power(e), side = hitSide(w, centre, e, facing);
     total += p;
     behind += side === 'rear' ? p : side === 'flank' ? p * flankThreatWeight : 0;
   }
@@ -365,11 +367,10 @@ export function distanceToBase(w: World, r: Regiment, view = regimentView(w, r))
 }
 
 /**
- * Hero near: 1 when the Team's hero is joined to the Regiment or within `routing.heroRadius` of any of its troops, falling
+ * Hero near: 1 when the Team's hero is within `routing.heroRadius` of any of its troops, falling
  * linearly to 0 at `heroFalloff` metres; 0 with no hero alive (or no troops).
  */
 export function heroNear(w: World, r: Regiment, view = regimentView(w, r)): number {
-  if (ledHero(w, r)) return 1;
   const hero = w.units.find(u => u.team === r.team && u.hp > 0 && hasUnitFlag(u.kind, 'hero'));
   if (!hero || !view.troops.length) return 0;
   let nearest = Infinity;
@@ -579,9 +580,9 @@ export function defendAim(w: World, r: Regiment, view: RegimentView): DefendAim 
   return { kind: 'gate', point, facing: inward + Math.PI };
 }
 
-/** An enemy that is beaten: a troop of a Routing Regiment, or a hero Joined to one. */
+/** An enemy that is beaten: a troop of a Routing Regiment. */
 export function isBeaten(w: World, e: Unit): boolean {
-  return isTroopDefinition(e.kind) ? inRoutingRegiment(w, e) : w.regiments.some(r => r.team === e.team && r.hero === e.id && isRouting(r));
+  return isTroopDefinition(e.kind) && inRoutingRegiment(w, e);
 }
 
 /**
@@ -630,11 +631,10 @@ export function pursuitAim(w: World, r: Regiment, view: RegimentView): { enemy: 
 }
 
 /**
- * Hero far (`regroup`, #190): how far the Team's hero is from the Regiment, 0 when it is Joined to it or within `routing.heroRadius` of any of its troops, rising linearly to 1 at
+ * Hero far (`regroup`, #190): how far the Team's hero is from the Regiment, 0 when it is within `routing.heroRadius` of any of its troops, rising linearly to 1 at
  * `heroFalloff` metres. 0 with no hero alive (a Regiment has nobody to regroup with) or no troops; Hero near is the other way about but reads 0 for no hero.
  */
 export function heroFar(w: World, r: Regiment, view = regimentView(w, r)): number {
-  if (ledHero(w, r)) return 0;
   const hero = w.units.find(u => u.team === r.team && u.hp > 0 && u.garrison === undefined && hasUnitFlag(u.kind, 'hero'));
   if (!hero || !view.troops.length) return 0;
   let nearest = Infinity;
@@ -664,13 +664,13 @@ export function strikeNear(w: World, r: Regiment, view = regimentView(w, r)): nu
 }
 
 /**
- * Order done (`regroup`, #190): 1 when the Regiment's standing order has been carried out, else 0. The formation has arrived at the standing goal (`formations.movingDestinationThreshold`, the arrival
+ * Order done (`regroup`, #190): 1 when the Regiment's standing order has been carried out, else 0. Its soldiers have arrived at the standing goal (`regimentArrived`, the arrival
  * test `stepback` and `fallback` use) and the order has no attack target. 0 for a Regiment that has no standing order yet or no troops.
  */
 export function orderDone(w: World, r: Regiment, view = regimentView(w, r)): number {
   const order = r.order;
   if (!order || !view.troops.length || order.target !== undefined) return 0;
-  return distance(r.anchor, order.goal) <= w.balance.tuning.formations.movingDestinationThreshold ? 1 : 0;
+  return distance(r.goal, order.goal) <= 1 && regimentArrived(view.troops) ? 1 : 0;
 }
 
 /** The Team's hero when it is alive and on the ground (`regroup` goes to it). */

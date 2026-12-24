@@ -3,7 +3,7 @@ import test from 'node:test';
 import { command, commandRegiment, createWorld, distance, routeOnMap, spawn, step, walkable, type Point, type Unit, type World } from '../src/game/core';
 import { cloneMap, gateOpeningHalf, gateWallStrips, GATE_BODY_HALF_WIDTH, GATE_WALL_THICKNESS, MAPS, MIN_GATE_OPENING, validateMap } from '../src/game/maps';
 import { blockingGate, gateInTheWay, gateSide, gatePosition, moveWithGates } from '../src/game/structures';
-import { formationSlot } from '../src/game/combat';
+import { startPlaces } from './fixtures/places';
 
 const MAP = MAPS.default;
 const SITES = [0, 1, 2, 3];
@@ -81,7 +81,7 @@ for (const site of SITES) {
     test(`Territory ${site}: with the gate destroyed a unit from the ${bank > 0 ? 'left' : 'right'} bridge landing reaches the base through the opening and never touches the wall`, () => {
       const { world } = quietWorld(site, 'destroyed'), at = frame(site);
       const unit = spawn(world, site, 'footman', at(-6, bank * 23), 0), goal = MAP.territories[site].regimentAnchor;
-      command(world, new Set([unit.id]), 'move', goal);
+      command(world, new Set([unit.id]), 'move', goal, undefined, [], site);
       let crossed: number | undefined, previousSide = gateSide(site, unit, MAP);
       const arrived = run(world, 90, () => {
         assert.equal(inStrip(unit), false, `unit inside the wall at (${unit.x.toFixed(2)}, ${unit.z.toFixed(2)})`);
@@ -158,13 +158,13 @@ for (const site of SITES) {
   });
 }
 
-test('a regiment of forty in line formation gets through the open gate from the lane centre and from either side of the lane, in bounded time, none stuck', t => {
+test('a regiment of forty, eight abreast, gets through the open gate from the lane centre and from either side of the lane, in bounded time, none stuck', t => {
   const times: string[] = [];
   for (const site of SITES) for (const v of [0, 15, -15]) {
     const { world } = quietWorld(site, 'open'), at = frame(site), count = 40;
-    const facing = Math.atan2(MAP.territories[site].base.x - MAP.gates[site].x, MAP.territories[site].base.z - MAP.gates[site].z);
+    const places = startPlaces('broad', count, Math.atan2(MAP.territories[site].base.x - MAP.gates[site].x, MAP.territories[site].base.z - MAP.gates[site].z));
     const troops = Array.from({ length: count }, (_, index) => {
-      const slot = formationSlot('line', index, count, facing, world.balance), centre = at(-45, v);
+      const slot = places[index], centre = at(-45, v);
       return spawn(world, site, 'footman', { x: centre.x + slot.x, z: centre.z + slot.z }, 0);
     });
     commandRegiment(world, site, 0, 'move', MAP.territories[site].regimentAnchor);
@@ -177,7 +177,7 @@ test('a regiment of forty in line formation gets through the open gate from the 
     assert.ok(done! < 100, `took ${done}s`);
     times.push(`T${site} v=${v}: ${done}s`);
   }
-  t.diagnostic(`seconds for the whole regiment to pass and reform: ${times.join("; ")}`);
+  t.diagnostic(`seconds for the whole regiment to pass and arrive: ${times.join("; ")}`);
 });
 
 test('the closed gate still seals the opening, and its line of sight still spans the whole gate line', () => {

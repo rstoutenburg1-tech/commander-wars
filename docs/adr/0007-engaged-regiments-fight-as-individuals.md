@@ -1,5 +1,7 @@
 # Engaged Regiments fight as individuals
 
+**What it says of formations (the wedge's charge, dressing back into formation) is replaced by [ADR 0015](0015-no-formations-troops-walk-and-fight-as-individuals.md) (2026-12-23); engagement stands.**
+
 Owner playtest 3, 2026-12-15: "Most troops simply hang back without attacking, especially cavalry wedges: only one or two front troops do anything. In battle lines or shield walls almost everyone just sits around." A rules change in `src/game/combat` (`engagement.ts`, `combat.ts`, `slots.ts`); the client only draws positions.
 
 ## Cause

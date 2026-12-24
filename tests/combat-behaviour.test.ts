@@ -8,7 +8,6 @@ function encounter(separation = 16) {
   world.units = [];
   world.structures = [];
   world.gates = [];
-  world.movementGroups = [];
   for (const player of world.players) {
     player.autoTracking = true;
     player.production.interval = 0;
@@ -145,7 +144,6 @@ test('held regiments engage every opposing unit already within weapon range', ()
   world.units = [];
   world.structures = [];
   world.gates = [];
-  world.movementGroups = [];
   for (const player of world.players) {
     player.autoTracking = true;
     player.production.interval = 0;

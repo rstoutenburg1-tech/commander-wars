@@ -48,8 +48,8 @@ test('rank-one and maximum-rank ability casts preserve exact outcomes', () => {
       max: { heroHp: 1310, allyHp: 100, cohesion: 25, damage: 0, mana: 80, cooldown: 22, rallyUntil: 0, warcryUntil: 0, standfastUntil: 0, effect: { x: 10, z: 10, life: 1.3, duration: 1.3, radius: 3, color: '#65efa1', kind: 'wind', source: 1, height: 0 } },
     },
     cleave: {
-      rank1: { heroHp: 500, allyHp: 100, cohesion: 25, damage: 263.25, mana: 85, cooldown: 18, rallyUntil: 0, warcryUntil: 0, standfastUntil: 0, effect: { x: 10, z: 10, life: 0.9, duration: 0.9, radius: 6, color: '#ffbc65', kind: 'cleave', source: 1, height: 0 } },
-      max: { heroHp: 500, allyHp: 100, cohesion: 25, damage: 473.8499999999999, mana: 85, cooldown: 18, rallyUntil: 0, warcryUntil: 0, standfastUntil: 0, effect: { x: 10, z: 10, life: 0.9, duration: 0.9, radius: 6, color: '#ffbc65', kind: 'cleave', source: 1, height: 0 } },
+      rank1: { heroHp: 500, allyHp: 100, cohesion: 25, damage: 270, mana: 85, cooldown: 18, rallyUntil: 0, warcryUntil: 0, standfastUntil: 0, effect: { x: 10, z: 10, life: 0.9, duration: 0.9, radius: 6, color: '#ffbc65', kind: 'cleave', source: 1, height: 0 } },
+      max: { heroHp: 500, allyHp: 100, cohesion: 25, damage: 486, mana: 85, cooldown: 18, rallyUntil: 0, warcryUntil: 0, standfastUntil: 0, effect: { x: 10, z: 10, life: 0.9, duration: 0.9, radius: 6, color: '#ffbc65', kind: 'cleave', source: 1, height: 0 } },
     },
     warcry: {
       rank1: { heroHp: 500, allyHp: 100, cohesion: 25, damage: 0, mana: 75, cooldown: 32, rallyUntil: 0, warcryUntil: 12, standfastUntil: 0, effect: { x: 10, z: 10, life: 1.3, duration: 1.3, radius: 16, color: '#fb7759', kind: 'warcry', source: 1, height: 0 } },

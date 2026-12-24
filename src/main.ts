@@ -118,7 +118,7 @@ function keepBenchArmiesInArena(w: World, actors: { unit: Unit; spawn: Point }[]
     unit.x = origin.x; unit.z = origin.z; unit.hp = unit.maxHp;
     unit.order = 'advance'; unit.goal = { x: w.map.boss.x, z: w.map.boss.z }; unit.tactical = true;
     unit.target = undefined; unit.autoTarget = undefined; unit.autoTargetAnchor = undefined; unit.reacquireAfter = undefined;
-    unit.navigationStuck = undefined; unit.navigationRoute = undefined; unit.marchProgress = undefined; unit.movementGroup = undefined;
+    unit.navigationStuck = undefined; unit.navigationRoute = undefined;
     unit.attackTimer = 0; unit.travel = 0;
     if (!liveIds.has(unit.id)) { w.units.push(unit); liveIds.add(unit.id); }
   }

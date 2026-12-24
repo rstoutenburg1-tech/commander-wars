@@ -47,7 +47,7 @@ test('cause 4, separation pushes: a crowd pressed against a wall is not pushed i
   assert.ok(units.every(u => u.x < 0));
 });
 
-test('cause 5, formation slots: a slot that falls in a wall or its margin moves to open ground where a body fits', () => {
+test('cause 5, spots: a spot that falls in a wall or its margin moves to open ground where a body fits', () => {
   const w = quiet([wall(0, 1)]), u = footman(w, { x: -5, z: 0 });
   for (const slot of [{ x: 0, z: 0 }, { x: -1.3, z: 4 }, { x: 1.2, z: -3 }]) {
     const placed = slotGround(w, slot, u);
@@ -97,6 +97,12 @@ test('cause 9, drawn wall wider than the blocked strip: a body stays its radius 
   for (let i = 0; i < 30; i++) moveUnit(w, u, { x: centre.x - n.x * 6, z: centre.z - n.z * 6 });
   const gap = Math.abs((u.x - centre.x) * n.x + (u.z - centre.z) * n.z) - 1;
   assert.ok(gap >= 0.5 - 1e-6, `the centre stopped ${gap.toFixed(2)} m from the strip face`);
+});
+
+test('cause 10, a tip of blocked ground: where the arena edge meets a lane edge the rock comes to a point that reaches into a body between the samples round it', () => {
+  const w = quiet([]), p = { x: -124.53424, z: 82.80985 }, radius = w.balance.stats.footman.radius;
+  assert.ok(bodyOverlapsBlockedGround(w, p, radius));
+  assert.ok(!bodyFits(p, radius, w.map, w.structures, w.units), 'a body does not fit there');
 });
 
 test('placement is the only way a body ends in rock: a walked step is never longer than it can be and never leaves open ground', () => {

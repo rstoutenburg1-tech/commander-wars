@@ -1,6 +1,6 @@
 import { STANCE_ORDERS, type BehaviourId, type StanceOrder, type UtilityBalance } from '../balance';
-import { distance, projectWalkable, rejoinRegiment, setEffectiveOrder, type Regiment, type World } from '../core';
-import { isEngaged, isRouting, rallyReading, rallyRegiment, startRout, updateRegimentGoals } from '../combat';
+import { distance, projectWalkable, rejoinRegiment, setEffectiveOrder, type Regiment, type Unit, type World } from '../core';
+import { isEngaged, isRouting, rallyReading, rallyRegiment, regimentArrived, startRout } from '../combat';
 import { isTroopDefinition } from '../units';
 import { garrisonUnit, leaveTower } from '../structures';
 import { decide, type BehaviourScore, type Decision } from './scorer';
@@ -12,6 +12,8 @@ import { invalidateDecisionPass, baseIntruders, beatenEnemyNear, garrisonTroops,
  * or a damage. It is the only system (#192): the Migration switches and the branches they guarded are gone.
  *
  * `charge` is in the Balance tables and is not scored yet (`isScored`).
+ * Orders are obeyed (amendment 4): a Move marches to its goal and fights nothing, a finished Move stands guard (`standGuard`, row `stand`), and a human player's Regiment never takes
+ * `fallback`, `stepback`, `pursue`, `defend` or `garrison` on its own, and `engage` only at an enemy at hand. What follows about those is for AI players' Regiments.
  *  - `march` carries out the player's order: the effective order is the standing order. It is also what the loop does most of the time.
  *  - `engage` marches the Regiment (effective `advance`) at the nearest enemy troop within the engage reach (where Enemy proximity is above 0); the standing
  *    order's goal is kept in `Regiment.order` to return to. Its troops still choose their own enemies in reach, as ADR 0007 has it.
@@ -21,9 +23,9 @@ import { invalidateDecisionPass, baseIntruders, beatenEnemyNear, garrisonTroops,
  *  - `stepback` (#187): effective `move` to the point `utility.stepBackDistance` behind the Regiment (away from the enemy that is closing), facing kept. While it is the
  *    Behaviour and the Regiment has arrived, a new step is taken if the enemy is still closing; otherwise the next decision is `shoot` and it stands and fires.
  * Routing (#188):
- *  - `fallback`: effective `move` `utility.fallBackDistance` toward home (the Territory's muster point), facing kept, formation kept; taken again on arrival while it still scores. Under a
+ *  - `fallback`: effective `move` `utility.fallBackDistance` toward home (the Territory's muster point), facing kept; taken again on arrival while it still scores. Under a
  *    Retreat order it is forced and is the order's own retreat (nothing is written). Forbidden under every order but Advance and Retreat (ADR rule 3: not under an Attack).
- *  - `rout`: the rout of ADR 0010 (`startRout`): the Routing mark, Cohesion 0, a Retreat order, formation dropped. The player's standing order is kept apart, since a Routing Regiment
+ *  - `rout`: the rout of ADR 0010 (`startRout`): the Routing mark, Cohesion 0, a Retreat order. The player's standing order is kept apart, since a Routing Regiment
  *    refuses orders and takes none until it rallies. The Behaviour loop is the only trigger: `updateRouting` does not break a Regiment. The Routing mark is set
  *    exactly while `rout` is the current Behaviour. Forbidden under a Retreat order (owner, 2026-12-19: a Regiment already retreating does not rout).
  *  - `rally`: the rally of ADR 0010 (`rallyRegiment`); `hold` is the Behaviour after it. A Regiment whose Cohesion is at `utility.routBelow` but that is at home or beside its hero
@@ -39,13 +41,23 @@ import { invalidateDecisionPass, baseIntruders, beatenEnemyNear, garrisonTroops,
  *  - `regroup`: with the Team's hero far (Hero far) and nothing urgent (no enemy near, no threat to the base, nothing in reach to strike: Strike near), only once the standing order is done (Order done), and only for an AI player's Regiment (#218). The standing goal becomes the point half `routing.heroRadius` short of the hero and the Regiment marches there and stays; it does not Join the hero (ADR 0008).
  *    Changes to or from it are not held while Engaged, since a Move's troops fight nothing.
  *  - `garrison`: troops of the kinds flagged `aiGarrison` within `tuning.gates.garrisonDistance` of an open gate tower go up with `garrisonUnit` (up to `gates.capacity`) when the base is threatened. The Regiment keeps the
- *    Behaviour it had (going up is done once, not a way of standing); the troops put up are in `Regiment.garrisoned` and come down with `leaveTower`, and rejoin the formation, `utility.garrisonQuiet` seconds after
+ *    Behaviour it had (going up is done once, not a way of standing); the troops put up are in `Regiment.garrisoned` and come down with `leaveTower`, and rejoin the Regiment, `utility.garrisonQuiet` seconds after
  *    the last enemy inside the walls or at the Gate, or at once when the standing order stops allowing it (not an Advance). Troops the player took down by hand are detached and stay so.
  *    The AI player places no troops.
  *  A Routing Regiment decides on every step, scoring `rout` and `rally` only, and so does a Regiment at `routBelow` (the commit time is waived for both): a rally and a rout
  *    come on the step the rule holds. Neither change is held while Engaged.
  */
 const isScored = (id: BehaviourId) => id !== 'charge';
+
+/** The Behaviours a human player's Regiment never takes by its own choice (ADR 0014 amendment 4; `regroup` is for AI players since #218). */
+const ownDiscretion = (id: BehaviourId) => id === 'fallback' || id === 'stepback' || id === 'pursue' || id === 'defend' || id === 'garrison';
+/** What `engage` marches at: a troop, not a hero, and not a beaten one (that is pursued, not engaged). */
+const engageTarget = (w: World) => (e: Unit) => isTroopDefinition(e.kind) && !isBeaten(w, e);
+/** A human player's Regiment engages only what its soldiers would reach for: the nearest enemy within the doctrine's aggro plus the acquire margin of one of its troops (amendment 4). */
+function enemyAtHand(w: World, r: Regiment, view: ReturnType<typeof regimentView>) {
+  const found = nearestEnemy(view, engageTarget(w));
+  return !!found && found.distance <= w.balance.doctrine[r.engagement].aggro + w.balance.tuning.combat.acquireRangeMargin;
+}
 
 /** One decision, for the debug read-out: the order the Stance was read for, the Consideration values, and every scored Behaviour's score with its curved Consideration values. */
 export interface DecisionEntry {
@@ -65,17 +77,13 @@ export function decisionHistory(w: World, r: Pick<Regiment, 'team' | 'index'>): 
 export function lastDecision(w: World, r: Pick<Regiment, 'team' | 'index'>): DecisionEntry | undefined { return w.decisionLog?.get(logKey(r))?.at(-1); }
 
 /**
- * The row of the Stance table: the standing order, whatever the Regiment is doing. The ADR also reads a Move that has been carried out as an Advance in
- * place; that is not done here (#186 keeps a Move as the rules have it, and the `move` row of `utility.stance` is data, so a later change to it is a Balance edit):
- * engaging from a finished Move would march it at enemies 3 leashes away (tests/march-flank.test.ts, scenario c).
- */
-/**
+ * The row of the Stance table: the standing order, whatever the Regiment is doing. A Move that has arrived and stands guard reads `stand` (ADR 0014 amendment 4).
  * A Regiment that is Engaged reads the row `<standing order>Engaged` if the Stance table has one
- * (ADR 0014 amendment 1; today only `moveEngaged`): which orders are read differently while Engaged is Balance data, not a test on the order's name.
+ * (today only `moveEngaged`): which orders are read differently while Engaged is Balance data, not a test on the order's name.
  */
 function stanceOrder(w: World, r: Regiment, utility: Pick<UtilityBalance, 'routBelow'>): StanceOrder {
-  const standing = r.order!.movement;
-  // A Regiment at `routBelow` reads the Engaged row too, so a Move that is not yet attacked can still lose to `rout` (ADR 0014 amendment 1: rout is allowed there).
+  const standing = r.order!.stand ? 'stand' : r.order!.movement;
+  // A Regiment at `routBelow` reads the Engaged row too, so a Move that is not yet attacked can still lose to `rout`, which a forced `march` never does.
   const broken = r.cohesion <= utility.routBelow;
   if (!broken && !isEngaged(r, w.time)) return standing;
   const engaged = `${standing}Engaged`;
@@ -89,12 +97,12 @@ function trackPursuit(w: World, r: Regiment, view: ReturnType<typeof regimentVie
   const p = r.pursuit;
   if (!p) return;
   if (beatenEnemyNear(w, r, view) === 0) { delete r.pursuit; return; }
-  if (r.behaviour === 'pursue' && view.centre && distance(view.centre, p.from) >= w.balance.utility.pursueLimit - w.balance.tuning.formations.movingDestinationThreshold) p.spent = true;
+  if (r.behaviour === 'pursue' && view.centre && distance(view.centre, p.from) >= w.balance.utility.pursueLimit - w.balance.tuning.regiments.movingDestinationThreshold) p.spent = true;
 }
 
 /**
  * The troops `garrison` put up (#190) come down: when no enemy has been inside the walls or at the Gate for `utility.garrisonQuiet` seconds, or at once when the Regiment's standing order no longer allows
- * `garrison` (a Hold, Move, Attack or Retreat given since). They leave with `leaveTower` and rejoin the formation (`rejoinRegiment`). A troop no longer in the tower (dead, or taken down by the player's hand) is
+ * `garrison` (a Hold, Move, Attack or Retreat given since). They leave with `leaveTower` and rejoin the Regiment (`rejoinRegiment`). A troop no longer in the tower (dead, or taken down by the player's hand) is
  * forgotten: one taken down by hand stays detached. A Routing Regiment's troops stay where they are.
  */
 function releaseGarrison(w: World, r: Regiment, view: ReturnType<typeof regimentView>, utility: UtilityBalance) {
@@ -112,10 +120,21 @@ function releaseGarrison(w: World, r: Regiment, view: ReturnType<typeof regiment
   delete r.garrisoned; delete r.garrisonThreatAt;
 }
 
-/** Back to the player's order: the effective order is the standing order again. */
+/** Back to the player's order: the effective order is the standing order again (for a Move that stands guard, the Advance to its goal). */
 function restoreStanding(w: World, r: Regiment) {
   const o = r.order!;
-  setEffectiveOrder(w, r, o);
+  setEffectiveOrder(w, r, { movement: o.stand ? 'advance' : o.movement, goal: o.goal, target: o.target });
+}
+
+/**
+ * A Move that has arrived becomes standing guard: the standing order is marked and the effective order is an Advance to the same goal, so the soldiers take on what comes
+ * within the doctrine's aggro and go back to their spots. Nothing else is rewritten.
+ */
+function standGuard(r: Regiment, view: ReturnType<typeof regimentView>) {
+  const order = r.order!;
+  if (order.movement !== 'move' || order.stand || r.movement !== 'move' || !regimentArrived(view.troops)) return;
+  order.stand = true;
+  r.movement = 'advance';
 }
 
 /**
@@ -192,14 +211,18 @@ function decideRegimentNow(w: World, r: Regiment, slot: number) {
   if (r.garrisoned?.length) releaseGarrison(w, r, view, utility);
   if (!view.troops.length && !routingNow && !broken) { delete r.redecide; return; }
   // The standing order is what the player last ordered; a Regiment that was never ordered stands on what it was doing.
-  r.order ??= { movement: r.movement, goal: { x: r.goal.x, z: r.goal.z }, target: r.target, facing: r.facing, width: r.width, facingOrdered: r.facingOrdered };
+  r.order ??= { movement: r.movement, goal: { x: r.goal.x, z: r.goal.z }, target: r.target, facing: r.facing };
   const standing = r.order;
   r.peak = Math.max(r.peak ?? 0, view.troops.length);
   trackPursuit(w, r, view);
+  if (!routingNow) standGuard(r, view);
   // A Routing Regiment scores `rout` and `rally` only: it is left by `rally` alone (ADR 0014).
   // `regroup` is for AI players' Regiments only (owner decision of 2026-12-20, #218): a human player's Regiment stays at its standing goal.
-  const aiRegiment = w.players.find(p => p.id === r.team)?.controller === 'ai';
-  const table: UtilityBalance = { ...utility, behaviours: utility.behaviours.filter(b => isScored(b.id) && (b.id !== 'regroup' || aiRegiment) && (!routingNow || b.id === 'rout' || b.id === 'rally')) };
+  const controller = w.players.find(p => p.id === r.team)?.controller;
+  const aiRegiment = controller === 'ai', human = controller === 'human';
+  // A human player's Regiment does not leave its order on its own (ADR 0014 amendment 4); a Retreat's forced `fallback` is the order itself.
+  const scoredFor = (id: BehaviourId) => !human || (!ownDiscretion(id) || id === 'fallback' && standing.movement === 'retreat') && (id !== 'engage' || enemyAtHand(w, r, view));
+  const table: UtilityBalance = { ...utility, behaviours: utility.behaviours.filter(b => isScored(b.id) && (b.id !== 'regroup' || aiRegiment) && scoredFor(b.id) && (!routingNow || b.id === 'rout' || b.id === 'rally')) };
   const names = new Set(table.behaviours.flatMap(b => b.considerations.map(use => use.consideration)));
   const considerations = evaluateConsiderations(w, r, r.peak, view, names);
   const order = routingNow ? 'advance' : stanceOrder(w, r, utility);
@@ -214,7 +237,7 @@ function decideRegimentNow(w: World, r: Regiment, slot: number) {
   const choice = picked && picked.score <= 0 ? null : decision.chosen;
   // Engaged (ADR 0007) the troops fight on their own and the effects of `hold`, `march` and `engage` leave them to it (ADR 0014): a Regiment in a fight keeps the
   // Behaviour it has, so it is not turned back to its order's goal with its flank to the enemy. The new Behaviour comes when the fight lapses (3 s with no enemy within 25 m).
-  // One exception (#217): a Behaviour the Stance row has just forbidden ends at once (a Move's `march` when the Regiment is attacked), it is not kept.
+  // One exception (#217): a Behaviour the Stance row has just forbidden ends at once, it is not kept. A new order clears the Behaviour, so it is never held.
   const previousForbidden = decision.scores.some(s => s.id === previous && s.mark === 'forbidden');
   // Another exception (#187): a ranged Regiment shooting is Engaged by its own reach (ADR 0007: contact is an enemy within weapon range), so it would never step back, or
   // leave `shoot` when its target has gone out of range; changes to or from `shoot` and `stepback` are not held.
@@ -231,16 +254,16 @@ function decideRegimentNow(w: World, r: Regiment, slot: number) {
     const changed = chosen !== previous && !instant;
     if (changed) { r.behaviour = chosen; r.behaviourSince = w.time; if (previous === 'pursue' && r.pursuit) r.pursuit.spent = true; } // a pursuit given up is over, whatever ended it
     if (chosen === 'engage') {
-      const found = nearestEnemy(view, e => isTroopDefinition(e.kind) && !isBeaten(w, e)); // a hero near counts in the score, but the Regiment is marched only at a troop; a beaten one is pursued, not engaged
+      const found = nearestEnemy(view, engageTarget(w)); // a hero near counts in the score, but the Regiment is marched only at a troop
       if (found && !isEngaged(r, w.time) && (changed || distance(found.enemy, r.goal) > utility.engageRetarget + utility.engageStandoff)) {
-        // Short of the enemy, on the line from the Regiment to it: the block's centre stops `engageStandoff` metres off and its front rank meets the enemy.
+        // Short of the enemy, on the line from the Regiment to it: the Regiment's goal is `engageStandoff` metres off it.
         const gap = distance(r.anchor, found.enemy), back = gap > 0 ? Math.min(utility.engageStandoff, gap) / gap : 0;
         const goal = projectWalkable({ x: found.enemy.x + (r.anchor.x - found.enemy.x) * back, z: found.enemy.z + (r.anchor.z - found.enemy.z) * back }, w.map, w.structures, w.units, found.enemy);
-        setEffectiveOrder(w, r, { movement: 'advance', goal, target: undefined, facing: standing.facing, width: standing.width, facingOrdered: false });
+        setEffectiveOrder(w, r, { movement: 'advance', goal, target: undefined });
       } else if (changed && isEngaged(r, w.time) && r.movement === 'move') {
-        // Attacked on the march (#217): the Regiment stops where it is and fights its attackers. A Move's troops fight nothing, so the effective order becomes an Advance
-        // to its own place (it does not go looking: the troops fight what is in reach, ADR 0007) and it keeps its facing. The Move comes back when the fight lapses.
-        setEffectiveOrder(w, r, { movement: 'advance', goal: r.anchor, target: undefined, facing: r.facing, width: standing.width, facingOrdered: true });
+        // Engaged while its effective order is a `move` (a step back or a fall back): it stops and fights. A Move's troops fight nothing, so the effective order becomes an Advance
+        // to its own place (it does not go looking: the troops fight what is in reach, ADR 0007) and it keeps its facing.
+        setEffectiveOrder(w, r, { movement: 'advance', goal: r.anchor, target: undefined, facing: r.facing });
       } else if (changed && (ranged(previous) || previous === 'fallback' || previous === 'regroup')) restoreStanding(w, r); // leaving shoot, stepback or fallback for a fight already on: back to the order, the troops fight on their own
     } else if (chosen === 'defend') {
       const aim = defendAim(w, r, view);
@@ -250,10 +273,10 @@ function decideRegimentNow(w: World, r: Regiment, slot: number) {
           if (changed || r.movement !== 'advance' || distance(enemy, r.goal) > utility.engageRetarget + utility.engageStandoff) {
             const gap = distance(r.anchor, enemy), back = gap > 0 ? Math.min(utility.engageStandoff, gap) / gap : 0;
             const goal = projectWalkable({ x: enemy.x + (r.anchor.x - enemy.x) * back, z: enemy.z + (r.anchor.z - enemy.z) * back }, w.map, w.structures, w.units, enemy);
-            setEffectiveOrder(w, r, { movement: 'advance', goal, target: undefined, facing: standing.facing, width: standing.width, facingOrdered: false });
+            setEffectiveOrder(w, r, { movement: 'advance', goal, target: undefined });
           }
         } else if (changed || r.movement !== 'advance' || distance(aim.point, r.goal) > 1) {
-          setEffectiveOrder(w, r, { movement: 'advance', goal: aim.point, target: undefined, facing: aim.facing, width: standing.width, facingOrdered: true });
+          setEffectiveOrder(w, r, { movement: 'advance', goal: aim.point, target: undefined, facing: aim.facing });
         }
       } else if (changed && (ranged(previous) || previous === 'fallback' || previous === 'regroup')) restoreStanding(w, r);
     } else if (chosen === 'garrison') {
@@ -268,26 +291,26 @@ function decideRegimentNow(w: World, r: Regiment, slot: number) {
       // The order is done, so the Regiment goes to the hero once and stays (amendment 2): the standing goal becomes the place by the hero, and the march there is the order's own.
       // Nothing pulls it back to the old goal, and `orderDone` keeps `regroup` from scoring on the way. A new order from the player or the AI replaces it as usual.
       const point = regroupPoint(w, r, view);
-      if (point && changed) { standing.goal = point; standing.facingOrdered = false; setEffectiveOrder(w, r, standing); }
+      if (point && changed) { standing.goal = point; setEffectiveOrder(w, r, { movement: standing.movement, goal: point, target: standing.target }); }
     } else if (chosen === 'pursue') {
       r.pursuit ??= { from: { ...view.centre! }, spent: false };
       const aim = pursuitAim(w, r, view);
       if (aim && (changed || r.movement !== 'advance' || distance(aim.goal, r.goal) > utility.engageRetarget + utility.engageStandoff))
-        setEffectiveOrder(w, r, { movement: 'advance', goal: aim.goal, target: undefined, facing: standing.facing, width: standing.width, facingOrdered: false });
+        setEffectiveOrder(w, r, { movement: 'advance', goal: aim.goal, target: undefined });
     } else if (chosen === 'hold') {
-      if (changed && standing.movement !== 'hold') { setEffectiveOrder(w, r, { movement: 'hold', goal: r.anchor, facing: standing.facing }); updateRegimentGoals(w, r, { reform: true }); }
+      if (changed && standing.movement !== 'hold') setEffectiveOrder(w, r, { movement: 'hold', goal: r.anchor, facing: standing.facing });
     } else if (chosen === 'shoot') {
-      if (changed && standing.movement !== 'hold' && standing.movement !== 'attack' && r.movement !== 'hold') { setEffectiveOrder(w, r, { movement: 'hold', goal: r.anchor, facing: standing.facing }); updateRegimentGoals(w, r, { reform: true }); }
+      if (changed && standing.movement !== 'hold' && standing.movement !== 'attack' && r.movement !== 'hold') setEffectiveOrder(w, r, { movement: 'hold', goal: r.anchor, facing: standing.facing });
     } else if (chosen === 'stepback') {
-      const arrived = distance(r.anchor, r.goal) <= w.balance.tuning.formations.movingDestinationThreshold;
+      const arrived = regimentArrived(view.troops);
       const point = changed || arrived || r.movement !== 'move' ? stepBackPoint(w, r, view) : undefined;
-      if (point) setEffectiveOrder(w, r, { movement: 'move', goal: point, target: undefined, facing: r.facing, width: standing.width, facingOrdered: true });
+      if (point) setEffectiveOrder(w, r, { movement: 'move', goal: point, target: undefined, facing: r.facing });
     } else if (chosen === 'fallback') {
       if (standing.movement === 'retreat') { if (changed && r.movement !== 'retreat') restoreStanding(w, r); } // the Retreat order is its own fall back
       else {
-        const arrived = distance(r.anchor, r.goal) <= w.balance.tuning.formations.movingDestinationThreshold;
+        const arrived = regimentArrived(view.troops);
         const point = changed || arrived || r.movement !== 'move' ? fallBackPoint(w, r, view) : undefined;
-        if (point) setEffectiveOrder(w, r, { movement: 'move', goal: point, target: undefined, facing: r.facing, width: standing.width, facingOrdered: true });
+        if (point) setEffectiveOrder(w, r, { movement: 'move', goal: point, target: undefined, facing: r.facing });
       }
     } else if (chosen === 'rout') {
       // The rout of ADR 0010. `orderRegiment` writes the Retreat order into the standing order and clears the Behaviour, so both are put back: the player's order is not the rout's.

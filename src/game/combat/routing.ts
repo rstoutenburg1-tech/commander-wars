@@ -1,14 +1,13 @@
 import { changeCohesion, distance, enemies, orderRegiment, type Point, type Regiment, type Unit, type World } from '../core';
 import { hasUnitFlag, isTroopDefinition, statsFor } from '../units';
-import { updateRegimentGoals } from './regiment-movement';
 import { invalidateDecisionPass } from '../behaviour';
 
 /**
- * Routing (#150, ADR 0010). A Regiment whose cohesion reaches zero breaks (the trigger is the `rout` Behaviour, ADR 0014): it drops its formation and runs toward its own
+ * Routing (#150, ADR 0010). A Regiment whose cohesion reaches zero breaks (the trigger is the `rout` Behaviour, ADR 0014): it runs toward its own
  * Keep on an ordinary Retreat order (the normal path, at the Retreat order's speed), refuses orders and fights no one, until
  * it rallies: `routing.rallySeconds` with no enemy within `routing.quietRadius` of any of its soldiers, or
  * `routing.heroRallySeconds` when its hero is within `routing.heroRadius` of one of them. It then holds where it stands,
- * re-forms facing back the way it came and has `routing.ralliedCohesion` cohesion. Routing soldiers take
+ * facing back the way it came, and has `routing.ralliedCohesion` cohesion. Routing soldiers take
  * `routing.rearDamageMultiplier` damage from behind. AI Regiments obey the same rule. All numbers are Balance data.
  *
  * This file writes no positions: the soldiers run through the ordinary movement code.
@@ -28,15 +27,13 @@ export function hitSide(w: World, victim: Point, attacker: Point, facing: number
 }
 
 /**
- * A blow on a soldier of Regiment `r` (not garrisoned) from `attacker`: the cohesion it costs and, while routing, the damage
- * multiplier. A formed Regiment loses `cohesion.flankHitLoss` or `cohesion.rearHitLoss` per blow on its flank or rear (sides
- * as for its facing). A routing soldier has no formation (no frontal cover, no flank penalty; combat.ts skips both) and
- * takes `routing.rearDamageMultiplier` from behind, behind being where its own back is: it faces the way it runs.
+ * A blow on a soldier of Regiment `r` (not garrisoned) from `attacker`: the Cohesion it costs the Regiment and, while it is Routing, the damage multiplier. Flank and rear are judged by the way
+ * the struck soldier himself faces: `cohesion.flankHitLoss` or `cohesion.rearHitLoss` for each such blow, and `routing.rearDamageMultiplier` damage from behind on a man who runs.
  */
-export function formationBlow(w: World, r: Regiment, victim: Unit, attacker: Point, ranged = false): number {
-  if (victim.waiting) return 1; // a waiting recruit is not Routing and has no formation to lose Cohesion in (#180)
-  if (isRouting(r)) return hitSide(w, victim, attacker, victim.facing) === 'rear' ? w.balance.routing.rearDamageMultiplier : 1;
-  const side = hitSide(w, victim, attacker, r.facing);
+export function regimentBlow(w: World, r: Regiment, victim: Unit, attacker: Point, ranged = false): number {
+  if (victim.waiting) return 1; // a waiting recruit is not Routing and is not one of its Regiment's fighters yet (#180)
+  const side = hitSide(w, victim, attacker, victim.facing);
+  if (isRouting(r)) return side === 'rear' ? w.balance.routing.rearDamageMultiplier : 1;
   // A blow to the rear makes the Regiment decide again on its next step, with no commit time (ADR 0014, Stability).
   if (side === 'rear') r.redecide = true;
   // Fire from afar (arrows, muskets, tower, Keep and catapult shots, #181): it costs Cohesion only from within `cohesion.hitRange` of the struck troop, and at most once per `cohesion.hitInterval`.
@@ -50,9 +47,7 @@ export function formationBlow(w: World, r: Regiment, victim: Unit, attacker: Poi
 }
 
 /**
- * The hero counts as near when it stands within `routing.heroRadius` of any of the Regiment's soldiers. A hero placed inside
- * the Regiment's formation (#143) stands among its soldiers, so it always counts; this needs no field from that change and
- * works the same whether or not it has landed.
+ * The hero counts as near when it stands within `routing.heroRadius` of any of the Regiment's soldiers.
  */
 function heroNear(w: World, r: Regiment, troops: readonly Unit[]) {
   const hero = w.units.find(u => u.team === r.team && u.hp > 0 && hasUnitFlag(u.kind, 'hero'));
@@ -115,7 +110,7 @@ export function routingSelfDefence(w: World, u: Unit, candidates: readonly Unit[
   return best;
 }
 
-/** The recruits that waited out the rout are plain members again: the hold order and re-form that follow give them their slots (#180). */
+/** The recruits that waited out the rout are plain members again: the hold order that follows gives them their spots (#180). */
 function admitRecruits(w: World, r: Regiment) {
   for (const u of w.units) if (u.waiting && u.team === r.team && u.regiment === r.index) { delete u.waiting; u.tactical = false; u.autoTarget = undefined; u.target = undefined; }
   invalidateDecisionPass(w); // who is waiting, and so who is a troop or an enemy, has changed under a Behaviour pass (#220)
@@ -134,12 +129,11 @@ function rally(w: World, r: Regiment, mode: RallyMode, troops: readonly Unit[]) 
   delete r.routing; delete r.routingQuietSince; routedAt.delete(r);
   admitRecruits(w, r);
   changeCohesion(w, r, 'rally', { to: w.balance.routing.ralliedCohesion });
-  // In the field it ran toward home on a heading set when it broke: it turns about and re-forms facing back the way it came.
+  // In the field it ran toward home on a heading set when it broke: it turns about, facing back the way it came.
   // At base it faces the nearest enemy or Gate instead.
   const facing = mode === 'stand' ? r.facing : (mode === 'base' ? baseFacing(w, r, troops) : undefined) ?? r.facing + Math.PI;
   orderRegiment(w, r.team, r.index, 'hold');
   r.facing = Math.atan2(Math.sin(facing), Math.cos(facing));
-  updateRegimentGoals(w, r, { reform: true });
 }
 
 const livingTroops = (w: World, r: Regiment) => w.units.filter(u => u.hp > 0 && u.team === r.team && u.regiment === r.index && isTroopDefinition(u.kind) && !u.waiting);
