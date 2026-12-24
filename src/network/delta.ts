@@ -32,7 +32,7 @@ export function worldSnapshot(world: World): WorldSnapshot {
   return {
     ...snapshot,
     units: snapshot.units.map(({ navigationRoute: _route, commitment: _commitment, jobProgress: _progress, cartRun: _run, ...unit }) => unit),
-    players: snapshot.players.map(({ cartWarnedAt: _warned, ...player }) => player),
+    players: (snapshot.players ?? []).map(({ cartWarnedAt: _warned, ...player }) => player),
     regiments: snapshot.regiments.map(wireRegiment),
     gates: (snapshot.gates ?? []).map(wireGate),
   };
