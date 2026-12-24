@@ -6,7 +6,7 @@ import { progressHero } from '../units';
 import { stepObjectives } from './objectives';
 import { stepGates } from '../structures';
 import { syncObstacles } from './world';
-import { isKingdom, stepDefeat, stepGoods, stepKingdom, stepTiers, stepTraining } from '../kingdom';
+import { isKingdom, stepBreaches, stepDefeat, stepGoods, stepKingdom, stepSight, stepTiers, stepTraining } from '../kingdom';
 import { beginNavigationTick, endNavigationTick, refreshNavigationTick } from './navigation';
 export function step(w: World, dt: number) {
   if (w.paused || w.winner !== null) return;
@@ -28,6 +28,7 @@ export function step(w: World, dt: number) {
     if (kingdom) { stepKingdom(w, dt); stepGoods(w, dt); } else stepAI(w, dt);
     refreshNavigationTick(w.map, w.structures, w.units);
     stepRegiments(w, dt);
+    if (kingdom) stepBreaches(w);
     stepCombat(w, dt);
   } finally {
     endNavigationTick(structuresAtStart);
@@ -41,4 +42,6 @@ export function step(w: World, dt: number) {
     const projectileVisual = e.kind === 'arrow' || e.kind === 'shot' || e.kind === 'stone' || e.kind === 'impact';
     return projectileVisual && !effectsAtStart.has(e) || (e.life -= dt) > 0;
   });
+  // Fog of war (ADR 0016), last: what each alliance sees of the step's outcome. A client's picture of a match keeps none.
+  if (kingdom && !w.fogged) stepSight(w);
 }

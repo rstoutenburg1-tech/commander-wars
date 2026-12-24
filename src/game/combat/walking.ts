@@ -72,7 +72,9 @@ export function freeSpot(w: World, u: Unit, point: Point, others: readonly Unit[
 /** A man stands where he is from now on: he has arrived, or he has stepped aside, and he does not walk back. */
 export function standHere(u: Unit, r: Regiment | undefined) {
   u.goal = { x: u.x, z: u.z };
-  if (r && !u.tactical) u.spot = { x: u.x - r.goal.x, z: u.z - r.goal.z };
+  // One who waits before a wall keeps his spot for when there is a way in (kingdom/breach.ts).
+  if (u.breach?.goal) u.breach.goal = { x: u.x, z: u.z };
+  else if (r && !u.tactical) u.spot = { x: u.x - r.goal.x, z: u.z - r.goal.z };
   u.navigationStuck = undefined; clearRoute(u);
 }
 

@@ -1,8 +1,8 @@
-import { TEAMS, clearRoute, notify, updateVictory, type Player, type World } from '../core';
+import { TEAMS, clearRoute, updateVictory, type Player, type World } from '../core';
 import { hasUnitFlag, isBuilderKind, isStructureUnit } from '../units';
 import { isFinished } from './buildings';
 import { removeBuilding } from './demolish';
-import { tellSeat } from './notice';
+import { announceTo, tellSeat } from './notice';
 
 /**
  * Defeat in Kingdom (ADR 0016). A seat is out at once with no Keep, none being built and no living builder, or after
@@ -38,7 +38,8 @@ function eliminate(w: World, player: Player) {
 }
 
 export function stepDefeat(w: World) {
-  if (!w.kingdom) return;
+  // A client's picture does not know every Keep, so only the server says who is out.
+  if (!w.kingdom || w.fogged) return;
   const rules = w.balance.kingdom.defeat, out: { player: Player; why: string }[] = [];
   for (const player of w.players) {
     if (player.eliminated || player.controller === 'closed') continue;
@@ -68,9 +69,7 @@ export function stepDefeat(w: World) {
     eliminate(w, player);
     const message = `${TEAMS[player.id].name} is out of the match.`;
     tellSeat(w, player.id, `You are out: ${why}.`);
-    // Every seat hears it: in each one's notices, and once on the list every client reads.
-    for (const other of w.players) if (other !== player) other.notices = [message, ...other.notices ?? []].slice(0, 5);
-    notify(w, message);
+    announceTo(w, w.players.filter(other => other !== player).map(other => other.id), message);
   }
   updateVictory(w);
 }

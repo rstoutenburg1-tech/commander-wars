@@ -1,4 +1,5 @@
 import type { Effect, Gate, World } from '../game/core';
+import type { Left } from '../game/kingdom';
 import { BALANCES } from '../game/balance';
 import { kingdomLayout } from '../game/kingdom';
 import { cloneMap, gateGeometry, MAPS, type MapDefinition } from '../game/maps';
@@ -13,7 +14,7 @@ import { cloneMap, gateGeometry, MAPS, type MapDefinition } from '../game/maps';
  */
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 type JsonObject = { [key: string]: Json };
-export type WorldSnapshot = Omit<World, 'balance' | 'map' | 'obstacleRules' | 'step' | 'gates'> & { gates: ReturnType<typeof wireGate>[] };
+export type WorldSnapshot = Omit<World, 'balance' | 'map' | 'obstacleRules' | 'step' | 'gates' | 'fog'> & { gates: ReturnType<typeof wireGate>[] };
 /** A Regiment as clients get it. Of the Behaviour state (ADR 0014) `behaviour` is for display; `order` and `behaviourSince` are what the client's movement prediction needs to run the same loop (#192); the rest stays here. */
 function wireRegiment({ aiSituation: _situation, peak: _peak, redecide: _redecide, deferredSince: _deferred, pursuit: _pursuit, garrisoned: _garrisoned, garrisonThreatAt: _threat, ...regiment }: World['regiments'][number]) {
   return regiment;
@@ -28,10 +29,10 @@ function wireGate(whole: Gate): Omit<Gate, 'x' | 'z' | 'facing' | 'openingHalf' 
 /** The geometry a client gives a Gate, at the precision of every other number it holds from the server. */
 const clientGeometry = (map: MapDefinition, site: number) => quantize(gateGeometry(map, site)) as unknown as ReturnType<typeof gateGeometry>;
 export function worldSnapshot(world: World): WorldSnapshot {
-  const { balance: _balance, map: _map, obstacleRules: _obstacleRules, step: _step, ...snapshot } = world; // obstacle rules are server-side only: thousands of entries would exceed the client's message limit
+  const { balance: _balance, map: _map, obstacleRules: _obstacleRules, step: _step, fog: _fog, ...snapshot } = world; // obstacle rules are server-side only: thousands of entries would exceed the client's message limit
   return {
     ...snapshot,
-    units: snapshot.units.map(({ navigationRoute: _route, commitment: _commitment, jobProgress: _progress, cartRun: _run, ...unit }) => unit),
+    units: snapshot.units.map(({ navigationRoute: _route, commitment: _commitment, jobProgress: _progress, cartRun: _run, aim: _aim, breach: _breach, ...unit }) => unit),
     players: (snapshot.players ?? []).map(({ cartWarnedAt: _warned, ...player }) => player),
     regiments: snapshot.regiments.map(wireRegiment),
     gates: (snapshot.gates ?? []).map(wireGate),
@@ -168,9 +169,11 @@ export class SnapshotEncoder {
 export class SnapshotDecoder {
   world?: World;
   seq?: number;
-  reset() { this.world = undefined; this.seq = undefined; }
+  /** Fog of war: what left the picture with the last message applied, and why. */
+  left: Left[] = [];
+  reset() { this.world = undefined; this.seq = undefined; this.left = []; }
   /** Install a full world (from a `start` or `snapshot` message). */
-  full(snapshot: WorldSnapshot, seq?: number) {
+  full(snapshot: WorldSnapshot, seq?: number, left: Left[] = []) {
     const name = snapshot.settings?.balance ?? 'default';
     const balance = BALANCES[name];
     if (!balance) throw new Error(`Unknown local Balance: ${name}`);
@@ -179,10 +182,10 @@ export class SnapshotDecoder {
     if (!definition) throw new Error(`Unknown local Map: ${mapName}`);
     const map = snapshot.kingdom ? kingdomLayout(cloneMap(definition)).map : cloneMap(definition);
     const world = { ...snapshot, balance: structuredClone(balance), map, gates: snapshot.gates.map(gate => gate.site < 0 ? { ...gate } : { ...gate, ...clientGeometry(map, gate.site) }) } as World;
-    this.world = world; this.seq = seq; return world;
+    this.world = world; this.seq = seq; this.left = left; return world;
   }
   /** Apply a delta. Returns undefined when it does not build on the state we hold (resync needed). */
-  delta(seq: number, base: number, patch: Patch, fx: Effect[]) {
+  delta(seq: number, base: number, patch: Patch, fx: Effect[], left: Left[] = []) {
     const world = this.world;
     if (!world || this.seq !== base) return undefined;
     const before = world.time;
@@ -193,7 +196,7 @@ export class SnapshotDecoder {
     // Effects are not in the patch: age the ones we hold exactly like step(), then add new ones.
     const elapsed = world.time - before;
     world.effects = effects.filter(effect => (effect.life -= elapsed) > 1e-9).concat(fx);
-    this.seq = seq;
+    this.seq = seq; this.left = left;
     return world;
   }
 }

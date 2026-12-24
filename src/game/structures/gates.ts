@@ -1,5 +1,6 @@
 import { gateGeometry, mapGate, type MapDefinition } from '../maps';
 import { allied, bodyFits, distance, freeGroundNear, localPlayer, moveOnMap, moveOnMapSteered, moveUnit, placeUnit, walkable, notify, spawn, type Gate, type GateMode, type Point, type Unit, type World } from '../core';
+import { announceTo } from '../kingdom';
 import { afford, pay } from '../economy';
 import { hasUnitFlag, isTroopDefinition, statsFor, unitDefinition } from '../units';
 import { stepOutOfTower } from '../kingdom';
@@ -36,7 +37,8 @@ function closedGateAcross(w: World, a: Point, b: Point, ignore: number | number[
 /** A closed, living gate that a ground step from a to b would pass through: the opening. Walls block the rest of the line. */
 export const blockingGate = (w: World, a: Point, b: Point, ignore?: number | number[]) => closedGateAcross(w, a, b, ignore, openingReach);
 /** A closed, living gate between a and b for sight, targeting and fire: the whole gate line, wall included. */
-export const gateInTheWay = (w: World, a: Point, b: Point, ignore?: number | number[]) => closedGateAcross(w, a, b, ignore, lineReach);
+export const shutGateBetween = (w: World, a: Point, b: Point) => closedGateAcross(w, a, b, undefined, lineReach);
+export const gateInTheWay = (w: World, a: Point, b: Point, ignore?: number | number[]) => w.kingdom ? undefined : closedGateAcross(w, a, b, ignore, lineReach); // Kingdom: shots go over walls and Gates, and blows are stopped by `blowStopped` (ADR 0016)
 /**
  * One walking step of `amount` towards `destination`: the route is planned on a stand-in so navigation never writes the unit's position, then the step goes through
  * `moveUnit`, which stops it at walls and closed Gates. A step the closed Gate stops slides sideways along it, as before.
@@ -106,7 +108,7 @@ function applyGateMode(w: World, g: Gate | undefined, mode: GateMode, team: numb
   const p = w.players[team];
   if (!g || !p || g.owner !== team || p.eliminated || !w.units.some(u => u.id === g.id && u.hp > 0)) return false;
   g.mode = mode; refreshGate(w, g);
-  if (team === 0) notify(w, `Gate ${mode === 'locked' ? 'locked' : mode === 'heldOpen' ? 'held open' : 'on auto'}.`);
+  if (w.kingdom || team === 0) announceTo(w, [team], `Gate ${mode === 'locked' ? 'locked' : mode === 'heldOpen' ? 'held open' : 'on auto'}.`);
   return true;
 }
 /** Whether a unit of the gate's owner or an ally is at the passage: standing in it, or close and heading through it. */

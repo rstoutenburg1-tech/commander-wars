@@ -2,7 +2,7 @@ import { boxDistance, boxOnBlockedGround, clearRoute, distance, hasBody, home, p
 import { refreshStats, statsFor } from '../units';
 import { buildersFor, kingdomRefusal } from './build';
 import { defenceDefinition, round3, roundPoint, type Material } from './defences';
-import { along, defenceNeeds, enemiesIn, joints, offMap, offset, onPlace, facingIn, snap, uneven, wallClashes } from './defence-site';
+import { along, defenceNeeds, enemiesIn, joints, offMap, offset, onPlace, facingIn, snapLine, uneven, wallClashes } from './defence-site';
 import { assignJob } from './work';
 
 /** Walls drawn as a line (ADR 0016): pieces of at most 8 m, each a Unit of its own. All or nothing; `wallRefusal` only reads. */
@@ -39,7 +39,7 @@ function assess(w: World, seat: number, rawFrom: unknown, rawTo: unknown, rawMat
   const material = defenceNeeds(w, seat, rawMaterial);
   if (typeof material !== 'string') return material;
   const rules = w.balance.kingdom.walls, places = joints(w, seat);
-  const from = snap(w, { x: rawFrom.x, z: rawFrom.z }, places), to = snap(w, { x: rawTo.x, z: rawTo.z }, places);
+  const from = snapLine(w, seat, { x: rawFrom.x, z: rawFrom.z }, places), to = snapLine(w, seat, { x: rawTo.x, z: rawTo.z }, places);
   const whole = distance(from, to);
   if (whole < rules.minLength - 1e-6) return kingdomRefusal('too-short');
   if (whole > rules.maxLength + 1e-6) return kingdomRefusal('too-long');
