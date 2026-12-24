@@ -36,7 +36,7 @@ Owner's request: "I want to create a new scheme where the game is closer to a Ci
 
 | Building | Needs | Does |
 |---|---|---|
-| Keep | none standing | Takes in goods, trains builders, returns the hero. One per player. Upgrades to Tier 2 and 3 |
+| Keep | none standing | Takes in goods, trains builders, returns the hero. One per player. Upgrades to Tier 2 (needs a Barracks) and 3 (needs two buildings that need Tier 2) |
 | Farm | Keep | Raises the troop cap |
 | Lumber Mill | Woods within 15 m | Makes wood |
 | Gold Mine, Quarry | a Deposit | Makes gold, ore |
@@ -45,6 +45,7 @@ Owner's request: "I want to create a new scheme where the game is closer to a Ci
 | Gunsmith | Tier 2, Quarry | Trains musketeers |
 | Stables | Tier 2, Farm | Trains knights |
 | Siege Workshop | Tier 2 | Trains rams; catapults at Tier 3 |
+| Training | | Queued by hand, up to 10 in a building, paid when ordered. Knights, musketeers, rams and catapults cannot be ordered while the Keep's Tier is too low, even in a building that stands; what is already queued is finished |
 | Workshop | Keep | Hero gear, as today |
 | Market | Tier 2 | Sends trade Caravans |
 | Wall, Gate, Tower | Keep | Defence. Timber, then stone from Tier 2 |

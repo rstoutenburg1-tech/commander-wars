@@ -22,19 +22,23 @@ export interface BuildingDefinition {
   makes?: Resource;
   /** Each finished one raises the troop cap. */
   raisesCap?: true;
+  /** What it trains, and the Keep Tier each kind needs (none: any). Prices and times are Balance `kingdom.training`. */
+  trains?: readonly { kind: Kind; tier?: number }[];
+  /** A troop building: the Regiment (0 based) its recruits join until the player says otherwise. */
+  regiment?: number;
 }
 
 const data: readonly BuildingDefinition[] = [
-  { id: 'keep', kind: 'base', unique: true },
+  { id: 'keep', kind: 'base', unique: true, trains: [{ kind: 'builder' }] },
   { id: 'farm', kind: 'farm', raisesCap: true },
   { id: 'lumbermill', kind: 'lumbermill', woods: true, makes: 'wood' },
   { id: 'goldmine', kind: 'goldmine', deposit: 'gold', makes: 'gold' },
   { id: 'quarry', kind: 'quarry', deposit: 'ore', makes: 'ore' },
-  { id: 'barracks', kind: 'barracks' },
-  { id: 'archeryrange', kind: 'archeryrange', needs: 'lumbermill' },
-  { id: 'gunsmith', kind: 'gunsmith', tier: 2, needs: 'quarry' },
-  { id: 'stables', kind: 'stables', tier: 2, needs: 'farm' },
-  { id: 'siegeworkshop', kind: 'siegeworkshop', tier: 2 },
+  { id: 'barracks', kind: 'barracks', trains: [{ kind: 'footman' }], regiment: 0 },
+  { id: 'archeryrange', kind: 'archeryrange', needs: 'lumbermill', trains: [{ kind: 'archer' }], regiment: 1 },
+  { id: 'gunsmith', kind: 'gunsmith', tier: 2, needs: 'quarry', trains: [{ kind: 'musketeer', tier: 2 }], regiment: 2 },
+  { id: 'stables', kind: 'stables', tier: 2, needs: 'farm', trains: [{ kind: 'knight', tier: 2 }], regiment: 3 },
+  { id: 'siegeworkshop', kind: 'siegeworkshop', tier: 2, trains: [{ kind: 'ram', tier: 2 }, { kind: 'catapult', tier: 3 }], regiment: 4 },
   // The kind is not called `workshop`: that word is a Structure role and a panel in the browser client.
   { id: 'workshop', kind: 'smithy' },
   { id: 'market', kind: 'market', tier: 2 },

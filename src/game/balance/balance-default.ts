@@ -3397,9 +3397,9 @@ const defaultBalance = {
   },
   "kingdom": {
     "start": {
-      "gold": 400,
-      "wood": 400,
-      "ore": 150
+      "gold": 300,
+      "wood": 300,
+      "ore": 100
     },
     "home": {
       "hero": 16,
@@ -3503,6 +3503,82 @@ const defaultBalance = {
           "ore": 0
         },
         "work": 40
+      }
+    },
+    "training": {
+      "footman": {
+        "cost": {
+          "gold": 45,
+          "wood": 10,
+          "ore": 0
+        },
+        "time": 12
+      },
+      "archer": {
+        "cost": {
+          "gold": 45,
+          "wood": 30,
+          "ore": 0
+        },
+        "time": 12
+      },
+      "musketeer": {
+        "cost": {
+          "gold": 65,
+          "wood": 0,
+          "ore": 25
+        },
+        "time": 15
+      },
+      "knight": {
+        "cost": {
+          "gold": 110,
+          "wood": 0,
+          "ore": 20
+        },
+        "time": 20
+      },
+      "ram": {
+        "cost": {
+          "gold": 80,
+          "wood": 120,
+          "ore": 0
+        },
+        "time": 25
+      },
+      "catapult": {
+        "cost": {
+          "gold": 140,
+          "wood": 140,
+          "ore": 40
+        },
+        "time": 35
+      },
+      "builder": {
+        "cost": {
+          "gold": 60,
+          "wood": 0,
+          "ore": 0
+        },
+        "time": 15
+      }
+    },
+    "tiers": {
+      "2": {
+        "cost": {
+          "gold": 250,
+          "wood": 300,
+          "ore": 100
+        },
+        "time": 90
+      },
+      "3": {
+        "cost": {
+          "gold": 500,
+          "wood": 500,
+          "ore": 300
+        },
+        "time": 90
       }
     },
     "unfinishedHealth": 0.1,
@@ -3615,7 +3691,8 @@ const defaultBalance = {
       "keep": 12,
       "farm": 8,
       "max": 50,
-      "builders": 5
+      "builders": 5,
+      "queue": 10
     }
   }
 } as const;

@@ -2,6 +2,7 @@ import type { ActionRefusal, Unit, World } from '../core';
 import { leaveTower } from '../structures';
 import { hasUnitFlag, isStructureUnit } from '../units';
 import { kingdomRefusal } from './build';
+import { refundQueue } from './training';
 
 /** Taking a building away at once: cancelled, demolished or replaced by a Gate (ADR 0016). */
 
@@ -27,10 +28,11 @@ export function demolishRefusal(w: World, seat: number, id: unknown): ActionRefu
   return 'reason' in found ? found : null;
 }
 
-/** The owner takes down one of his finished buildings, for nothing back, so that nobody can wall himself in. */
+/** The owner takes down one of his finished buildings, for nothing back but what it had queued, so that nobody can wall himself in. */
 export function demolish(w: World, seat: number, id: unknown): boolean {
   const found = assess(w, seat, id);
   if ('reason' in found) return false;
+  refundQueue(w, found);
   removeBuilding(w, found);
   return true;
 }

@@ -58,6 +58,18 @@ export interface Unit extends Point {
   haulUntil?: number;
   /** How a Cart is getting on: where it last was and since when, when it looks for a way again, and whether it has none. Server side: not sent to clients. */
   cartRun?: { x?: number; z?: number; since?: number; tries?: number; look?: number; blocked?: true };
+  /** What a Kingdom building has queued to train, the one in work first (paid when ordered); absent when nothing is. */
+  queue?: Kind[];
+  /** How far the first of the queue has got, in seconds of its training time. */
+  training?: { done: number; total: number };
+  /** The first of the queue is finished and waits in the building until there is room under the troop cap. */
+  roomWait?: true;
+  /** The Regiment (0 based) a Kingdom troop building's recruits join. */
+  musterRegiment?: number;
+  /** A Kingdom troop building's own Rally Point (the Keep's is `Player.rally`). */
+  rally?: Point;
+  /** A Kingdom Keep's Tier upgrade under way. */
+  upgrade?: ConstructionJob;
 }
 export type Resource = 'gold' | 'wood' | 'ore';
 export type CartHaul = 'loading' | 'toKeep' | 'unloading' | 'returning' | 'waiting';

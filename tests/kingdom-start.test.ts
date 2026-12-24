@@ -109,7 +109,7 @@ test('each open seat starts with a hero, a builder and a stock, and nothing else
   assert.equal(w.units.length, 6, 'no Keep, Gate, troops or boss, and nothing for the closed seat');
   for (const unit of w.units) assert.ok(fits(w, unit), `${unit.kind} of team ${unit.team} stands on open ground`);
   assert.deepEqual([w.structures, w.gates], [[], []]);
-  for (const player of w.players) assert.deepEqual([player.gold, player.wood, player.ore], [400, 400, 150]);
+  for (const player of w.players) assert.deepEqual([player.gold, player.wood, player.ore], [300, 300, 100]);
   for (let team = 0; team < 4; team++) assert.equal(w.regiments.filter(r => r.team === team).length, 9);
   assert.equal(w.players[3].eliminated, true);
   assert.equal(w.winner, null);
@@ -179,7 +179,7 @@ test('ten minutes with four seats: no throw, no winner and no classic income, th
   assert.ok([...seen].some(unit => unit.hp <= 0), 'units died');
   assert.ok(w.units.length < count);
   assert.equal(w.winner, null);
-  assert.ok(w.players.every(p => !p.eliminated && p.gold === 400 && p.wood === 400 && p.ore === 150));
+  assert.ok(w.players.every(p => !p.eliminated && p.gold === 300 && p.wood === 300 && p.ore === 100));
   assert.ok(!w.units.some(u => u.kind === 'boss' || u.kind === 'base' || u.kind === 'gate'));
 });
 

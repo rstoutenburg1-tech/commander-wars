@@ -3,6 +3,7 @@ import { trainableTroopKinds, isTroopDefinition, refreshStats, unitDefinition, t
 import { command, home, notify, rallyPointFor, spawn, type Player, type Point, type Structure, type Territory, type World } from '../core';
 import { playerStructureRoleLevel, structureName, STRUCTURES, type StructureId } from '../structures';
 import { isRouting, markRecruits } from '../combat';
+import { kingdomTrains, startTierUpgrade, tierRefusal } from '../kingdom';
 
 export const afford = (p: Player, c: Cost) => p.gold >= c.gold && p.wood >= c.wood && p.ore >= c.ore;
 export function pay(p: Player, c: Cost) { p.gold -= c.gold; p.wood -= c.wood; p.ore -= c.ore; }
@@ -51,6 +52,7 @@ export function startStructureUpgrade(w: World, team: number, id: number) {
 }
 
 export function keepUpgradeReason(w: World, team: number): string | null {
+  if (w.kingdom) return tierRefusal(w, team)?.message ?? null;
   const p = w.players[team], next = p.tier + 1, spec = w.balance.keepUpgrades[next];
   if (!spec) return 'Maximum prototype level';
   if (p.eliminated) return 'Base destroyed';
@@ -63,6 +65,7 @@ export function keepUpgradeReason(w: World, team: number): string | null {
 }
 
 export function startKeepUpgrade(w: World, team: number) {
+  if (w.kingdom) return startTierUpgrade(w, team);
   const p = w.players[team], reason = keepUpgradeReason(w, team);
   if (reason) return reportFailure(w, team, reason);
   const to = p.tier + 1, spec = w.balance.keepUpgrades[to]; pay(p, spec.cost);
@@ -73,6 +76,7 @@ export function startKeepUpgrade(w: World, team: number) {
 export const unlocked = (w: World, team: number, kind: string) => {
   const definition = unitDefinition(kind);
   if (definition.category !== 'troop' || !definition.trainable) return false;
+  if (w.kingdom) return kingdomTrains(w, team, kind);
   const required = definition.unlock ? w.balance.tuning.economy[definition.unlock] : undefined;
   if (required === undefined) return true;
   // Siege engines (#151) wait for a Keep Tier; the others for a Barracks level.

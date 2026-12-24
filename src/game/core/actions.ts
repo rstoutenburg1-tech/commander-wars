@@ -10,7 +10,7 @@ import { enemies } from './match';
 import { clamp } from './math';
 import { rallyPointRefusal, setRallyPoint, type ActionRefusal } from './rally';
 import { gameSpeedRefusal, setGameSpeed } from './speed';
-import { buildRefusal, buildWall, cancelBuild, cancelRefusal, demolish, demolishRefusal, garrisonTower, orderWork, selectionLimit, startBuild, wallRefusal, workRefusal } from '../kingdom';
+import { buildRefusal, buildWall, cancelBuild, cancelRefusal, demolish, demolishRefusal, garrisonTower, orderWork, selectionLimit, startBuild, wallRefusal, workRefusal, buildingRegimentRefusal, cancelTrain, cancelTrainRefusal, setBuildingRegiment, tierRefusal, train, trainRefusal } from '../kingdom';
 export type GameAction =
   /** `facing` and `width` are from the time of formations (ADR 0015): an old client may send them, they are ignored. */
   | { type: 'order'; ids: number[]; regiments?: number[]; order: Order; point?: Point; target?: number; facing?: number; width?: number }
@@ -54,7 +54,13 @@ export type GameAction =
   /** Kingdom: take back one's own unfinished building for the unbuilt share of what was paid. */
   | { type: 'cancelBuild'; id: number }
   /** Kingdom: the listed own builders work on the building `target`, own or allied: they build it or repair it. */
-  | { type: 'work'; ids: number[]; target: number };
+  | { type: 'work'; ids: number[]; target: number }
+  /** Kingdom: queue `count` (1 to 5, default 1) of `kind` in the own building whose Unit id is `building`, paid now, all or nothing. */
+  | { type: 'train'; building: number; kind: string; count?: number }
+  /** Kingdom: take the entry at `index` out of a building's queue, at full price back. */
+  | { type: 'cancelTrain'; building: number; index: number }
+  /** Kingdom: the Regiment (0 based) the recruits of the troop building `id` join. */
+  | { type: 'buildingRegiment'; id: number; index: number };
 
 /**
  * The machine-readable reason a `rallyPoint`, `gameSpeed`, `build` or `work` action is refused (or a `cancelBuild` in a classic
@@ -62,7 +68,7 @@ export type GameAction =
  */
 export function actionRefusal(w: World, seat: number, input: unknown): ActionRefusal | null {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
-  const a = input as { type?: unknown; source?: unknown; point?: unknown; speed?: unknown; building?: unknown; yaw?: unknown; ids?: unknown; target?: unknown; material?: unknown; from?: unknown; to?: unknown; id?: unknown };
+  const a = input as { type?: unknown; source?: unknown; point?: unknown; speed?: unknown; building?: unknown; yaw?: unknown; ids?: unknown; target?: unknown; material?: unknown; from?: unknown; to?: unknown; id?: unknown; kind?: unknown; count?: unknown; index?: unknown };
   if (a.type === 'rallyPoint') return rallyPointRefusal(w, seat, a.source, a.point);
   if (a.type === 'gameSpeed') return gameSpeedRefusal(w, a.speed);
   if (a.type === 'build') return buildRefusal(w, seat, a.building, a.point, a.yaw, a.material);
@@ -70,6 +76,11 @@ export function actionRefusal(w: World, seat: number, input: unknown): ActionRef
   if (a.type === 'demolish') return demolishRefusal(w, seat, a.id);
   if (a.type === 'cancelBuild') return cancelRefusal(w);
   if (a.type === 'work') return workRefusal(w, seat, a.ids, a.target);
+  if (a.type === 'train') return trainRefusal(w, seat, a.building, a.kind, a.count);
+  if (a.type === 'cancelTrain') return cancelTrainRefusal(w, seat, a.building, a.index);
+  if (a.type === 'buildingRegiment') return buildingRegimentRefusal(w, seat, a.id, a.index);
+  // A classic Keep upgrade has no coded reason.
+  if (a.type === 'upgradeKeep' && w.kingdom) return tierRefusal(w, seat);
   if (routingOnly(w, seat, input as GameAction)) return ROUTING_REFUSAL;
   return null;
 }
@@ -224,6 +235,9 @@ function dispatchAction(w: World, seat: number, input: unknown, ai: boolean): bo
     case 'demolish': return Number.isSafeInteger(a.id) && demolish(w, seat, a.id);
     case 'cancelBuild': return Number.isSafeInteger(a.id) && cancelBuild(w, seat, a.id);
     case 'work': return selection(a.ids) && orderWork(w, seat, a.ids, a.target);
+    case 'train': return train(w, seat, a.building, a.kind, a.count);
+    case 'cancelTrain': return cancelTrain(w, seat, a.building, a.index);
+    case 'buildingRegiment': return setBuildingRegiment(w, seat, a.id, a.index);
     default: return false;
   }
 }
