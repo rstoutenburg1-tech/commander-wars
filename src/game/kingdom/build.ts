@@ -12,6 +12,7 @@ import { groundInSight, knownUnits } from './knowledge';
 import { beginPlan, cancelPlan } from './plan';
 import { removeBuilding } from './demolish';
 import { assignJob, jobOf } from './work';
+import type { Shape } from './preview';
 
 /** Placing and cancelling Kingdom buildings (ADR 0016). `buildRefusal` only reads the World. */
 
@@ -67,7 +68,7 @@ const stands = (w: World, seat: number, kind: string) => living(w, seat).some(u 
 const boxOf = (u: Unit): GroundBox => { const footprint = unitFootprint(u)!; return { x: u.x, z: u.z, halfWidth: footprint.halfWidth, halfDepth: footprint.halfDepth, yaw: footprint.yaw ?? 0 }; };
 
 /** Where and for how much the building would be placed, or why it cannot be. The first thing a player would want to know comes first. */
-function assess(w: World, seat: number, id: unknown, rawPoint: unknown, rawYaw: unknown): Site | ActionRefusal {
+function assess(w: World, seat: number, id: unknown, rawPoint: unknown, rawYaw: unknown, shape?: Shape): Site | ActionRefusal {
   if (!w.kingdom) return refusal('not-kingdom');
   const p = rawPoint as { x?: unknown; z?: unknown } | undefined, yaw = rawYaw ?? 0;
   if (typeof id !== 'string' || !p || typeof p !== 'object' || !Number.isFinite(p.x) || !Number.isFinite(p.z) || typeof yaw !== 'number' || !Number.isFinite(yaw)) return refusal('invalid');
@@ -104,6 +105,7 @@ function assess(w: World, seat: number, id: unknown, rawPoint: unknown, rawYaw: 
     if (!deposit) return refusal('deposit-taken');
     box.x = deposit.x; box.z = deposit.z;
   }
+  if (shape) Object.assign(shape, { boxes: [{ ...box, kind: definition.kind }], price });
   if (offMap()) return refusal('off-map');
   if (definition.woods && !w.kingdom.woods.some(place => boxDistance(place, box) <= rules.woodsReach)) return refusal('needs-woods');
 
@@ -132,9 +134,10 @@ function assess(w: World, seat: number, id: unknown, rawPoint: unknown, rawYaw: 
 }
 
 /** Why this building cannot be placed here by `seat`, or null when it can, at once or once its ground has been looked at. */
-export function buildRefusal(w: World, seat: number, buildingId: unknown, point: unknown, yaw?: unknown, material?: unknown): ActionRefusal | null {
-  if (isJoiner(buildingId)) return joinerRefusal(w, seat, buildingId, point, yaw, material);
-  const found = assess(w, seat, buildingId, point, yaw);
+export function buildRefusal(w: World, seat: number, buildingId: unknown, point: unknown, yaw?: unknown, material?: unknown, shape?: Shape): ActionRefusal | null {
+  if (isJoiner(buildingId)) return joinerRefusal(w, seat, buildingId, point, yaw, material, shape);
+  const found = assess(w, seat, buildingId, point, yaw, shape);
+  if (shape && !('reason' in found)) shape.unseen = found.unseen;
   return 'reason' in found ? found : null;
 }
 

@@ -29,7 +29,7 @@ function stretches(w: World, from: Point, to: Point): GroundBox[] {
 }
 
 /** The kind a plan will put up. */
-function kindOf(plan: BuildPlan) {
+export function plannedKind(plan: BuildPlan) {
   const role = plan.from ? 'wall' : plan.building;
   return isDefenceRole(role) ? defenceDefinition(role, plan.material ?? 'timber')!.kind : buildingDefinition(plan.building)!.kind;
 }
@@ -39,7 +39,7 @@ function footing(w: World, plan: BuildPlan): { box: GroundBox; margin: number } 
   const rules = w.balance.kingdom, at = { x: plan.point!.x, z: plan.point!.z, yaw: plan.yaw ?? 0 };
   if (plan.building === 'gate') return { box: { ...at, halfWidth: rules.gates.width / 2, halfDepth: rules.walls.thickness / 2 }, margin: 0 };
   if (plan.building === 'tower') return { box: { ...at, halfWidth: rules.towers.size / 2, halfDepth: rules.towers.size / 2 }, margin: 0 };
-  const { halfWidth, halfDepth } = unitDefinition(kindOf(plan)).footprint!;
+  const { halfWidth, halfDepth } = unitDefinition(plannedKind(plan)).footprint!;
   return { box: { ...at, halfWidth, halfDepth }, margin: rules.placement.margin };
 }
 
@@ -87,7 +87,7 @@ export function cancelPlan(w: World, seat: number, id: number): boolean {
 const refusalOf = (w: World, seat: number, plan: BuildPlan) => plan.from ? wallRefusal(w, seat, plan.from, plan.to, plan.material) : buildRefusal(w, seat, plan.building, plan.point, plan.yaw, plan.material);
 
 function carryOut(w: World, seat: number, plan: BuildPlan, builders: readonly Unit[]) {
-  const ids = builders.map(u => u.id), name = unitDefinition(kindOf(plan)).hud.name;
+  const ids = builders.map(u => u.id), name = unitDefinition(plannedKind(plan)).hud.name;
   for (const builder of builders) halt(builder);
   const done = plan.from ? buildWall(w, seat, plan.from, plan.to, plan.material, ids, true) : startBuild(w, seat, plan.building, plan.point!, plan.yaw, ids, plan.material, true);
   if (!done) tellSeat(w, seat, `${name}: ${refusalOf(w, seat, plan)?.message ?? 'It cannot be built'}`);
@@ -119,7 +119,7 @@ export function stepPlans(w: World) {
     if ((w.step ?? 0) % RECHECK === 0) {
       const refused = refusalOf(w, seat, plan);
       if (refused && LASTING.has(refused.reason)) {
-        tellSeat(w, seat, `${unitDefinition(kindOf(plan)).hud.name}: ${refused.message}`);
+        tellSeat(w, seat, `${unitDefinition(plannedKind(plan)).hud.name}: ${refused.message}`);
         for (const builder of builders) halt(builder);
         continue;
       }
@@ -127,7 +127,7 @@ export function stepPlans(w: World) {
     let left = builders.length;
     for (const builder of builders) if (stalled(w, builder)) {
       halt(builder);
-      if (--left === 0) tellSeat(w, seat, `${unitDefinition(kindOf(plan)).hud.name}: your builders cannot get close enough to see the ground`);
+      if (--left === 0) tellSeat(w, seat, `${unitDefinition(plannedKind(plan)).hud.name}: your builders cannot get close enough to see the ground`);
     }
   }
 }

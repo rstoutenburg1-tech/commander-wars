@@ -3771,6 +3771,9 @@ const defaultBalance = {
       },
       "inset": 3
     },
+    "cards": {
+      "confirmSeconds": 3
+    },
     "unfinishedHealth": 0.1,
     "work": {
       "reach": 1.5,
