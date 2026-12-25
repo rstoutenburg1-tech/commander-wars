@@ -43,6 +43,21 @@ export function snap(w: World, point: Point, places: readonly Point[]): Point {
   return best;
 }
 
+/** The end of a line: a joint near it, else the middle of the wall whose side it is near, so that a line meeting a wall leaves no gap. */
+export function snapLine(w: World, seat: number, point: Point, places: readonly Point[]): Point {
+  const joint = snap(w, point, places), alliance = w.players[seat].alliance;
+  if (joint !== point) return joint;
+  let best = point, gap: number = w.balance.kingdom.walls.snap;
+  for (const u of buildings(w)) {
+    if (w.players[u.team]?.alliance !== alliance || !isWall(u)) continue;
+    const box = boxOf(u), d = boxDistance(point, box);
+    if (d > gap || d === gap && best !== point) continue;
+    const axis = along(box.yaw), on = Math.max(-box.halfWidth, Math.min(box.halfWidth, (point.x - u.x) * axis.x + (point.z - u.z) * axis.z));
+    best = offset(u, axis, on); gap = d;
+  }
+  return best;
+}
+
 export const offMap = (w: World, box: GroundBox) => boxCorners(box).some(c => Math.abs(c.x) > w.map.size.half || Math.abs(c.z) > w.map.size.half);
 /** The merchant's ground, a Deposit or a Woods point. */
 export function onPlace(w: World, box: GroundBox) {

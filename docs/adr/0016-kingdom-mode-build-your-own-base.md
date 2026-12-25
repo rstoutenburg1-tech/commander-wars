@@ -52,14 +52,16 @@ Owner's request: "I want to create a new scheme where the game is closer to a Ci
 
 - Rams and catapults share a building: both are Siege engines, and either alone would leave it idle for most of a match.
 - **Walls** are drawn as a line and become pieces of up to 8 m, each a Unit with its own health, so an attacker makes a hole and does not remove the wall. A Gate is placed on a wall line and replaces the pieces under it. Gates keep Lock, Hold open and Auto.
-- **What breaks a wall.** Any melee soldier can cut down timber, slowly. Stone takes damage only from Siege engines. The owner's idea that a wall with armed troops on it cannot be broken without siege tools (2026-12-14) comes with troops on walls, after the first version. Troops can stand in Towers from the start.
+- **What breaks a wall.** Any melee soldier, and the hero, can cut down timber, slowly; arrows and shot do nothing to it. Stone takes damage only from Siege engines. No blow goes through a wall, shots go over it. Troops on an Advance or Attack that are shut out break one piece, on the cheapest way in, and go through the hole; with no way in they wait outside and the player is told. A Move never breaks anything. The owner's idea that a wall with armed troops on it cannot be broken without siege tools (2026-12-14) comes with troops on walls, after the first version. Troops can stand in Towers from the start.
 
 ### Builders
 
 - A builder is an unarmed Unit that belongs to no Regiment. It builds, repairs and can be killed. The Keep trains more, up to 5.
 - Several builders on one building work faster, each adding less than the one before.
 - **The Keep is free when the player has none.** Otherwise a player who has lost Keep and stock could neither rebuild nor be beaten.
-- A player with no living builder and no Keep is out at once. A player with a builder but no finished Keep for 5 minutes is out too, so a match never ends in a hunt for a hidden builder.
+- A player with no finished Keep, none being built and no living builder is out at once. A player with no finished Keep for 5 minutes is out too, builder or not, so a match never ends in a hunt for a hidden builder. The 5 minutes count from the start of the match and from each fall of the Keep.
+- Everything of a player who is out is removed, buildings and walls too: no ruins block the ground, and nobody is paid for them.
+- With no finished Keep a fallen hero's count stops at zero, and he returns when a Keep is finished.
 
 ### Goods, Carts and Caravans
 
@@ -77,7 +79,9 @@ Owner's request: "I want to create a new scheme where the game is closer to a Ci
 - **Mine, quarry or mill destroyed:** the attacker gets what was in its store.
 - **Any other finished building destroyed:** the attacker gets a quarter of its cost. Walls, Gates and Towers give nothing.
 - **Keep destroyed:** the attacker gets half of the owner's stock, and the owner loses it.
+- Unfinished buildings, troops, heroes and builders give nothing either. Amounts are rounded down, and are paid at once to the seat whose Unit struck the last blow (an ally's blow pays the ally).
 - Losses without an enemy attacker pay no one.
+- The Cart of a producer that falls keeps a load it already has and takes it to the Keep.
 
 ### Fog of war
 

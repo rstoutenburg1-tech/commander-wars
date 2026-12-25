@@ -172,6 +172,8 @@ test('every reason why something leaves the picture', () => {
   const w = bare();
   const hero = put(w, 0, 'hero', 0, 0), dies = put(w, 1, 'footman', 20, 0), walks = put(w, 1, 'footman', 20, 5), farm = put(w, 1, 'farm', 20, 20), far = put(w, 1, 'farm', 30, -20);
   const demolished = put(w, 1, 'barracks', 20, -35), cancelled = put(w, 1, 'farm', -30, 0), wall = put(w, 1, 'timberwall', -20, 20), ram = put(w, 1, 'ram', 0, 30);
+  // A seat with neither Keep nor builder is out, and one that is out sees everything.
+  put(w, 0, 'builder', -230, -230);
   cancelled.build = { done: 1, need: 10, paid: { gold: 0, wood: 0, ore: 0 } };
   look(w);
   const seat = follow(w, 0);

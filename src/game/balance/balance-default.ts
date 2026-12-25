@@ -3847,6 +3847,14 @@ const defaultBalance = {
         "work": 25
       }
     },
+    "siege": {
+      "timberMelee": 0.2,
+      "searchSeconds": 0.5,
+      "rethinkSeconds": 2.5,
+      "betterWay": 0.7,
+      "engageRange": 16,
+      "standBack": 5
+    },
     "placement": {
       "margin": 1,
       "unevenLimit": 1.5,
@@ -3877,6 +3885,14 @@ const defaultBalance = {
       "max": 50,
       "builders": 5,
       "queue": 10
+    },
+    "plunder": {
+      "keepStock": 0.5,
+      "buildingCost": 0.25
+    },
+    "defeat": {
+      "withoutKeep": 300,
+      "warning": 60
     }
   }
 } as const;

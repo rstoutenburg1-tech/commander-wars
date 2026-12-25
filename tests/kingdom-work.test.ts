@@ -314,8 +314,8 @@ test('a Keep that falls is a building lost: its seat plays on and can raise anot
   assert.equal(w.winner, null);
   assert.equal(w.units.filter(u => u.team === 0).length, 2);
   assert.equal(w.territories[0].owner, 0);
-  assert.match(w.players[0].notices![0], /Keep was destroyed/);
-  assert.equal(w.players[1].notices, undefined, 'only the owner is told');
+  assert.ok(w.players[0].notices!.some(n => /Keep was destroyed/.test(n)));
+  assert.ok(!w.players[1].notices?.some(n => /destroyed|fallen/.test(n)), 'only the owner is told');
   const again = place(w, 'keep', start(w));
   until(w, 200, () => isFinished(again));
   assert.deepEqual([home(w, 0).base.x, home(w, 0).base.z], [again.x, again.z]);

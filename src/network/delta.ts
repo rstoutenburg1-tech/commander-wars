@@ -32,7 +32,7 @@ export function worldSnapshot(world: World): WorldSnapshot {
   const { balance: _balance, map: _map, obstacleRules: _obstacleRules, step: _step, fog: _fog, ...snapshot } = world; // obstacle rules are server-side only: thousands of entries would exceed the client's message limit
   return {
     ...snapshot,
-    units: snapshot.units.map(({ navigationRoute: _route, commitment: _commitment, jobProgress: _progress, cartRun: _run, bringTo: _bring, toldShort: _short, ...unit }) => unit),
+    units: snapshot.units.map(({ navigationRoute: _route, commitment: _commitment, jobProgress: _progress, cartRun: _run, bringTo: _bring, toldShort: _short, aim: _aim, breach: _breach, ...unit }) => unit),
     players: (snapshot.players ?? []).map(({ cartWarnedAt: _warned, caravanWarnedAt: _caravan, caravanHome: _home, ...player }) => player),
     regiments: snapshot.regiments.map(wireRegiment),
     gates: (snapshot.gates ?? []).map(wireGate),

@@ -10,6 +10,7 @@ import { home } from './world';
 
 /** What a unit was doing ends with a new order: its enemies, its commitment and its way. */
 function forgetOldOrder(u: Unit) {
+  delete u.aim; delete u.breach;
   u.autoTarget = undefined; u.commitment = undefined; u.autoTargetAnchor = undefined; u.reacquireAfter = undefined; u.navigationStuck = undefined; clearRoute(u);
 }
 /** The orders that send troops to a point; two in a row to the same point leave everybody the spot he has. */
@@ -43,6 +44,8 @@ export function orderRegiment(w: World, team: number, index: number, order: Orde
   r.order = undefined;
   updateRegimentGoals(w, r);
   recordStandingOrder(w, r);
+  // Walls may have kept the goal on this side of them: the point itself is remembered for when there is a way in.
+  if (w.kingdom && point && (order === 'advance' || order === 'attack')) r.order!.aim = copyPoint(point);
 }
 /** The Regiment looks the way it goes; on the spot it keeps the way it looks. */
 function face(r: Regiment) {
@@ -109,6 +112,8 @@ export function command(w: World, ids: Set<number>, order: Order, point?: Point,
     if (aim) { const spot = spots.get(u.id) ?? { x: 0, z: 0 }; u.goal = slotGround(w, { x: aim.x + spot.x, z: aim.z + spot.z }, u); }
     if (order === 'hold' || staying) u.goal = { x: u.x, z: u.z };
     if (order === 'retreat') u.goal = { ...home(w, team).retreat };
+    const asked = order === 'retreat' ? u.goal : walks(order) || order === 'attack' ? aim : undefined, spot = order === 'retreat' ? undefined : spots.get(u.id);
+    if (w.kingdom && asked && !staying) u.aim = { x: asked.x, z: asked.z, dx: spot?.x ?? 0, dz: spot?.z ?? 0, fight: order === 'advance' || order === 'attack' };
   }
 }
 /**

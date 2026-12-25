@@ -83,6 +83,24 @@ export interface Unit extends Point {
   /** Fog of war: an enemy building shown as it was last seen, at `seenAt`. Only in a seat's picture, never in the server's World. */
   remembered?: true;
   seenAt?: number;
+  /** Kingdom: where the hero or a detached soldier was really ordered to, though walls may keep his `goal` short of it, his own spot there, and whether the order is to `fight`. Server side: not sent to clients. */
+  aim?: Point & { dx: number; dz: number; fight: boolean };
+  /** Kingdom: walls keep him from where he is ordered (kingdom/breach.ts). Server side: not sent to clients. */
+  breach?: Breach;
+}
+/** What a group shut out of its goal does about it: the `piece` it breaks, or none while it `wait`s, and where its men stand meanwhile. */
+export interface Breach {
+  /** When a way in was last looked for, and the walk grid it was looked for on. */
+  searched: number; signature: string;
+  piece?: number; wait?: true;
+  /** Open ground in front of the piece, the way out from it, and where the group stands. */
+  mouth?: Point; out?: Point; stage?: Point;
+  /** Metres and pieces, in metres, that lie behind the piece. */
+  beyond: number;
+  /** The owner has been told that they wait. */
+  told?: true;
+  /** This man's own place round `stage`. */
+  goal?: Point;
 }
 export type Resource = 'gold' | 'wood' | 'ore';
 /** The last two are a Caravan's alone. */
@@ -94,12 +112,14 @@ export interface Footprint { halfWidth: number; halfDepth: number; yaw: number }
 export interface ConstructionJob { to: number; remaining: number; total: number }
 export interface Effect extends Point {
   to?: Point; color: string; life: number; radius: number; duration?: number;
-  kind?: 'melee' | 'arrow' | 'shot' | 'stone' | 'impact' | 'charge' | 'boss-warning' | 'boss-smash' | Ability;
+  kind?: 'melee' | 'arrow' | 'shot' | 'stone' | 'impact' | 'charge' | 'boss-warning' | 'boss-smash' | 'plunder' | Ability;
   source?: number; target?: number; height?: number; toHeight?: number; flightTime?: number; projectileId?: number;
   /** An arcing shot (#151, kind `stone`): the apex of its flight above the straight line from launch to impact, in metres. */
   arc?: number;
   /** Radius in metres of the ground a siege shot hits (#151): on the `stone` in flight and on its `impact`. */
   area?: number;
+  /** Kingdom (kind `plunder`): the seat that took the goods and how much, at the place they were taken. */
+  seat?: number; loot?: Record<Resource, number>;
 }
 /**
  * A shot in flight. With `area` (an artillery shot, #151) it lands on that fixed point, not on its target, and hits every enemy whose body
@@ -143,6 +163,12 @@ export interface Player {
   caravanWarnedAt?: number;
   /** Kingdom: a Caravan of this seat has come home once. Server side: not sent to clients. */
   caravanHome?: true;
+  /** Kingdom: all this seat has plundered, and all that has been plundered from it. Absent means nothing yet. */
+  plundered?: Record<Resource, number>; lostGoods?: Record<Resource, number>;
+  /** Kingdom: the time since which this seat has had no finished Keep, and that it was warned (kingdom/defeat.ts). */
+  keepLostAt?: number; keepWarned?: true;
+  /** Kingdom: the hero's count is over and he waits for a finished Keep. */
+  heroWaiting?: true;
   /** The planner's state (#199); only an AI player under the planner Balance switch has one. */
   planner?: AiPlannerState;
 }
@@ -150,6 +176,8 @@ export type Engagement = 'aggressive' | 'defensive' | 'charge';
 /** The player's standing order to a Regiment (ADR 0014, State): kept apart from `Regiment.movement`, `goal` and `target`, which a Behaviour may set (the effective order). */
 export interface StandingOrder {
   movement: Order; goal: Point; target?: number; facing: number;
+  /** Kingdom: the point asked for, when walls keep `goal` short of it. */
+  aim?: Point;
   /** A Move that has arrived (ADR 0014 amendment 4): the Regiment stands guard at the goal, its effective order an Advance to it. A new order is a new object without it. */
   stand?: true;
 }

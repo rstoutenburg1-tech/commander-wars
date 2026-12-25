@@ -1,7 +1,8 @@
 import { STANCE_ORDERS, type BehaviourId, type StanceOrder, type UtilityBalance } from '../balance';
 import { distance, projectWalkable, rejoinRegiment, setEffectiveOrder, type Regiment, type Unit, type World } from '../core';
 import { isEngaged, isRouting, rallyReading, rallyRegiment, regimentArrived, startRout } from '../combat';
-import { isTroopDefinition } from '../units';
+import { isRangedTroopDefinition, isTroopDefinition } from '../units';
+import { inTheirReach } from '../kingdom';
 import { garrisonUnit, leaveTower } from '../structures';
 import { decide, type BehaviourScore, type Decision } from './scorer';
 import { invalidateDecisionPass, baseIntruders, beatenEnemyNear, garrisonTroops, isBeaten, regroupPoint, evaluateConsiderations, defendAim, fallBackPoint, nearestEnemy, pursuitAim, hasTroops, regimentView, stepBackPoint } from './considerations';
@@ -52,10 +53,10 @@ const isScored = (id: BehaviourId) => id !== 'charge';
 /** The Behaviours a human player's Regiment never takes by its own choice (ADR 0014 amendment 4; `regroup` is for AI players since #218). */
 const ownDiscretion = (id: BehaviourId) => id === 'fallback' || id === 'stepback' || id === 'pursue' || id === 'defend' || id === 'garrison';
 /** What `engage` marches at: a troop, not a hero, and not a beaten one (that is pursued, not engaged). */
-const engageTarget = (w: World) => (e: Unit) => isTroopDefinition(e.kind) && !isBeaten(w, e);
+const engageTarget = (w: World, view: ReturnType<typeof regimentView>) => (e: Unit) => isTroopDefinition(e.kind) && !isBeaten(w, e) && inTheirReach(w, view.troops, e, u => isRangedTroopDefinition(u.kind));
 /** A human player's Regiment engages only what its soldiers would reach for: the nearest enemy within the doctrine's aggro plus the acquire margin of one of its troops (amendment 4). */
 function enemyAtHand(w: World, r: Regiment, view: ReturnType<typeof regimentView>) {
-  const found = nearestEnemy(view, engageTarget(w));
+  const found = nearestEnemy(view, engageTarget(w, view));
   return !!found && found.distance <= w.balance.doctrine[r.engagement].aggro + w.balance.tuning.combat.acquireRangeMargin;
 }
 
@@ -254,7 +255,7 @@ function decideRegimentNow(w: World, r: Regiment, slot: number) {
     const changed = chosen !== previous && !instant;
     if (changed) { r.behaviour = chosen; r.behaviourSince = w.time; if (previous === 'pursue' && r.pursuit) r.pursuit.spent = true; } // a pursuit given up is over, whatever ended it
     if (chosen === 'engage') {
-      const found = nearestEnemy(view, engageTarget(w)); // a hero near counts in the score, but the Regiment is marched only at a troop
+      const found = nearestEnemy(view, engageTarget(w, view)); // a hero near counts in the score, but the Regiment is marched only at a troop
       if (found && !isEngaged(r, w.time) && (changed || distance(found.enemy, r.goal) > utility.engageRetarget + utility.engageStandoff)) {
         // Short of the enemy, on the line from the Regiment to it: the Regiment's goal is `engageStandoff` metres off it.
         const gap = distance(r.anchor, found.enemy), back = gap > 0 ? Math.min(utility.engageStandoff, gap) / gap : 0;
