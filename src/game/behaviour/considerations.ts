@@ -1,4 +1,4 @@
-import { targetGap } from '../kingdom';
+import { targetGap, inView } from '../kingdom';
 import { allied, bodyFits, connectedOnGround, distance, enemies, home, projectWalkable, type Point, type Regiment, type Unit, type World } from '../core';
 import { hitSide, inRoutingRegiment, isHome, isRouting, rallyReading, regimentArrived, regimentTroops } from '../combat';
 import { canGarrison, teamGates } from '../structures';
@@ -149,7 +149,7 @@ function scanEnemies(w: World, r: Regiment): Unit[] {
     if (!enemy) continue;
     let isArmy = army.get(u.kind);
     if (isArmy === undefined) army.set(u.kind, isArmy = isArmyUnit(u.kind));
-    if (isArmy) foes.push(u);
+    if (isArmy && inView(w, r.team, u)) foes.push(u);
   }
   pass?.enemies.set(r.team, foes);
   pass?.foeTables.set(foes, undefined as never); // marks the list as shared: its tables are built on first use and kept for the pass
@@ -225,7 +225,7 @@ function strikeTargets(w: World, team: number): { living: Set<number>; structure
   if (shared) return shared;
   const structures: Unit[] = [], living = new Set<number>(), hostile: (boolean | undefined)[] = [];
   for (const e of w.units) {
-    if (e.hp <= 0 || !(hostile[e.team] ??= enemies(w, team, e.team))) continue;
+    if (e.hp <= 0 || !(hostile[e.team] ??= enemies(w, team, e.team)) || !inView(w, team, e)) continue;
     living.add(e.id);
     if (isStructureUnit(e.kind)) structures.push(e);
   }

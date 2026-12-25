@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { lit } from './fixtures/lit';
 import test from 'node:test';
 import { damageUnit } from '../src/game/combat';
 import { applyAction, boxDistance, bodyFits, buildHud, createWorld, defaultSettings, connectedOnGround, distance, ownSelection, placeUnit, spawn, step, type GameAction, type Point, type Unit, type World } from '../src/game/core';
@@ -9,7 +10,7 @@ import { SnapshotDecoder, SnapshotEncoder, worldSnapshot } from '../src/network/
 
 // Kingdom mode (ADR 0016): producers make goods, Carts carry them to the Keep, and the troop cap.
 
-const kingdom = () => createWorld({ ...defaultSettings(), mode: 'kingdom' });
+const kingdom = () => lit(createWorld({ ...defaultSettings(), mode: 'kingdom' }));
 const unitOf = (w: World, team: number, kind: string) => w.units.find(u => u.team === team && u.kind === kind)!;
 const rich = (w: World) => { for (const p of w.players) { p.gold = p.wood = p.ore = 10000; p.tier = 2; } };
 const run = (w: World, seconds: number, each?: () => void) => { for (let i = 0; i < Math.round(seconds / 0.05); i++) { step(w, 0.05); each?.(); } };

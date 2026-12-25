@@ -6,7 +6,7 @@ import { progressHero } from '../units';
 import { stepObjectives } from './objectives';
 import { stepGates } from '../structures';
 import { syncObstacles } from './world';
-import { isKingdom, stepBreaches, stepDefeat, stepGoods, stepKingdom, stepSight, stepTiers, stepTraining } from '../kingdom';
+import { isKingdom, stepBreaches, stepDefeat, stepEscorts, stepQuarry, stepGoods, stepKingdom, stepSight, stepTiers, stepTraining } from '../kingdom';
 import { beginNavigationTick, endNavigationTick, refreshNavigationTick } from './navigation';
 export function step(w: World, dt: number) {
   if (w.paused || w.winner !== null) return;
@@ -27,8 +27,9 @@ export function step(w: World, dt: number) {
     // Kingdom: builders are given their places and do their work, producers make goods and Carts haul them (ADR 0016).
     if (kingdom) { stepKingdom(w, dt); stepGoods(w, dt); } else stepAI(w, dt);
     refreshNavigationTick(w.map, w.structures, w.units);
+    if (kingdom) stepEscorts(w);
     stepRegiments(w, dt);
-    if (kingdom) stepBreaches(w);
+    if (kingdom) { stepQuarry(w); stepBreaches(w); }
     stepCombat(w, dt);
   } finally {
     endNavigationTick(structuresAtStart);

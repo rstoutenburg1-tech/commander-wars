@@ -1,6 +1,7 @@
 import { selectedRegiments } from '../combat';
 import { hasUnitFlag, isTroopDefinition } from '../units';
 import { enemies } from './match';
+import { orderTarget } from '../kingdom';
 import { orderGroups, planOrderRequest, regimentMembers } from './selection';
 import { commandCard, type CardContext, type Command } from './command-card';
 import type { GameAction } from './actions';
@@ -43,7 +44,8 @@ export function commandActions(w: World, team: number, ctx: CardContext, command
     case 'move': return invocation.point ? order('move', invocation.point) : [];
     case 'attackMove': {
       if (!invocation.point) return [];
-      const enemy = w.units.find(u => u.id === invocation.target && u.hp > 0 && enemies(w, team, u.team));
+      const named = w.kingdom ? orderTarget(w, team, invocation.target) : w.units.find(u => u.id === invocation.target && u.hp > 0);
+      const enemy = named && enemies(w, team, named.team) ? named : undefined;
       return enemy ? order('attack', invocation.point, enemy.id, invocation.point) : order('advance', invocation.point);
     }
     case 'stop': return orderGroups(w, team, selected, regiments).map(g => ({ type: 'order', ids: g.ids, order: 'advance', point: g.center, regiments: g.regiment === undefined ? [] : [g.regiment] }));

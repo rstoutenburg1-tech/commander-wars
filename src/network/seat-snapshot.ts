@@ -111,7 +111,10 @@ function ownPart<T>(w: World, seat: number, players: T[]) {
  * of a Unit that is not in `shown` is left out.
  */
 function effectsFor(w: World, seat: number, view: AllianceView, shown: ReadonlySet<number>, effects: readonly Effect[]): [Effect, Effect][] {
+  const alliance = allianceOf(w, seat);
   return effects.flatMap((effect): [Effect, Effect][] => {
+    // What was plundered is for the side that took it and the side that lost it.
+    if (effect.kind === 'plunder' && allianceOf(w, effect.seat!) !== alliance && allianceOf(w, effect.from!) !== alliance) return [];
     if (!(effect.source !== undefined && view.picture.seen.has(effect.source) || seesPoint(w, seat, effect) || effect.to && seesPoint(w, seat, effect.to))) return [];
     const source = effect.source !== undefined && !shown.has(effect.source), target = effect.target !== undefined && !shown.has(effect.target);
     if (!source && !target) return [[effect, effect]];

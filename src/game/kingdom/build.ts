@@ -7,6 +7,7 @@ import { hasUnitFlag, isBuilderKind, statsFor, unitDefinition } from '../units';
 import { buildingDefinition, isFinished, type BuildingDefinition } from './buildings';
 import type { KingdomDeposit } from './layout';
 import { isJoiner, joinerRefusal, startJoiner } from './gate-tower';
+import { groundInSight, knownUnits } from './knowledge';
 import { removeBuilding } from './demolish';
 import { assignJob, jobOf } from './work';
 
@@ -29,6 +30,7 @@ const TEXT: Record<string, string> = {
   uneven: 'The ground is too uneven',
   'units-in-the-way': 'Enemies are in the way',
   'closes-in': 'That would close off part of the Map',
+  'unknown-ground': 'Your builders cannot see that ground: send someone to look first',
   'too-short': 'A wall must be at least 2 m long',
   'too-long': 'A wall may be at most 120 m long',
   'not-yours': 'That is not a building of yours',
@@ -86,30 +88,34 @@ function assess(w: World, seat: number, id: unknown, rawPoint: unknown, rawYaw: 
   if (definition.deposit) {
     const near = w.kingdom.deposits.filter(d => d.resource === definition.deposit && distance(d, box) <= rules.depositSnap).sort((a, b) => distance(a, box) - distance(b, box));
     if (!near.length) return refusal('needs-deposit');
-    deposit = near.find(d => !w.units.some(u => u.hp > 0 && u.deposit === d.id));
+    const taken = knownUnits(w, seat);
+    deposit = near.find(d => !taken.some(u => u.hp > 0 && u.deposit === d.id));
     if (!deposit) return refusal('deposit-taken');
     box.x = deposit.x; box.z = deposit.z;
   }
   if (offMap()) return refusal('off-map');
   if (definition.woods && !w.kingdom.woods.some(place => boxDistance(place, box) <= rules.woodsReach)) return refusal('needs-woods');
 
+  // Kingdom, fog of war: everything read of other Units is what the seat knows, so that no answer tells of anything hidden.
+  const known = knownUnits(w, seat);
   const merchant = w.map.merchant;
   if (boxDistance(merchant, box) < merchant.radius + MERCHANT_ROOM) return refusal('blocked');
   // No building covers a Deposit or Woods point, but for the mine or quarry on its own Deposit.
   if ([...w.kingdom.deposits, ...w.kingdom.woods].some(place => place.id !== deposit?.id && boxDistance(place, box) === 0)) return refusal('blocked');
 
   const grown = { ...box, halfWidth: box.halfWidth + rules.margin, halfDepth: box.halfDepth + rules.margin };
-  if (w.units.some(u => u.hp > 0 && unitFootprint(u) && boxOverlapsPolygon(grown, boxCorners(boxOf(u))))) return refusal('blocked');
+  if (known.some(u => u.hp > 0 && unitFootprint(u) && boxOverlapsPolygon(grown, boxCorners(boxOf(u))))) return refusal('blocked');
   if (boxOnBlockedGround(grown, w.map)) return refusal('blocked');
   if (w.map.terrain?.heights) {
     let low = Infinity, high = -Infinity;
     for (const at of boxSamples(box, 1)) { const height = terrainHeightAt(w.map, at.x, at.z); low = Math.min(low, height); high = Math.max(high, height); }
     if (high - low > rules.unevenLimit) return refusal('uneven');
   }
-  if (w.units.some(u => hasBody(u) && enemies(w, seat, u.team) && boxDistance(u, box) < statsFor(w, u.kind).radius)) return refusal('units-in-the-way');
+  if (known.some(u => hasBody(u) && enemies(w, seat, u.team) && boxDistance(u, box) < statsFor(w, u.kind).radius)) return refusal('units-in-the-way');
   const { starts, deposits, woods } = w.kingdom;
   const targets = [...starts, ...deposits, ...woods, ...living(w, seat).filter(u => isBuilderKind(u.kind))];
-  if (footprintCutsOff(box, targets, w.map, w.structures, w.units)) return refusal('closes-in');
+  if (footprintCutsOff(box, targets, w.map, w.structures, known)) return refusal('closes-in');
+  if (!groundInSight(w, seat, box, rules.margin)) return refusal('unknown-ground');
   return { definition, box, deposit, price };
 }
 

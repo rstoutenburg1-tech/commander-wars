@@ -1,6 +1,7 @@
 import type { ActionRefusal, Unit, World } from '../core';
 import { hasUnitFlag, isArmyUnit, isRangedTroopDefinition, isSiegeEngine, isTroopDefinition, unitDefinition } from '../units';
 import { isDefence, type Material } from './defences';
+import { orderTarget } from './knowledge';
 
 /** What breaks timber and stone (ADR 0016): siege engines break both, soldiers with a melee weapon and the hero cut timber slowly, arrows and shot do nothing to either. */
 
@@ -22,7 +23,8 @@ const NEEDS: Record<Material, string> = {
 /** An Attack order on a wall, Gate or Tower that none of those it names can hurt. */
 export function siegeRefusal(w: World, seat: number, a: { order?: unknown; ids?: unknown; regiments?: unknown; target?: unknown }): ActionRefusal | null {
   if (!w.kingdom || a.order !== 'attack' || a.target === undefined) return null;
-  const target = w.units.find(u => u.id === a.target && u.hp > 0);
+  // What the seat does not know of is answered as if it were not there.
+  const target = orderTarget(w, seat, a.target);
   if (!target || !isDefence(target)) return null;
   const ids = Array.isArray(a.ids) ? a.ids : [], regiments = Array.isArray(a.regiments) ? a.regiments : [];
   const units = w.units.filter(u => u.team === seat && u.hp > 0 && isArmyUnit(u.kind) && (ids.includes(u.id) || isTroopDefinition(u.kind) && u.garrison === undefined && regiments.includes(u.regiment)));

@@ -4,6 +4,7 @@ import { buildersFor, kingdomRefusal } from './build';
 import { defenceDefinition, isDefenceRole, isGate, isWall, roundPoint, type DefenceRole, type Material } from './defences';
 import { along, boxOf, buildings, defenceNeeds, enemiesIn, joinerClashes, joints, offMap, offset, onPlace, facingIn, snap, uneven } from './defence-site';
 import { removeBuilding } from './demolish';
+import { groundInSight } from './knowledge';
 import { assignJob } from './work';
 
 /** Placing a Gate, on a wall line or by itself, and a Tower (ADR 0016). `joinerRefusal` only reads. */
@@ -77,6 +78,7 @@ function assess(w: World, seat: number, role: DefenceRole, rawPoint: unknown, ra
   if (onPlace(w, box) || boxOnBlockedGround(box, w.map) || joinerClashes(w, seat, box, role as 'gate' | 'tower', replaced)) return kingdomRefusal('blocked');
   if (uneven(w, box)) return kingdomRefusal('uneven');
   if (enemiesIn(w, seat, box)) return kingdomRefusal('units-in-the-way');
+  if (!groundInSight(w, seat, box)) return kingdomRefusal('unknown-ground');
   return { role, material, box, cuts };
 }
 

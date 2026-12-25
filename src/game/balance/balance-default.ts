@@ -3407,6 +3407,12 @@ const defaultBalance = {
       "retreat": 20
     },
     "builderBeside": 3,
+    "escort": {
+      "gap": 7,
+      "room": 4,
+      "near": 12,
+      "leash": 25
+    },
     "sight": {
       "attackSeconds": 2,
       "unfinished": 10,

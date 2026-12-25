@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { lit } from './fixtures/lit';
 import { EventEmitter } from 'node:events';
 import test from 'node:test';
 import { WebSocket } from 'ws';
@@ -391,7 +392,9 @@ test('a classic match sends every seat the same bytes, those of the one shared e
 
 /** A finished building of the seat at open ground near a point. */
 function raise(w: World, team: number, building: string, near: Point, from = 0): Unit {
-  const stock = { ...w.players[team] };
+  const stock = { ...w.players[team] }, balance = w.balance;
+  // The ground is chosen as if the seat had looked at it.
+  lit(w);
   Object.assign(w.players[team], { gold: 1e6, wood: 1e6, ore: 1e6, tier: 3 });
   try {
     for (let ring = from; ring <= 200; ring += 4) for (let i = 0; i < Math.max(1, ring); i += 3) {
@@ -405,7 +408,7 @@ function raise(w: World, team: number, building: string, near: Point, from = 0):
       return unit;
     }
     throw new Error(`no ground for ${building}`);
-  } finally { Object.assign(w.players[team], { gold: stock.gold, wood: stock.wood, ore: stock.ore }); }
+  } finally { w.balance = balance; Object.assign(w.players[team], { gold: stock.gold, wood: stock.wood, ore: stock.ore }); }
 }
 
 test('a ten-minute four-seat match: no seat is sent anything it neither sees nor remembers', t => {
@@ -469,8 +472,22 @@ test('a ten-minute four-seat match: no seat is sent anything it neither sees nor
         if (target && ids.size) command(w, ids, 'attack', undefined, target.id, [], seat);
       }
     };
+    // Orders as players give them: at whatever the picture holds, at ids it does not hold, and escorts of its own Carts and builders.
+    let attacks = 0, escorts = 0;
+    const orders = () => {
+      for (let seat = 0; seat < 4; seat++) {
+        const known = pictureOf(w, seat).units.filter(u => u.team !== seat), ids = [...own(seat, ['footman'])];
+        if (!ids.length) continue;
+        const target = known.length ? known[(seat * 7 + Math.round(w.time)) % known.length].id : undefined;
+        if (target !== undefined && applyAction(w, seat, { type: 'order', ids: ids.slice(0, 8), order: 'attack', point: w.kingdom!.starts[(seat + 1) % 4], target })) attacks++;
+        applyAction(w, seat, { type: 'order', ids, order: 'attack', point: w.kingdom!.starts[seat], target: (seat * 131 + Math.round(w.time)) % w.nextId });
+        const charge = w.units.find(u => u.team === seat && u.hp > 0 && (u.kind === 'cart' || u.kind === 'builder'));
+        if (charge && Math.round(w.time / 25) % 3 === 0 && applyAction(w, seat, { type: 'order', ids, order: 'follow', target: charge.id })) escorts++;
+      }
+    };
     const from = performance.now();
     for (let tick = 0; tick < 12000; tick++) {
+      if (tick % 500 === 300) orders();
       script[Math.round(tick / 20)]?.(); delete script[Math.round(tick / 20)];
       if (tick % 200 === 100) raid();
       step(w, 0.05);
@@ -479,6 +496,8 @@ test('a ten-minute four-seat match: no seat is sent anything it neither sees nor
       if (tick % 5 === 4) { m.send(); drain(); }
     }
     t.diagnostic(`${checked} messages checked in ${((performance.now() - from) / 1000).toFixed(0)} s; left: ${JSON.stringify(reasons)}; ${w.units.length} units at the end; winner ${w.winner}`);
+    t.diagnostic(`${attacks} attack orders at what was known, ${escorts} escorts`);
+    assert.ok(attacks > 10 && escorts > 0);
     assert.equal(readers.reduce((sum, r) => sum + r.resyncs, 0), 0);
     // The match did what the check is there for.
     assert.ok(seenEnemies > 1000 && remembered > 1000, `${seenEnemies} seen, ${remembered} remembered`);

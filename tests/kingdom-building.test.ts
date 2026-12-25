@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { lit } from './fixtures/lit';
 import test from 'node:test';
 import { actionRefusal, applyAction, applyAiAction, bodyFits, boxDistance, createWorld, defaultSettings, home, placeUnit, spawn, step, walkable, type Point, type Unit, type World } from '../src/game/core';
 import { buildingDefinition, buildRefusal, isFinished, kingdomBuildings } from '../src/game/kingdom';
@@ -8,7 +9,7 @@ import { SnapshotDecoder, SnapshotEncoder, worldSnapshot } from '../src/network/
 
 // Kingdom mode (ADR 0016): placing buildings as unfinished sites, on a Kingdom layout made from the default Map.
 
-const kingdom = (obstacles?: ObstacleFile) => createWorld({ ...defaultSettings(), mode: 'kingdom' }, obstacles ? { obstacles } : {});
+const kingdom = (obstacles?: ObstacleFile) => lit(createWorld({ ...defaultSettings(), mode: 'kingdom' }, obstacles ? { obstacles } : {}));
 const unitOf = (w: World, team: number, kind: string) => w.units.find(u => u.team === team && u.kind === kind)!;
 const rich = (w: World) => { for (const p of w.players) { p.gold = p.wood = p.ore = 10000; p.tier = 2; } };
 const finish = (building: Unit) => { delete building.build; building.hp = building.maxHp; };
@@ -167,7 +168,7 @@ test('cancel pays back the unbuilt share, to the owner only, and never for a fin
 
 test('the seat\'s and its allies\' bodies inside a new site are put on free ground', () => {
   const settings = defaultSettings(); settings.mode = 'kingdom'; settings.slots[1].alliance = settings.slots[0].alliance;
-  const w = createWorld(settings); rich(w);
+  const w = lit(createWorld(settings)); rich(w);
   finish(place(w, 'keep', spot(w, 'keep', start(w))));
   const at = spot(w, 'barracks', MIDDLE);
   const bodies = [unitOf(w, 0, 'hero'), unitOf(w, 0, 'builder'), spawn(w, 0, 'footman', at), spawn(w, 0, 'footman', { x: at.x + 9.6, z: at.z }), spawn(w, 1, 'footman', { x: at.x - 4, z: at.z + 4 })];

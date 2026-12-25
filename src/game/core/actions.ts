@@ -10,7 +10,7 @@ import { enemies } from './match';
 import { clamp } from './math';
 import { rallyPointRefusal, setRallyPoint, type ActionRefusal } from './rally';
 import { gameSpeedRefusal, setGameSpeed } from './speed';
-import { buildingRegimentRefusal, buildRefusal, buildWall, cancelBuild, cancelRefusal, cancelTrain, cancelTrainRefusal, demolish, demolishRefusal, garrisonTower, orderWork, selectionLimit, setBuildingRegiment, siegeRefusal, startBuild, tierRefusal, train, trainRefusal, wallRefusal, workRefusal } from '../kingdom';
+import { buildingRegimentRefusal, buildRefusal, buildWall, cancelBuild, cancelRefusal, cancelTrain, cancelTrainRefusal, escortRefusal, orderEscort, orderTarget, besideRemembered, demolish, demolishRefusal, garrisonTower, orderWork, selectionLimit, setBuildingRegiment, siegeRefusal, startBuild, tierRefusal, train, trainRefusal, wallRefusal, workRefusal } from '../kingdom';
 export type GameAction =
   /** `facing` and `width` are from the time of formations (ADR 0015): an old client may send them, they are ignored. */
   | { type: 'order'; ids: number[]; regiments?: number[]; order: Order; point?: Point; target?: number; facing?: number; width?: number }
@@ -82,7 +82,7 @@ export function actionRefusal(w: World, seat: number, input: unknown): ActionRef
   // A classic Keep upgrade has no coded reason.
   if (a.type === 'upgradeKeep' && w.kingdom) return tierRefusal(w, seat);
   if (routingOnly(w, seat, input as GameAction)) return ROUTING_REFUSAL;
-  return a.type === 'order' ? siegeRefusal(w, seat, input) : null;
+  return a.type === 'order' ? escortRefusal(w, seat, input) ?? siegeRefusal(w, seat, input) : null;
 }
 
 /** #150: the reason an order, escort or assign action is refused when it reaches only routing Regiments. */
@@ -127,7 +127,11 @@ function dispatchAction(w: World, seat: number, input: unknown, ai: boolean): bo
   const a = input as GameAction;
   if (typeof a.type !== 'string') return false;
   const selection = (ids: unknown) => list(ids, selectionLimit(w), id => Number.isSafeInteger(id) && (id as number) > 0) &&
-    !(ids as number[]).some(id => w.units.some(u => u.id === id && u.team !== seat));
+    !(ids as number[]).some(id => {
+      // Kingdom: another's Unit that the seat does not know of is as an id that is nobody's.
+      const unit = w.kingdom ? orderTarget(w, seat, id) : w.units.find(u => u.id === id);
+      return !!unit && unit.team !== seat;
+    });
   const groups = (ids: unknown) => ids === undefined || list(ids, w.balance.rules.regimentCount, value => index(value));
   // A routing Regiment ignores orders until it rallies (#150); see actionRefusal for the reason sent back.
   if (routingOnly(w, seat, a)) return false;
@@ -137,9 +141,12 @@ function dispatchAction(w: World, seat: number, input: unknown, ai: boolean): bo
       if (a.point && (typeof a.point !== 'object' || !Number.isFinite(a.point.x) || !Number.isFinite(a.point.z))) return false;
       if (['move', 'advance', 'attack'].includes(a.order) && !a.point) return false;
       if (a.target !== undefined && (!Number.isSafeInteger(a.target) || a.target <= 0)) return false;
-      const target = a.target === undefined ? undefined : w.units.find(u => u.id === a.target && u.hp > 0);
+      if (w.kingdom && a.order === 'follow' && a.target !== undefined) return orderEscort(w, seat, a.ids, a.regiments ?? [], a.target);
+      const target = a.target === undefined ? undefined : w.kingdom ? orderTarget(w, seat, a.target) : w.units.find(u => u.id === a.target && u.hp > 0);
       if (target && !enemies(w, seat, target.team) || siegeRefusal(w, seat, a)) return false;
-      const point = a.point ? { x: clamp(a.point.x, -w.map.size.half, w.map.size.half), z: clamp(a.point.z, -w.map.size.half, w.map.size.half) } : undefined;
+      // Kingdom: a building no longer in sight is gone for where it was seen.
+      const asked = target?.remembered && a.point ? besideRemembered(w, seat, target, a.ids, a.regiments ?? []) : a.point;
+      const point = asked ? { x: clamp(asked.x, -w.map.size.half, w.map.size.half), z: clamp(asked.z, -w.map.size.half, w.map.size.half) } : undefined;
       // An enemy can die while an internet command is in flight. Keep the order
       // useful instead of rejecting the whole army's command against a stale ID.
       const order = a.order === 'attack' && a.target !== undefined && !target ? 'advance' : a.order;
@@ -166,7 +173,7 @@ function dispatchAction(w: World, seat: number, input: unknown, ai: boolean): bo
     case 'stopEscorts': {
       const hero = w.units.find(u => u.team === seat && hasUnitFlag(u.kind, 'hero') && u.hp > 0);
       if (hero) command(w, new Set([hero.id]), 'hold', undefined, undefined, [], seat);
-      for (const r of w.regiments.filter(r => r.team === seat && r.movement === 'follow')) commandRegiment(w, seat, r.index, 'hold'); return true;
+      for (const r of w.regiments.filter(r => r.team === seat && r.movement === 'follow' && (!w.kingdom || r.target === undefined))) commandRegiment(w, seat, r.index, 'hold'); return true;
     }
     case 'rejoin': return selection(a.ids) && rejoinRegiment(w, seat, new Set(a.ids));
     case 'ability': return hasAbilityDefinition(a.ability) && cast(w, seat, a.ability);

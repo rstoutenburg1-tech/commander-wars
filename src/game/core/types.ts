@@ -77,6 +77,8 @@ export interface Unit extends Point {
   aim?: Point & { dx: number; dz: number; fight: boolean };
   /** Kingdom: walls keep him from where he is ordered (kingdom/breach.ts). Server side: not sent to clients. */
   breach?: Breach;
+  /** Kingdom: where the enemy he is ordered to attack was last seen (kingdom/quarry.ts). Server side: not sent to clients. */
+  lastSeen?: Point;
 }
 /** What a group shut out of its goal does about it: the `piece` it breaks, or none while it `wait`s, and where its men stand meanwhile. */
 export interface Breach {
@@ -108,6 +110,8 @@ export interface Effect extends Point {
   area?: number;
   /** Kingdom (kind `plunder`): the seat that took the goods and how much, at the place they were taken. */
   seat?: number; loot?: Record<Resource, number>;
+  /** Kingdom (kind `plunder`): the seat they were taken from. */
+  from?: number;
 }
 /**
  * A shot in flight. With `area` (an artillery shot, #151) it lands on that fixed point, not on its target, and hits every enemy whose body
@@ -164,6 +168,8 @@ export interface StandingOrder {
   aim?: Point;
   /** A Move that has arrived (ADR 0014 amendment 4): the Regiment stands guard at the goal, its effective order an Advance to it. A new order is a new object without it. */
   stand?: true;
+  /** Kingdom: where the named enemy was last seen, for when he is out of sight (kingdom/quarry.ts). */
+  lastSeen?: Point;
 }
 export interface Regiment {
   team: number; index: number; movement: Order;

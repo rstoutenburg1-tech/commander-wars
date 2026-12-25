@@ -1,6 +1,6 @@
 import { gateGeometry, mapGate, type MapDefinition } from '../maps';
 import { allied, bodyFits, distance, freeGroundNear, localPlayer, moveOnMap, moveOnMapSteered, moveUnit, placeUnit, walkable, notify, spawn, type Gate, type GateMode, type Point, type Unit, type World } from '../core';
-import { announceTo } from '../kingdom';
+import { announceTo, inView } from '../kingdom';
 import { afford, pay } from '../economy';
 import { hasUnitFlag, isTroopDefinition, statsFor, unitDefinition } from '../units';
 import { stepOutOfTower } from '../kingdom';
@@ -121,7 +121,9 @@ function friendlyAtPassage(w: World, g: Gate, gate: Unit) {
     const side = sideOfGate(g, u), lateral = Math.sqrt(Math.max(0, d * d - side * side));
     if (Math.abs(side) <= t.passageHalfDepth && lateral <= half + t.passageMargin) return true;
     if (u.order === 'hold' || u.speed <= 0) continue;
-    const aim = w.units.find(o => o.id === (u.target ?? u.autoTarget) && o.hp > 0) ?? u.goal;
+    const named = w.units.find(o => o.id === (u.target ?? u.autoTarget) && o.hp > 0);
+    // Kingdom: a Gate does not open after an enemy nobody sees.
+    const aim = named && inView(w, u.team, named) ? named : u.goal;
     if (side * sideOfGate(g, aim) < 0) return true;
   }
   return false;

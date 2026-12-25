@@ -1,6 +1,6 @@
 import { STRUCTURES } from '../structures';
 import { hasUnitFlag, isStructureUnit, statsFor, troopKinds } from '../units';
-import { musterRegimentOf } from '../kingdom';
+import { knownUnits, musterRegimentOf } from '../kingdom';
 import { bodyFits, projectWalkable, unitFootprint, walkable } from './navigation';
 import type { Point, Structure, Unit, World } from './types';
 import { home } from './world';
@@ -65,8 +65,10 @@ export function rallyPointRefusal(w: World, seat: number, sourceId: unknown, raw
   if (Math.abs(p.x) > half || Math.abs(p.z) > half) return refusal('off-map');
   // The point must be ground a soldier's whole body stands on (#142, ADR 0009), the widest troop's, not only its centre.
   const radius = Math.max(...troopKinds().map(kind => statsFor(w, kind).radius));
-  if (!walkable(p, w.map, w.structures, w.units) || !bodyFits(p, radius, w.map, w.structures, w.units)) return refusal('unreachable');
-  const reached = projectWalkable(p, w.map, w.structures, w.units, spawnPoint(w, seat, source));
+  // Kingdom, fog of war: judged by what the seat knows stands on the Map.
+  const units = knownUnits(w, seat);
+  if (!walkable(p, w.map, w.structures, units) || !bodyFits(p, radius, w.map, w.structures, units)) return refusal('unreachable');
+  const reached = projectWalkable(p, w.map, w.structures, units, spawnPoint(w, seat, source));
   return Math.hypot(reached.x - p.x, reached.z - p.z) > 0.01 ? refusal('unreachable') : null;
 }
 const insideUnit = (p: Point, unit: Unit) => insideBox(p, unit, unitFootprint(unit) ?? { halfWidth: 0, halfDepth: 0 });

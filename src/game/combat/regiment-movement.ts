@@ -1,4 +1,5 @@
 import { hasUnitFlag, isTroopDefinition, isWorkerKind } from '../units';
+import { chaseLost, escortGoal, inView, isEscorting, quarryOf } from '../kingdom';
 import { copyPoint, distance, home, projectWalkable, type Point, type Regiment, type Unit, type World } from '../core';
 import { clumpRadius, freeSpot, looseSpots, spotGround, standHere } from './walking';
 
@@ -50,7 +51,8 @@ export function regimentArrived(troops: readonly Unit[]) {
  * Asked where a death can be seen: at the end of combat, and before the goals are set for a death from between the two.
  */
 export function releaseDeadTarget(w: World, r: Regiment, target: Unit | undefined) {
-  if (r.movement !== 'attack' || !target || target.hp > 0 || !isUnitTarget(target.kind)) return;
+  // Kingdom: only a death the side saw ends the chase.
+  if (r.movement !== 'attack' || !target || target.hp > 0 || !isUnitTarget(target.kind) || !inView(w, r.team, target)) return;
   r.target = undefined;
   r.goal = projectWalkable(r.anchor, w.map, w.structures, w.units);
   for (const u of regimentTroops(w, r)) standHere(u, r);
@@ -77,26 +79,35 @@ export function updateRegimentGoals(w: World, r: Regiment) {
   const troops = regimentTroops(w, r);
   if (troops.length) r.anchor = centroid(troops);
   const hero = w.units.find(u => u.team === r.team && hasUnitFlag(u.kind, 'hero') && u.hp > 0);
-  if (r.movement === 'follow' && hero) {
-    const escorts = w.regiments.filter(group => group.team === r.team && group.movement === 'follow').map(group => ({ group, men: regimentTroops(w, group) })).filter(({ men }) => men.length);
+  const escorting = isEscorting(w, r);
+  if (escorting) {
+    const goal = escortGoal(w, r, troops);
+    if (goal) { r.goal = goal; r.facing = Math.atan2(goal.x - r.anchor.x, goal.z - r.anchor.z); }
+  } else if (r.movement === 'follow' && hero) {
+    const escorts = w.regiments.filter(group => group.team === r.team && group.movement === 'follow' && !isEscorting(w, group)).map(group => ({ group, men: regimentTroops(w, group) })).filter(({ men }) => men.length);
     const facing = escortFacing(hero);
     const offset = escortOffset(w.players[r.team].escortLayout, Math.max(0, escorts.findIndex(({ group }) => group === r)), escorts.length, facing, escorts.map(({ men }) => clumpRadius(w, men)));
     r.goal = projectWalkable({ x: hero.x + offset.x, z: hero.z + offset.z }, w.map, w.structures, w.units, hero);
     r.facing = facing;
   } else if (r.movement === 'retreat') r.goal = { ...home(w, r.team).rally };
   releaseDeadTarget(w, r, w.units.find(u => u.id === r.target));
-  const target = w.units.find(u => u.id === r.target && u.hp > 0 && u.team !== r.team);
+  // Kingdom: a named enemy out of sight is gone after where he was last seen, never where he is (kingdom/quarry.ts).
+  const lost = !!w.kingdom && !escorting && r.target !== undefined && quarryOf(w, r.team, r.target) === 'lost';
+  const target = lost || escorting ? undefined : w.units.find(u => u.id === r.target && u.hp > 0 && u.team !== r.team);
+  if (w.kingdom && target && isUnitTarget(target.kind) && r.order?.target === target.id) r.order.lastSeen = { x: target.x, z: target.z };
   // #227: a named troop or hero is chased no further than `attackChaseLimit` from the place of the order; beyond it the Regiment gives it up and goes to that place.
   const place = target && r.order?.movement === 'attack' && r.order.target === target.id && isUnitTarget(target.kind) ? r.order.goal : undefined;
   const given = !!place && distance(target!, place) > w.balance.utility.attackChaseLimit;
   if (r.movement === 'attack' && target) r.goal = given ? copyPoint(place!) : projectWalkable(target, w.map, w.structures, w.units, target);
-  if (!target || given) r.target = undefined;
+  if (lost) chaseLost(w, r, troops);
+  else if (!escorting && (!target || given)) r.target = undefined;
   const settled = troops.filter(u => u.spot);
   for (const u of troops) {
     if (!u.spot) { u.spot = freeSpot(w, u, r.goal, settled); settled.push(u); u.goal = spotGround(w, u, r.goal); }
     else if (r.movement !== 'hold') u.goal = spotGround(w, u, r.goal);
     u.order = r.movement;
-    u.target = r.target;
+    // What is escorted is nobody's target.
+    u.target = escorting ? undefined : r.target;
   }
   return troops;
 }

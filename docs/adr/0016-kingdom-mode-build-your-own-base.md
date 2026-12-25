@@ -67,6 +67,7 @@ Owner's request: "I want to create a new scheme where the game is closer to a Ci
 
 - A mine, quarry or mill makes goods into its own store, which has a limit. When a load is ready one of its two Carts takes it to the Keep by road or open ground, unloads and goes back. Only then does the player own it. A longer way therefore earns less, and a Gate on Lock stops the player's own Carts.
 - A Cart is a Unit: it can be attacked, it does not fight, and the player does not steer it. A lost Cart is replaced after a delay at no cost. A Regiment can be told to escort one.
+- **Escort.** The order `follow` with a `target`, an own or allied Cart, Caravan, builder or hero. The Regiment walks round a hero as round its own; it trails a worker, at about 7 to 12 m, and waits where it is while the worker comes back toward it, so it does not shut a yard or a Gate. It goes at an enemy within 12 m of what it guards, or attacking it from within 25 m (Balance `kingdom.escort`), and comes back. When the guarded Unit is gone the Regiment holds and its owner is told once. Other seats see nothing of it.
 - A Market sends a **Caravan** to the merchant and back. It pays by the distance between them, and it carries the profit only on the way home.
 
 ### Plunder replaces bounties
@@ -90,7 +91,21 @@ Owner's request: "I want to create a new scheme where the game is closer to a Ci
 - An enemy player is sent only what the lobby shows, whether he is out, and his Tier while his Keep is in sight or remembered. An enemy Unit is sent without its owner's plans; what a Cart carries is shown. A Regiment with nobody in sight says nothing. Each seat gets its own notices and no World events.
 - Not hidden: Unit and projectile ids are given out in turn, so an id seen tells roughly how much has been made. An effect seen at one end carries the place of the other.
 - Play in the browser with no server has no fog.
-- Orders are checked against the same picture (not yet built): a player cannot target what they cannot see. The AI player reads it through the same function (ADR 0013: it knows only what a player could).
+- The AI player reads the picture through the same function (ADR 0013: it knows only what a player could).
+
+#### Orders and refusals
+
+- An order that names an id the seat neither sees nor remembers is answered exactly as one naming an id that does not exist, so ids cannot be probed. A remembered building may be ordered attacked: the troops go where it was seen, and if it is gone the order ends there as an advance; nothing is told before they see it.
+- An enemy ordered attacked who goes out of sight is gone after where he was last seen. If he is seen again on the way, or from there, the chase goes on; else the troops stand there as after an advance. His death out of sight is not told either. Automatic targets, tower men, Siege engines, Gates on Auto and the Behaviour loop read only enemies the alliance sees, as of the last step. A man's sight is wider than anything he goes for by himself, so this changes little: what it takes away is what only another's eyes, or nobody's, had.
+- Ground for a building, wall, Gate or Tower must be all in the alliance's sight, else `unknown-ground`, "Your builders cannot see that ground: send someone to look first". The other checks read only what the seat knows. So no answer depends on anything hidden, and nothing is ever built onto an unseen thing. The rejected kinder rule, "or within 60 m of your buildings", leaves a ring in which a refusal would still tell that something hidden is there. A player places up to about 30 to 45 m beyond what he has; a mine needs a builder or troops to have walked to its Deposit.
+- A Rally Point is judged by what the seat knows, with no need to see the place.
+- The way through walls is chosen among pieces seen or remembered, as they were seen; a piece never seen is walked up to and looked at.
+
+#### Accepted leaks
+
+- Everybody's Units walk by the true walk grid. An enemy wall not yet seen bends a way the owner can see, and an order's goal is put on free ground beside a building that stands there unseen. Where troops wait before an unseen wall says where it is.
+- "That would close off part of the Map" is judged without unseen buildings, so a seat can close a pocket together with a wall it does not know.
+- Unit and projectile ids are given out in turn.
 - Measured on this machine with 4 seats of 152 Units each (608), with other work running: sight 1.4 ms a tick (median; 1.9 ms at the 95th percentile), one seat's message 2.7 ms (4.1), four seats' 9.8 ms (13.4), against 5.4 ms (7.1) for the classic shared encoding of the same World. A solo match needs one view.
 
 ### The first AI player

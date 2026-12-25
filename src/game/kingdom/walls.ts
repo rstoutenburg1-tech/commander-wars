@@ -4,6 +4,7 @@ import { buildersFor, kingdomRefusal } from './build';
 import { defenceDefinition, round3, roundPoint, type Material } from './defences';
 import { along, defenceNeeds, enemiesIn, joints, offMap, offset, onPlace, facingIn, snapLine, uneven, wallClashes } from './defence-site';
 import { assignJob } from './work';
+import { groundInSight } from './knowledge';
 
 /** Walls drawn as a line (ADR 0016): pieces of at most 8 m, each a Unit of its own. All or nothing; `wallRefusal` only reads. */
 
@@ -63,6 +64,8 @@ function assess(w: World, seat: number, rawFrom: unknown, rawTo: unknown, rawMat
     if (reason) return kingdomRefusal(reason, undefined, centre);
     pieces.push(box);
   }
+  const unseen = pieces.find(box => !groundInSight(w, seat, box));
+  if (unseen) return kingdomRefusal('unknown-ground', undefined, { x: unseen.x, z: unseen.z });
   return { material, pieces, length, price: cost };
 }
 
