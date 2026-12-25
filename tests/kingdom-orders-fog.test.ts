@@ -7,7 +7,7 @@ import {
   actionRefusal, applyAction, bodyFits, cardActions, createWorld, defaultSettings, distance, placeUnit, spawn, step, walkable,
   type GameAction, type Point, type Unit, type World,
 } from '../src/game/core';
-import { buildRefusal, canSee, kingdomBuildings, stepSight, wallRefusal } from '../src/game/kingdom';
+import { buildRefusal, canSee, felledTrees, kingdomBuildings, previewAction, stepSight, wallRefusal } from '../src/game/kingdom';
 import { rallyPointRefusal } from '../src/game/core';
 import { unitDefinition, type Kind } from '../src/game/units';
 import { quantize, worldSnapshot } from '../src/network/delta';
@@ -304,6 +304,43 @@ test('two Worlds that differ only in hidden things refuse the same, for every bu
   for (const deposit of clean.w.kingdom!.deposits) same(`mine ${deposit.id}`, s => buildRefusal(s.w, 0, deposit.resource === 'gold' ? 'goldmine' : 'quarry', deposit, 0));
   t.diagnostic(JSON.stringify(counts));
   assert.ok(counts.accepted > 40 && counts.blocked > 20);
+});
+
+test('an enemy mill nobody has seen does not show by the trees it felled', () => {
+  const at = from(20), foe = from(38);
+  // Trees round both mills; the enemy's stands on some of them, which seat 0's would have counted.
+  const obstacles = Array.from({ length: 77 }, (_, i) => ({ id: `tree-${i}`, shape: 'circle' as const, x: at.x - 10 + i % 11 * 4, z: at.z - 12 + Math.floor(i / 11) * 4, r: 0.6 }));
+  const make = (mill: boolean) => {
+    const settings = { ...defaultSettings(), mode: 'kingdom' as const };
+    settings.slots.forEach((slot, i) => { slot.alliance = i; slot.controller = 'human'; });
+    const w = createWorld(settings, { obstacles: { version: 1, map: 'default', obstacles } });
+    w.units = w.units.filter(u => u.kind === 'builder');
+    Object.assign(w.players[0], { gold: 1e5, wood: 1e5, ore: 1e5, tier: 3 });
+    put(w, 0, 'base', w.kingdom!.starts[0]);
+    if (mill) put(w, 1, 'lumbermill', foe);
+    look(w);
+    return w;
+  };
+  const without = make(false), hidden = make(true), standing = hidden.units.find(u => u.kind === 'lumbermill')!;
+  assert.ok(!canSee(hidden, 0, standing) && felledTrees(hidden).size > 5);
+  const ask = (w: World, dx: number, dz: number, seat = 0) => previewAction(w, seat, { type: 'build', building: 'lumbermill', point: { x: at.x + dx, z: at.z + dz } });
+  const felled = new Set([...felledTrees(hidden)].map(i => hidden.obstacleRules!.entries[i].tree!).map(t => `${t.x},${t.z}`));
+  /** How many of the felled trees the answers name. */
+  const named = () => {
+    let count = 0;
+    for (let dx = -18; dx <= 18; dx += 6) for (let dz = -18; dz <= 18; dz += 6) count += ask(hidden, dx, dz).trees!.filter(t => felled.has(`${t.x},${t.z}`)).length;
+    return count;
+  };
+  for (let dx = -18; dx <= 18; dx += 6) for (let dz = -18; dz <= 18; dz += 6) assert.deepEqual(ask(hidden, dx, dz), ask(without, dx, dz), `${dx}, ${dz}`);
+  assert.ok(named() > 5);
+  // Seen, and remembered after, it has felled them for seat 0 as well.
+  const scout = put(hidden, 0, 'footman', { x: foe.x, z: foe.z + 16 });
+  look(hidden);
+  assert.ok(canSee(hidden, 0, standing));
+  assert.equal(named(), 0);
+  hide(hidden, scout, hidden.kingdom!.starts[0]); look(hidden);
+  assert.ok(!canSee(hidden, 0, standing));
+  assert.equal(named(), 0);
 });
 
 test('the first Keep can be placed at the start, at once', () => {

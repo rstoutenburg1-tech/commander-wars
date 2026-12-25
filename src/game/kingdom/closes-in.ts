@@ -1,4 +1,4 @@
-import { boxCells, distance, footprintCutsOff, unitFootprint, walkGrid, type GroundBox, type Point, type Unit, type World } from '../core';
+import { boxCells, distance, footprintCutsOff, unitFootprint, walkGrid, type GroundBox, type Point, type Unit, type WalkGrid, type World } from '../core';
 
 /** How many cells round a new building another way is looked for, before the whole Map is. */
 const ROUNDS = [12, 48];
@@ -6,10 +6,10 @@ const ROUNDS = [12, 48];
 /**
  * Whether a building here would cut any of `targets` off, by the buildings a seat knows of (`known`): the same answer as `footprintCutsOff`,
  * which needs the whole walk grid of those buildings. Nearly always the open cells round the building still reach each other close by,
- * and then nothing can be cut off; only the ground round the building is needed to see that.
+ * and then nothing can be cut off; only the ground round the building is needed to see that. `grid`: gets the walk grid of `known`.
  */
-export function closesIn(w: World, box: GroundBox, targets: readonly Point[], known: readonly Unit[]): boolean {
-  return !ROUNDS.some(round => openRound(w, box, known, round)) && footprintCutsOff(box, targets, w.map, w.structures, known);
+export function closesIn(w: World, box: GroundBox, targets: readonly Point[], known: readonly Unit[], grid?: () => WalkGrid): boolean {
+  return !ROUNDS.some(round => openRound(w, box, known, round)) && footprintCutsOff(box, targets, w.map, w.structures, known, grid?.());
 }
 
 function openRound(w: World, box: GroundBox, known: readonly Unit[], round: number): boolean {

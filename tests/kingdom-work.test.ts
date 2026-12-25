@@ -198,13 +198,14 @@ test('a builder who cannot get to his building drops the job and does not walk i
   assert.deepEqual([builder.x, builder.z], [40, 60]);
 });
 
-test('no building goes on the merchant or over a Deposit or Woods point', () => {
+test('no building goes on the merchant or over a Deposit; a Woods point forbids nothing', () => {
   const w = kingdom(); rich(w);
   stand(w, 0, 'base', { x: 100, z: 100 });
   const { merchant } = w.map;
   for (const at of [merchant, { x: merchant.x + merchant.radius + 8, z: merchant.z }]) assert.equal(buildRefusal(w, 0, 'farm', at, 0)?.reason, 'blocked');
   w.map.terrain = { ...w.map.terrain!, heights: undefined };
-  for (const place of [...w.kingdom!.deposits, ...w.kingdom!.woods]) assert.equal(buildRefusal(w, 0, 'farm', { x: place.x + 5, z: place.z }, 0)?.reason, 'blocked', place.id);
+  for (const place of w.kingdom!.deposits) assert.equal(buildRefusal(w, 0, 'farm', { x: place.x + 5, z: place.z }, 0)?.message, 'A Deposit is in the way', place.id);
+  for (const place of w.kingdom!.woods) assert.notEqual(buildRefusal(w, 0, 'farm', { x: place.x + 5, z: place.z }, 0)?.message, 'A Deposit is in the way', place.id);
 });
 
 test('footmen surround a turned building of every size and every one in the first ring lands blows', () => {

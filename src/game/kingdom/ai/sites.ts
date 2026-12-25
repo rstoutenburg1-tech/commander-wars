@@ -5,8 +5,10 @@ import {
 import { isStructureUnit, unitDefinition } from '../../units';
 import { buildRefusal } from '../build';
 import type { BuildingDefinition } from '../buildings';
+import { withKnownUnits } from '../knowledge';
 import type { KingdomDeposit, KingdomPlace } from '../layout';
 import { pictureOf } from '../sight';
+import { millGroundMayFit, nearTrees, treeGroups, treesKnown } from '../trees';
 import type { Think } from './act';
 
 /**
@@ -202,26 +204,53 @@ export function depositSite(t: Think, building: BuildingDefinition, anchor: Poin
 const woodsFor = (t: Think, anchor: Point) => t.w.kingdom!.woods.filter(place => distance(place, anchor) <= t.w.balance.kingdom.ai.town.woodsFar && !theirs(t, place))
   .sort((a, b) => distance(a, anchor) - distance(b, anchor)).slice(0, 2);
 
-/** A mill beside the nearest Woods, on the town's side where it can be. */
+/** Groups of trees looked at for a mill, and how far apart they are taken. */
+const GROUPS = 12, GROUP_GAP = 24;
+
+/** The groups of trees nearest the Keep, spread out: as the Woods, nobody else's and not too far for Carts. */
+function groupsFor(t: Think, anchor: Point): Point[] {
+  const { w } = t, near = listed(w, `groups ${anchor.x} ${anchor.z}`, () => treeGroups(w).filter(group => distance(group, anchor) <= w.balance.kingdom.ai.town.woodsFar)
+    .sort((a, b) => distance(a, anchor) - distance(b, anchor) || a.x - b.x || a.z - b.z));
+  const out: Point[] = [];
+  for (const group of near) {
+    if (out.every(other => distance(other, group) >= GROUP_GAP) && !theirs(t, group)) out.push(group);
+    if (out.length >= GROUPS) break;
+  }
+  return out;
+}
+
+/** Whether a mill fits the ground among the trees, which it fells: a quick look, a few times a think. */
+function woodedGroundFree(t: Think, box: GroundBox): boolean | 'later' {
+  t.ground ??= GROUND_TESTS;
+  if (t.ground-- <= 0) return 'later';
+  return millGroundMayFit(t.w, box);
+}
+
+/** A mill by trees near the Keep, on the town's side where it can be; with no trees known, beside the nearest Woods. */
 export function woodsSite(t: Think, building: BuildingDefinition, anchor: Point): Found {
-  const { w } = t, woods = woodsFor(t, anchor), room = w.balance.kingdom.placement, { halfWidth, halfDepth } = unitDefinition(building.kind).footprint!;
-  // Every place of a grid round each Woods point, the shortest way for the Carts first: good ground by the trees can be very small.
-  const candidates = woods.flatMap(place => listed(w, `woods ${place.id} ${anchor.x} ${anchor.z}`, () => {
-    const sites: Site[] = [], reach = Math.ceil((room.woodsReach + Math.max(halfWidth, halfDepth)) / 3);
+  const { w, p } = t, trees = treesKnown(w), room = w.balance.kingdom.placement, { halfWidth, halfDepth } = unitDefinition(building.kind).footprint!;
+  // Places of a grid round each point, the shortest way for the Carts first: good ground by the trees can be very small.
+  const grid = (key: string, place: Point, reach: number, step: number, takes: (box: GroundBox) => boolean) => listed(w, `${key} ${place.x} ${place.z} ${anchor.x} ${anchor.z}`, () => {
+    const sites: Site[] = [];
     for (let x = -reach; x <= reach; x++) for (let z = -reach; z <= reach; z++) {
-      const point = { x: place.x + x * 3, z: place.z + z * 3 }, yaw = facing(point, anchor);
-      const gap = boxDistance(place, footprintAt(w, building.kind, point, yaw));
-      if (gap > 0 && gap <= room.woodsReach) sites.push({ point, yaw });
+      const point = { x: place.x + x * step, z: place.z + z * step }, yaw = facing(point, anchor);
+      if (takes(footprintAt(w, building.kind, point, yaw))) sites.push({ point, yaw });
     }
     return sites.sort((a, b) => distance(a.point, anchor) - distance(b.point, anchor) || a.point.x - b.point.x || a.point.z - b.point.z);
-  }));
+  });
+  // A coded Map's Woods come before its trees, which stand off the played ground. A mill moves itself a little to fit, so trees take a coarser grid.
+  const candidates = [
+    ...!trees || w.map.source !== 'authored' ? woodsFor(t, anchor).flatMap(place => grid('woods', place, Math.ceil((room.woodsReach + Math.max(halfWidth, halfDepth)) / 3), 3, box => { const gap = boxDistance(place, box); return gap > 0 && gap <= room.woodsReach; })) : [],
+    ...trees ? groupsFor(t, anchor).flatMap(place => grid('trees', place, 3, 6, () => true)) : [],
+  ];
   const standing = t.own.filter(u => u.hp > 0 && isStructureUnit(u.kind) && unitFootprint(u)).map(boxOfUnit);
-  return search(t, building.id, building.id, candidates.length, i => {
+  return withKnownUnits(w, p.id, () => search(t, building.id, building.id, candidates.length, i => {
     const { point, yaw } = candidates[i], box = footprintAt(w, building.kind, point, yaw), wide = { ...box, halfWidth: halfWidth + room.lane, halfDepth: halfDepth + room.lane };
     if (standing.some(other => distance(other, box) < 45 && boxOverlapsPolygon(wide, boxCorners(other)))) return undefined;
-    const free = groundFree(t, box);
+    if (trees && !nearTrees(w, p.id, building, box)) return undefined;
+    const free = trees ? woodedGroundFree(t, box) : groundFree(t, box);
     return free === 'later' ? free : free ? candidates[i] : undefined;
-  });
+  }));
 }
 
 /** A new Keep: at the start, or else as far from the enemies the seat knows of as `keepAway` asks. */

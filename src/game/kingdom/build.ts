@@ -1,6 +1,6 @@
 import {
-  allied, boxDistance, boxOnBlockedGround, boxSamples, boxCorners, boxOverlapsPolygon, clearRoute, distance, enemies, hasBody, placeUnit, spawn, unitFootprint, bodyFits,
-  type ActionRefusal, type GroundBox, type Point, type Unit, type World,
+  allied, boxDistance, boxOnBlockedGround, boxSamples, boxCorners, boxOverlapsPolygon, clearRoute, distance, enemies, footprintReachable, walkGrid, hasBody, placeUnit, spawn, unitFootprint, bodyFits,
+  type ActionRefusal, type GroundBox, type Point, type Unit, type WalkGrid, type World,
 } from '../core';
 import { terrainHeightAt } from '../maps';
 import { hasUnitFlag, isBuilderKind, statsFor, unitDefinition } from '../units';
@@ -13,6 +13,7 @@ import { groundInSight, knownUnits } from './knowledge';
 import { beginPlan, cancelPlan } from './plan';
 import { removeBuilding } from './demolish';
 import { jobOf, sendTo } from './work';
+import { bareMap, fells, groundInTheWay, millGroundMayFit, nearTrees, treesAround, treesKnown } from './trees';
 import type { Shape } from './preview';
 
 /** Placing and cancelling Kingdom buildings (ADR 0016). `buildRefusal` only reads the World. */
@@ -30,8 +31,8 @@ const TEXT: Record<string, string> = {
   'off-map': 'That is off the Map',
   'needs-deposit': 'Place it on a Deposit',
   'deposit-taken': 'That Deposit is taken',
-  'needs-woods': 'Place it beside Woods',
-  blocked: 'Something is in the way',
+  'needs-woods': 'Place it near trees',
+  blocked: 'Rocks or cliffs are in the way',
   uneven: 'The ground is too uneven',
   'units-in-the-way': 'Enemies are in the way',
   'closes-in': 'That would close off part of the Map',
@@ -42,6 +43,9 @@ const TEXT: Record<string, string> = {
   unfinished: 'Cancel a building that is not finished',
 };
 const refusal = (reason: string, message = TEXT[reason]): ActionRefusal => ({ reason, message });
+const IN_THE_WAY = { building: 'A building is in the way', trees: 'Trees are in the way', rock: TEXT.blocked, merchant: 'Too close to the merchant', deposit: 'A Deposit is in the way' };
+/** The `blocked` refusal that says what is in the way, and where. */
+export const inTheWay = (what: keyof typeof IN_THE_WAY, at?: Point): ActionRefusal => kingdomRefusal('blocked', IN_THE_WAY[what], at && { x: Math.round(at.x * 1000) / 1000, z: Math.round(at.z * 1000) / 1000 });
 /** A refusal of a Kingdom building action; `at` is where the trouble is. */
 export function kingdomRefusal(reason: string, message?: string, at?: Point): ActionRefusal {
   return at ? { ...refusal(reason, message), at } : refusal(reason, message);
@@ -86,7 +90,7 @@ const TURN = Math.PI / 12;
  */
 function turnToFit(w: World, seat: number, box: GroundBox, deposit: KingdomDeposit): number {
   const rules = w.balance.kingdom.placement, known = knownUnits(w, seat).filter(u => u.hp > 0 && unitFootprint(u));
-  const places = [...w.kingdom!.deposits, ...w.kingdom!.woods].filter(place => place.id !== deposit.id);
+  const places = w.kingdom!.deposits.filter(place => place.id !== deposit.id);
   for (let i = 0; i < 24; i++) {
     const yaw = box.yaw + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * TURN, at = { ...box, yaw };
     const wider = (by: number) => ({ ...at, halfWidth: at.halfWidth + by, halfDepth: at.halfDepth + by });
@@ -120,7 +124,6 @@ function assess(w: World, seat: number, id: unknown, rawPoint: unknown, rawYaw: 
 
   const footprint = unitDefinition(definition.kind).footprint!;
   const box: GroundBox = { x: p.x as number, z: p.z as number, halfWidth: footprint.halfWidth, halfDepth: footprint.halfDepth, yaw };
-  const offMap = () => boxCorners(box).some(c => Math.abs(c.x) > w.map.size.half || Math.abs(c.z) > w.map.size.half);
   if (Math.abs(box.x) > w.map.size.half || Math.abs(box.z) > w.map.size.half) return refusal('off-map');
   let deposit: KingdomDeposit | undefined;
   if (definition.deposit) {
@@ -132,32 +135,103 @@ function assess(w: World, seat: number, id: unknown, rawPoint: unknown, rawYaw: 
     box.x = deposit.x; box.z = deposit.z;
     box.yaw = turnToFit(w, seat, box, deposit);
   }
-  if (shape) Object.assign(shape, { boxes: [{ ...box, kind: definition.kind }], price });
-  if (offMap()) return refusal('off-map');
-  if (definition.woods && !w.kingdom.woods.some(place => boxDistance(place, box) <= rules.woodsReach)) return refusal('needs-woods');
+  // A mill on known trees helps itself to the nearest pose that fits.
+  const pose = definition.woods && treesKnown(w) ? millPose(w, seat, definition, box) : box;
+  const placed = 'reason' in pose ? box : pose;
+  if (shape) Object.assign(shape, { boxes: [{ ...placed, kind: definition.kind }], price });
+  const why = 'reason' in pose ? pose : siteRefusal(w, seat, definition, placed, deposit);
+  if (why) return why;
+  return { unseen: !groundInSight(w, seat, placed, rules.margin), definition, box: placed, deposit, price };
+}
+
+/** Why the ground of `box` will not do for this building, or null. */
+function siteRefusal(w: World, seat: number, definition: BuildingDefinition, box: GroundBox, deposit?: KingdomDeposit, seen: Seen = {}): ActionRefusal | null {
+  const rules = w.balance.kingdom.placement;
+  if (boxCorners(box).some(c => Math.abs(c.x) > w.map.size.half || Math.abs(c.z) > w.map.size.half)) return refusal('off-map');
+  if (!nearTrees(w, seat, definition, box)) return refusal('needs-woods');
 
   // Kingdom, fog of war: everything read of other Units is what the seat knows, so that no answer tells of anything hidden.
   const known = knownUnits(w, seat);
   const merchant = w.map.merchant;
-  if (boxDistance(merchant, box) < merchant.radius + MERCHANT_ROOM) return refusal('blocked');
-  // No building covers a Deposit or Woods point, but for the mine or quarry on its own Deposit.
-  if ([...w.kingdom.deposits, ...w.kingdom.woods].some(place => place.id !== deposit?.id && boxDistance(place, box) === 0)) return refusal('blocked');
+  if (boxDistance(merchant, box) < merchant.radius + MERCHANT_ROOM) return inTheWay('merchant', merchant);
+  // No building covers a Deposit, but for the mine or quarry on its own.
+  const covered = w.kingdom!.deposits.find(place => place.id !== deposit?.id && boxDistance(place, box) === 0);
+  if (covered) return inTheWay('deposit', covered);
 
   const grown = { ...box, halfWidth: box.halfWidth + rules.margin, halfDepth: box.halfDepth + rules.margin };
   // Between two buildings there is a lane in which two Carts can pass; walls and what stands in them may come closer.
   const lane = { ...box, halfWidth: box.halfWidth + rules.lane, halfDepth: box.halfDepth + rules.lane };
-  if (known.some(u => u.hp > 0 && unitFootprint(u) && boxOverlapsPolygon(isDefence(u) ? grown : lane, boxCorners(boxOf(u))))) return refusal('blocked');
-  if (boxOnBlockedGround(grown, w.map)) return refusal('blocked');
+  const other = known.find(u => u.hp > 0 && unitFootprint(u) && boxOverlapsPolygon(isDefence(u) ? grown : lane, boxCorners(boxOf(u))));
+  if (other) return inTheWay('building', other);
+  // A mill fells the trees it stands on.
+  const felling = !!definition.woods && treesKnown(w), ground = felling ? bareMap(w) : w.map;
+  if (!seen.clear && boxOnBlockedGround(grown, ground)) { const found = groundInTheWay(w, grown); return inTheWay(found.what, found.at); }
   if (w.map.terrain?.heights) {
     let low = Infinity, high = -Infinity;
     for (const at of boxSamples(box, 1)) { const height = terrainHeightAt(w.map, at.x, at.z); low = Math.min(low, height); high = Math.max(high, height); }
     if (high - low > rules.unevenLimit) return refusal('uneven');
   }
   if (known.some(u => hasBody(u) && enemies(w, seat, u.team) && boxDistance(u, box) < statsFor(w, u.kind).radius)) return refusal('units-in-the-way');
-  const { starts, deposits, woods } = w.kingdom;
+  const { starts, deposits, woods } = w.kingdom!;
   const targets = [...starts, ...deposits, ...woods, ...living(w, seat).filter(u => isBuilderKind(u.kind))];
-  if (closesIn(w, box, targets, known)) return refusal('closes-in');
-  return { unseen: !groundInSight(w, seat, box, rules.margin), definition, box, deposit, price };
+  // The whole grid of what the seat knows is worked out only when the ground close by does not tell.
+  const grid = () => seen.grid ??= walkGrid(w.map, w.structures, known);
+  if (closesIn(w, box, targets, known, grid)) return refusal('closes-in');
+  if (felling && !footprintReachable(box, treesAround(w, box, Math.hypot(box.halfWidth, box.halfDepth) + 2).filter(tree => fells(w, box, tree)), ground, grid()))
+    return refusal('closes-in', 'Nobody could get to it there');
+  return null;
+}
+
+/** What one answer need not work out twice: the walk grid, and that the ground of the box has been tested. */
+interface Seen { grid?: WalkGrid; clear?: boolean }
+
+/** Positions round the asked one, nearest first, a metre apart. */
+function around(reach: number): Point[] {
+  const out: Point[] = [];
+  for (let x = -Math.floor(reach); x <= reach; x++) for (let z = -Math.floor(reach); z <= reach; z++) if (Math.hypot(x, z) <= reach) out.push({ x, z });
+  return out.sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z) || a.x - b.x || a.z - b.z);
+}
+/** The angles tried, the asked one first; a square looks the same a quarter on. */
+const TURNS = [0, 1, -1, 2, -2, 3];
+/** At most so many poses that pass the quick look are put to the full tests, so that a preview stays quick. */
+const MILL_TRIES = 4;
+
+/**
+ * Where a mill asked for at `asked` stands: there if it fits, else the nearest pose within `millSnap` that does, at any angle in
+ * steps of 15 degrees. With none, the reason the asked pose is refused.
+ */
+function millPose(w: World, seat: number, definition: BuildingDefinition, asked: GroundBox): GroundBox | ActionRefusal {
+  const seen: Seen = {}, first = siteRefusal(w, seat, definition, asked, undefined, seen);
+  if (!first) return asked;
+  seen.clear = true;
+  const rules = w.balance.kingdom.placement, diagonal = Math.hypot(asked.halfWidth, asked.halfDepth);
+  const near = treesAround(w, asked, rules.millSnap + rules.treesReach + diagonal);
+  const woods = w.map.source === 'authored' ? [] : w.kingdom!.woods.filter(place => distance(place, asked) <= rules.millSnap + rules.woodsReach + diagonal);
+  if (near.length < rules.treesNeeded && !woods.length) return first;
+  const turns = asked.halfWidth === asked.halfDepth ? TURNS : [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6];
+  const known = knownUnits(w, seat), merchant = w.map.merchant;
+  const others = known.filter(u => u.hp > 0 && unitFootprint(u) && distance(u, asked) < 60).map(u => ({ corners: boxCorners(boxOf(u)), room: isDefence(u) ? rules.margin : rules.lane }));
+  const foes = known.filter(u => hasBody(u) && enemies(w, seat, u.team) && distance(u, asked) < 40);
+  let tries = MILL_TRIES;
+  for (const offset of around(rules.millSnap)) {
+    const at = { x: asked.x + offset.x, z: asked.z + offset.z };
+    // No pose here has trees enough when the circle round them all has not.
+    let count = 0;
+    for (const tree of near) if (distance(tree, at) <= rules.treesReach + diagonal && ++count >= rules.treesNeeded) break;
+    if (count < rules.treesNeeded && !woods.some(place => distance(place, at) <= rules.woodsReach + diagonal)) continue;
+    for (const turn of turns) {
+      if (!turn && !offset.x && !offset.z) continue;
+      const box = { ...asked, ...at, yaw: asked.yaw + turn * TURN };
+      const wider = (by: number) => ({ ...box, halfWidth: box.halfWidth + by, halfDepth: box.halfDepth + by });
+      if (boxDistance(merchant, box) < merchant.radius + MERCHANT_ROOM || w.kingdom!.deposits.some(place => boxDistance(place, box) === 0)) continue;
+      if (others.some(o => boxOverlapsPolygon(wider(o.room), o.corners)) || !millGroundMayFit(w, box) || foes.some(u => boxDistance(u, box) < statsFor(w, u.kind).radius)) continue;
+      // The raster looks a metre apart; the true test of the ground is asked before a try is spent.
+      if (boxOnBlockedGround(wider(rules.margin), bareMap(w))) continue;
+      if (!siteRefusal(w, seat, definition, box, undefined, seen)) return box;
+      if (!--tries) return first;
+    }
+  }
+  return first;
 }
 
 /** Why this building cannot be placed here by `seat`, or null when it can, at once or once its ground has been looked at. */

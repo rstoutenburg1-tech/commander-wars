@@ -4,6 +4,7 @@ export * from './home';
 export * from './buildings';
 export * from './build';
 export * from './closes-in';
+export * from './trees';
 export * from './body';
 export * from './notice';
 export * from './work';

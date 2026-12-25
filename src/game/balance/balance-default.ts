@@ -3869,7 +3869,10 @@ const defaultBalance = {
       "lane": 4,
       "unevenLimit": 1.5,
       "depositSnap": 12,
-      "woodsReach": 15
+      "woodsReach": 15,
+      "treesNeeded": 5,
+      "treesReach": 12,
+      "millSnap": 6
     },
     "goods": {
       "rate": {

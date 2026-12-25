@@ -119,7 +119,7 @@ export function buildingNeeds(definition: BuildingDefinition): string[] {
   if (!definition.unique) out.push('a finished Keep');
   if (definition.needs) out.push(`a finished ${nameOf(buildingDefinition(definition.needs)!.kind)}`);
   if (definition.tier) out.push(`a Tier ${definition.tier} Keep`);
-  if (definition.woods) out.push('Woods beside it');
+  if (definition.woods) out.push('trees near it');
   if (definition.deposit) out.push(`a free ${definition.deposit === 'ore' ? 'ore' : 'gold'} Deposit`);
   return out;
 }

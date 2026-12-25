@@ -6,6 +6,7 @@ import { defenceDefinition, isDefenceRole } from './defences';
 import { orderTarget, withKnownUnits } from './knowledge';
 import { selectionLimit } from './troops';
 import { wallRefusal } from './walls';
+import { countingTrees, treesKnown } from './trees';
 
 /**
  * What a `build` or `buildWall` action would do, for the client's ghost (ADR 0016). The client may not judge a place itself. It
@@ -17,7 +18,10 @@ interface Price { gold: number; wood: number; ore: number }
 /** Filled in by the placement tests (`build.ts`, `walls.ts`, `gate-tower.ts`) as soon as they know where and for how much. */
 export interface Shape { boxes?: PreviewBox[]; price?: Price; unseen?: boolean }
 /** `unseen`: it can be ordered, but a builder goes to look at the ground first and it may still turn out taken (`plan.ts`). */
-export interface Preview { ok: boolean; unseen?: true; reason?: string; message?: string; at?: Point; price: Price; boxes: PreviewBox[] }
+/** `trees`: for a Lumber Mill, the nearest trees that would count for it, to be marked. */
+export interface Preview { ok: boolean; unseen?: true; reason?: string; message?: string; at?: Point; price: Price; boxes: PreviewBox[]; trees?: Point[] }
+/** At most so many trees are sent with a mill's preview. */
+const TREES_SHOWN = 24;
 
 const NOTHING = { gold: 0, wood: 0, ore: 0 };
 const round = (n: number) => Math.round(n * 1000) / 1000 + 0;
@@ -63,6 +67,9 @@ export function previewAction(w: World, seat: number, input: unknown): Preview {
     const shape: Shape = {};
     if (a.type === 'buildWall') return answer(wallRefusal(w, seat, a.from, a.to, a.material, shape), shape);
     const refusal = buildRefusal(w, seat, a.building, a.point, a.yaw, a.material, shape);
-    return answer(refusal, shape.boxes ? shape : asked(w, seat, a.building, a.point, a.yaw, a.material));
+    const shown = shape.boxes ? shape : asked(w, seat, a.building, a.point, a.yaw, a.material), out = answer(refusal, shown);
+    // Trees are part of the Map, which every seat knows; what is felled goes by the mills it knows of.
+    const box = buildingDefinition(a.building as string)?.woods && treesKnown(w) ? shown.boxes?.[0] : undefined;
+    return box ? { ...out, trees: countingTrees(w, seat, box).slice(0, TREES_SHOWN).map(t => ({ x: round(t.x), z: round(t.z) })) } : out;
   });
 }

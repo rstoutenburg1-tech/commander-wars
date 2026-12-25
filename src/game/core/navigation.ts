@@ -483,23 +483,76 @@ function keepRecentLayer<T extends { key: string }>(cache: T[], layer: T) {
   if (cache.length >= LAYER_CACHE_LIMIT) cache.shift();
   cache.push(layer);
 }
+/** Whether a point of the Map's ground is walkable: no footprint counts. */
+export const groundOpen = (p: Point, map: MapDefinition) => walkableGeometry(p, map);
+/** How far from a blocking shape a cell of the walk grid can depend on it, and a little more. */
+const PATCH_REACH = 3;
+/**
+ * Puts `obstacles` in place of the Map's, which differ only in the shapes `changed`. Only the cells round those are worked out
+ * again: working out the whole grid takes over a second on a large Map with thousands of shapes.
+ */
+export function replaceObstacles(map: MapDefinition, obstacles: Point[][], changed: readonly Point[][]) {
+  const before = mapGeometryKey(map), old = geometryLayers.find(layer => layer.key === before);
+  map.obstacles = obstacles;
+  if (!old) return;
+  const key = mapGeometryKey(map);
+  if (geometryLayers.some(layer => layer.key === key)) return;
+  const layer: GeometryLayer = { ...old, key, walkable: old.walkable.slice(), geometryEdge: old.geometryEdge.slice(), hazard: old.hazard.slice() };
+  const { min, columns, rows } = layer;
+  for (const polygon of changed) {
+    const box = polygonBox(polygon);
+    const cell = (v: number, most: number) => Math.max(0, Math.min(most - 1, Math.floor((v - min) / CELL_SIZE)));
+    for (let z = cell(box.top - PATCH_REACH, rows); z <= cell(box.bottom + PATCH_REACH, rows); z++) for (let x = cell(box.left - PATCH_REACH, columns); x <= cell(box.right + PATCH_REACH, columns); x++) geometryCell(layer, map, x, z);
+  }
+  keepRecentLayer(geometryLayers, layer);
+}
+function geometryCell({ min, columns, walkable, geometryEdge, hazard }: GeometryLayer, map: MapDefinition, x: number, z: number) {
+  const point = { x: min + (x + 0.5) * CELL_SIZE, z: min + (z + 0.5) * CELL_SIZE };
+  const index = z * columns + x;
+  walkable[index] = 0; geometryEdge[index] = 0; hazard[index] = 0;
+  if (!walkableGeometry(point, map)) { hazard[index] = 1; return; }
+  // Cells within a metre of blocking Terrain stay out of the search; exact point queries still accept them.
+  if (map.terrain && !terrainClear(point, map)) { hazard[index] = 1; return; }
+  const edge = geometryNeedsExactPointCheck(point, map);
+  if (edge) { geometryEdge[index] = 1; hazard[index] = 1; }
+  // Routes keep PLAN_CLEARANCE from every blocking shape, so a body walking a route is not pressed against it (#142); exact point queries still accept the cell.
+  if (!(edge || geometryNeedsExactPointCheck(point, map, CELL_GEOMETRY_RADIUS + PLAN_CLEARANCE)) || geometryFits(point, map, PLAN_CLEARANCE)) walkable[index] = 1;
+}
+/**
+ * Could a walker get from beside a new footprint to the Map's main ground? `felled` are the round obstacles that go when it is
+ * built, on the ground of `open`, the Map without them. Looks no further than the ground close by.
+ */
+export function footprintReachable(box: GroundBox, felled: readonly { x: number; z: number; r: number }[], open: MapDefinition, taken: WalkGrid): boolean {
+  const grid = taken as NavGrid, { columns, rows, min } = grid;
+  const lost = new Set<number>();
+  forEachFootprintCell(grid, makePlacement('candidate', box.x, box.z, box), index => lost.add(index));
+  const freed = (index: number) => {
+    if (grid.ground[index] || grid.footprintCells[index]) return false;
+    const x = index % columns, p = { x: min + (x + 0.5) * CELL_SIZE, z: min + ((index - x) / columns + 0.5) * CELL_SIZE };
+    return felled.some(tree => distance(tree, p) <= tree.r + PATCH_REACH) && groundOpen(p, open);
+  };
+  const seen = new Set<number>(lost), queue: number[] = [];
+  const visit = (index: number) => {
+    const x = index % columns, z = (index - x) / columns;
+    for (const next of [x > 0 ? index - 1 : -1, x < columns - 1 ? index + 1 : -1, z > 0 ? index - columns : -1, z < rows - 1 ? index + columns : -1]) {
+      if (next < 0 || seen.has(next) || !grid.walkable[next] && !freed(next)) continue;
+      seen.add(next); queue.push(next);
+    }
+  };
+  lost.forEach(visit);
+  for (let head = 0; head < queue.length && head < 3000; head++) {
+    if (grid.walkable[queue[head]] && grid.component[queue[head]] === grid.mainComponent) return true;
+    visit(queue[head]);
+  }
+  return queue.length >= 3000;
+}
 function geometryLayerFor(map: MapDefinition, key: string) {
   const cached = getRecentLayer(geometryLayers, key);
   if (cached) return cached;
   const min = -map.size.half, columns = Math.ceil(map.size.half * 2 / CELL_SIZE), rows = columns;
   const walkable = new Uint8Array(columns * rows), geometryEdge = new Uint8Array(columns * rows), hazard = new Uint8Array(columns * rows);
-  for (let z = 0; z < rows; z++) for (let x = 0; x < columns; x++) {
-    const point = { x: min + (x + 0.5) * CELL_SIZE, z: min + (z + 0.5) * CELL_SIZE };
-    const index = z * columns + x;
-    if (!walkableGeometry(point, map)) { hazard[index] = 1; continue; }
-    // Cells within a metre of blocking Terrain stay out of the search; exact point queries still accept them.
-    if (map.terrain && !terrainClear(point, map)) { hazard[index] = 1; continue; }
-    const edge = geometryNeedsExactPointCheck(point, map);
-    if (edge) { geometryEdge[index] = 1; hazard[index] = 1; }
-    // Routes keep PLAN_CLEARANCE from every blocking shape, so a body walking a route is not pressed against it (#142); exact point queries still accept the cell.
-    if (!(edge || geometryNeedsExactPointCheck(point, map, CELL_GEOMETRY_RADIUS + PLAN_CLEARANCE)) || geometryFits(point, map, PLAN_CLEARANCE)) walkable[index] = 1;
-  }
   const layer = { key, min, columns, rows, walkable, geometryEdge, hazard };
+  for (let z = 0; z < rows; z++) for (let x = 0; x < columns; x++) geometryCell(layer, map, x, z);
   keepRecentLayer(geometryLayers, layer);
   geometryBuildCount++;
   return layer;
@@ -1020,13 +1073,18 @@ export function boxOnBlockedGround(box: GroundBox, map: MapDefinition): boolean 
 }
 /** How far round a new footprint the walk grid is searched for another way before the whole grid is. */
 const DETOUR_REACH = 12;
+/** Open cells that are shut off and no more than this many are a pocket, not ground that is lost to anybody. */
+const POCKET = 600;
+/** So far the ways round a footprint are followed before the whole grid is asked instead. */
+const SEARCH = 30000;
 /**
  * Would a new footprint cut any of `targets` off from the Map's main ground? Targets inside a footprint are not asked about.
  * Nothing can be cut off if the open cells round the new footprint that could reach each other still can, close by; only when
  * they cannot is the whole walk grid labelled again.
  */
-export function footprintCutsOff(box: GroundBox, targets: readonly Point[], map: MapDefinition, structures: readonly Structure[], units: readonly Unit[]): boolean {
-  const grid = runtimeGrid(map, structures, units), { columns, rows } = grid;
+export function footprintCutsOff(box: GroundBox, targets: readonly Point[], map: MapDefinition, structures: readonly Structure[], units: readonly Unit[], taken?: WalkGrid): boolean {
+  // `taken`: the grid of just these, from `walkGrid`, for one who asks about many footprints: getting it is not free.
+  const grid = taken as NavGrid | undefined ?? runtimeGrid(map, structures, units), { columns, rows } = grid;
   const placement = makePlacement('candidate', box.x, box.z, box), lost = new Set<number>();
   forEachFootprintCell(grid, placement, index => { if (grid.walkable[index]) lost.add(index); });
   if (!lost.size) return false;
@@ -1057,7 +1115,41 @@ export function footprintCutsOff(box: GroundBox, targets: readonly Point[], map:
     }
     return found === ring.size;
   };
-  if ([...rings.values()].every(stillJoined)) return false;
+  // A pocket too small to matter (between a footprint and trees) with no target in it cuts nothing off: only where two or more
+  // larger stretches of the ring can no longer reach each other close by is the whole grid asked.
+  const held = new Set(targets.map(target => nearestWalkableCell(target, grid)));
+  // Searches from every cell of the ring at once, joining those that meet, until only one is still going.
+  const oneWayOn = (ring: Set<number>) => {
+    const queue = [...ring], group = new Map(queue.map((index, i) => [index, i]));
+    const up = queue.map((_, i) => i), open = queue.map(() => 1), cells = queue.map(() => 1), target = queue.map(index => held.has(index));
+    const rootOf = (i: number) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
+    let going = queue.length;
+    for (let head = 0; head < queue.length && queue.length <= SEARCH; head++) {
+      if (going <= 1) return true;
+      const index = queue[head], x = index % columns, z = (index - x) / columns;
+      let mine = rootOf(group.get(index)!);
+      for (const next of [x > 0 ? index - 1 : index, x < columns - 1 ? index + 1 : index, z > 0 ? index - columns : index, z < rows - 1 ? index + columns : index]) {
+        if (!grid.walkable[next] || lost.has(next)) continue;
+        const known = group.get(next);
+        if (known === undefined) {
+          group.set(next, mine); queue.push(next); open[mine]++; cells[mine]++;
+          if (held.has(next)) target[mine] = true;
+          continue;
+        }
+        const other = rootOf(known);
+        if (other === mine) continue;
+        up[other] = mine; open[mine] += open[other]; cells[mine] += cells[other]; target[mine] ||= target[other]; going--;
+      }
+      mine = rootOf(mine);
+      // Searched out: a shut pocket. One too large for that, or with a target in it, is for the whole grid to judge.
+      if (!--open[mine]) {
+        if (cells[mine] > POCKET || target[mine]) return false;
+        going--;
+      }
+    }
+    return going <= 1;
+  };
+  if ([...rings.values()].every(ring => stillJoined(ring) || oneWayOn(ring))) return false;
   const walkable = grid.walkable.slice();
   for (const index of lost) walkable[index] = 0;
   const after = { ...grid, walkable, ...labelComponents(walkable, columns, rows) };
