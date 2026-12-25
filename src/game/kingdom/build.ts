@@ -9,6 +9,7 @@ import type { KingdomDeposit } from './layout';
 import { isJoiner, joinerRefusal, startJoiner } from './gate-tower';
 import { isDefence } from './defences';
 import { groundInSight, knownUnits } from './knowledge';
+import { beginPlan, cancelPlan } from './plan';
 import { removeBuilding } from './demolish';
 import { assignJob, jobOf } from './work';
 
@@ -32,7 +33,6 @@ const TEXT: Record<string, string> = {
   uneven: 'The ground is too uneven',
   'units-in-the-way': 'Enemies are in the way',
   'closes-in': 'That would close off part of the Map',
-  'unknown-ground': 'Your builders cannot see that ground: send someone to look first',
   'too-short': 'A wall must be at least 2 m long',
   'too-long': 'A wall may be at most 120 m long',
   'not-yours': 'That is not a building of yours',
@@ -48,10 +48,17 @@ export function kingdomRefusal(reason: string, message?: string, at?: Point): Ac
 /** The listed own builders, else the one who is free and nearest by `gap`. */
 export function buildersFor(w: World, seat: number, ids: readonly number[] | undefined, gap: (builder: Unit) => number): Unit[] {
   const builders = living(w, seat).filter(u => isBuilderKind(u.kind)), listed = builders.filter(u => ids?.includes(u.id));
-  return listed.length ? listed : builders.filter(u => !jobOf(w, u)).sort((a, b) => gap(a) - gap(b) || a.id - b.id).slice(0, 1);
+  return listed.length ? listed : builders.filter(u => !jobOf(w, u) && !u.plan).sort((a, b) => gap(a) - gap(b) || a.id - b.id).slice(0, 1);
 }
 
-interface Site { definition: BuildingDefinition; box: GroundBox; deposit?: KingdomDeposit; price: { gold: number; wood: number; ore: number } }
+/** The builders sent to look at a plan's ground: as for a site, else whoever is nearest, so that an unseen place is never answered differently. */
+export function lookersFor(w: World, seat: number, ids: readonly number[] | undefined, at: Point): Unit[] {
+  const found = buildersFor(w, seat, ids, u => distance(u, at));
+  return found.length ? found : living(w, seat).filter(u => isBuilderKind(u.kind)).sort((a, b) => Number(!!a.plan) - Number(!!b.plan) || distance(a, at) - distance(b, at) || a.id - b.id).slice(0, 1);
+}
+
+/** `unseen`: nothing the seat knows stands against it, but it has not all the ground in sight. */
+interface Site { unseen: boolean; definition: BuildingDefinition; box: GroundBox; deposit?: KingdomDeposit; price: { gold: number; wood: number; ore: number } }
 
 /** Room left round the merchant's zone, in which nothing can be damaged, for builders and attackers to stand. */
 const MERCHANT_ROOM = 2;
@@ -121,11 +128,10 @@ function assess(w: World, seat: number, id: unknown, rawPoint: unknown, rawYaw: 
   const { starts, deposits, woods } = w.kingdom;
   const targets = [...starts, ...deposits, ...woods, ...living(w, seat).filter(u => isBuilderKind(u.kind))];
   if (footprintCutsOff(box, targets, w.map, w.structures, known)) return refusal('closes-in');
-  if (!groundInSight(w, seat, box, rules.margin)) return refusal('unknown-ground');
-  return { definition, box, deposit, price };
+  return { unseen: !groundInSight(w, seat, box, rules.margin), definition, box, deposit, price };
 }
 
-/** Why this building cannot be placed here by `seat`, or null when it can. */
+/** Why this building cannot be placed here by `seat`, or null when it can, at once or once its ground has been looked at. */
 export function buildRefusal(w: World, seat: number, buildingId: unknown, point: unknown, yaw?: unknown, material?: unknown): ActionRefusal | null {
   if (isJoiner(buildingId)) return joinerRefusal(w, seat, buildingId, point, yaw, material);
   const found = assess(w, seat, buildingId, point, yaw);
@@ -135,12 +141,17 @@ export function buildRefusal(w: World, seat: number, buildingId: unknown, point:
 /**
  * Places the building as an unfinished site and takes its price. A mine or quarry goes onto its Deposit's point. The seat's and
  * its allies' bodies inside are put on free ground, and the listed builders (else the nearest free one) get it as their job.
+ * On ground not all in sight it is planned instead (plan.ts) and nothing is taken; `looked` is the plan being carried out.
  */
-export function startBuild(w: World, seat: number, buildingId: string, point: Point, yaw?: number, ids?: readonly number[], material?: unknown): boolean {
-  if (isJoiner(buildingId)) return startJoiner(w, seat, buildingId, point, yaw, material, ids);
+export function startBuild(w: World, seat: number, buildingId: string, point: Point, yaw?: number, ids?: readonly number[], material?: unknown, looked?: boolean): boolean {
+  if (isJoiner(buildingId)) return startJoiner(w, seat, buildingId, point, yaw, material, ids, looked);
   const found = assess(w, seat, buildingId, point, yaw);
   if ('reason' in found) return false;
   const { definition, box, deposit, price } = found, balance = w.balance.kingdom, player = w.players[seat];
+  if (found.unseen && !looked) {
+    beginPlan(w, lookersFor(w, seat, ids, box), { building: definition.id, point: { x: box.x, z: box.z }, yaw: box.yaw });
+    return true;
+  }
   player.gold -= price.gold; player.wood -= price.wood; player.ore -= price.ore;
   const inside = w.units.filter(u => hasBody(u) && boxDistance(u, box) < statsFor(w, u.kind).radius);
   const building = spawn(w, seat, definition.kind, { x: box.x, z: box.z }, -1);
@@ -162,10 +173,11 @@ export function startBuild(w: World, seat: number, buildingId: string, point: Po
 /** `cancelBuild` has one coded reason: the match is not a Kingdom one. */
 export const cancelRefusal = (w: World): ActionRefusal | null => w.kingdom ? null : refusal('not-kingdom');
 
-/** Removes the seat's own unfinished building and pays back the price times the share not built. */
+/** Removes the seat's own unfinished building and pays back the price times the share not built. Naming a builder ends his plan. */
 export function cancelBuild(w: World, seat: number, id: number): boolean {
+  if (!w.kingdom) return false;
   const building = w.units.find(u => u.id === id && u.team === seat && u.hp > 0 && u.build);
-  if (!w.kingdom || !building) return false;
+  if (!building) return cancelPlan(w, seat, id);
   const { done, need, paid } = building.build!, player = w.players[seat], left = Math.max(0, 1 - done / need);
   player.gold += paid.gold * left; player.wood += paid.wood * left; player.ore += paid.ore * left;
   removeBuilding(w, building);

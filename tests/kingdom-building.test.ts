@@ -99,8 +99,8 @@ test('blocked ground, buildings, uneven ground and enemies refuse a site', () =>
   assert.equal(reason(w, 'farm', MIDDLE), 'blocked', 'a thin post inside the margin');
   assert.equal(reason(w, 'farm', { x: MIDDLE.x - 1, z: MIDDLE.z }), null, 'a metre clear');
   const farm = place(w, 'farm', { x: 20, z: 60 });
-  assert.equal(reason(w, 'farm', { x: 34.9, z: 60 }), 'blocked', 'inside the margin of an unfinished site');
-  assert.equal(reason(w, 'farm', { x: 35.1, z: 60 }), null);
+  assert.equal(reason(w, 'farm', { x: 37.9, z: 60 }), 'blocked', 'inside the lane of an unfinished site');
+  assert.equal(reason(w, 'farm', { x: 38.1, z: 60 }), null);
   finish(farm);
   assert.equal(reason(w, 'farm', { x: 20, z: 60 }), 'blocked');
 

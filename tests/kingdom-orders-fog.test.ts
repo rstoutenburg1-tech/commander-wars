@@ -302,11 +302,11 @@ test('two Worlds that differ only in hidden things refuse the same, for every bu
   }
   for (const deposit of clean.w.kingdom!.deposits) same(`mine ${deposit.id}`, s => buildRefusal(s.w, 0, deposit.resource === 'gold' ? 'goldmine' : 'quarry', deposit, 0));
   t.diagnostic(JSON.stringify(counts));
-  assert.ok(counts.accepted > 20 && counts['unknown-ground'] > 20);
+  assert.ok(counts.accepted > 40 && counts.blocked > 20);
 });
 
-test('the first Keep can be placed at the start, and a mine at a Deposit once a builder has walked there', () => {
-  const w = kingdom(), start = w.kingdom!.starts[0], builder = w.units.find(u => u.team === 0 && u.kind === 'builder')!;
+test('the first Keep can be placed at the start, at once', () => {
+  const w = kingdom(), start = w.kingdom!.starts[0];
   let spot: Point | undefined;
   for (let ring = 0; ring < 30 && !spot; ring += 2) for (let i = 0; i < 24 && !spot; i++) {
     const at = { x: start.x + ring * Math.cos(i / 24 * Math.PI * 2), z: start.z + ring * Math.sin(i / 24 * Math.PI * 2) };
@@ -314,13 +314,7 @@ test('the first Keep can be placed at the start, and a mine at a Deposit once a 
   }
   assert.ok(spot, 'a Keep near the start');
   act(w, { type: 'build', building: 'keep', point: spot!, yaw: 0 });
-  const keep = w.units.find(u => u.team === 0 && u.kind === 'base')!;
-  delete keep.build; keep.hp = keep.maxHp;
-  const deposit = w.kingdom!.deposits.filter(d => d.id.startsWith('deposit-0-') && d.resource === 'gold')[0];
-  act(w, { type: 'order', ids: [builder.id], order: 'move', point: deposit });
-  until(w, 120, () => distance(builder, deposit) < 3);
-  run(w, 0.1);
-  assert.equal(buildRefusal(w, 0, 'goldmine', deposit, 0), null);
+  assert.ok(w.units.some(u => u.team === 0 && u.kind === 'base' && u.build));
 });
 
 test('troops advance through the dark into walls they have never seen, see them, and break in', () => {

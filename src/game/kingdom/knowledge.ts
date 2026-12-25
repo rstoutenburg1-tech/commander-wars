@@ -1,6 +1,6 @@
 import { centroid, clumpRadius } from '../combat';
 import { allied, boxCorners, boxSamples, home, unitFootprint, type GroundBox, type Point, type Unit, type World } from '../core';
-import { isTroopDefinition, statsFor, unitDefinitions, type Kind } from '../units';
+import { isTroopDefinition } from '../units';
 import { allianceOf, canSee, pictureOf, rememberedUnit, seesAll, seesPoint } from './sight';
 
 /**
@@ -56,11 +56,10 @@ export function knownUnits(w: World, seat: number): readonly Unit[] {
   return !w.kingdom || seesAll(w, allianceOf(w, seat)) ? w.units : pictureOf(w, seat).units;
 }
 
-/** Whether `seat` sees all the ground of this box grown by `margin` metres and the widest body: nothing can then stand there unknown. */
+/** Whether `seat` sees all the ground of this box grown by `margin` metres: the ground a building stands on and the room it keeps. */
 export function groundInSight(w: World, seat: number, box: GroundBox, margin = 0): boolean {
   if (!w.kingdom || seesAll(w, allianceOf(w, seat))) return true;
-  const room = margin + Math.max(...unitDefinitions().filter(d => d.category !== 'structure-unit' && !d.flags.boss).map(d => statsFor(w, d.id as Kind).radius));
-  const grown = { ...box, halfWidth: box.halfWidth + room, halfDepth: box.halfDepth + room };
+  const grown = { ...box, halfWidth: box.halfWidth + margin, halfDepth: box.halfDepth + margin };
   return [...boxCorners(grown), ...boxSamples(grown, 2)].every(point => seesPoint(w, seat, point));
 }
 

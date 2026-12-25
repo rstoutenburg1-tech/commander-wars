@@ -37,6 +37,8 @@ export interface Unit extends Point {
   deposit?: string;
   /** A builder's job: the id of the building it is to work on. A move or hold order clears it. */
   job?: number;
+  /** Kingdom, fog of war: a building this builder is walking to look at the ground of (kingdom/plan.ts). */
+  plan?: BuildPlan;
   /** A builder who is adding to a building or repairing it this step (ADR 0016); absent otherwise. */
   working?: true;
   /** A builder's repair waits because his seat cannot pay for it; its owner has been told. */
@@ -178,6 +180,8 @@ export interface Player {
 }
 export type Engagement = 'aggressive' | 'defensive' | 'charge';
 /** The player's standing order to a Regiment (ADR 0014, State): kept apart from `Regiment.movement`, `goal` and `target`, which a Behaviour may set (the effective order). */
+/** An order to build on ground not yet seen: a building (`point`, `yaw`) or a wall line (`from`, `to`; `looked`: stretches of it seen). */
+export interface BuildPlan { building: string; point?: Point; yaw?: number; material?: 'timber' | 'stone'; from?: Point; to?: Point; looked?: number }
 export interface StandingOrder {
   movement: Order; goal: Point; target?: number; facing: number;
   /** Kingdom: the point asked for, when walls keep `goal` short of it. */

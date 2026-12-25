@@ -1,6 +1,7 @@
 import { boxDistance, boxOnBlockedGround, clearRoute, distance, hasBody, home, placeBeside, spawn, type ActionRefusal, type GroundBox, type Point, type Unit, type World } from '../core';
 import { refreshStats, statsFor } from '../units';
-import { buildersFor, kingdomRefusal } from './build';
+import { buildersFor, kingdomRefusal, lookersFor } from './build';
+import { beginPlan } from './plan';
 import { defenceDefinition, round3, roundPoint, type Material } from './defences';
 import { along, defenceNeeds, enemiesIn, joints, offMap, offset, onPlace, facingIn, snapLine, uneven, wallClashes } from './defence-site';
 import { assignJob } from './work';
@@ -11,7 +12,7 @@ import { groundInSight } from './knowledge';
 /** Length of the slices a line is tested in against the ground. */
 const SLICE = 0.5;
 
-interface WallPlan { material: Material; pieces: GroundBox[]; length: number; price: { gold: number; wood: number; ore: number } }
+interface WallPlan { unseen: boolean; from: Point; to: Point; material: Material; pieces: GroundBox[]; length: number; price: { gold: number; wood: number; ore: number } }
 
 /**
  * Where the line meets blocked ground: only its ends may. An end that runs on into solid rock, cliff or deep water is cut off half a metre
@@ -64,9 +65,7 @@ function assess(w: World, seat: number, rawFrom: unknown, rawTo: unknown, rawMat
     if (reason) return kingdomRefusal(reason, undefined, centre);
     pieces.push(box);
   }
-  const unseen = pieces.find(box => !groundInSight(w, seat, box));
-  if (unseen) return kingdomRefusal('unknown-ground', undefined, { x: unseen.x, z: unseen.z });
-  return { material, pieces, length, price: cost };
+  return { unseen: pieces.some(box => !groundInSight(w, seat, box)), from, to, material, pieces, length, price: cost };
 }
 
 export function wallRefusal(w: World, seat: number, from: unknown, to: unknown, material?: unknown): ActionRefusal | null {
@@ -91,10 +90,15 @@ function clearBodies(w: World, seat: number, pieces: readonly GroundBox[]) {
 }
 
 /** Places the line as unfinished pieces, takes its price and gives the pieces to the builders, from the end nearest them. */
-export function buildWall(w: World, seat: number, from: unknown, to: unknown, material?: unknown, ids?: readonly number[]): boolean {
+export function buildWall(w: World, seat: number, from: unknown, to: unknown, material?: unknown, ids?: readonly number[], looked?: boolean): boolean {
   const found = assess(w, seat, from, to, material);
   if ('reason' in found) return false;
   const { pieces, price } = found, balance = w.balance.kingdom, player = w.players[seat];
+  if (found.unseen && !looked) {
+    // Planned as a whole line (plan.ts).
+    beginPlan(w, lookersFor(w, seat, ids, found.from), { building: 'wall', material: found.material, from: found.from, to: found.to });
+    return true;
+  }
   const definition = defenceDefinition('wall', found.material)!;
   player.gold -= price.gold; player.wood -= price.wood; player.ore -= price.ore;
   const built: Unit[] = pieces.map(box => {

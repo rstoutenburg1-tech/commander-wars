@@ -23,6 +23,7 @@ export * from './sight';
 export * from './knowledge';
 export * from './quarry';
 export * from './escort';
+export * from './plan';
 export * from './plunder';
 export * from './defeat';
 export * from './hero-return';
