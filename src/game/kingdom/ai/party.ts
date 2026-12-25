@@ -2,7 +2,7 @@ import { distance, home, type Point, type Unit } from '../../core';
 import { hasUnitFlag, isSiegeEngine, isWorkerKind } from '../../units';
 import { kingdomBuildings } from '../buildings';
 import { heroOf, type Think } from './act';
-import { bodyOf, centreOf, enemySeats, foesOf, middleOf, near, startOf, strength, townOf } from './foes';
+import { bodyOf, centreOf, enemySeats, foesOf, middleOf, near, roundTo, startOf, strength, townOf } from './foes';
 import { armyMen, bringHome, freeHero, homeMen, intoParty, orderMen, partyMen, steady } from './groups';
 import type { PartyState } from './state';
 
@@ -38,7 +38,9 @@ function sendScouts(t: Think): boolean {
   const { w, state, p } = t, rules = rulesOf(t), plan = plansOf(t).attack;
   if (w.time < plan.first - rules.scoutLead || (state.partyAt.scout ?? 0) > w.time || enemySeats(t).some(seat => townOf(t, seat).length)) return false;
   const at = home(w, p.id).rally;
-  const seat = enemySeats(t).sort((a, b) => (state.scouted[a] ?? -1) - (state.scouted[b] ?? -1) || distance(startOf(w, a), at) - distance(startOf(w, b), at) || a - b)[0];
+  // The nearest, but of two about as far the next in the round, as the war chooses.
+  const { perMetres, perTurn } = w.balance.kingdom.ai.war, far = (seat: number) => distance(startOf(w, seat), at) / perMetres + roundTo(t, seat) * perTurn;
+  const seat = enemySeats(t).sort((a, b) => (state.scouted[a] ?? -1) - (state.scouted[b] ?? -1) || far(a) - far(b))[0];
   if (seat === undefined) return false;
   const riders = pick(t, rules.scouts), mounted = riders?.every(u => hasUnitFlag(u.kind, 'cavalry')), hero = freeHero(t), point = lookout(t, seat);
   if (!mounted && !hero) return false;
@@ -70,7 +72,7 @@ function sendRaid(t: Think): boolean {
     const keep = centreOf(t, mine.team), away = distance(mine, keep) || 1, along = Math.min(0.4, 24 / away);
     point = { x: mine.x + (keep.x - mine.x) * along, z: mine.z + (keep.z - mine.z) * along };
   }
-  const town = enemySeats(t).filter(seat => townOf(t, seat).length)[0];
+  const town = enemySeats(t).filter(seat => townOf(t, seat).length).sort((a, b) => roundTo(t, a) - roundTo(t, b))[0];
   if (!point && town !== undefined) point = middleOf([w.map.merchant, centreOf(t, town)]);
   if (!point) return false;
   const men = pick(t, plan.size);

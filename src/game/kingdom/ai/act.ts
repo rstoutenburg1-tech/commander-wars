@@ -17,6 +17,8 @@ export interface Think {
   floor: Price;
   /** How many costly site checks this think has left. */
   checks?: number;
+  /** How many exact tests of the ground, for candidate sites, it has left. */
+  ground?: number;
   /** What it knows of its enemies, once asked for (foes.ts). */
   foes?: Foes;
   /** Troops have been given an order, which places every man: the list waits for the next think. */
@@ -45,6 +47,12 @@ export function freeBuilders(t: Think): Unit[] {
 
 const covers = (stock: number, price: number, floor: number) => !price || stock >= price + floor;
 export const canPay = (p: Player, price: Price, floor: Price = FREE) => covers(p.gold, price.gold, floor.gold) && covers(p.wood, price.wood, floor.wood) && covers(p.ore, price.ore, floor.ore);
+
+/** Sends an action whose refusal is part of the search for a place: nothing if it was taken, else the reason. The rules check it but once when they take it. */
+export function attempt(t: Think, action: GameAction): string | undefined {
+  if (send(t.w, t.p, action)) { delete t.state.refused; return undefined; }
+  return actionRefusal(t.w, t.p.id, action)?.reason ?? 'refused';
+}
 
 /**
  * Sends the action if the rules would take it; otherwise remembers why not. `checked` says the caller has just asked for its refusal

@@ -1,11 +1,12 @@
 import {
-  bodyFits, boxDistance, boxOnBlockedGround, command, connectedOnGround, distance, home, roundBox, spawn,
+  beginNavigationTick, bodyFits, boxDistance, boxOnBlockedGround, command, connectedOnGround, distance, endNavigationTick, home, roundBox, spawn,
   type ActionRefusal, type ConstructionJob, type GroundBox, type Point, type Unit, type World,
 } from '../core';
 import { isRouting, markRecruits } from '../combat';
 import { isBuilderKind, isStructureUnit, isTroopDefinition, statsFor, unitDefinition, type Kind } from '../units';
 import { buildingBox } from './body';
 import { isFinished, kingdomBuildings, type BuildingDefinition } from './buildings';
+import { stepLongWar, trainingTime } from './long-war';
 import { tellSeat } from './notice';
 import { troopCap } from './troops';
 import { recruitToWork } from './workers';
@@ -85,7 +86,7 @@ export function trainRefusal(w: World, seat: number, id: unknown, kind: unknown,
   return 'reason' in found ? found : null;
 }
 
-const begin = (w: World, building: Unit) => { building.training = { done: 0, total: priceOf(w, building.queue![0]).time }; };
+const begin = (w: World, building: Unit) => { building.training = { done: 0, total: trainingTime(w, building.queue![0]) }; };
 
 /** All or nothing: `count` of `kind` join the building's queue, paid for now. */
 export function train(w: World, seat: number, id: unknown, kind: unknown, count: unknown = 1): boolean {
@@ -231,6 +232,7 @@ function roomFor(w: World, seat: number, kind: Kind): boolean {
 
 export function stepTraining(w: World, dt: number) {
   if (!w.kingdom) return;
+  stepLongWar(w);
   for (const building of w.units.filter(u => u.queue && u.hp > 0 && isFinished(u))) {
     const kind = building.queue![0], job = building.training!;
     job.done = Math.min(job.total, job.done + dt);
@@ -242,7 +244,11 @@ export function stepTraining(w: World, dt: number) {
       continue;
     }
     delete building.roomWait;
-    if (release(w, building, kind)) drop(w, building, 0);
+    // The walk grid is taken once for all the places tried, not once for each.
+    beginNavigationTick(w.map, w.structures, w.units);
+    let out: boolean;
+    try { out = release(w, building, kind); } finally { endNavigationTick(w.structures); }
+    if (out) drop(w, building, 0);
   }
 }
 

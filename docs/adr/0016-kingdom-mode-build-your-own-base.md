@@ -97,6 +97,14 @@ The owner, after playing (2026-12-24): "make it so you have to have peasants/bui
 - Losses without an enemy attacker pay no one.
 - The Cart of a producer that falls keeps a load it already has and takes it to the Keep.
 
+### A long war
+
+- From `kingdom.longWar.from` (30 minutes) the training of troops takes gradually longer, up to `most` (3) times as long at `full` (45 minutes). This holds for every seat, people too. Builders and all prices stay as they are.
+- It applies to the work done from then on, also on a queue already running: `done` stays the seconds he has been trained, and `total` grows with what is left, in steps of a tenth of the pace. So the bar never runs back, and the card and the queue show the true time.
+- Every player is told once when it begins.
+- **Why.** A full seat has five troop buildings and refills an army of 47 in two to three minutes, less than the way between two towns. So two full seats could throw armies at each other for ever: of ten matches of four computers, five were undecided after 75 minutes, against the 30 to 45 minutes the owner asked for.
+- A choice made for the owner, who may still turn it down: `most` 1 switches it off. **The numbers are not tuned**: the matches measured with it did not yet show that it ends the duels by itself, and the economy is about to change. Seen beside it: in the undecided Riverlands matches hardly any computer player had a Siege Workshop after 50 minutes, so walled towns were attacked without a Ram. Rejected: a lower troop cap (it makes every match smaller, also the short ones), more Rams and a time limit with a count of points (it ends a match without anybody winning it).
+
 ### Fog of war
 
 - A seat sees what is within the vision radius of its own and its allies' Units and buildings. The Map itself is always known.
@@ -142,6 +150,9 @@ As built:
 - **Defence.** Those at home and the hero meet enemies in sight near anything of theirs, the nearest to something valuable first, up to `defend.reach` from the Keep, and go home afterwards. What is far too strong they await beside the Keep. A few archers or musketeers man the stone Towers.
 - **Attack.** An army of a set size, larger with each attack, gathers outside the Gate and goes in one body from leg to leg; a guard stays. It chooses the enemy by distance, by what it has seen of his strength and town, and by its own failures there. It takes Carts and Caravans it meets on the way. In the town it goes straight for the Keep when it would break it before those in sight broke the army; else it fights a real defence, then breaks buildings, the Keep first when it lies open and last behind walls. Against known walls it waits for a Siege engine. It comes home when it is too weak for what it sees, when nothing is won for a while, or when its own Keep is in danger, and then wants more strength against that enemy. One whose attack on it has just failed is gone after at once. Every state has a time limit.
 - **One party** at a time is out beside the army: the hero or horsemen who look at the other starts while no enemy town is known, raiders on Carts and Caravans from Tier 2 on, or an escort after a Cart or Caravan was lost.
+- **No seat is everybody's enemy.** Of enemies about as far away, each goes for the next one in the round of the seats, when it looks for a town as when it attacks. Before, a tie went to the lowest number, so seats 0 and 1 had two armies each at their Gates in the first attack.
+- It takes only Woods and Deposits that are not nearest to an enemy's start, and no Woods farther than `ai.town.woodsFar`. Before, builders went to look at an enemy's Woods for a second mill, and the ring waited for them.
+- **Searches are spread.** A think looks at no more than a set number of candidates, asks the exact ground test for a few of them and the placement test for two (`sitesPerThink`), and works out one lane or one size of the ring; the search goes on at the next think.
 - Army size, first attack, rest between attacks and raids depend on the difficulty (`kingdom.ai.difficulty`).
 
 ## Client

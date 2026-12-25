@@ -1,4 +1,4 @@
-import { freeGroundNear, type Home, type Point, type Unit, type World } from '../core';
+import { freeGroundNear, unitFootprint, type Home, type Point, type Unit, type World } from '../core';
 import { hasUnitFlag, statsFor, unitDefinitionWithFlag } from '../units';
 
 /** `home` is read many times a tick: the Keep is looked for once a tick, and the points are worked out again only when it changes or a unit is made. */
@@ -16,13 +16,16 @@ export function kingdomHome(w: World, team: number): Home {
   // As in classic, a team with no Territory (the neutral one) has no home.
   if (!territory || !start) return undefined as unknown as Home;
   const keep = w.units.find(u => u.team === team && u.hp > 0 && !u.build && hasUnitFlag(u.kind, 'keep'));
-  const anchor = keep ?? start, key = `${anchor.x},${anchor.z},${w.nextId}`;
+  const anchor = keep ?? start, key = known?.nextId === w.nextId && known.keep === keep ? known.key : `${anchor.x},${anchor.z},${groundOf(w)}`;
   const home = known?.key === key ? known.home : pointsRound(w, anchor, territory.base.half);
   let teams = remembered.get(w);
   if (!teams) remembered.set(w, teams = []);
   teams[team] = { time: w.time, nextId: w.nextId, keep, key, home };
   return home;
 }
+
+/** What stands on the ground, as one text: the points are found again only when that changes, not every time a unit is made. */
+const groundOf = (w: World) => w.units.filter(u => u.hp > 0 && unitFootprint(u)).map(u => { const f = unitFootprint(u)!; return `${u.id},${u.x},${u.z},${f.halfWidth},${f.halfDepth},${f.yaw ?? 0},${!!u.build}`; }).join(";");
 
 function pointsRound(w: World, anchor: Point, half: number): Home {
   const dx = w.map.arena.x - anchor.x, dz = w.map.arena.z - anchor.z, length = Math.hypot(dx, dz);

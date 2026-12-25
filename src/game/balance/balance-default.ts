@@ -3904,6 +3904,7 @@ const defaultBalance = {
       "keepStock": 0.5,
       "buildingCost": 0.25
     },
+    "longWar": { "from": 1800, "full": 2700, "most": 3 },
     "defeat": {
       "withoutKeep": 300,
       "warning": 60
@@ -3951,7 +3952,8 @@ const defaultBalance = {
         "lane": 8,
         "gap": 4,
         "muster": 8,
-        "keepAway": 60
+        "keepAway": 60,
+        "woodsFar": 200
       },
       "ring": {
         "radius": 53,

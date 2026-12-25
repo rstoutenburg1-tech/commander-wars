@@ -47,6 +47,8 @@ export function bodyOf(units: readonly Unit[], reach: number): { at: Point; men:
 export const startOf = (w: World, seat: number): Point => w.kingdom!.starts.find(s => s.site === w.map.territories[seat].site)!;
 /** The seats it may attack. Who plays, where they started and who is out is told to everybody. */
 export const enemySeats = (t: Think) => t.w.players.filter(p => p.controller !== 'closed' && !p.eliminated && p.alliance !== t.p.alliance).map(p => p.id);
+/** How far on in the round of the seats this one is from its own. Every seat has another one next, so that a tie never makes one seat, by its number, everybody's enemy. */
+export const roundTo = (t: Think, seat: number) => (seat - t.p.id + t.w.players.length) % t.w.players.length;
 /** What is known of a seat's town, walls apart. */
 export const townOf = (t: Think, seat: number) => foesOf(t).buildings.filter(u => u.team === seat && !isDefence(u));
 /** The middle of a seat's town as it knows it: its Keep, else where it started. */

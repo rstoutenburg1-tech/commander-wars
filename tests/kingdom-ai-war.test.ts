@@ -226,3 +226,26 @@ test('archers man the stone Tower, and the Market sells what there is too much o
   run(w, 10);
   assert.equal(market.trade?.sell, 'off');
 });
+
+test('four alike computer players each look at another start first, and no seat is everybody\'s enemy by its number', () => {
+  const settings = defaultSettings();
+  settings.mode = 'kingdom';
+  settings.slots.forEach(slot => { slot.controller = 'ai'; });
+  const w = createWorld(settings), ai = w.balance.kingdom.ai as unknown as { order: unknown[]; difficulty: Record<string, { attack: Record<string, number>; raid: Record<string, number> }> };
+  ai.order = [];
+  Object.assign(ai.difficulty.normal.attack, { first: 5, size: 10 });
+  ai.difficulty.normal.raid.from = Infinity;
+  for (const seat of [0, 1, 2, 3]) { put(w, 'keep', 0, seat); men(w, seat, 'footman', 14, home(w, seat).rally); Object.assign(w.players[seat], { gold: 0, wood: 0, ore: 0 }); }
+  const looked = new Map<number, number>(), chosen = new Map<number, number>();
+  run(w, 240, () => {
+    for (const seat of [0, 1, 2, 3]) {
+      const state = w.kingdomAi?.[seat];
+      if (!state) continue;
+      const { party, war: { phase, target } } = state;
+      if (party?.task === 'scout' && !looked.has(seat)) looked.set(seat, party.seat!);
+      if (phase === 'march' && !chosen.has(seat)) chosen.set(seat, target!);
+    }
+  });
+  assert.deepEqual([...looked.values()].sort(), [0, 1, 2, 3], JSON.stringify([...looked]));
+  assert.deepEqual([...chosen.values()].sort(), [0, 1, 2, 3], JSON.stringify([...chosen]));
+});

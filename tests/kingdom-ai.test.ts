@@ -82,13 +82,18 @@ function watcher(w: World, ringAt = 16) {
   return { times, ringState, ringAt, each, report };
 }
 
+/** The minute by which every ring is closed in peace: measured 21.0 to 21.8 on the default Map and 26.4 to 33.1 on Riverlands. */
+const RING_BY = { default: 24, riverlands: 36 };
 const MILESTONES: readonly (readonly [string, number])[] = [['keep', 1.5], ['barracks', 6], ['6 troops', 8], ['tier2', 12], ['tier3', 24]];
 function assertMilestones(seen: ReturnType<typeof watcher>, wanted: (seat: number, what: string) => boolean = () => true) {
   for (let seat = 0; seat < 4; seat++) {
     const at = (what: string) => seen.times[seat].get(what) ?? Infinity;
     for (const [what, limit] of MILESTONES.filter(([what]) => wanted(seat, what))) assert.ok(at(what) <= limit, `seat ${seat}: ${what} at ${at(what).toFixed(1)}, wanted by ${limit}`);
-    if (wanted(seat, 'ring')) assert.ok(seen.ringState[seat], `seat ${seat}: no closed ring and no reason at ${seen.ringAt}:00`);
   }
+}
+/** Every seat's ring was closed by this minute. */
+function assertRings(seen: ReturnType<typeof watcher>, limit: number) {
+  for (let seat = 0; seat < 4; seat++) assert.ok((seen.times[seat].get('ring') ?? Infinity) <= limit, `seat ${seat}: ring closed at ${seen.times[seat].get('ring')?.toFixed(1) ?? 'no time'}, wanted by ${limit}; ${seen.ringState[seat]}`);
 }
 
 /** True when a body outside cannot walk to the Keep's side but through a Gate: the walk grid is flooded with the Gates shut. */
@@ -134,9 +139,8 @@ test('on the default Map four computer players build their towns, close their ri
   for (let seat = 0; seat < 4; seat++) assert.ok((w.kingdomAi![seat].worstRefused ?? 0) <= 5);
   assert.ok(w.players.every(p => !p.eliminated));
 
-  for (let i = 0; i < 8 && ![0, 1, 2, 3].every(seat => closed(w, seat)); i++) run(w, 60, seen.each);
+  assertRings(seen, RING_BY.default);
   for (let seat = 0; seat < 4; seat++) {
-    assert.ok(closed(w, seat), `seat ${seat}: ring not closed by ${(w.time / 60).toFixed(0)} min`);
     if (!w.kingdomAi![seat].ring!.reason) assert.ok(enclosed(w, seat), `seat ${seat}: the ring has a hole`);
   }
   assertCartsRun(w, 3);
@@ -179,9 +183,10 @@ test('on Riverlands four computer players build their towns, and where timber is
   // Tier 3 is not reached by every seat here: it needs two Tier 2 buildings and much wood, and the woods are far. Seat 0's Carts
   // catch on a post by its mill (a fault in the Carts' way finding, not in the computer player), which puts its Tier 2 and its
   // ring late.
-  assertMilestones(seen, (seat, what) => what !== 'tier3' && !(seat === 0 && (what === 'tier2' || what === 'ring')));
+  assertMilestones(seen, (seat, what) => what !== 'tier3' && !(seat === 0 && what === 'tier2'));
   assert.ok(refused.seen.worst <= 5, `${refused.seen.worst} refusals in a row (${[...refused.seen.types]})`);
-  for (let i = 0; i < 16 && ![0, 1, 2, 3].every(seat => closed(w, seat)); i++) run(w, 60, seen.each);
+  while (w.time < RING_BY.riverlands * 60 && ![0, 1, 2, 3].every(seat => closed(w, seat))) run(w, 60, seen.each);
+  assertRings(seen, RING_BY.riverlands);
   t.diagnostic(`rings at ${(w.time / 60).toFixed(0)} min: ${[0, 1, 2, 3].map(seat => closed(w, seat) ? `closed (${w.kingdomAi![seat].ring!.reason ?? 'whole'})` : w.kingdomAi![seat].ring?.waiting).join('; ')}`);
   for (let seat = 0; seat < 4; seat++) if (closed(w, seat) && !w.kingdomAi![seat].ring!.reason) assert.ok(enclosed(w, seat), `seat ${seat}: the ring has a hole`);
   assertCartsRun(w, 3);
@@ -249,4 +254,27 @@ test('a computer player that takes over a seat goes on from what stands there', 
   w.players[0].controller = 'human';
   step(w, 0.05);
   assert.equal(w.kingdomAi![0], undefined);
+});
+
+test('no think does much: the searches for sites, the lanes and the ring go on over many thinks', () => {
+  const w = match('default', [0], true), seen = { looked: 0, spread: 0 };
+  w.balance.kingdom.defeat.withoutKeep = Infinity;
+  const state = () => w.kingdomAi?.[0], sites = () => own(w, 0).filter(u => isStructureUnit(u.kind) && !isWall(u)).length;
+  let cursor: Record<string, number> = {}, lanes = 0, tried = 0, built = 0;
+  for (let i = 0; i < 16 * 60 * 20; i++) {
+    step(w, 0.05);
+    const now = state();
+    if (!now) continue;
+    for (const key in now.cursor) {
+      const ahead = now.cursor[key] - (cursor[key] ?? 0);
+      assert.ok(ahead <= 90, `${key}: ${ahead} candidates in one think`);
+      if (ahead > 0) { seen.looked++; if (cursor[key]) seen.spread++; }
+    }
+    assert.ok(now.lanes.length - lanes <= 1, 'one lane a think');
+    assert.ok((now.ringSize?.tried ?? 0) - tried <= 1, 'one radius of the ring a think');
+    const standing = sites();
+    assert.ok(standing - built <= 1, 'one building a think');
+    cursor = { ...now.cursor }; lanes = now.lanes.length; tried = now.ringSize?.tried ?? 0; built = standing;
+  }
+  assert.ok(seen.looked > 10 && seen.spread > 5, JSON.stringify(seen));
 });
