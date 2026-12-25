@@ -41,9 +41,13 @@ export interface Unit extends Point {
   deposit?: string;
   /** A builder's job: the id of the building it is to work on. A move or hold order clears it. */
   job?: number;
+  /** A builder's post (ADR 0016): the id of the own building he works at. Any other order ends it. */
+  post?: number;
+  /** The post he was called away from by an order that named nobody: he goes back to it when his job is over, if there is a place. */
+  postAfter?: number;
   /** Kingdom, fog of war: a building this builder is walking to look at the ground of (kingdom/plan.ts). */
   plan?: BuildPlan;
-  /** A builder who is adding to a building or repairing it this step (ADR 0016); absent otherwise. */
+  /** A builder who is adding to a building, repairing it or working at his post this step (ADR 0016); absent otherwise. */
   working?: true;
   /** A builder's repair waits because his seat cannot pay for it; its owner has been told. */
   unpaid?: true;
@@ -53,6 +57,10 @@ export interface Unit extends Point {
   damagedAt?: number;
   /** What a Kingdom producer has made and no Cart has taken yet (ADR 0016); not the seat's. */
   store?: number;
+  /** A finished place of work at which no builder has a post: it makes nothing. For its owner and his allies. */
+  noWorkers?: true;
+  /** Since when it has had none, and what its owner has been told: that, and that a builder cannot get there. Server side: not sent to clients. */
+  staffing?: { since?: number; told?: true; cutOff?: true };
   /** When a producer makes the Carts it lacks; set from the step it is first found finished. */
   cartsDue?: number[];
   /** A Cart's producer, by id. */
@@ -76,6 +84,8 @@ export interface Unit extends Point {
   toldShort?: true;
   /** What a Kingdom building has queued to train, the one in work first (paid when ordered); absent when nothing is. */
   queue?: Kind[];
+  /** The gold paid for the first of the queue when that was less than its price (a seat's only builder): what is paid back. */
+  cutPrice?: number;
   /** How far the first of the queue has got, in seconds of its training time. */
   training?: { done: number; total: number };
   /** The first of the queue is finished and waits in the building until there is room under the troop cap. */
@@ -165,6 +175,8 @@ export interface Player {
   craft?: { item: ItemId; remaining: number };
   /** The Keep's Rally Point (#152): where new waves march from every production Structure that has none of its own. */
   rally?: Point;
+  /** Kingdom: the own place of work the Keep's Rally Point was set on: new builders work there while it has places. `rally` is then ground beside it. */
+  rallyWork?: number;
   /** Kingdom: the last five things this seat alone was told (see kingdom/notice.ts). */
   notices?: string[];
   /** Kingdom: when this seat was last told that a Cart is attacked. Server side: not sent to clients. */

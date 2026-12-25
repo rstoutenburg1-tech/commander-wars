@@ -3730,11 +3730,11 @@ const defaultBalance = {
       },
       "builder": {
         "cost": {
-          "gold": 60,
+          "gold": 50,
           "wood": 0,
           "ore": 0
         },
-        "time": 15
+        "time": 12
       }
     },
     "tiers": {
@@ -3873,9 +3873,13 @@ const defaultBalance = {
     },
     "goods": {
       "rate": {
-        "gold": 3,
-        "wood": 3,
-        "ore": 2
+        "gold": 3.6,
+        "wood": 3.6,
+        "ore": 2.4
+      },
+      "workers": {
+        "shares": [0.5, 0.75, 1],
+        "noticeSeconds": 20
       },
       "limit": 200,
       "load": 40,
@@ -3893,7 +3897,7 @@ const defaultBalance = {
       "keep": 12,
       "farm": 8,
       "max": 50,
-      "builders": 5,
+      "builders": 20,
       "queue": 10
     },
     "plunder": {

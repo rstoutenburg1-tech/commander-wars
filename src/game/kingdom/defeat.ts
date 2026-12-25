@@ -20,7 +20,7 @@ function eliminate(w: World, player: Player) {
   const seat = player.id;
   player.eliminated = true;
   player.respawn = 0; player.tier = 1;
-  delete player.keepLostAt; delete player.keepWarned; delete player.heroWaiting; delete player.rally; delete player.craft;
+  delete player.keepLostAt; delete player.keepWarned; delete player.heroWaiting; delete player.rally; delete player.rallyWork; delete player.craft;
   const own = w.units.filter(u => u.team === seat), ids = new Set(own.map(u => u.id));
   for (const u of own) if (!isStructureUnit(u.kind)) w.units.splice(w.units.indexOf(u), 1);
   for (const building of own) {

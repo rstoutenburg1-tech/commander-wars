@@ -1,4 +1,4 @@
-import { distance, type Unit, type World } from '../core';
+import { type Unit, type World } from '../core';
 import { isBuilderKind, isStructureUnit, isTroopDefinition, unitDefinition } from '../units';
 import { isFinished, kingdomBuildings } from './buildings';
 import { buildingNeeds } from './cards';
@@ -6,11 +6,9 @@ import { defenceRepairPrice } from './defences';
 import { troopCap } from './troops';
 import { plannedKind } from './plan';
 import { jobOf } from './work';
+import { isIdle } from './workers';
 
 /** What the HUD says of a Kingdom seat's builders, troops and selected builder or building. Pure reads. */
-
-/** A builder this near his goal with no job has nothing to do. */
-const ARRIVED = 0.5;
 
 const living = (w: World, seat: number) => w.units.filter(u => u.team === seat && u.hp > 0);
 
@@ -20,7 +18,7 @@ export interface SeatInfo {
 }
 export function seatInfo(w: World, seat: number): SeatInfo {
   const own = living(w, seat), builders = own.filter(u => isBuilderKind(u.kind));
-  const idleIds = builders.filter(u => !jobOf(w, u) && !u.plan && distance(u, u.goal) < ARRIVED).map(u => u.id);
+  const idleIds = builders.filter(u => isIdle(w, u)).map(u => u.id);
   return {
     builders: { total: builders.length, idle: idleIds.length, limit: w.balance.kingdom.troops.builders, idleIds },
     troops: { have: own.filter(u => isTroopDefinition(u.kind)).length, cap: troopCap(w, seat) },
@@ -28,8 +26,8 @@ export function seatInfo(w: World, seat: number): SeatInfo {
 }
 
 export interface KingdomUnitInfo {
-  /** A builder's job; absent when he has none. `look`: on his way to see the ground of a planned building; `id` is then his own, and `cancelBuild` with it ends the plan. */
-  job?: { id: number; name: string; task: 'build' | 'repair' | 'look' };
+  /** A builder's job; absent when he has none. `look`: on his way to see the ground of a planned building; `id` is then his own, and `cancelBuild` with it ends the plan. `work`: his post at a mine, quarry, mill or Farm, there or on his way. */
+  job?: { id: number; name: string; task: 'build' | 'repair' | 'look' | 'work' };
   /** A building: what it needs, its state, the builders given to it, and the seconds left at the pace of those now at work. */
   building?: { state: 'building' | 'damaged' | 'ready'; needs: string[]; workers: number; secondsLeft?: number };
 }
@@ -37,6 +35,8 @@ export function kingdomUnitInfo(w: World, unit: Unit): KingdomUnitInfo {
   if (!w.kingdom) return {};
   if (isBuilderKind(unit.kind)) {
     if (unit.plan) return { job: { id: unit.id, name: unitDefinition(plannedKind(unit.plan)).hud.name, task: 'look' } };
+    const post = unit.post === undefined ? undefined : w.units.find(u => u.id === unit.post && u.hp > 0);
+    if (post) return { job: { id: post.id, name: unitDefinition(post.kind).hud.name, task: 'work' } };
     const on = jobOf(w, unit);
     return on ? { job: { id: on.id, name: unitDefinition(on.kind).hud.name, task: on.build ? 'build' : 'repair' } } : {};
   }

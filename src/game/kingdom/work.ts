@@ -4,6 +4,7 @@ import { buildingBox } from './body';
 import { buildingDefinition, kingdomBuildings } from './buildings';
 import { tellSeat } from './notice';
 import { defenceRepairPrice, isGate, isWall } from './defences';
+import { freePlaces, givesPosts, leavePost, returnToPost, stepPosts, takePost } from './workers';
 
 /** Builders at work (ADR 0016): where they stand, what they build and repair, and the `work` order. */
 
@@ -22,15 +23,21 @@ export function jobOf(w: World, builder: Unit, units: ReadonlyMap<number, Unit> 
   return building && building.hp > 0 && allied(w, builder.team, building.team) && needsWork(building) ? building : undefined;
 }
 
-function dropJob(builder: Unit) { delete builder.job; delete builder.jobProgress; delete builder.unpaid; }
+export function dropJob(builder: Unit) { delete builder.job; delete builder.jobProgress; delete builder.unpaid; }
 
 /** A builder who is done walks no further. */
-function stop(builder: Unit) { builder.goal = { x: builder.x, z: builder.z }; clearRoute(builder); }
+export function stop(builder: Unit) { builder.goal = { x: builder.x, z: builder.z }; clearRoute(builder); }
 
 /** Gives the builder a job: whatever he was walking to is forgotten. */
 export function assignJob(builder: Unit, building: Unit) {
-  dropJob(builder); delete builder.plan;
+  dropJob(builder); delete builder.plan; delete builder.post; delete builder.working;
   builder.job = building.id; builder.order = 'move'; builder.tactical = true; builder.target = undefined; builder.navigationStuck = undefined; clearRoute(builder);
+}
+
+/** Gives a job by an order with these `ids`; `looked`: it is a plan being carried out, and what became of his post was settled when it was made. */
+export function sendTo(builder: Unit, building: Unit, ids: readonly number[] | undefined, looked = false) {
+  if (!looked) leavePost(builder, ids);
+  assignJob(builder, building);
 }
 
 /** A place to stand and work from (a Cart: to load or unload at): beside the building, on ground the body fits on and can walk to, and nobody else's. */
@@ -69,10 +76,15 @@ function moreWork(w: World, builder: Unit): Unit | undefined {
     .sort((a, b) => distance(builder, a) - distance(builder, b) || a.id - b.id)[0];
 }
 
-/** A building is done with: its builders drop the job and look for the next unfinished one nearby. */
+/**
+ * A building is done with: its builders drop the job. Each goes back to the post he was called from, else takes a place at what he has
+ * just finished, when it is a place of work of his own, else looks for the next unfinished building nearby.
+ */
 function release(w: World, building: Unit) {
   for (const builder of w.units) if (builder.job === building.id && builder.hp > 0) {
     dropJob(builder); delete builder.working;
+    if (returnToPost(w, builder)) continue;
+    if (givesPosts(building, builder.team) && freePlaces(w, building)) { takePost(w, builder, building); continue; }
     const next = moreWork(w, builder);
     if (next) assignJob(builder, next); else stop(builder);
   }
@@ -107,6 +119,7 @@ function repair(w: World, builder: Unit, building: Unit, seconds: number): boole
 export function stepKingdom(w: World, dt: number) {
   const builders = w.units.filter(u => u.hp > 0 && isBuilderKind(u.kind));
   for (const builder of builders) delete builder.working;
+  stepPosts(w, builders);
   if (!builders.some(u => u.job !== undefined)) return;
   const units = new Map(w.units.map(u => [u.id, u])), rules = w.balance.kingdom.work;
   const atWork = new Map<Unit, Unit[]>();
@@ -171,16 +184,19 @@ const TEXT: Record<string, string> = {
   'not-yours': 'That is not a building of yours or an ally\'s',
   'nothing-to-do': 'There is nothing to do there',
 };
-const refusal = (reason: string): ActionRefusal => ({ reason, message: TEXT[reason] });
+const refusal = (reason: string, message = TEXT[reason]): ActionRefusal => ({ reason, message });
 
-function assess(w: World, seat: number, ids: unknown, target: unknown): { builders: Unit[]; building: Unit } | ActionRefusal {
+function assess(w: World, seat: number, ids: unknown, target: unknown): { builders: Unit[]; building: Unit; post?: true } | ActionRefusal {
   if (!w.kingdom) return refusal('not-kingdom');
   if (!Array.isArray(ids) || !Number.isSafeInteger(target)) return refusal('invalid');
   const builders = w.units.filter(u => u.team === seat && u.hp > 0 && isBuilderKind(u.kind) && ids.includes(u.id));
   if (!builders.length) return refusal('no-builder');
   const building = w.units.find(u => u.id === target && u.hp > 0);
   if (!building || !buildingBox(w, building) || !allied(w, seat, building.team)) return refusal('not-yours');
-  if (!needsWork(building)) return refusal('nothing-to-do');
+  if (!needsWork(building)) {
+    if (!givesPosts(building, seat)) return refusal('nothing-to-do');
+    return builders.some(u => u.post !== building.id) && !freePlaces(w, building) ? refusal('full', `That ${nameOf(building)} has all its workers`) : { builders, building, post: true };
+  }
   return { builders, building };
 }
 
@@ -189,10 +205,18 @@ export function workRefusal(w: World, seat: number, ids: unknown, target: unknow
   return 'reason' in found ? found : null;
 }
 
-/** The listed own builders take the building as their job: an unfinished one is built, a damaged finished one repaired. */
-export function orderWork(w: World, seat: number, ids: unknown, target: unknown): boolean {
+/**
+ * The listed own builders take the building as their job: an unfinished one is built, a damaged finished one repaired. An own place of
+ * work that needs neither takes them as workers, the nearest first, for as many places as it has. `called`: the player named nobody (the
+ * card picked them), so they keep their posts in mind.
+ */
+export function orderWork(w: World, seat: number, ids: unknown, target: unknown, called = false): boolean {
   const found = assess(w, seat, ids, target);
   if ('reason' in found) return false;
-  for (const builder of found.builders) assignJob(builder, found.building);
+  const { builders, building } = found;
+  if (found.post) {
+    const come = builders.filter(u => u.post !== building.id).sort((a, b) => distance(a, building) - distance(b, building) || a.id - b.id);
+    for (const builder of come.slice(0, freePlaces(w, building))) takePost(w, builder, building);
+  } else for (const builder of builders) sendTo(builder, building, called ? undefined : builders.map(u => u.id));
   return true;
 }

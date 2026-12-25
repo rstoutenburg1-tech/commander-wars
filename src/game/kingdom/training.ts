@@ -8,6 +8,7 @@ import { buildingBox } from './body';
 import { isFinished, kingdomBuildings, type BuildingDefinition } from './buildings';
 import { tellSeat } from './notice';
 import { troopCap } from './troops';
+import { recruitToWork } from './workers';
 
 /**
  * Training (ADR 0016): a player queues troops and builders by hand in each building and pays when ordering. A building trains one
@@ -37,7 +38,22 @@ let byKind: Map<string, BuildingDefinition> | undefined;
 const definitionOf = (building: Unit) => (byKind ??= new Map(kingdomBuildings().map(entry => [entry.kind as string, entry]))).get(building.kind);
 const priceOf = (w: World, kind: Kind) => w.balance.kingdom.training[kind as keyof World['balance']['kingdom']['training']];
 const living = (w: World, seat: number) => w.units.filter(u => u.team === seat && u.hp > 0);
+interface Price { gold: number; wood: number; ore: number }
 const queued = (w: World, seat: number, counts: (kind: string) => boolean) => living(w, seat).reduce((sum, u) => sum + (u.queue?.filter(counts).length ?? 0), 0);
+
+/**
+ * What the next one of this kind costs `seat`. With no builder, living or queued, nothing is made and none can be paid for later, so the
+ * gold of one is what the seat has, up to the price.
+ */
+export function trainingPrice(w: World, seat: number, kind: Kind): Price {
+  const { cost } = priceOf(w, kind), last = isBuilderKind(kind) && !living(w, seat).some(u => isBuilderKind(u.kind)) && !queued(w, seat, isBuilderKind);
+  return { gold: last ? Math.min(cost.gold, Math.max(0, w.players[seat].gold)) : cost.gold, wood: cost.wood, ore: cost.ore };
+}
+/** The price of `count` ordered together: only the first can be cheaper. */
+function priceFor(w: World, seat: number, kind: Kind, count: number): Price {
+  const next = trainingPrice(w, seat, kind), { cost } = priceOf(w, kind), more = count - 1;
+  return { gold: next.gold + cost.gold * more, wood: next.wood + cost.wood * more, ore: next.ore + cost.ore * more };
+}
 
 /** The Regiment a troop building's recruits join; undefined for every other building. */
 export const musterRegimentOf = (building: Unit): number | undefined => building.musterRegiment ?? definitionOf(building)?.regiment;
@@ -59,8 +75,8 @@ function assess(w: World, seat: number, id: unknown, kind: unknown, count: unkno
     if (living(w, seat).filter(u => isBuilderKind(u.kind)).length + queued(w, seat, isBuilderKind) + n > most) return refusal('cap', `You may have ${most} builders`);
   } else if (living(w, seat).filter(u => isTroopDefinition(u.kind)).length + queued(w, seat, isTroopDefinition) + n > troopCap(w, seat)) return refusal('cap');
   if ((building.queue?.length ?? 0) + n > w.balance.kingdom.troops.queue) return refusal('queue-full');
-  const { cost } = priceOf(w, entry.kind);
-  if (player.gold < cost.gold * n || player.wood < cost.wood * n || player.ore < cost.ore * n) return refusal('cost', `Need ${cost.gold * n} gold, ${cost.wood * n} wood and ${cost.ore * n} ore`);
+  const cost = priceFor(w, seat, entry.kind, n);
+  if (player.gold < cost.gold || player.wood < cost.wood || player.ore < cost.ore) return refusal('cost', `Need ${Math.ceil(cost.gold)} gold, ${cost.wood} wood and ${cost.ore} ore`);
   return { building, kind: entry.kind, count: n };
 }
 
@@ -75,8 +91,10 @@ const begin = (w: World, building: Unit) => { building.training = { done: 0, tot
 export function train(w: World, seat: number, id: unknown, kind: unknown, count: unknown = 1): boolean {
   const found = assess(w, seat, id, kind, count);
   if ('reason' in found) return false;
-  const { building } = found, { cost } = priceOf(w, found.kind), player = w.players[seat];
-  player.gold -= cost.gold * found.count; player.wood -= cost.wood * found.count; player.ore -= cost.ore * found.count;
+  const { building } = found, next = trainingPrice(w, seat, found.kind), cost = priceFor(w, seat, found.kind, found.count), player = w.players[seat];
+  // Only a seat with no builder queued pays less, and a Keep queues nothing else, so it is the first of the queue.
+  if (next.gold < priceOf(w, found.kind).cost.gold) building.cutPrice = next.gold;
+  player.gold -= cost.gold; player.wood -= cost.wood; player.ore -= cost.ore;
   const empty = !building.queue?.length;
   building.queue = [...building.queue ?? [], ...Array<Kind>(found.count).fill(found.kind)];
   if (empty) begin(w, building);
@@ -96,32 +114,33 @@ export function cancelTrainRefusal(w: World, seat: number, id: unknown, index: u
   return 'reason' in found ? found : null;
 }
 
-function payBack(w: World, seat: number, kind: Kind) {
+/** `paid`: the gold, when it was less than the price. */
+function payBack(w: World, seat: number, kind: Kind, paid?: number) {
   const { cost } = priceOf(w, kind), player = w.players[seat];
-  player.gold += cost.gold; player.wood += cost.wood; player.ore += cost.ore;
+  player.gold += paid ?? cost.gold; player.wood += cost.wood; player.ore += cost.ore;
 }
 
 /** Drops the first of the queue or a later one; the next begins anew. */
 function drop(w: World, building: Unit, index: number) {
   building.queue!.splice(index, 1);
-  if (index === 0) { delete building.roomWait; delete building.training; }
+  if (index === 0) { delete building.roomWait; delete building.training; delete building.cutPrice; }
   if (!building.queue!.length) delete building.queue;
   else if (index === 0) begin(w, building);
 }
 
-/** Takes one out of the queue, at full price back, also the one in work. */
+/** Takes one out of the queue, with all that was paid for it back, also the one in work. */
 export function cancelTrain(w: World, seat: number, id: unknown, index: unknown): boolean {
   const found = assessCancel(w, seat, id, index);
   if ('reason' in found) return false;
-  payBack(w, seat, found.building.queue![found.index]);
+  payBack(w, seat, found.building.queue![found.index], found.index === 0 ? found.building.cutPrice : undefined);
   drop(w, found.building, found.index);
   return true;
 }
 
 /** A building taken down by its owner pays its whole queue back. One that is destroyed pays nothing: its queue goes with it. */
 export function refundQueue(w: World, building: Unit) {
-  for (const kind of building.queue ?? []) payBack(w, building.team, kind);
-  delete building.queue; delete building.training; delete building.roomWait;
+  building.queue?.forEach((kind, i) => payBack(w, building.team, kind, i ? undefined : building.cutPrice));
+  delete building.queue; delete building.cutPrice; delete building.training; delete building.roomWait;
 }
 
 function assessRegiment(w: World, seat: number, id: unknown, index: unknown): { building: Unit; index: number } | ActionRefusal {
@@ -200,6 +219,7 @@ function release(w: World, building: Unit, kind: Kind): boolean {
   const unit = spawn(w, seat, kind, at, index), ids = new Set([unit.id]);
   const routing = troop ? w.regiments.find(r => r.team === seat && r.index === index && isRouting(r)) : undefined;
   if (routing) markRecruits(w, routing, ids);
+  if (isBuilderKind(kind) && recruitToWork(w, unit)) return true;
   command(w, ids, 'move', freePlace(w, seat, rally ?? home(w, seat).rally, radius, unit), undefined, [], seat);
   return true;
 }

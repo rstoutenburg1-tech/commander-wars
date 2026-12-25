@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { lit } from './fixtures/lit';
+import { staff } from './fixtures/workers';
 import { damageUnit } from '../src/game/combat';
 import {
   actionRefusal, applyAction, bodyFits, cardActions, createWorld, defaultSettings, distance, placeUnit, spawn, step, walkable,
@@ -362,6 +363,7 @@ function caravanWorld() {
     if (bodyFits(at, 14, w.map, w.structures, w.units)) { mine = put(w, 0, 'goldmine', at); break; }
   }
   assert.ok(mine);
+  staff(w, mine);
   run(w, 0.1);
   const gate = w.gates[0];
   return { w, start, mine: mine!, gate, carts: () => w.units.filter(u => u.producer === mine!.id && u.hp > 0) };

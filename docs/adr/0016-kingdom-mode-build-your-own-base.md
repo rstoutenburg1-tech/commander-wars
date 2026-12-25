@@ -38,8 +38,8 @@ Owner's request: "I want to create a new scheme where the game is closer to a Ci
 |---|---|---|
 | Keep | none standing | Takes in goods, trains builders, returns the hero. One per player. Upgrades to Tier 2 (needs a Barracks) and 3 (needs two buildings that need Tier 2) |
 | Farm | Keep | Raises the troop cap |
-| Lumber Mill | Woods within 15 m | Makes wood. While a seat has none (standing, going up or planned), the wood of one is what it has, up to the price |
-| Gold Mine, Quarry | a Deposit | Makes gold, ore |
+| Lumber Mill | Woods within 15 m | Makes wood, with workers. While a seat has none (standing, going up or planned), the wood of one is what it has, up to the price |
+| Gold Mine, Quarry | a Deposit | Makes gold, ore, with workers |
 | Barracks | Keep | Trains footmen |
 | Archery Range | Lumber Mill | Trains archers |
 | Gunsmith | Tier 2, Quarry | Trains musketeers |
@@ -56,16 +56,29 @@ Owner's request: "I want to create a new scheme where the game is closer to a Ci
 
 ### Builders
 
-- A builder is an unarmed Unit that belongs to no Regiment. It builds, repairs and can be killed. The Keep trains more, up to 5.
+- A builder is an unarmed Unit that belongs to no Regiment. It builds, repairs, works at mines, quarries, mills and Farms, and can be killed. The Keep trains more, up to 20, for 50 gold and 12 s each; they do not count against the troop cap.
+- **A seat with no builder, living or queued, can always train one:** his gold is then what the seat has, up to the price, and a cancelled one gives back only what was paid. Without workers nothing is made, so the seat could otherwise never recover.
 - Several builders on one building work faster, each adding less than the one before.
 - **The Keep is free when the player has none.** Otherwise a player who has lost Keep and stock could neither rebuild nor be beaten.
 - A player with no finished Keep, none being built and no living builder is out at once. A player with no finished Keep for 5 minutes is out too, builder or not, so a match never ends in a hunt for a hidden builder. The 5 minutes count from the start of the match and from each fall of the Keep.
 - Everything of a player who is out is removed, buildings and walls too: no ruins block the ground, and nobody is paid for them.
 - With no finished Keep a fallen hero's count stops at zero, and he returns when a Keep is finished.
 
+### Workers
+
+The owner, after playing (2026-12-24): "make it so you have to have peasants/builders to run the mines similar to the way the scouring has it set up", and then that mills and Farms need them too. His earlier decision stands that Carts carry the goods and can be ambushed. So builders work the building and Carts carry.
+
+- A Gold Mine, Quarry, Lumber Mill or Farm (`workplace` of its definition) has places for three builders of its own seat. With one, two or three **at work beside it** it makes 0.5, 0.75 or 1 of its full rate (Balance `kingdom.goods.workers.shares`), and with none nothing. The full rate is 3.6 gold or wood or 2.4 ore a second.
+- The order `work` on an own, finished and undamaged one gives a builder a post there (`Unit.post`); an unfinished or damaged one he builds or repairs first. Several ordered together fill the free places, the nearest first; with none free the order is refused `full`. Those who finish a place of work take its free places by themselves.
+- A worker walks to a place of his own beside the building, out of the way of its Carts, and stands there as an ordinary Unit that can be seen, attacked and killed. Any other order ends his post. If he cannot get there he gives it up, and the owner is told once.
+- An order to build that names nobody takes a free builder; only when there is none does it take the nearest worker. He keeps his post in mind (`postAfter`) and goes back when the job is over, if there is still a place. One named in the order leaves his post for good.
+- The Keep's Rally Point set on an own place of work (`Player.rallyWork`) sends new builders to work there while it has places. The Rally Point itself is then open ground beside it, where everybody else goes.
+- A place of work at which nobody has a post is marked (`Unit.noWorkers`) so that the client can show it over the building, and its owner is told once after 20 s, and again only after somebody has worked there.
+- Allies are sent posts and the mark; an enemy sees only a builder working.
+
 ### Goods, Carts and Caravans
 
-- A mine, quarry or mill makes goods into its own store, which has a limit. When a load is ready one of its two Carts takes it to the Keep by road or open ground, unloads and goes back. Only then does the player own it. A longer way therefore earns less, and a Gate on Lock stops the player's own Carts.
+- A mine, quarry or mill makes goods into its own store while builders work at it, which has a limit. When a load is ready one of its two Carts takes it to the Keep by road or open ground, unloads and goes back. Only then does the player own it. A longer way therefore earns less, and a Gate on Lock stops the player's own Carts.
 - A Cart is a Unit: it can be attacked, it does not fight, and the player does not steer it. The routes of workers (builders, Carts, Caravans) are as wide as their bodies, so that a thin post does not stop one. A lost Cart is replaced after a delay at no cost. A Regiment can be told to escort one.
 - **Escort.** The order `follow` with a `target`, an own or allied Cart, Caravan, builder or hero. The Regiment walks round a hero as round its own; it trails a worker, at about 7 to 12 m, and waits where it is while the worker comes back toward it, so it does not shut a yard or a Gate. It goes at an enemy within 12 m of what it guards, or attacking it from within 25 m (Balance `kingdom.escort`), and comes back. When the guarded Unit is gone the Regiment holds and its owner is told once. Other seats see nothing of it.
 - A Market sends a **Caravan** to the merchant and back. It **sells goods for gold**: at the Market it takes a load (80) of the wood or ore its owner has set it to sell (or nothing, on `off`) out of the stock, sells it at the merchant's rim and brings the gold home; the seat has the gold when the Caravan unloads at the Market. So it carries something worth taking **both ways**, the goods out and the gold back.
@@ -138,7 +151,8 @@ The client draws what the server sends and holds no rule (ADR 0003).
 - **Command cards.** Every selection has its own card kind, under which a player keeps his slot order. A builder's card opens three pages (Economy, Military, Defences) that hold every building once. A slot says what it needs from the client besides a press: a ground point, a target Unit, a place (a turned ghost, then a `build` action) or a line (then `buildWall`).
 - **Preview.** The client may not judge a place, so it asks: `preview` carries a `build` or `buildWall` action and is answered with the boxes that would stand, the price and the refusal. The server answers with the placement tests of the action itself, so the two cannot disagree, and by what the seat knows. At most 15 are answered a second for each connection.
 - **Demolish** takes a second press within 3 s (Balance `kingdom.cards.confirmSeconds`), held by the server for that seat and dropped when the selection changes. The `demolish` action itself needs no second sending. The Keep's card shows Demolish as refused, since a Keep cannot be demolished.
-- **HUD.** `builders` (with the idle ones' ids, so a key can pick the next), `troops`, a selected builder's job, and for a selected building what it needs, its state, its builders and the seconds left at the present pace.
+- **HUD.** `builders` (with the idle ones' ids, so a key can pick the next), `troops`, a selected builder's job, and for a selected building what it needs, its state, its builders and the seconds left at the present pace. A producer shows its workers, the most it may have and the rate it makes now. An idle builder has no job, plan or post and stands.
+- **Workers.** The card of a place of work has *Call a worker* (the nearest idle builder) and *Send a worker away*. *Call a builder* on a building site takes a worker when nobody is free, and he goes back.
 
 ## Consequences
 

@@ -53,8 +53,9 @@ export type GameAction =
   | { type: 'demolish'; id: number }
   /** Kingdom: take back one's own unfinished building for the unbuilt share of what was paid. */
   | { type: 'cancelBuild'; id: number }
-  /** Kingdom: the listed own builders work on the building `target`, own or allied: they build it or repair it. */
-  | { type: 'work'; ids: number[]; target: number }
+  /** Kingdom: the listed own builders work on the building `target`, own or allied: they build it or repair it, and at an own mine, quarry,
+   * mill or Farm they take a post. `called`: the player named none of them, so they go back to their posts afterwards. */
+  | { type: 'work'; ids: number[]; target: number; called?: true }
   /** Kingdom: queue `count` (1 to 5, default 1) of `kind` in the own building whose Unit id is `building`, paid now, all or nothing. */
   | { type: 'train'; building: number; kind: string; count?: number }
   /** Kingdom: take the entry at `index` out of a building's queue, at full price back. */
@@ -245,7 +246,7 @@ function dispatchAction(w: World, seat: number, input: unknown, ai: boolean): bo
     case 'buildWall': return (a.ids === undefined || selection(a.ids)) && buildWall(w, seat, a.from, a.to, a.material, a.ids);
     case 'demolish': return Number.isSafeInteger(a.id) && demolish(w, seat, a.id);
     case 'cancelBuild': return Number.isSafeInteger(a.id) && cancelBuild(w, seat, a.id);
-    case 'work': return selection(a.ids) && orderWork(w, seat, a.ids, a.target);
+    case 'work': return selection(a.ids) && orderWork(w, seat, a.ids, a.target, a.called === true);
     case 'train': return train(w, seat, a.building, a.kind, a.count);
     case 'cancelTrain': return cancelTrain(w, seat, a.building, a.index);
     case 'buildingRegiment': return setBuildingRegiment(w, seat, a.id, a.index);

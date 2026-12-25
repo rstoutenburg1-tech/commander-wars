@@ -55,7 +55,7 @@ test('card kinds: stable for each selection, hero before troops before builder b
   assert.deepEqual(summary(card(w, ctxOf([put(w, 'siegeworkshop')]))), ['q:train:ram', 'w:train:catapult', 'e:cancelTrain', 'r:rallyPoint', 'a:regiment', 'v:demolish']);
   assert.deepEqual(summary(card(w, ctxOf([market]))), ['q:trade:wood', 'w:trade:ore', 'e:trade:off', 'v:demolish']);
   assert.deepEqual(summary(card(w, ctxOf([put(w, 'workshop')]))), ['q:panel:workshop', 'v:demolish']);
-  assert.deepEqual(summary(card(w, ctxOf([farm]))), ['v:demolish']);
+  assert.deepEqual(summary(card(w, ctxOf([farm]))), ['q:callWorker', 'w:sendWorker', 'v:demolish']);
   assert.deepEqual(summary(card(w, ctxOf([site]))), ['q:cancelBuild', 'w:callBuilder']);
   assert.deepEqual(summary(card(w, ctxOf([wall]))), ['q:demolish', 'w:replace:gate', 'e:replace:tower']);
   assert.deepEqual(summary(card(w, ctxOf([tower]))), ['q:letOut', 'v:demolish']);
@@ -63,7 +63,7 @@ test('card kinds: stable for each selection, hero before troops before builder b
   assert.deepEqual(summary(card(w, ctxOf([gate]))), ['q:gate:lock', 'w:gate:holdOpen', 'e:gate:auto', 'v:demolish']);
   assert.equal(slotOf(w, ctxOf([gate]), 'gate:auto').active, true);
   // Every slot has what the client draws.
-  for (const units of [[keep], [barracks], [market], [builder], [site], [wall], [gate], [tower]]) for (const slot of everySlot(w, ctxOf(units))) {
+  for (const units of [[keep], [farm], [barracks], [market], [builder], [site], [wall], [gate], [tower]]) for (const slot of everySlot(w, ctxOf(units))) {
     const sent = hudSlot(w, 0, slot);
     assert.ok(sent.icon && sent.tooltip.title && sent.tooltip.body, `${sent.id} has an icon, a title and a body`);
     assert.ok(!/\{bonus|undefined|NaN/.test(JSON.stringify(sent)), JSON.stringify(sent));
@@ -203,7 +203,7 @@ test('an enemy\'s or an unseen Unit in the selection gives nothing', () => {
 test('the HUD data: builders, troops, a builder\'s job and a building\'s state', () => {
   const { w, keep, builder } = base(), at = startOf(w);
   let hud = buildHud(w, 0, ctxOf([builder]));
-  assert.deepEqual(hud.builders, { total: 1, idle: 1, limit: 5, idleIds: [builder.id] });
+  assert.deepEqual(hud.builders, { total: 1, idle: 1, limit: 20, idleIds: [builder.id] });
   assert.deepEqual(hud.troops, { have: 0, cap: hud.troopCap });
   assert.equal(hud.selection.unit!.job, undefined);
   const id = w.nextId;

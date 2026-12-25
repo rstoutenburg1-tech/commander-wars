@@ -9,7 +9,9 @@ import { defenceDefinition, isGate, isTower, isWall, type Material } from './def
 import { withKnownUnits } from './knowledge';
 import { NEEDS } from './tiers';
 import { tradeInfo } from './trade';
-import { musterRegimentOf } from './training';
+import { resourceMadeBy } from './goods';
+import { musterRegimentOf, trainingPrice } from './training';
+import { freePlaces, isIdle, maxWorkers, workersOf } from './workers';
 
 /**
  * What a player of Kingdom mode can press (ADR 0016): the command cards of builders, buildings, defences and sites, and the Escort
@@ -161,7 +163,7 @@ function builderCard(w: World, team: number, ctx: CardContext): CommandSlot[] {
   return [
     { key: 'q', command: { type: 'move' }, label: 'Move', description: 'Click the ground to walk there. He drops his job.' },
     { key: 'w', command: { type: 'stop' }, label: 'Stop', description: 'Halt where he stands. He drops his job.' },
-    make('e', { type: 'kingdom', id: 'repair', work: builders }, 'Repair or help build', 'command:work', { needsTarget: true, description: 'Click a building of your own or an ally\'s: an unfinished one is built, a damaged one repaired.' }),
+    make('e', { type: 'kingdom', id: 'repair', work: builders }, 'Repair or help build', 'command:work', { needsTarget: true, description: 'Click a building of your own or an ally\'s: an unfinished one is built, a damaged one repaired, and a mine, quarry, mill or Farm of your own is worked at.' }),
     ...[...PAGES, DEFENCES].map(page),
   ];
 }
@@ -191,16 +193,16 @@ function demolishSlot(w: World, team: number, ctx: CardContext, buildings: Unit[
 }
 
 const rallySlot = (key: GridKey, buildings: Unit[]): CommandSlot => make(key, { type: 'kingdom', id: 'rallyPoint', rally: buildings.map(b => b.id) }, 'Rally Point', 'command:rallyPoint',
-  { needsPoint: true, description: 'Click where new recruits shall go. Click the building itself to clear it.' });
+  { needsPoint: true, description: `Click where new recruits shall go.${buildings.some(b => hasUnitFlag(b.kind, 'keep')) ? ' On a mine, quarry, mill or Farm of your own new builders go to work there.' : ''} Click the building itself to clear it.` });
 
 /** The building of these whose queue is shortest (`sign` 1) or longest (-1); a finished one, the lowest id on a tie. */
 const byQueue = (buildings: Unit[], sign: 1 | -1) => [...buildings].sort((a, b) => sign * ((a.queue?.length ?? 0) - (b.queue?.length ?? 0)) || a.id - b.id)[0];
 
 function trainSlot(w: World, team: number, key: GridKey, buildings: Unit[], kind: Kind): CommandSlot {
-  const to = byQueue(buildings, 1), { cost, time } = w.balance.kingdom.training[kind as keyof World['balance']['kingdom']['training']];
+  const to = byQueue(buildings, 1), { time } = w.balance.kingdom.training[kind as keyof World['balance']['kingdom']['training']], price = trainingPrice(w, team, kind);
   const action: GameAction = { type: 'train', building: to.id, kind };
   return make(key, { type: 'kingdom', id: `train:${kind}`, actions: [action] }, `Train ${nameOf(kind)}`, `troop:${kind}`,
-    { detail: `${priceText(cost)} · ${time}s`, description: roleOf(kind).replace(/\{bonus:\w+\}/g, 'extra'), ...reasonFor(w, team, action) });
+    { detail: `${priceText({ ...price, gold: Math.floor(price.gold) })} · ${time}s`, description: roleOf(kind).replace(/\{bonus:\w+\}/g, 'extra'), ...reasonFor(w, team, action) });
 }
 
 function keepCard(w: World, team: number, ctx: CardContext, keeps: Unit[]): CommandSlot[] {
@@ -219,6 +221,26 @@ function keepCard(w: World, team: number, ctx: CardContext, keeps: Unit[]): Comm
 
 const SELL: [GridKey, TradeGood, string][] = [['q', 'wood', 'Sell wood'], ['w', 'ore', 'Sell ore'], ['e', 'off', 'Stop selling']];
 
+/** The workers of a mine, quarry, mill or Farm: one is called from those who are idle, or let go to stand idle beside it. */
+function workerSlots(w: World, team: number, producers: Unit[]): CommandSlot[] {
+  const max = maxWorkers(w), to = producers.find(p => freePlaces(w, p) > 0) ?? producers[0];
+  const idle = w.units.filter(u => u.team === team && u.hp > 0 && isBuilderKind(u.kind) && isIdle(w, u)).sort((a, b) => distance(a, to) - distance(b, to) || a.id - b.id)[0];
+  const call: GameAction | undefined = idle && { type: 'work', ids: [idle.id], target: to.id };
+  const workers = producers.map(p => workersOf(w, p)), all = workers.flat();
+  // Whoever is still on his way goes first, then the last to have been trained.
+  const last = [...all].sort((a, b) => Number(!!a.working) - Number(!!b.working) || b.id - a.id)[0];
+  const send: GameAction | undefined = last && { type: 'order', ids: [last.id], order: 'hold' };
+  const detail = `${all.length} of ${max * producers.length} workers`;
+  const full = freePlaces(w, to) ? undefined : { reason: 'full', message: `${producers.length > 1 ? 'They have' : `That ${nameOf(to.kind)} has`} all ${producers.length > 1 ? 'their' : 'its'} workers` };
+  return [
+    make('q', { type: 'kingdom', id: 'callWorker', actions: call ? [call] : [] }, 'Call a worker', 'command:work', { detail,
+      description: `Send the nearest idle builder to work here. ${resourceMadeBy(to.kind) ? `It makes ${resourceMadeBy(to.kind)} only` : 'It works only'} for those at work, up to ${max}.`,
+      ...full ? refused(full) : call ? reasonFor(w, team, call) : refused({ reason: 'no-builder', message: 'No builder is idle' }) }),
+    make('w', { type: 'kingdom', id: 'sendWorker', actions: send ? [send] : [] }, 'Send a worker away', 'command:dismount', { detail,
+      description: 'One of the workers stops and stands idle.', ...send ? reasonFor(w, team, send) : refused({ reason: 'no-workers', message: 'Nobody works here' }) }),
+  ];
+}
+
 function buildingCard(w: World, team: number, ctx: CardContext, definition: BuildingDefinition, buildings: Unit[]): CommandSlot[] {
   const demolish = demolishSlot(w, team, ctx, buildings), first = buildings[0];
   if (definition.trains) {
@@ -234,6 +256,7 @@ function buildingCard(w: World, team: number, ctx: CardContext, definition: Buil
       demolish,
     ];
   }
+  if (definition.workplace) return [...workerSlots(w, team, buildings), demolish];
   if (definition.trades) {
     const trade = tradeInfo(w, first).trade!;
     return [
@@ -259,12 +282,12 @@ function siteCard(w: World, team: number, sites: Unit[]): CommandSlot[] {
     paid.gold += site.build!.paid.gold * left; paid.wood += site.build!.paid.wood * left; paid.ore += site.build!.paid.ore * left;
   }
   const site = sites[0], free = buildersFor(w, team, undefined, u => distance(u, site)).map(u => u.id);
-  const call: GameAction = { type: 'work', ids: free, target: site.id };
+  const call: GameAction = { type: 'work', ids: free, target: site.id, called: true };
   return [
     make('q', { type: 'kingdom', id: 'cancelBuild', actions: sites.map(s => ({ type: 'cancelBuild', id: s.id })) }, 'Cancel', 'command:cancelBuild',
       { detail: `${priceText({ gold: Math.floor(paid.gold), wood: Math.floor(paid.wood), ore: Math.floor(paid.ore) })} back`, description: 'Take the unfinished building away. The share not built is paid back.', ...reasonFor(w, team, { type: 'cancelBuild', id: site.id }) }),
     make('w', { type: 'kingdom', id: 'callBuilder', actions: free.length ? [call] : [] }, 'Call a builder', 'command:work',
-      { description: 'Send the nearest free builder here.', ...free.length ? reasonFor(w, team, call) : refused({ reason: 'no-builder', message: 'No builder is free' }) }),
+      { description: 'Send the nearest free builder here, or with none free the nearest worker, who goes back afterwards.', ...free.length ? reasonFor(w, team, call) : refused({ reason: 'no-builder', message: 'No builder is free' }) }),
   ];
 }
 

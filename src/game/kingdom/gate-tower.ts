@@ -6,7 +6,7 @@ import { defenceDefinition, isDefenceRole, isGate, isWall, roundPoint, type Defe
 import { along, boxOf, buildings, defenceNeeds, enemiesIn, joinerClashes, joints, offMap, offset, onPlace, facingIn, snap, uneven } from './defence-site';
 import { removeBuilding } from './demolish';
 import { groundInSight } from './knowledge';
-import { assignJob } from './work';
+import { sendTo } from './work';
 import type { Shape } from './preview';
 
 /** Placing a Gate, on a wall line or by itself, and a Tower (ADR 0016). `joinerRefusal` only reads. */
@@ -112,7 +112,7 @@ export function startJoiner(w: World, seat: number, role: DefenceRole, point: un
   if ('reason' in found) return false;
   const { box, cuts } = found, balance = w.balance.kingdom, rules = (role === 'gate' ? balance.gates : balance.towers)[found.material], player = w.players[seat];
   if (found.unseen && !looked) {
-    beginPlan(w, lookersFor(w, seat, ids, box), { building: role, point: { x: box.x, z: box.z }, yaw: box.yaw, material: found.material });
+    beginPlan(w, lookersFor(w, seat, ids, box), { building: role, point: { x: box.x, z: box.z }, yaw: box.yaw, material: found.material }, ids);
     return true;
   }
   const price = { gold: rules.cost.gold, wood: rules.cost.wood, ore: rules.cost.ore };
@@ -144,6 +144,6 @@ export function startJoiner(w: World, seat: number, role: DefenceRole, point: un
     clearRoute(unit); unit.commitment = undefined;
     if (!bodyFits(unit.goal, statsFor(w, unit.kind).radius, w.map, w.structures, w.units)) unit.goal = { x: unit.x, z: unit.z };
   }
-  for (const worker of buildersFor(w, seat, ids, u => distance(u, building))) assignJob(worker, building);
+  for (const worker of buildersFor(w, seat, ids, u => distance(u, building))) sendTo(worker, building, ids, looked);
   return true;
 }

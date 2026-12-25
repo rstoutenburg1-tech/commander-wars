@@ -14,7 +14,7 @@ import { KINGDOM_WELCOME } from '../../src/game/kingdom';
 export const ENEMY_FIELDS = new Set(['id', 'team', 'kind', 'x', 'z', 'hp', 'maxHp', 'damage', 'meleeDamage', 'speed', 'range', 'cooldown', 'attackTimer', 'order', 'goal', 'facing',
   'regiment', 'travel', 'tactical', 'footprint', 'opening', 'build', 'deposit', 'working', 'carrying', 'haul', 'target', 'autoTarget', 'garrison', 'remembered', 'seenAt']);
 /** Keys whose numbers name a Unit. */
-const ID_KEYS = new Set(['id', 'target', 'autoTarget', 'source', 'garrison', 'job', 'producer', 'market', 'attacker']);
+const ID_KEYS = new Set(['id', 'target', 'autoTarget', 'source', 'garrison', 'job', 'post', 'postAfter', 'workplace', 'producer', 'market', 'attacker']);
 
 type Source = Point & { r: number };
 const radiusOf = (w: World, u: Unit) => u.build ? w.balance.kingdom.sight.unfinished : w.balance.kingdom.sight.radius[u.kind as keyof World['balance']['kingdom']['sight']['radius']] ?? 0;
@@ -119,7 +119,7 @@ export class LeakCheck {
       if (own(i)) { if (i !== seat && p.notices) leaks.push(`client.players[${i}].notices: an ally's`); continue; }
       const at = `client.players[${i}]`;
       for (const key of ['gold', 'wood', 'ore', 'xp', 'mana', 'bankedXP', 'aiTimer', 'respawn', 'siegeUntil'] as const) if (p[key]) leaks.push(`${at}.${key}: ${p[key]}`);
-      for (const key of ['notices', 'rally', 'keepUpgrade', 'craft', 'planner'] as const) if (p[key] !== undefined) leaks.push(`${at}.${key}`);
+      for (const key of ['notices', 'rally', 'rallyWork', 'keepUpgrade', 'craft', 'planner'] as const) if (p[key] !== undefined) leaks.push(`${at}.${key}`);
       for (const key of ['plundered', 'lostGoods', 'keepLostAt', 'keepWarned', 'heroWaiting', 'cartWarnedAt'] as const) if (p[key] !== undefined) leaks.push(`${at}.${key}`);
       if (Object.values(p.cooldowns).some(Boolean) || Object.values(p.auraTimers).some(Boolean)) leaks.push(`${at}.cooldowns`);
       if (Object.keys(p.production.counts).length || Object.keys(p.items).length) leaks.push(`${at}.production or items`);

@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { lit } from './fixtures/lit';
+import { staff } from './fixtures/workers';
 import test from 'node:test';
 import { damageUnit, kill } from '../src/game/combat';
 import {
   applyAction, bodyFits, buildHud, createWorld, defaultSettings, distance, home, ownSelection, spawn, step,
   type MatchSettings, type Point, type Unit, type World,
 } from '../src/game/core';
-import { buildingBox, buildRefusal, isFinished, kingdomBuildings } from '../src/game/kingdom';
+import { buildingBox, buildRefusal, isFinished, kingdomBuildings, resourceMadeBy } from '../src/game/kingdom';
 import { statsFor, unitDefinition, type Kind } from '../src/game/units';
 import { quantize, SnapshotDecoder, SnapshotEncoder, worldSnapshot } from '../src/network/delta';
 
@@ -409,7 +410,10 @@ test('the decoded World is the server\'s, plunder and clocks and all', () => {
 test('ten minutes with four seats fighting and plundering: no throw', t => {
   const w = kingdom();
   for (const p of w.players) give(w, p.id, 1e4, 1e4, 1e4);
-  for (let seat = 0; seat < 4; seat++) for (const id of ['keep', 'farm', 'lumbermill', 'goldmine', 'quarry', 'barracks']) put(w, id, seat, id === 'keep' ? 6 : 0);
+  for (let seat = 0; seat < 4; seat++) for (const id of ['keep', 'farm', 'lumbermill', 'goldmine', 'quarry', 'barracks']) {
+    const unit = put(w, id, seat, id === 'keep' ? 6 : 0);
+    if (resourceMadeBy(unit.kind)) staff(w, unit);
+  }
   let ticks = 0;
   run(w, 600, () => {
     if (ticks === 1) for (const p of w.players) for (let i = 0; i < 10; i++) spawn(w, p.id, 'footman', { x: start(w, p.id).x + i, z: start(w, p.id).z }, 0);

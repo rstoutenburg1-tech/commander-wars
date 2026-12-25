@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { lit } from './fixtures/lit';
+import { staff } from './fixtures/workers';
 import test from 'node:test';
 import { startRout } from '../src/game/combat';
 import {
   actionRefusal, applyAction, bodyFits, buildHud, createWorld, defaultSettings, distance, home, ownSelection, spawn, step,
   type GameAction, type Point, type Unit, type World,
 } from '../src/game/core';
-import { buildRefusal, isFinished, kingdomBuildings, troopCap } from '../src/game/kingdom';
+import { buildRefusal, freePlaces, isFinished, kingdomBuildings, resourceMadeBy, troopCap } from '../src/game/kingdom';
 import { refreshStats, statsFor, unitDefinition, type Kind } from '../src/game/units';
 import { quantize, SnapshotDecoder, SnapshotEncoder, worldSnapshot } from '../src/network/delta';
 
@@ -202,21 +203,22 @@ test('queued troops count against the cap; a lost Farm makes a finished one wait
   assert.equal(barracks.roomWait, undefined);
 });
 
-test('the Keep trains builders up to five, the queued ones counted, apart from the troop cap', () => {
+test('the Keep trains builders up to twenty, the queued ones counted, apart from the troop cap', () => {
   const { w, keep } = base();
   assert.equal(builders(w).length, 1);
+  for (let i = 0; i < 15; i++) spawn(w, 0, 'builder', { x: keep.x + 20 + i % 5 * 1.5, z: keep.z + 20 + Math.floor(i / 5) * 1.5 }, -1);
   refused(w, { type: 'train', building: keep.id, kind: 'builder', count: 5 }, 'cap');
   train(w, keep, 'builder', 4);
   refused(w, { type: 'train', building: keep.id, kind: 'builder' }, 'cap');
-  run(w, 61);
-  assert.equal(builders(w).length, 5);
+  run(w, 49);
+  assert.equal(builders(w).length, 20);
   assert.ok(builders(w).every(u => u.regiment === -1));
   builders(w)[0].hp = 0;
   train(w, keep, 'builder');
   keep.hp = 0;
   const left = stock(w);
   run(w, 20);
-  assert.equal(builders(w).length, 4);
+  assert.equal(builders(w).length, 19);
   assert.deepEqual(stock(w), left);
 });
 
@@ -408,6 +410,7 @@ test('a sensible opening, through actions only, reaches a first army and the hig
   const act = (action: GameAction) => applyAction(w, 0, action);
   const building = (id: string) => w.units.find(u => u.team === 0 && u.hp > 0 && u.kind === kingdomBuildings().find(b => b.id === id)!.kind);
   const build = (name: string, id = name): Task => ({ name, try: () => {
+    // The first builder builds, also when he has taken a place at the mine he has just finished.
     const builder = builders(w).find(u => u.job === undefined);
     if (!builder || reason(w, { type: 'build', building: id, point: start(w) }) === 'cost') return undefined;
     const next = w.nextId;
@@ -427,8 +430,8 @@ test('a sensible opening, through actions only, reaches a first army and the hig
   w.balance.kingdom.defeat.withoutKeep = Infinity;
   const tier = (to: number): Task => ({ name: `tier ${to}`, try: () => act({ type: 'upgradeKeep' }) ? () => p.tier >= to : undefined });
   const plan: Task[] = [
-    build('keep'), build('lumbermill'), build('goldmine'), build('farm'), order('second builder', 'keep', 'builder', 1), build('barracks'),
-    order('footmen 3', 'barracks', 'footman', 3), order('footmen 6', 'barracks', 'footman', 3), build('quarry'), tier(2), build('archeryrange'),
+    build('keep'), order('3 builders', 'keep', 'builder', 2), build('lumbermill'), build('goldmine'), order('5 builders', 'keep', 'builder', 2), build('farm'), build('barracks'),
+    order('footmen 3', 'barracks', 'footman', 3), order('footmen 6', 'barracks', 'footman', 3), build('quarry'), order('7 builders', 'keep', 'builder', 2), tier(2), build('archeryrange'),
     build('farm 2', 'farm'), order('archers', 'archeryrange', 'archer', 5), build('gunsmith'), build('stables'), tier(3),
     build('farm 3', 'farm'), order('musketeers', 'gunsmith', 'musketeer', 5), order('knights', 'stables', 'knight', 4), build('siegeworkshop'), order('catapults', 'siegeworkshop', 'catapult', 2),
   ];
@@ -436,6 +439,11 @@ test('a sensible opening, through actions only, reaches a first army and the hig
   let next = 0, ticks = 0;
   run(w, 1800, () => {
     if (ticks++ % 20) return;
+    // The others work, where the most places are free.
+    for (const u of builders(w).slice(1)) if (u.post === undefined && u.job === undefined) {
+      const to = w.units.filter(m => m.team === 0 && m.hp > 0 && isFinished(m) && resourceMadeBy(m.kind) && freePlaces(w, m)).sort((a, b) => freePlaces(w, b) - freePlaces(w, a) || a.id - b.id)[0];
+      if (to) act({ type: 'work', ids: [u.id], target: to.id });
+    }
     for (const item of [...watching]) if (item.done()) { note(item.name); at[item.name] = w.time / 60; watching.splice(watching.indexOf(item), 1); }
     for (let wait = plan[next]?.try(); wait; wait = plan[next]?.also ? plan[next].try() : undefined) { watching.push({ name: plan[next].name, done: wait }); next++; }
   });
@@ -449,7 +457,7 @@ test('a sensible opening, through actions only, reaches a first army and the hig
 test('ten minutes with four seats training and fighting: no throw, and the decoded World is the server\'s', t => {
   const w = kingdom(); rich(w);
   for (let seat = 0; seat < 4; seat++) {
-    for (const id of ['keep', 'farm', 'farm', 'farm', 'lumbermill', 'goldmine', 'quarry', 'barracks', 'archeryrange', 'gunsmith', 'stables', 'siegeworkshop']) put(w, id, seat);
+    for (const id of ['keep', 'farm', 'farm', 'farm', 'lumbermill', 'goldmine', 'quarry', 'barracks', 'archeryrange', 'gunsmith', 'stables', 'siegeworkshop']) { const unit = put(w, id, seat); if (resourceMadeBy(unit.kind)) staff(w, unit); }
     w.players[seat].tier = 3;
   }
   const encoder = new SnapshotEncoder(), decoder = new SnapshotDecoder();

@@ -5,9 +5,10 @@ import { isFinished, kingdomBuildings } from './buildings';
 import { tellSeat } from './notice';
 import { noteRemoved } from './sight';
 import { standPlace } from './work';
+import { isWorkplace, maxWorkers, noteStaff, rateOf } from './workers';
 
 /**
- * Goods and Carts (ADR 0016). A finished producer makes its resource into its own store. Its Carts take a load each to the Keep, and
+ * Goods and Carts (ADR 0016). A finished producer makes its resource into its own store while builders work at it (workers.ts). Its Carts take a load each to the Keep, and
  * the seat has it only when a Cart unloads. Carts walk as builders do: a goal beside a building, and combat moves them there.
  */
 
@@ -22,7 +23,8 @@ export const resourceMadeBy = (kind: string): Resource | undefined =>
   (makers ??= new Map(kingdomBuildings().flatMap(building => building.makes ? [[building.kind, building.makes] as const] : []))).get(kind);
 
 export interface GoodsInfo {
-  producer?: { resource: Resource; store: number; limit: number; rate: number; carts: number };
+  /** `rate`: what it makes in a second now, with those of its `workers` who are at work; `workers` counts those on their way too. */
+  producer?: { resource: Resource; store: number; limit: number; rate: number; carts: number; workers: number; workersMax: number };
   carrying?: { resource: Resource; amount: number };
 }
 /** What the HUD says about a selected producer or Cart; nothing for any other Unit. */
@@ -32,7 +34,8 @@ export function goodsInfo(w: World, unit: Unit): GoodsInfo {
   const resource = resourceMadeBy(unit.kind);
   if (!resource || !isFinished(unit)) return {};
   const rules = w.balance.kingdom.goods, carts = w.units.filter(u => u.hp > 0 && u.producer === unit.id).length;
-  return { producer: { resource, store: Math.floor(unit.store ?? 0), limit: rules.limit, rate: rules.rate[resource], carts } };
+  const workers = w.units.filter(u => u.hp > 0 && u.post === unit.id), rate = Math.round(rateOf(w, unit, workers.filter(u => u.working).length) * 1000) / 1000;
+  return { producer: { resource, store: Math.floor(unit.store ?? 0), limit: rules.limit, rate, carts, workers: workers.length, workersMax: maxWorkers(w) } };
 }
 
 /** A Cart or Caravan was hit: its owner is told, not more often than the Balance says (each of the two on its own). */
@@ -55,9 +58,9 @@ export function beside(w: World, producer: Unit, radius: number): Point {
 }
 
 /** Makes goods, and the Carts a producer lacks: the first ones a moment apart, a lost one after the Balance delay. */
-function produce(w: World, producer: Unit, resource: Resource, carts: number, dt: number) {
+function produce(w: World, producer: Unit, atWork: number, carts: number, dt: number) {
   const rules = w.balance.kingdom.goods;
-  producer.store = Math.min(rules.limit, (producer.store ?? 0) + rules.rate[resource] * dt);
+  producer.store = Math.min(rules.limit, (producer.store ?? 0) + rateOf(w, producer, atWork) * dt);
   if (!producer.cartsDue) producer.cartsDue = Array.from({ length: rules.carts }, (_, i) => w.time + i * rules.cartStagger);
   else for (let lacking = rules.carts - carts - producer.cartsDue.length; lacking > 0; lacking--) producer.cartsDue.push(w.time + rules.replaceSeconds);
   while (producer.cartsDue.length && producer.cartsDue[0] <= w.time + 1e-9) {
@@ -155,16 +158,21 @@ function haul(w: World, cart: Unit, producer: Unit | undefined, keep: Unit | und
 }
 
 export function stepGoods(w: World, dt: number) {
-  const producers = new Map<number, Unit>(), keeps: (Unit | undefined)[] = [], workers: Unit[] = [], carts: Unit[] = [], fleet = new Map<number, number>();
+  const producers = new Map<number, Unit>(), workplaces: Unit[] = [], keeps: (Unit | undefined)[] = [], workers: Unit[] = [], carts: Unit[] = [], fleet = new Map<number, number>(), posted = new Map<number, number>(), atWork = new Map<number, number>();
+  const count = (map: Map<number, number>, id: number) => map.set(id, (map.get(id) ?? 0) + 1);
   for (const u of w.units) {
     // A client's picture knows nothing of an enemy's goods, and makes none up.
     if (u.hp <= 0 || w.fogged && enemies(w, localPlayer(w), u.team)) continue;
-    if (u.producer !== undefined) { carts.push(u); workers.push(u); fleet.set(u.producer, (fleet.get(u.producer) ?? 0) + 1); }
-    else if (unitDefinition(u.kind).category === 'worker') workers.push(u);
+    if (u.producer !== undefined) { carts.push(u); workers.push(u); count(fleet, u.producer); }
+    else if (unitDefinition(u.kind).category === 'worker') { workers.push(u); if (u.post !== undefined) { count(posted, u.post); if (u.working) count(atWork, u.post); } }
     else if (!isFinished(u)) continue;
     else if (hasUnitFlag(u.kind, 'keep')) keeps[u.team] ??= u;
-    else if (resourceMadeBy(u.kind)) producers.set(u.id, u);
+    else if (isWorkplace(u.kind)) { workplaces.push(u); if (resourceMadeBy(u.kind)) producers.set(u.id, u); }
   }
-  for (const producer of producers.values()) produce(w, producer, resourceMadeBy(producer.kind)!, fleet.get(producer.id) ?? 0, dt);
+  for (const place of workplaces) {
+    const working = atWork.get(place.id) ?? 0;
+    noteStaff(w, place, posted.get(place.id) ?? 0, working);
+    if (producers.has(place.id)) produce(w, place, working, fleet.get(place.id) ?? 0, dt);
+  }
   for (const cart of carts) haul(w, cart, producers.get(cart.producer!), keeps[cart.team], workers);
 }

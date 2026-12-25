@@ -7,6 +7,7 @@ import { groundInSight } from './knowledge';
 import { tellSeat } from './notice';
 import { buildWall, wallRefusal } from './walls';
 import { stalled } from './work';
+import { leavePost } from './workers';
 
 /**
  * Planned buildings (ADR 0016, fog of war): a building order that only the sight of its ground stands against sends builders to
@@ -62,12 +63,13 @@ function halt(builder: Unit) {
   builder.order = 'hold'; builder.goal = { x: builder.x, z: builder.z }; clearRoute(builder);
 }
 
-/** Gives these builders the plan and sends them off; whatever they were doing is forgotten. */
-export function beginPlan(w: World, builders: readonly Unit[], plan: BuildPlan) {
+/** Gives these builders the plan and sends them off; whatever they were doing is forgotten, but for the post of one `ids` did not name. */
+export function beginPlan(w: World, builders: readonly Unit[], plan: BuildPlan, ids: readonly number[] | undefined) {
   // A wall is walked from the end nearer the first of them; those sent together share it.
   const turned = !!plan.from && distance(builders[0], plan.to!) < distance(builders[0], plan.from);
   const shared: BuildPlan = turned ? { ...plan, from: plan.to, to: plan.from } : plan;
   for (const builder of builders) {
+    leavePost(builder, ids);
     delete builder.job; delete builder.unpaid; delete builder.working;
     builder.plan = structuredClone(shared); builder.order = 'move'; builder.tactical = true; builder.target = undefined; builder.navigationStuck = undefined;
     walk(w, builder);

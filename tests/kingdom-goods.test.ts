@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { lit } from './fixtures/lit';
+import { staff } from './fixtures/workers';
 import test from 'node:test';
 import { damageUnit } from '../src/game/combat';
 import { applyAction, boxDistance, bodyFits, buildHud, createWorld, defaultSettings, connectedOnGround, cardSlot, distance, ownSelection, placeUnit, spawn, step, type GameAction, type Point, type Unit, type World, route } from '../src/game/core';
 import type { Obstacle } from '../src/game/maps';
 import { beside } from '../src/game/kingdom/goods';
-import { buildingBox, buildRefusal, isFinished, previewAction, kingdomBuildings, troopCap } from '../src/game/kingdom';
+import { buildingBox, buildRefusal, freePlaces, isFinished, previewAction, kingdomBuildings, resourceMadeBy, troopCap } from '../src/game/kingdom';
 import { stepGates } from '../src/game/structures';
 import { statsFor, unitDefinition, type Kind } from '../src/game/units';
 import { SnapshotDecoder, SnapshotEncoder, worldSnapshot } from '../src/network/delta';
@@ -37,7 +38,7 @@ function spot(w: World, building: string, near: Point, seat = 0, from = 0): Poin
   }
   throw new Error(`no spot for ${building} near ${near.x}, ${near.z}`);
 }
-/** A finished building of any kind at open ground near a point, one that leaves a way to the middle of the Map and to the seat's Keep. For set-up only. */
+/** A finished building of any kind, a producer with all its workers, at open ground near a point, one that leaves a way to the middle of the Map and to the seat's Keep. For set-up only. */
 function open(w: World, team: number, kind: Kind, near: Point, from = 0): Unit {
   const stock = { ...w.players[team] };
   Object.assign(w.players[team], { gold: 10000, wood: 10000, ore: 10000 });
@@ -50,7 +51,7 @@ function open(w: World, team: number, kind: Kind, near: Point, from = 0): Unit {
       const others = w.units.filter(u => u !== unit && u.kind === 'base' && u.team === team).map(u => ({ x: u.x + 14, z: u.z }));
       const free = bodyFits(side, 1, w.map, w.structures, w.units) && [w.map.arena, ...others].every(p => connectedOnGround(side, p, w.map, w.structures, w.units)) &&
         w.units.every(u => u === unit || !buildingBox(w, u) || distance(u, unit) > 26);
-      if (free) return unit;
+      if (free) { if (resourceMadeBy(kind)) staff(w, unit); return unit; }
       w.units.splice(w.units.indexOf(unit), 1); w.nextId = id;
     }
     throw new Error(`no open ground for ${kind} near ${near.x}, ${near.z}`);
@@ -66,10 +67,11 @@ function put(w: World, building: string, near: Point, seat = 0, from = 0): Unit 
 }
 const depositOf = (w: World, team: number, resource: 'gold' | 'ore') => w.kingdom!.deposits.find(d => d.id.startsWith(`deposit-${team}-`) && d.resource === resource)!;
 const woodsOf = (w: World, team: number) => w.kingdom!.woods.find(p => p.id.startsWith(`woods-${team}-`))!;
-/** A Keep and a Gold Mine for seat 0, stock counted from zero. */
+/** A Keep and a Gold Mine with all its workers for seat 0, stock counted from zero. */
 function mining() {
   const w = kingdom(); rich(w);
   const keep = put(w, 'keep', start(w)), mine = put(w, 'goldmine', depositOf(w, 0, 'gold'));
+  staff(w, mine);
   w.players[0].gold = 0;
   return { w, keep, mine };
 }
@@ -125,13 +127,15 @@ test('each producer makes its own resource; unfinished and destroyed ones make n
   const w = kingdom(); rich(w);
   put(w, 'keep', start(w));
   const mill = put(w, 'lumbermill', woodsOf(w, 0)), quarry = put(w, 'quarry', depositOf(w, 0, 'ore'));
+  staff(w, mill); staff(w, quarry);
   const id = w.nextId;
   assert.equal(applyAction(w, 0, { type: 'build', building: 'goldmine', point: spot(w, 'goldmine', depositOf(w, 0, 'gold')) }), true);
   const site = w.units.find(u => u.id === id)!;
   for (const u of w.units) delete u.job;
   run(w, 10);
   assert.equal(site.store, undefined); assert.equal(cartsOf(w, site).length, 0); assert.equal(isFinished(site), false);
-  assert.ok(Math.abs(mill.store! - 30) < 0.2 && Math.abs(quarry.store! - 20) < 0.2, `${mill.store} ${quarry.store}`);
+  // Three workers: the full rates of 3.6 and 2.4 a second.
+  assert.ok(Math.abs(mill.store! - 36) < 0.2 && Math.abs(quarry.store! - 24) < 0.2, `${mill.store} ${quarry.store}`);
   // With no Keep nothing is delivered: each Cart takes a load, and the store then fills and stops.
   for (const u of w.units) if (u.kind === 'base') u.hp = 0;
   run(w, 200);
@@ -312,18 +316,18 @@ test('the HUD says what a selected producer and Cart hold', () => {
   const { w, mine } = mining();
   until(w, 60, () => carts(w).some(c => c.carrying));
   const hud = (id: number) => buildHud(w, 0, ownSelection(w, 0, { ids: [id], regiments: [] })).selection.unit!;
-  assert.deepEqual(hud(mine.id).producer, { resource: 'gold', store: Math.floor(mine.store!), limit: 200, rate: 3, carts: cartsOf(w, mine).length });
+  assert.deepEqual(hud(mine.id).producer, { resource: 'gold', store: Math.floor(mine.store!), limit: 200, rate: 3.6, carts: cartsOf(w, mine).length, workers: 3, workersMax: 3 });
   assert.deepEqual(hud(carts(w).find(c => c.carrying)!.id).carrying, { resource: 'gold', amount: 40 });
 });
 
-/** Every seat gets a Keep and six producers: a mine and a quarry on its Deposits, a mill at its Woods and three more round the Keep. */
+/** Every seat gets a Keep and six producers with all their workers: a mine and a quarry on its Deposits, a mill at its Woods and three more round the Keep. */
 function fourSeats() {
   const w = kingdom(); rich(w);
   for (let seat = 0; seat < 4; seat++) {
     const keep = put(w, 'keep', start(w, seat), seat);
-    put(w, 'lumbermill', woodsOf(w, seat), seat);
-    put(w, 'goldmine', depositOf(w, seat, 'gold'), seat);
-    put(w, 'quarry', depositOf(w, seat, 'ore'), seat);
+    staff(w, put(w, 'lumbermill', woodsOf(w, seat), seat));
+    staff(w, put(w, 'goldmine', depositOf(w, seat, 'gold'), seat));
+    staff(w, put(w, 'quarry', depositOf(w, seat, 'ore'), seat));
     for (const [kind, away] of [['goldmine', 45], ['quarry', 70], ['lumbermill', 100]] as const) open(w, seat, kind, toward(w, keep, away));
   }
   return w;
@@ -375,18 +379,25 @@ test('48 Carts add little to a step', t => {
   t.diagnostic(`no Carts: ${text(without)}; 48 Carts: ${text(loaded)}`);
 });
 
-/** One builder and the stock a seat starts with: the income of a sensible opening, minute by minute. */
+/** One builder and the stock a seat starts with, and four more trained as the gold allows: the income of a sensible opening, minute by minute. */
 test('a sensible opening earns this much in ten minutes', t => {
   const w = kingdom(), p = w.players[0], builder = unitOf(w, 0, 'builder');
   const plan: [string, Point][] = [['keep', start(w)], ['lumbermill', woodsOf(w, 0)], ['goldmine', depositOf(w, 0, 'gold')], ['farm', start(w)], ['quarry', depositOf(w, 0, 'ore')]];
   const got = { gold: 0, wood: 0, ore: 0 }, last = { gold: p.gold, wood: p.wood, ore: p.ore }, done: string[] = [], rows: string[] = [];
-  let next = 0, site: Unit | undefined, minute = 1;
+  let next = 0, site: Unit | undefined, minute = 1, ordered = 0;
   run(w, 600, () => {
     if (site && isFinished(site)) { done.push(`${plan[next - 1][0]} ${w.time.toFixed(0)} s`); site = undefined; }
+    // The first builder builds; the others are sent where a place is free, the mill first.
+    const keep = w.units.find(u => u.team === 0 && u.kind === 'base' && isFinished(u));
+    if (keep && ordered < 4 && applyAction(w, 0, { type: 'train', building: keep.id, kind: 'builder' })) { ordered++; if (ordered === 4) done.push(`4 more builders paid ${w.time.toFixed(0)} s`); last.gold = p.gold; }
+    for (const u of w.units) if (u.team === 0 && u.kind === 'builder' && u !== builder && u.post === undefined) {
+      const to = w.units.filter(m => m.team === 0 && isFinished(m) && resourceMadeBy(m.kind) && freePlaces(w, m) > 1).sort((a, b) => freePlaces(w, b) - freePlaces(w, a) || a.id - b.id)[0];
+      if (to) applyAction(w, 0, { type: 'work', ids: [u.id], target: to.id });
+    }
     if (!site && next < plan.length && builder.job === undefined) {
       const [building, near] = plan[next], id = w.nextId;
-      if (p.wood >= w.balance.kingdom.buildings[building as 'keep'].cost.wood && applyAction(w, 0, { type: 'build', building, point: spot(w, building, near) })) {
-        site = w.units.find(u => u.id === id)!; next++; last.gold = p.gold; last.wood = p.wood; last.ore = p.ore;
+      if (p.wood >= w.balance.kingdom.buildings[building as 'keep'].cost.wood && applyAction(w, 0, { type: 'build', building, point: spot(w, building, near), ids: [builder.id] })) {
+        site = w.units.find(u => u.id === id)!; next++; done.push(`${building} ordered ${w.time.toFixed(0)} s`); last.gold = p.gold; last.wood = p.wood; last.ore = p.ore;
       }
     }
     for (const r of ['gold', 'wood', 'ore'] as const) { if (p[r] > last[r]) got[r] += p[r] - last[r]; last[r] = p[r]; }
@@ -416,6 +427,7 @@ function postedTown(seed: number) {
   }
   const w = lit(createWorld({ ...defaultSettings(), mode: 'kingdom' }, { obstacles: { version: 1, map: 'default', obstacles } })); rich(w);
   const keep = stand(w, 0, 'base', keepAt), mine = stand(w, 0, 'goldmine', mineAt);
+  staff(w, mine);
   return { w, keep, mine };
 }
 

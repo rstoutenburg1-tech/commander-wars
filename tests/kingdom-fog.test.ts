@@ -15,6 +15,7 @@ import { PROTOCOL_VERSION, type ServerMessage } from '../src/network/protocol';
 import { SeatEncoder, seatSnapshot } from '../src/network/seat-snapshot';
 import { RoomManager, type Room } from '../server/rooms';
 import { LeakCheck } from './fixtures/leak-check';
+import { staff } from './fixtures/workers';
 
 // Kingdom mode (ADR 0016): fog of war, decided by the server, one snapshot for each seat.
 
@@ -437,7 +438,7 @@ test('a ten-minute four-seat match: no seat is sent anything it neither sees nor
       keeps.push(raise(w, seat, 'base', start));
       farms.push(raise(w, seat, 'farm', start)); farms.push(raise(w, seat, 'farm', start, 8));
       barracks.push(raise(w, seat, 'barracks', start));
-      raise(w, seat, 'goldmine', w.kingdom!.deposits.find(d => d.id.startsWith(`deposit-${seat}-`) && d.resource === 'gold')!);
+      staff(w, raise(w, seat, 'goldmine', w.kingdom!.deposits.find(d => d.id.startsWith(`deposit-${seat}-`) && d.resource === 'gold')!), 2);
       assert.equal(applyAction(w, seat, { type: 'train', building: barracks[seat].id, kind: 'footman', count: 5 }), true);
       for (let i = 0; i < 14; i++) spawn(w, seat, 'footman', { x: start.x + (i % 7) * 2 - 6, z: start.z + Math.floor(i / 7) * 2 + 4 }, 0);
     }

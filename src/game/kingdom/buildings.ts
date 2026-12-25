@@ -24,6 +24,8 @@ export interface BuildingDefinition {
   woods?: true;
   /** What it makes into its store once finished. */
   makes?: Resource;
+  /** Builders work at it, once it is finished (workers.ts): it makes nothing without them. */
+  workplace?: true;
   /** Each finished one raises the troop cap. */
   raisesCap?: true;
   /** What it trains, and the Keep Tier each kind needs (none: any). Prices and times are Balance `kingdom.training`. */
@@ -34,10 +36,10 @@ export interface BuildingDefinition {
 
 const data: readonly BuildingDefinition[] = [
   { id: 'keep', kind: 'base', unique: true, trains: [{ kind: 'builder' }] },
-  { id: 'farm', kind: 'farm', raisesCap: true },
-  { id: 'lumbermill', kind: 'lumbermill', woods: true, makes: 'wood' },
-  { id: 'goldmine', kind: 'goldmine', deposit: 'gold', makes: 'gold' },
-  { id: 'quarry', kind: 'quarry', deposit: 'ore', makes: 'ore' },
+  { id: 'farm', kind: 'farm', workplace: true, raisesCap: true },
+  { id: 'lumbermill', kind: 'lumbermill', woods: true, makes: 'wood', workplace: true },
+  { id: 'goldmine', kind: 'goldmine', deposit: 'gold', makes: 'gold', workplace: true },
+  { id: 'quarry', kind: 'quarry', deposit: 'ore', makes: 'ore', workplace: true },
   { id: 'barracks', kind: 'barracks', trains: [{ kind: 'footman' }], regiment: 0 },
   { id: 'archeryrange', kind: 'archeryrange', needs: 'lumbermill', trains: [{ kind: 'archer' }], regiment: 1 },
   { id: 'gunsmith', kind: 'gunsmith', tier: 2, needs: 'quarry', trains: [{ kind: 'musketeer', tier: 2 }], regiment: 2 },

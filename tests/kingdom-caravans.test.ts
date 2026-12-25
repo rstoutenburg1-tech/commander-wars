@@ -10,6 +10,7 @@ import { quantize, SnapshotDecoder } from '../src/network/delta';
 import { SeatEncoder, seatSnapshot } from '../src/network/seat-snapshot';
 import { LeakCheck } from './fixtures/leak-check';
 import { lit } from './fixtures/lit';
+import { staff } from './fixtures/workers';
 
 // Kingdom mode (ADR 0016): the Market and its Caravans.
 
@@ -407,7 +408,7 @@ test('ten minutes of four seats with two Markets each: nobody sticks, every seat
     put(w, 'keep', start(w, seat), seat);
     put(w, 'market', fromMerchant(w, 90, seat), seat);
     put(w, 'market', fromMerchant(w, 160, seat), seat);
-    put(w, 'goldmine', w.kingdom!.deposits.find(d => d.id.startsWith(`deposit-${seat}-`) && d.resource === 'gold')!, seat);
+    staff(w, put(w, 'goldmine', w.kingdom!.deposits.find(d => d.id.startsWith(`deposit-${seat}-`) && d.resource === 'gold')!, seat));
     Object.assign(w.players[seat], { gold: 0, wood: 3000, ore: 3000 });
   }
   const second = w.units.filter(u => u.kind === 'market').filter((_m, i) => i % 2);

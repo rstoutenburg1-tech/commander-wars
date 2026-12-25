@@ -11,7 +11,7 @@ import { isDefence } from './defences';
 import { groundInSight, knownUnits } from './knowledge';
 import { beginPlan, cancelPlan } from './plan';
 import { removeBuilding } from './demolish';
-import { assignJob, jobOf } from './work';
+import { jobOf, sendTo } from './work';
 import type { Shape } from './preview';
 
 /** Placing and cancelling Kingdom buildings (ADR 0016). `buildRefusal` only reads the World. */
@@ -46,10 +46,10 @@ export function kingdomRefusal(reason: string, message?: string, at?: Point): Ac
   return at ? { ...refusal(reason, message), at } : refusal(reason, message);
 }
 
-/** The listed own builders, else the one who is free and nearest by `gap`. */
+/** The listed own builders, else the one who is free and nearest by `gap`; only when none is free the nearest with a post. */
 export function buildersFor(w: World, seat: number, ids: readonly number[] | undefined, gap: (builder: Unit) => number): Unit[] {
   const builders = living(w, seat).filter(u => isBuilderKind(u.kind)), listed = builders.filter(u => ids?.includes(u.id));
-  return listed.length ? listed : builders.filter(u => !jobOf(w, u) && !u.plan).sort((a, b) => gap(a) - gap(b) || a.id - b.id).slice(0, 1);
+  return listed.length ? listed : builders.filter(u => !jobOf(w, u) && !u.plan).sort((a, b) => Number(a.post !== undefined) - Number(b.post !== undefined) || gap(a) - gap(b) || a.id - b.id).slice(0, 1);
 }
 
 /** The builders sent to look at a plan's ground: as for a site, else whoever is nearest, so that an unseen place is never answered differently. */
@@ -178,7 +178,7 @@ export function startBuild(w: World, seat: number, buildingId: string, point: Po
   if ('reason' in found) return false;
   const { definition, box, deposit, price } = found, balance = w.balance.kingdom, player = w.players[seat];
   if (found.unseen && !looked) {
-    beginPlan(w, lookersFor(w, seat, ids, box), { building: definition.id, point: { x: box.x, z: box.z }, yaw: box.yaw });
+    beginPlan(w, lookersFor(w, seat, ids, box), { building: definition.id, point: { x: box.x, z: box.z }, yaw: box.yaw }, ids);
     return true;
   }
   player.gold -= price.gold; player.wood -= price.wood; player.ore -= price.ore;
@@ -195,7 +195,7 @@ export function startBuild(w: World, seat: number, buildingId: string, point: Po
     clearRoute(unit); unit.commitment = undefined;
     if (!bodyFits(unit.goal, statsFor(w, unit.kind).radius, w.map, w.structures, w.units)) unit.goal = { x: unit.x, z: unit.z };
   }
-  for (const worker of buildersFor(w, seat, ids, u => distance(u, building))) assignJob(worker, building);
+  for (const worker of buildersFor(w, seat, ids, u => distance(u, building))) sendTo(worker, building, ids, looked);
   return true;
 }
 

@@ -4,7 +4,7 @@ import { buildersFor, kingdomRefusal, lookersFor } from './build';
 import { beginPlan } from './plan';
 import { defenceDefinition, round3, roundPoint, type Material } from './defences';
 import { along, defenceNeeds, enemiesIn, joints, offMap, offset, onPlace, facingIn, snapLine, uneven, wallClashes } from './defence-site';
-import { assignJob } from './work';
+import { sendTo } from './work';
 import { groundInSight } from './knowledge';
 import type { Shape } from './preview';
 
@@ -102,7 +102,7 @@ export function buildWall(w: World, seat: number, from: unknown, to: unknown, ma
   const { pieces, price } = found, balance = w.balance.kingdom, player = w.players[seat];
   if (found.unseen && !looked) {
     // Planned as a whole line (plan.ts).
-    beginPlan(w, lookersFor(w, seat, ids, found.from), { building: 'wall', material: found.material, from: found.from, to: found.to });
+    beginPlan(w, lookersFor(w, seat, ids, found.from), { building: 'wall', material: found.material, from: found.from, to: found.to }, ids);
     return true;
   }
   const definition = defenceDefinition('wall', found.material)!;
@@ -123,6 +123,6 @@ export function buildWall(w: World, seat: number, from: unknown, to: unknown, ma
   const workers = buildersFor(w, seat, ids, nearestEnd);
   if (workers.length && distance(workers[0], last) < distance(workers[0], first)) built.reverse();
   // Each takes a piece; when it is done he goes on to the nearest one nobody has, which is the next along the line.
-  workers.forEach((worker, i) => assignJob(worker, built[i % built.length]));
+  workers.forEach((worker, i) => sendTo(worker, built[i % built.length], ids, looked));
   return true;
 }

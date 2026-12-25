@@ -1,6 +1,6 @@
 import { STRUCTURES } from '../structures';
 import { hasUnitFlag, isStructureUnit, statsFor, troopKinds } from '../units';
-import { knownUnits, musterRegimentOf } from '../kingdom';
+import { knownUnits, musterRegimentOf, workplaceAt, rallyBeside } from '../kingdom';
 import { bodyFits, projectWalkable, unitFootprint, walkable } from './navigation';
 import type { Point, Structure, Unit, World } from './types';
 import { home } from './world';
@@ -61,6 +61,9 @@ export function rallyPointRefusal(w: World, seat: number, sourceId: unknown, raw
   if (source.kind === 'structure' && !STRUCTURES[source.structure.structure].producesTroops) return refusal('not-production');
   if (source.kind === 'building' && musterRegimentOf(source.building) === undefined) return refusal('not-production');
   if (onSource(source, p)) return null; // clears the rally point
+  // Kingdom: the Keep's on an own place of work sends new builders to work there.
+  const work = source.kind === 'keep' ? workplaceAt(w, seat, p) : undefined;
+  if (work) return rallyBeside(w, work) ? null : refusal('unreachable');
   const half = w.map.size.half;
   if (Math.abs(p.x) > half || Math.abs(p.z) > half) return refusal('off-map');
   // The point must be ground a soldier's whole body stands on (#142, ADR 0009), the widest troop's, not only its centre.
@@ -84,7 +87,11 @@ export function setRallyPoint(w: World, seat: number, sourceId: unknown, rawPoin
   const value = onSource(source, p) ? undefined : p;
   if (source.kind === 'structure') source.structure.rally = value;
   else if (source.kind === 'building') source.building.rally = value;
-  else w.players[seat].rally = value;
+  else {
+    const player = w.players[seat], work = value && workplaceAt(w, seat, value);
+    player.rally = work ? rallyBeside(w, work) : value;
+    if (work) player.rallyWork = work.id; else delete player.rallyWork;
+  }
   return true;
 }
 
@@ -94,10 +101,12 @@ export function rallyPointFor(w: World, structure: Structure): Point | undefined
 }
 
 /** The owner's Rally Points for the HUD (`hud.rallyPoints`): one entry per Structure with one, plus the Keep's. */
-export function rallyPointsOf(w: World, seat: number): { source: number; keep: boolean; x: number; z: number }[] {
-  const out: { source: number; keep: boolean; x: number; z: number }[] = [];
+export function rallyPointsOf(w: World, seat: number): { source: number; keep: boolean; x: number; z: number; workplace?: number }[] {
+  const out: { source: number; keep: boolean; x: number; z: number; workplace?: number }[] = [];
   const keep = w.players[seat]?.rally && w.units.find(u => u.team === seat && u.hp > 0 && hasUnitFlag(u.kind, 'keep'));
-  if (keep) out.push({ source: keep.id, keep: true, x: w.players[seat].rally!.x, z: w.players[seat].rally!.z });
+  // `workplace`: the own building new builders go to work at.
+  const workplace = keep && w.players[seat].rallyWork, works = workplace !== undefined && w.units.some(u => u.id === workplace && u.hp > 0);
+  if (keep) out.push({ source: keep.id, keep: true, x: w.players[seat].rally!.x, z: w.players[seat].rally!.z, ...works && { workplace } });
   for (const u of w.units) if (u.team === seat && u.hp > 0 && u.rally) out.push({ source: u.id, keep: false, x: u.rally.x, z: u.rally.z });
   for (const s of w.structures) if (s.team === seat && s.rally) out.push({ source: s.id, keep: false, x: s.rally.x, z: s.rally.z });
   return out;

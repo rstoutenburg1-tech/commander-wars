@@ -54,9 +54,13 @@ const refused = (w: World, ids: Unit[], target: Unit, seat = 0) => actionRefusal
 test('from a fresh match through player actions the builder puts up a Keep, a Farm, a Lumber Mill, a Gold Mine and a Barracks', t => {
   const w = kingdom(), builder = unitOf(w, 0, 'builder');
   const woods = w.kingdom!.woods.find(p => p.id.startsWith('woods-0-'))!, gold = w.kingdom!.deposits.find(d => d.id.startsWith('deposit-0-') && d.resource === 'gold')!;
+  // The others have their Keeps, so that the match does not end while he works.
+  for (const seat of [1, 2, 3]) stand(w, seat, 'base', start(w, seat));
   const times: string[] = [];
   for (const [building, near, seconds] of [['keep', start(w), 60], ['farm', start(w), 20], ['lumbermill', woods, 25], ['goldmine', gold, 30], ['barracks', start(w), 35]] as const) {
-    const from = w.time, site = place(w, building, near);
+    // By now the stock is spent: he cuts the wood for the last one himself.
+    if (building === 'barracks') { work(w, [builder], unitOf(w, 0, 'lumbermill')); until(w, 240, () => w.players[0].wood >= 120); }
+    const from = w.time, site = place(w, building, near, 0, 0, [builder.id]);
     assert.equal(builder.job, site.id, building);
     const walk = until(w, 120, () => !!builder.working);
     const box = buildingBox(w, site)!;
@@ -65,6 +69,7 @@ test('from a fresh match through player actions the builder puts up a Keep, a Fa
     assert.ok(Math.abs(worked - seconds) < 0.3, `${building}: ${worked} s of work`);
     assert.equal(site.hp, site.maxHp);
     assert.deepEqual([builder.job, builder.working], [undefined, undefined]);
+    assert.equal(builder.post, building === 'keep' || building === 'barracks' ? undefined : site.id, 'he works at what can be worked at');
     assert.match(w.players[0].notices![0], /is finished/);
     times.push(`${building} ${walk.toFixed(1)} s walk + ${worked.toFixed(1)} s work = ${(w.time - from).toFixed(1)} s`);
   }
@@ -92,7 +97,7 @@ test('two builders are faster than one but not twice as fast, several stand apar
   stand(w, 0, 'base', { x: 100, z: 100 });
   const builder = unitOf(w, 0, 'builder');
   placeUnit(w, builder, { x: 45, z: 45 }); builder.goal = { x: builder.x, z: builder.z };
-  const first = place(w, 'farm', MIDDLE), second = place(w, 'farm', MIDDLE);
+  const first = place(w, 'barracks', MIDDLE), second = place(w, 'barracks', MIDDLE);
   applyAction(w, 0, { type: 'work', ids: [builder.id], target: first.id });
   until(w, 90, () => isFinished(first));
   assert.equal(builder.job, second.id, 'the nearest unfinished one with no builder');
@@ -154,7 +159,9 @@ test('work is refused with a code, and an ally\'s building is worked on at the b
   const settings = defaultSettings(); settings.mode = 'kingdom'; settings.slots[1].alliance = settings.slots[0].alliance;
   const w = createWorld(settings), builder = unitOf(w, 0, 'builder'), hero = unitOf(w, 0, 'hero');
   const own = stand(w, 0, 'farm', MIDDLE), friend = stand(w, 1, 'farm', { x: 60, z: 30 }), foe = stand(w, 2, 'farm', { x: 30, z: 60 });
-  assert.equal(refused(w, [builder], own), 'nothing-to-do');
+  assert.equal(refused(w, [builder], friend), 'nothing-to-do');
+  assert.equal(refused(w, [builder], stand(w, 0, 'barracks', { x: 90, z: 60 })), 'nothing-to-do');
+  assert.equal(refused(w, [builder], own), null, 'a Farm of his own he can work at');
   own.hp = friend.hp = foe.hp = 100;
   assert.equal(refused(w, [hero], own), 'no-builder');
   assert.equal(refused(w, [unitOf(w, 1, 'builder')], own), 'no-builder');
