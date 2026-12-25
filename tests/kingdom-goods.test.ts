@@ -343,8 +343,10 @@ test('over ten minutes with four seats no Cart leaves open ground or stands for 
   const full = new SnapshotDecoder().full(JSON.parse(JSON.stringify(worldSnapshot(w))));
   assert.equal(carts(w).length, 12);
   assert.equal(w.units.filter(u => u.kind === 'cart').length, 48);
-  const shape = (world: World) => world.units.map(u => [u.id, u.kind, u.haul, u.producer, u.carrying?.amount, Math.round(u.store ?? -1), Math.round(u.x), Math.round(u.z)]);
+  const shape = (world: World) => world.units.map(u => [u.id, u.kind, u.haul, u.producer, u.carrying?.amount, Math.round(u.x), Math.round(u.z)]);
   assert.deepEqual(shape(decoder.world!), shape(full));
+  // A store fills all the time and is rounded on the wire.
+  decoder.world!.units.forEach((u, i) => assert.ok(Math.abs((u.store ?? -1) - (full.units[i].store ?? -1)) < 0.05, `store of ${u.id}`));
   assert.deepEqual(decoder.world!.players.map(p => [p.gold, p.wood, p.ore]), w.players.map(p => [p.gold, p.wood, p.ore]));
   assert.ok(decoder.world!.units.every(u => u.cartRun === undefined && u.navigationRoute === undefined));
   assert.ok(decoder.world!.players.every(p => p.cartWarnedAt === undefined));

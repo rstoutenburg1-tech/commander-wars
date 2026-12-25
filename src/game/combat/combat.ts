@@ -10,7 +10,7 @@ import { launchSiegeShot, ramBlockers, resolveSiegeImpact, siegeMayStrike, siege
 import { PROJECTILE_IMPACT_DURATION, projectileTiming } from './projectiles';
 import { meleeHitDelay } from './melee';
 import { SlotBook, ringCount, ringRadius, ringZeroCapacity, slotPoint, placesToSwing, type Slot, type SlotTarget, type SlotTuning } from './slots';
-import { hasRoom, separateUnits } from './separation';
+import { hasRoom, separateUnits, workersPass } from './separation';
 import { clumpRadius, findWays, hasArrived, nextPoint, ownWay, passFriends, standHere, stepAside, type Near, type Walking } from './walking';
 import { dealWalks } from './walks';
 import { ENGAGEMENT_RANGE, isEngaged, updateEngagement } from './engagement';
@@ -207,8 +207,8 @@ function moveInUnitHash(hash: UnitSpatialHash, unit: Unit) {
 }
 /** The share of their radii two units keep: two of one side who are both on the way to a place dealt to them (`walkers`) pass a little closer, or a crowd of them would stand locked. */
 const keeps = (w: World, a: Unit, b: Unit, walkers?: ReadonlySet<number>) => walkers && a.team === b.team && walkers.has(a.id) && walkers.has(b.id) ? PASSING_FLOOR : w.balance.tuning.steering.overlapFloor;
-/** A walking hero and his own men do not touch each other. */
-const passes = (a: Unit, b: Unit, passing: ReadonlySet<number> | undefined) => !!passing && a.team === b.team && (passing.has(a.id) || passing.has(b.id));
+/** A walking hero and his own men do not touch each other, nor do two walking workers. */
+const passes = (a: Unit, b: Unit, passing: ReadonlySet<number> | undefined) => workersPass(a, b) || !!passing && a.team === b.team && (passing.has(a.id) || passing.has(b.id));
 /** True when a unit standing at `at` would be closer to any neighbour than the overlap floor allows. */
 function overlapsNeighbourAt(w: World, hash: UnitSpatialHash, unit: Unit, at: Point, walkers?: ReadonlySet<number>, passing?: ReadonlySet<number>) {
   const radius = hash.radii.get(unit.id);
