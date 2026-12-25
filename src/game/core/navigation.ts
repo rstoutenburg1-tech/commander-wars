@@ -1219,12 +1219,36 @@ function segmentHitsPolygon(a: Point, b: Point, polygon: readonly Point[]) {
 function segmentHitsRectangle(a: Point, b: Point, left: number, right: number, top: number, bottom: number) {
   return !!rectangleInterval(a, b, left, right, top, bottom);
 }
-function segmentHitsPlacement(a: Point, b: Point, placement: Placement) {
-  const { x, z, halfWidth, halfDepth, turn } = placement;
+function segmentHitsPlacement(a: Point, b: Point, placement: Placement, margin = 0) {
+  const { x, z, turn } = placement, halfWidth = placement.halfWidth + margin, halfDepth = placement.halfDepth + margin;
   if (!turn) return segmentHitsRectangle(a, b, x - halfWidth, x + halfWidth, z - halfDepth, z + halfDepth);
   const local = (p: Point) => ({ x: (p.x - x) * turn.cos - (p.z - z) * turn.sin, z: (p.x - x) * turn.sin + (p.z - z) * turn.cos });
   return segmentHitsRectangle(local(a), local(b), -halfWidth, halfWidth, -halfDepth, halfDepth);
 }
+/** True when some edge of the polygon comes within `reach` of the line from a to b. */
+function segmentNearPolygon(a: Point, b: Point, polygon: readonly Point[], reach: number) {
+  const box = polygonBox(polygon);
+  if (!segmentHitsRectangle(a, b, box.left - reach, box.right + reach, box.top - reach, box.bottom + reach)) return false;
+  for (let i = 0; i < polygon.length; i++) {
+    const c = polygon[i], d = polygon[(i + 1) % polygon.length];
+    if (segmentsIntersect(a, b, c, d) || distance(c, projectSegment(c, a, b)) < reach || distance(d, projectSegment(d, a, b)) < reach ||
+      distance(a, projectSegment(a, c, d)) < reach || distance(b, projectSegment(b, c, d)) < reach) return true;
+  }
+  return false;
+}
+/** True when a body of `radius` going straight from a to b keeps clear of every blocking shape, ravine, Terrain and footprint: the line has the body's width. */
+function segmentClearOfBody(a: Point, b: Point, radius: number, map: MapDefinition, placements: readonly Placement[]) {
+  for (const placement of placements) if (segmentHitsPlacement(a, b, placement, radius)) return false;
+  for (const polygon of map.ravines) if (segmentNearPolygon(a, b, polygon, radius)) return false;
+  if (someBlockerInBox(map, Math.min(a.x, b.x) - radius, Math.max(a.x, b.x) + radius, Math.min(a.z, b.z) - radius, Math.max(a.z, b.z) + radius, polygon => segmentNearPolygon(a, b, polygon, radius))) return false;
+  if (!map.terrain) return true;
+  const samples = Math.max(1, Math.ceil(distance(a, b) / (CELL_SIZE / 2)));
+  for (let i = 0; i <= samples; i++) if (terrainBlocksWithin(map, a.x + (b.x - a.x) * i / samples, a.z + (b.z - a.z) * i / samples, radius)) return false;
+  return true;
+}
+/** `segmentWalkable` for a body of a width, when one is given. */
+const segmentOpenFor = (a: Point, b: Point, map: MapDefinition, grid: NavGrid, body: number | undefined) =>
+  segmentWalkable(a, b, map, grid) && (body === undefined || segmentClearOfBody(a, b, body, map, grid.routePlacements ?? grid.placements));
 function geometrySegmentWalkable(a: Point, b: Point, map: MapDefinition, placements: readonly Placement[]) {
   if (!walkableWithPlacements(a, map, placements) || !walkableWithPlacements(b, map, placements)) return false;
   if (lineCoveredByPlayableGeometry(a, b, map)) {
@@ -1365,9 +1389,18 @@ function cellsBetween(start: number, goal: number, grid: NavGrid) {
   grid.cellPaths.set(key, path);
   return path;
 }
-function smooth(start: Point, points: Point[], map: MapDefinition, grid: NavGrid) {
+function smooth(start: Point, points: Point[], map: MapDefinition, grid: NavGrid, body?: number) {
   if (points.length < 2) return points;
   const result: Point[] = [];
+  if (body !== undefined) {
+    // No turn is left out that the body needs, the first one too.
+    for (let i = 0, from = start; i < points.length;) {
+      let next = points.length - 1;
+      while (next > i && !segmentOpenFor(from, points[next], map, grid, body)) next--;
+      result.push(from = points[next]); i = next + 1;
+    }
+    return result;
+  }
   let at = 0;
   while (at < points.length - 1) {
     let next = points.length - 1;
@@ -1376,20 +1409,29 @@ function smooth(start: Point, points: Point[], map: MapDefinition, grid: NavGrid
   }
   return result;
 }
-function routeOnGrid(a: Point, destination: Point, map: MapDefinition, grid: NavGrid): Point[] {
+function routeOnGrid(a: Point, destination: Point, map: MapDefinition, grid: NavGrid, body?: number): Point[] {
   const startPoint = projectStartingPoint(a, map, grid);
   const start = nearestWalkableCell(startPoint, grid), component = grid.component[start];
   const target = projectOnComponent(destination, map, grid, component);
   const solid = grid.routePlacements ?? grid.placements;
-  if (geometrySegmentWalkable(startPoint, target, map, solid)) return [target];
+  // Sent to where it could never stand, a body walks the ordinary way there.
+  if (body !== undefined && !segmentClearOfBody(target, target, body, map, solid)) body = undefined;
+  if (geometrySegmentWalkable(startPoint, target, map, solid) && (body === undefined || segmentClearOfBody(startPoint, target, body, map, solid))) return [target];
   const goal = nearestWalkableCell(target, grid, component), cellPath = cellsBetween(start, goal, grid);
   const points = cellPath.map(index => cellPoint(grid, index));
   const end = points.at(-1) ?? cellPoint(grid, start);
   if (geometrySegmentWalkable(end, target, map, solid)) points.push(target);
-  return smooth(startPoint, points.length ? points : [cellPoint(grid, start)], map, grid);
+  const turns = points.length ? points : [cellPoint(grid, start)], way = smooth(startPoint, turns, map, grid);
+  // The ordinary way, when the body fits all along it; else one with no turn left out that the body needs.
+  if (body === undefined || way.every((p, i) => segmentClearOfBody(i ? way[i - 1] : startPoint, p, body, map, solid))) return way;
+  return smooth(startPoint, turns, map, grid, body);
 }
-export function route(a: Point, destination: Point, map: MapDefinition, structures: readonly Structure[], units: readonly Unit[]): Point[] {
-  return routeOnGrid(a, destination, map, runtimeGrid(map, structures, units));
+/**
+ * The way from a to the destination, as turns. A route is a line with no width, so a body can be caught on a thin thing beside it; with
+ * `body` (a radius) no straight stretch of it passes nearer than that to anything solid, where the grid's cells allow (Kingdom's workers).
+ */
+export function route(a: Point, destination: Point, map: MapDefinition, structures: readonly Structure[], units: readonly Unit[], body?: number): Point[] {
+  return routeOnGrid(a, destination, map, runtimeGrid(map, structures, units), body);
 }
 /** True when the straight way from a to b is open, by the test the routes themselves are smoothed with. */
 export function clearWay(a: Point, b: Point, map: MapDefinition, structures: readonly Structure[], units: readonly Unit[]) {
@@ -1413,17 +1455,18 @@ export function clearRoute(a: Point) {
  * would press against the corner for good. The caller moves each turn to ground the whole body fits on.
  */
 export type RouteTurnFit = (turn: Point) => Point;
-function moveOnGrid(a: Point, destination: Point, amount: number, map: MapDefinition, grid: NavGrid, steering: Point = { x: 0, z: 0 }, steeringGain = 0, fit?: RouteTurnFit) {
+function moveOnGrid(a: Point, destination: Point, amount: number, map: MapDefinition, grid: NavGrid, steering: Point = { x: 0, z: 0 }, steeringGain = 0, fit?: RouteTurnFit, body?: number) {
   if (!walkableOnGrid(a, map, grid)) Object.assign(a, projectStartingPoint(a, map, grid));
   if (distance(a, destination) < 0.05) return;
   let cached = isUnitPoint(a) ? a.navigationRoute : transientRoutes.get(a);
   if (!cached || cached.signature !== grid.signature || distance(cached.target, destination) > 1.5) {
-    const points = routeOnGrid(a, destination, map, grid);
+    const points = routeOnGrid(a, destination, map, grid, body);
     cached = { target: copyPoint(destination), points: points.map((p, index) => fit && index < points.length - 1 ? copyPoint(fit(p)) : copyPoint(p)), signature: grid.signature };
     if (isUnitPoint(a)) a.navigationRoute = cached;
     else transientRoutes.set(a, cached);
   }
-  while (cached.points.length > 1 && distance(a, cached.points[0]) < 1) cached.points.shift();
+  // A body with a width cuts no corner it does not fit past: it walks up to the turn first.
+  while (cached.points.length > 1 && distance(a, cached.points[0]) < 1 && (body === undefined || distance(a, cached.points[0]) < 0.1 || segmentOpenFor(a, cached.points[1], map, grid, body))) cached.points.shift();
   const target = cached.points[0] ?? projectStartingPoint(destination, map, grid);
   const origin = { x: a.x, z: a.z };
   const dx = target.x - a.x, dz = target.z - a.z, length = Math.hypot(dx, dz);
@@ -1476,11 +1519,11 @@ function moveOnGrid(a: Point, destination: Point, amount: number, map: MapDefini
     if (!walkableOnGrid(a, map, grid)) Object.assign(a, projectStartingPoint(a, map, grid));
   }
 }
-export function moveOnMap(a: Point, destination: Point, amount: number, map: MapDefinition, structures: readonly Structure[], units: readonly Unit[], fit?: RouteTurnFit) {
-  moveOnGrid(a, destination, amount, map, runtimeGrid(map, structures, units), undefined, 0, fit);
+export function moveOnMap(a: Point, destination: Point, amount: number, map: MapDefinition, structures: readonly Structure[], units: readonly Unit[], fit?: RouteTurnFit, body?: number) {
+  moveOnGrid(a, destination, amount, map, runtimeGrid(map, structures, units), undefined, 0, fit, body);
 }
-export function moveOnMapSteered(a: Point, destination: Point, amount: number, map: MapDefinition, structures: readonly Structure[], units: readonly Unit[], steering: Point, steeringGain: number, fit?: RouteTurnFit) {
-  moveOnGrid(a, destination, amount, map, runtimeGrid(map, structures, units), steering, steeringGain, fit);
+export function moveOnMapSteered(a: Point, destination: Point, amount: number, map: MapDefinition, structures: readonly Structure[], units: readonly Unit[], steering: Point, steeringGain: number, fit?: RouteTurnFit, body?: number) {
+  moveOnGrid(a, destination, amount, map, runtimeGrid(map, structures, units), steering, steeringGain, fit, body);
 }
 export function moveOnMapStatic(a: Point, destination: Point, amount: number, map: MapDefinition) {
   moveOnGrid(a, destination, amount, map, staticGrid(map));

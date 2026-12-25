@@ -3818,7 +3818,7 @@ const defaultBalance = {
     "gates": {
       "width": 8,
       "opening": 6,
-      "snap": 6,
+      "slide": 3,
       "timber": {
         "cost": {
           "gold": 0,

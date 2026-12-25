@@ -38,7 +38,7 @@ Owner's request: "I want to create a new scheme where the game is closer to a Ci
 |---|---|---|
 | Keep | none standing | Takes in goods, trains builders, returns the hero. One per player. Upgrades to Tier 2 (needs a Barracks) and 3 (needs two buildings that need Tier 2) |
 | Farm | Keep | Raises the troop cap |
-| Lumber Mill | Woods within 15 m | Makes wood |
+| Lumber Mill | Woods within 15 m | Makes wood. While a seat has none (standing, going up or planned), the wood of one is what it has, up to the price |
 | Gold Mine, Quarry | a Deposit | Makes gold, ore |
 | Barracks | Keep | Trains footmen |
 | Archery Range | Lumber Mill | Trains archers |
@@ -51,8 +51,8 @@ Owner's request: "I want to create a new scheme where the game is closer to a Ci
 | Wall, Gate, Tower | Keep | Defence. Timber, then stone from Tier 2 |
 
 - Rams and catapults share a building: both are Siege engines, and either alone would leave it idle for most of a match.
-- **Walls** are drawn as a line and become pieces of up to 8 m, each a Unit with its own health, so an attacker makes a hole and does not remove the wall. A Gate is placed on a wall line and replaces the pieces under it. Gates keep Lock, Hold open and Auto.
-- **What breaks a wall.** Any melee soldier, and the hero, can cut down timber, slowly; arrows and shot do nothing to it. Stone takes damage only from Siege engines. No blow goes through a wall, shots go over it. Troops on an Advance or Attack that are shut out break one piece, on the cheapest way in, and go through the hole; with no way in they wait outside and the player is told. A Move never breaks anything. The owner's idea that a wall with armed troops on it cannot be broken without siege tools (2026-12-14) comes with troops on walls, after the first version. Troops can stand in Towers from the start.
+- **Walls** are drawn as a line and become pieces of up to 8 m, each a Unit with its own health, so an attacker makes a hole and does not remove the wall. A Gate is placed on a wall line and replaces the pieces under it: it takes a wall only when that runs under or right beside the pressed point (`walls.snap`), its middle moves at most `gates.slide` (3 m) along the wall from there, and pressed at the end of a wall it carries it on. Gates keep Lock, Hold open and Auto.
+- **What breaks a wall.** Any melee soldier, and the hero, can cut down timber, slowly; arrows and shot do nothing to it. Stone takes damage only from Siege engines. No blow goes through a wall, shots go over it. Troops on an Advance or Attack that are shut out break one piece, on the cheapest way in, and go through the hole; with no way in they wait outside and the player is told. A Move never breaks anything. The owner's idea that a wall with armed troops on it cannot be broken without siege tools (2026-12-14) comes with troops on walls, after the first version. Troops can stand in Towers from the start; sent from farther than `gates.garrisonDistance`, a man leaves his Regiment's walk, goes to the Tower and in on arrival, and waits beside it when it is full then (the seat is told once). Any other order ends the walk.
 
 ### Builders
 
@@ -66,7 +66,7 @@ Owner's request: "I want to create a new scheme where the game is closer to a Ci
 ### Goods, Carts and Caravans
 
 - A mine, quarry or mill makes goods into its own store, which has a limit. When a load is ready one of its two Carts takes it to the Keep by road or open ground, unloads and goes back. Only then does the player own it. A longer way therefore earns less, and a Gate on Lock stops the player's own Carts.
-- A Cart is a Unit: it can be attacked, it does not fight, and the player does not steer it. A lost Cart is replaced after a delay at no cost. A Regiment can be told to escort one.
+- A Cart is a Unit: it can be attacked, it does not fight, and the player does not steer it. The routes of workers (builders, Carts, Caravans) are as wide as their bodies, so that a thin post does not stop one. A lost Cart is replaced after a delay at no cost. A Regiment can be told to escort one.
 - **Escort.** The order `follow` with a `target`, an own or allied Cart, Caravan, builder or hero. The Regiment walks round a hero as round its own; it trails a worker, at about 7 to 12 m, and waits where it is while the worker comes back toward it, so it does not shut a yard or a Gate. It goes at an enemy within 12 m of what it guards, or attacking it from within 25 m (Balance `kingdom.escort`), and comes back. When the guarded Unit is gone the Regiment holds and its owner is told once. Other seats see nothing of it.
 - A Market sends a **Caravan** to the merchant and back. It **sells goods for gold**: at the Market it takes a load (80) of the wood or ore its owner has set it to sell (or nothing, on `off`) out of the stock, sells it at the merchant's rim and brings the gold home; the seat has the gold when the Caravan unloads at the Market. So it carries something worth taking **both ways**, the goods out and the gold back.
 - Price: `load x worth x (distance / 55 - 0.1)`, the distance straight from the Market to the merchant's rim, capped at 500 m; wood is worth 1 and ore 1.5. It is fixed when the load is taken. A farther Market earns more for a load and somewhat more for a minute. With wood at 1, a Market 250 to 300 m out earns about 85 to 90 gold a minute more than the wood was worth, half of a Gold Mine 50 m from the Keep; one under about 60 m out sells at a loss.

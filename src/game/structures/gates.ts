@@ -56,9 +56,11 @@ export function moveWithGates(w: World, a: Point & Partial<Unit>, destination: P
   const before = { x: a.x, z: a.z }, probe = { ...a };
   const radius = a.kind === undefined ? 0 : statsFor(w, a.kind).radius, room = Math.min(radius, structureRoom ?? radius);
   // A Cart, wider than a route's clearance too, takes the same care: it walks alone and would press for good against a corner its route turns at.
-  const fit = radius > WIDE_BODY || a.kind !== undefined && hasUnitFlag(a.kind, 'cart') ? (turn: Point) => freeGroundNear(w, turn, radius, before, room) ?? turn : undefined;
-  if (steering) moveOnMapSteered(probe, destination, amount, w.map, w.structures, w.units, steering, w.balance.tuning.steering.lateralGain, fit);
-  else moveOnMap(probe, destination, amount, w.map, w.structures, w.units, fit);
+  // Kingdom's workers walk a route as wide as they are: a thin post beside a zero-width line would stop a Cart for good.
+  const worker = w.kingdom && a.kind !== undefined && unitDefinition(a.kind).category === 'worker', body = worker ? radius - 0.01 : undefined;
+  const fit = radius > WIDE_BODY || worker ? (turn: Point) => freeGroundNear(w, turn, radius, before, room) ?? turn : undefined;
+  if (steering) moveOnMapSteered(probe, destination, amount, w.map, w.structures, w.units, steering, w.balance.tuning.steering.lateralGain, fit, body);
+  else moveOnMap(probe, destination, amount, w.map, w.structures, w.units, fit, body);
   if ('navigationRoute' in a || 'id' in a) a.navigationRoute = probe.navigationRoute;
   const end = { x: probe.x, z: probe.z }, options = { structureRoom };
   if (!blockingGate(w, before, end)) {

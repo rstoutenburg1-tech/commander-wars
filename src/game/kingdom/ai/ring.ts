@@ -150,9 +150,6 @@ function save(t: Think, ring: Ring): Progress {
   return 'wait';
 }
 
-/** How near a wall piece may crowd the place of a Gate. */
-const GATE_ROOM = 6;
-
 export function stepRing(t: Think, center: Point, lanesKnown: boolean): Progress {
   const { w, p, state } = t;
   if (state.ring && distance(state.ring.center, center) > 15) delete state.ring;
@@ -176,10 +173,6 @@ export function stepRing(t: Think, center: Point, lanesKnown: boolean): Progress
     const price = w.balance.kingdom.gates.timber.cost;
     if (!canPay(p, price, t.floor)) return save(t, ring);
     if (!idle.length) { ring.waiting = 'waiting for a builder'; return 'underway'; }
-    // A Gate that was lost: built beside the wall that came up to it, the new one would move onto that wall and leave this place
-    // open. The pieces come down first and are laid again up to the Gate.
-    const beside = ownDefences(t).find(u => isWall(u) && boxDistance(gate, boxOf(u)) < GATE_ROOM);
-    if (beside) { if (!beside.build) act(t, { type: 'demolish', id: beside.id }); return 'underway'; }
     const refused = joinerRefusal(w, p.id, 'gate', gate, gate.yaw)?.reason;
     if (refused === 'units-in-the-way') return 'underway';
     if (refused) {

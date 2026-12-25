@@ -1,7 +1,7 @@
 import { distance, type Player, type Point, type Unit, type World } from '../../core';
 import { hasUnitFlag, isStructureUnit, statsFor } from '../../units';
 import { targetGap } from '../body';
-import { buildRefusal } from '../build';
+import { buildingPrice, buildRefusal } from '../build';
 import { buildingDefinition, isFinished, kingdomBuildings, type BuildingDefinition } from '../buildings';
 import { isDefence, isGate } from '../defences';
 import { tierRefusal } from '../tiers';
@@ -45,7 +45,8 @@ function buildStep(t: Think, step: Step, anchor: Point, lanesKnown: boolean): Pr
   // No Deposit left to take: nothing is saved for a mine that cannot be.
   if (definition.deposit && !deposits(t, definition.deposit, anchor).some(d => !t.own.some(u => u.deposit === d.id))) return 'underway';
   const cost = w.balance.kingdom.buildings[id as keyof typeof w.balance.kingdom.buildings].cost;
-  const price = definition.unique ? FREE : cost;
+  // With no Lumber Mill one is ordered with whatever wood there is (`buildingPrice`).
+  const price = definition.unique ? FREE : definition.makes === 'wood' ? buildingPrice(w, p.id, definition) : cost;
   state.waiting = `${id}: cost`;
   // What there was no room for last time is not saved for: the list goes on past it.
   if (!canPay(p, price, id === 'lumbermill' ? FREE : t.floor)) { if (state.exhausted[id]) return 'underway'; state.saving = { ...price }; return 'wait'; }

@@ -58,6 +58,17 @@ export function lookersFor(w: World, seat: number, ids: readonly number[] | unde
   return found.length ? found : living(w, seat).filter(u => isBuilderKind(u.kind)).sort((a, b) => Number(!!a.plan) - Number(!!b.plan) || distance(a, at) - distance(b, at) || a.id - b.id).slice(0, 1);
 }
 
+/**
+ * What a building costs `seat` now. A seat with no Keep pays nothing for one (ADR 0016): it could otherwise neither rebuild nor be beaten.
+ * With no Lumber Mill, standing, being built or planned, no wood comes in, so the wood of one is what the seat has, up to the price.
+ */
+export function buildingPrice(w: World, seat: number, definition: BuildingDefinition): { gold: number; wood: number; ore: number } {
+  const cost = w.balance.kingdom.buildings[definition.id as keyof World['balance']['kingdom']['buildings']].cost, own = living(w, seat);
+  if (definition.unique && !own.some(u => hasUnitFlag(u.kind, 'keep'))) return { gold: 0, wood: 0, ore: 0 };
+  const lost = definition.makes === 'wood' && !own.some(u => u.kind === definition.kind || u.plan && !u.plan.from && u.plan.building === definition.id);
+  return { gold: cost.gold, wood: lost ? Math.min(cost.wood, Math.max(0, w.players[seat].wood)) : cost.wood, ore: cost.ore };
+}
+
 /** `unseen`: nothing the seat knows stands against it, but it has not all the ground in sight. */
 interface Site { unseen: boolean; definition: BuildingDefinition; box: GroundBox; deposit?: KingdomDeposit; price: { gold: number; wood: number; ore: number } }
 
@@ -76,7 +87,6 @@ function assess(w: World, seat: number, id: unknown, rawPoint: unknown, rawYaw: 
   if (!definition) return refusal('unknown-building');
   const player = w.players[seat], balance = w.balance.kingdom, rules = balance.placement;
   if (!living(w, seat).some(u => isBuilderKind(u.kind))) return refusal('no-builder');
-  const hasKeep = living(w, seat).some(u => hasUnitFlag(u.kind, 'keep'));
   if (definition.unique) {
     if (living(w, seat).some(u => u.kind === definition.kind)) return refusal('have-keep');
   } else {
@@ -87,9 +97,7 @@ function assess(w: World, seat: number, id: unknown, rawPoint: unknown, rawYaw: 
   if (definition.limit && living(w, seat).filter(u => u.kind === definition.kind).length >= definition.limit)
     return refusal('limit', `You may have at most ${definition.limit} ${unitDefinition(definition.kind).hud.name}s`);
   if (definition.tier && player.tier < definition.tier) return refusal('needs-tier', `Needs a Tier ${definition.tier} Keep`);
-  const cost = balance.buildings[definition.id as keyof typeof balance.buildings].cost;
-  // A seat with no Keep pays nothing for one (ADR 0016): it could otherwise neither rebuild nor be beaten.
-  const price = definition.unique && !hasKeep ? { gold: 0, wood: 0, ore: 0 } : { gold: cost.gold, wood: cost.wood, ore: cost.ore };
+  const price = buildingPrice(w, seat, definition);
   if (player.gold < price.gold || player.wood < price.wood || player.ore < price.ore) return refusal('cost', `Need ${price.gold} gold, ${price.wood} wood and ${price.ore} ore`);
 
   const footprint = unitDefinition(definition.kind).footprint!;

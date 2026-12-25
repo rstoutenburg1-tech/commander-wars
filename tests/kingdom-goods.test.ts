@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import { lit } from './fixtures/lit';
 import test from 'node:test';
 import { damageUnit } from '../src/game/combat';
-import { applyAction, boxDistance, bodyFits, buildHud, createWorld, defaultSettings, connectedOnGround, distance, ownSelection, placeUnit, spawn, step, type GameAction, type Point, type Unit, type World } from '../src/game/core';
-import { buildingBox, buildRefusal, isFinished, kingdomBuildings, troopCap } from '../src/game/kingdom';
+import { applyAction, boxDistance, bodyFits, buildHud, createWorld, defaultSettings, connectedOnGround, cardSlot, distance, ownSelection, placeUnit, spawn, step, type GameAction, type Point, type Unit, type World, route } from '../src/game/core';
+import type { Obstacle } from '../src/game/maps';
+import { beside } from '../src/game/kingdom/goods';
+import { buildingBox, buildRefusal, isFinished, previewAction, kingdomBuildings, troopCap } from '../src/game/kingdom';
 import { stepGates } from '../src/game/structures';
 import { statsFor, unitDefinition, type Kind } from '../src/game/units';
 import { SnapshotDecoder, SnapshotEncoder, worldSnapshot } from '../src/network/delta';
@@ -343,7 +345,9 @@ test('over ten minutes with four seats no Cart leaves open ground or stands for 
   const full = new SnapshotDecoder().full(JSON.parse(JSON.stringify(worldSnapshot(w))));
   assert.equal(carts(w).length, 12);
   assert.equal(w.units.filter(u => u.kind === 'cart').length, 48);
-  const shape = (world: World) => world.units.map(u => [u.id, u.kind, u.haul, u.producer, u.carrying?.amount, Math.round(u.x), Math.round(u.z)]);
+  // Rounded as the wire rounds first, so that a Cart standing on a half metre reads the same in both.
+  const metres = (n: number) => Math.round(Math.round(n * 1000) / 1000);
+  const shape = (world: World) => world.units.map(u => [u.id, u.kind, u.haul, u.producer, u.carrying?.amount, metres(u.x), metres(u.z)]);
   assert.deepEqual(shape(decoder.world!), shape(full));
   // A store fills all the time and is rounded on the wire.
   decoder.world!.units.forEach((u, i) => assert.ok(Math.abs((u.store ?? -1) - (full.units[i].store ?? -1)) < 0.05, `store of ${u.id}`));
@@ -395,4 +399,79 @@ test('a sensible opening earns this much in ten minutes', t => {
   t.diagnostic(rows.join(' | '));
   t.diagnostic(`all buildings once: ${['gold', 'wood', 'ore'].map(r => kingdomBuildings().reduce((s, b) => s + w.balance.kingdom.buildings[b.id as 'keep'].cost[r as 'gold'], 0) + ' ' + r).join(', ')}; ${prices.join(', ')}`);
   assert.equal(next, plan.length);
+});
+
+/** A town with thin posts strewn over the way from a Gold Mine to the Keep, the same for the same seed. */
+function postedTown(seed: number) {
+  let state = seed * 2654435761 >>> 0;
+  const random = () => (state = Math.imul(state ^ state >>> 15, 2246822519) + 0x6d2b79f5 >>> 0) / 4294967296;
+  const bare = mining(), keepAt = { x: bare.keep.x, z: bare.keep.z }, mineAt = { x: bare.mine.x, z: bare.mine.z };
+  const dx = mineAt.x - keepAt.x, dz = mineAt.z - keepAt.z, length = Math.hypot(dx, dz), obstacles: Obstacle[] = [];
+  while (obstacles.length < 60) {
+    const along = 18 + random() * (length - 34), across = (random() - 0.5) * 16;
+    const at = { x: keepAt.x + dx / length * along - dz / length * across, z: keepAt.z + dz / length * along + dx / length * across };
+    // Never so close together that the posts make a wall a Cart cannot pass.
+    if (obstacles.some(o => distance(o, at) < 2.6) || distance(at, keepAt) < 18 || distance(at, mineAt) < 16) continue;
+    obstacles.push({ id: `post-${obstacles.length}`, shape: 'circle', x: at.x, z: at.z, r: 0.25 + random() * 0.25 });
+  }
+  const w = lit(createWorld({ ...defaultSettings(), mode: 'kingdom' }, { obstacles: { version: 1, map: 'default', obstacles } })); rich(w);
+  const keep = stand(w, 0, 'base', keepAt), mine = stand(w, 0, 'goldmine', mineAt);
+  return { w, keep, mine };
+}
+
+test('a Cart is as wide on its way as it is on its feet: no stretch of its route passes a thin post too close', () => {
+  const { w, keep, mine } = postedTown(1), radius = statsFor(w, 'cart').radius;
+  const from = beside(w, mine, radius), to = beside(w, keep, radius);
+  let at = from;
+  for (const turn of route(from, to, w.map, w.structures, w.units, radius - 0.01)) {
+    const count = Math.ceil(distance(at, turn) / 0.2);
+    for (let i = 0; i <= count; i++) {
+      const p = { x: at.x + (turn.x - at.x) * i / count, z: at.z + (turn.z - at.z) * i / count };
+      // The first and last steps are beside a building, nearer than a route keeps.
+      if (distance(p, from) > 2 && distance(p, to) > 2) assert.ok(bodyFits(p, radius - 0.02, w.map, w.structures, w.units), `shut at ${p.x.toFixed(2)}, ${p.z.toFixed(2)}`);
+    }
+    at = turn;
+  }
+});
+
+test('in twenty towns strewn with thin posts no Cart stands still while its Keep can be reached', () => {
+  for (let seed = 1; seed <= 20; seed++) {
+    const { w, keep } = postedTown(seed), seen = new Map<number, { at: Point; since: number }>();
+    w.players[0].gold = 0;
+    run(w, 90, () => {
+      for (const cart of carts(w)) {
+        const last = seen.get(cart.id), bound = cart.haul === 'toKeep' || cart.haul === 'returning' || cart.cartRun?.blocked;
+        if (!last || !bound || distance(last.at, cart) >= 1) seen.set(cart.id, { at: { x: cart.x, z: cart.z }, since: w.time });
+        else assert.ok(w.time - last.since < 15, `seed ${seed}: the Cart at ${cart.x.toFixed(2)}, ${cart.z.toFixed(2)} stands still, going ${cart.haul} of the Keep at ${keep.x}, ${keep.z}`);
+      }
+    });
+    assert.ok(w.players[0].gold > 0, `seed ${seed}: nothing came home`);
+  }
+});
+
+test('with no Lumber Mill one can always be ordered: its wood is what the seat has, and only that is paid back', () => {
+  const w = kingdom(); rich(w);
+  put(w, 'keep', start(w));
+  const at = spot(w, 'lumbermill', woodsOf(w, 0)), full = w.balance.kingdom.buildings.lumbermill.cost;
+  const order = { type: 'build', building: 'lumbermill', point: at, yaw: 0 } as const;
+  const shown = () => previewAction(w, 0, order).price.wood;
+  w.players[0].wood = 7;
+  assert.equal(shown(), 7, 'the price as it is now');
+  assert.equal(previewAction(w, 0, order).ok, true);
+  const card = () => cardSlot(w, 0, ownSelection(w, 0, { ids: [unitOf(w, 0, 'builder').id], regiments: [] }), 'build:lumbermill');
+  assert.match(JSON.stringify(card()), new RegExp(`${full.gold}g / 7w / ${full.ore}o`));
+  const id = w.nextId;
+  assert.equal(applyAction(w, 0, order), true);
+  assert.equal(w.players[0].wood, 0);
+  // One is going up: another is at full price.
+  w.players[0].wood = 3;
+  assert.equal(previewAction(w, 0, { ...order, point: { x: at.x + 40, z: at.z } }).price.wood, full.wood);
+  assert.equal(applyAction(w, 0, { type: 'cancelBuild', id }), true);
+  assert.equal(w.players[0].wood, 10, 'the 7 really paid come back, not the price');
+  assert.equal(shown(), 10);
+  // With more than the price it is the price.
+  w.players[0].wood = full.wood + 50;
+  assert.equal(shown(), full.wood);
+  assert.equal(applyAction(w, 0, order), true);
+  assert.equal(w.players[0].wood, 50);
 });

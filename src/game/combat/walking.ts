@@ -186,6 +186,8 @@ function shareWay(w: World, u: Unit, signature: string, passages: readonly Passa
 export function nextPoint(w: World, u: Unit): Point {
   const points = u.navigationRoute?.points;
   if (!points?.length) return u.goal;
+  // A Kingdom worker's turns are dropped only by the step itself, which knows how wide he is.
+  if (w.kingdom && isWorkerKind(u.kind)) return points[0];
   while (points.length > 1) {
     const [at, on] = points, dx = on.x - at.x, dz = on.z - at.z, length = Math.hypot(dx, dz);
     const past = ((u.x - at.x) * dx + (u.z - at.z) * dz) / (length || 1);

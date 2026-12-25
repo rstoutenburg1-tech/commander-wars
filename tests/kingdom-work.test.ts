@@ -345,7 +345,8 @@ test('ten minutes with four seats building and fighting run without a throw', ()
     next++;
   });
   assert.equal(w.winner, null);
-  assert.ok(w.players.every(p => !p.eliminated));
+  // The armies do meet: a seat may be out, but only by an enemy taking its Keep down (which way it goes turns on every step).
+  assert.ok(w.players.every(p => !p.eliminated || p.notices?.includes('Your Keep was destroyed.')));
 });
 
 test('a decoded World has the builder at work, his job and the damage as the server has them', () => {
