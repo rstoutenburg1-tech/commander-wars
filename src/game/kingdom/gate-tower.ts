@@ -1,6 +1,7 @@
 import { boxDistance, clearRoute, distance, hasBody, home, placeUnit, spawn, stationUnit, bodyFits, boxOnBlockedGround, type ActionRefusal, type GroundBox, type Point, type Unit, type World } from '../core';
 import { refreshStats, statsFor } from '../units';
-import { buildersFor, kingdomRefusal, lookersFor } from './build';
+import { buildersFor, inTheWay, kingdomRefusal, lookersFor } from './build';
+import { groundInTheWay } from './trees';
 import { beginPlan } from './plan';
 import { defenceDefinition, isDefenceRole, isGate, isWall, roundPoint, type DefenceRole, type Material } from './defences';
 import { along, boxOf, buildings, defenceNeeds, enemiesIn, joinerClashes, joints, offMap, offset, onPlace, facingIn, snap, uneven } from './defence-site';
@@ -92,7 +93,11 @@ function assess(w: World, seat: number, role: DefenceRole, rawPoint: unknown, ra
   if (offMap(w, box)) return kingdomRefusal('off-map');
   if (shape) Object.assign(shape, { boxes: [{ ...box, kind: defenceDefinition(role, material)!.kind }], price: cost });
   const replaced = new Set(cuts.map(cut => cut.piece));
-  if (onPlace(w, box) || boxOnBlockedGround(box, w.map) || joinerClashes(w, seat, box, role as 'gate' | 'tower', replaced)) return kingdomRefusal('blocked');
+  const covered = onPlace(w, box);
+  if (covered) return covered;
+  if (boxOnBlockedGround(box, w.map)) { const found = groundInTheWay(w, box); return inTheWay(found.what, found.at); }
+  const clash = joinerClashes(w, seat, box, role as 'gate' | 'tower', replaced);
+  if (clash) return inTheWay('building', clash);
   if (uneven(w, box)) return kingdomRefusal('uneven');
   if (enemiesIn(w, seat, box)) return kingdomRefusal('units-in-the-way');
   return { unseen: !groundInSight(w, seat, box), role, material, box, cuts };

@@ -8,7 +8,8 @@ import { hasBody, placeUnit } from './placement';
 import type { World, Unit, Point } from './types';
 import { createStructures } from '../structures';
 import { updateRegimentGoals } from '../combat';
-import { kingdomHome, kingdomLayout, KINGDOM_WELCOME, spawnKingdomSeat } from '../kingdom';
+import { felledTrees, isTreeId, kingdomHome, kingdomLayout, KINGDOM_WELCOME, millSignature, spawnKingdomSeat } from '../kingdom';
+import { replaceObstacles } from './navigation';
 import { defaultSettings, validateSettings, type MatchSettings } from './match';
 /** Units whose spawn point was blocked and who were placed elsewhere; `createWorld` resets their goals once every spawn is done (their spots were dealt from the blocked point). */
 const displacedAtSpawn = new WeakSet<Unit>();
@@ -74,7 +75,8 @@ export function createWorld(settings?: MatchSettings, options: { obstacles?: Obs
     // Every Keep starts at Tier 1 and owns its own Territory, so Tier-gated obstacles start inactive (see syncObstacles).
     w.obstacleRules = {
       base: [...MAPS[match.map ?? 'default'].obstacles],
-      entries: obstacles.obstacles.map(o => ({ polygon: obstaclePolygon(o), territory: o.territory, minTier: o.minTier })),
+      entries: obstacles.obstacles.map(o => ({ polygon: obstaclePolygon(o), territory: o.territory, minTier: o.minTier,
+        ...kingdom && isTreeId(o.id) && { tree: { x: o.x, z: o.z, r: o.shape === 'circle' ? o.r : Math.max(o.hx, o.hz) } } })),
       tiers: map.territories.map(() => 1), active: obstacles.obstacles.map(o => obstacleActive(o, () => 1)),
     };
     pushOutOfObstacles(w, false);
@@ -101,13 +103,20 @@ export function syncObstacles(w: World) {
   const rules = w.obstacleRules;
   if (!rules) return;
   const tiers = w.map.territories.map(({ site }) => territoryKeepTier(w, site));
-  if (tiers.length === rules.tiers.length && tiers.every((tier, i) => tier === rules.tiers[i])) return;
-  rules.tiers = tiers;
-  const active = rules.entries.map(entry => obstacleActive(entry, site => territoryKeepTier(w, site)));
+  // Kingdom: a standing Lumber Mill has felled the trees it stands on (ADR 0016).
+  const mills = w.kingdom ? millSignature(w) : '';
+  const sameTiers = tiers.length === rules.tiers.length && tiers.every((tier, i) => tier === rules.tiers[i]);
+  if (sameTiers && mills === (rules.mills ?? '')) return;
+  if (!sameTiers) rules.tiers = tiers;
+  rules.mills = mills;
+  const felled = w.kingdom ? felledTrees(w) : undefined;
+  const active = rules.entries.map((entry, i) => obstacleActive(entry, site => territoryKeepTier(w, site)) && !felled?.has(i));
   if (active.every((on, i) => on === rules.active[i])) return;
   const gained = active.some((on, i) => on && !rules.active[i]);
+  const changed = rules.entries.filter((_, i) => active[i] !== rules.active[i]).map(entry => entry.polygon);
   rules.active = active;
-  w.map.obstacles = [...rules.base, ...rules.entries.filter((_, i) => active[i]).map(entry => entry.polygon)];
+  const obstacles = [...rules.base, ...rules.entries.filter((_, i) => active[i]).map(entry => entry.polygon)];
+  if (w.kingdom) replaceObstacles(w.map, obstacles, changed); else w.map.obstacles = obstacles;
   if (gained) pushOutOfObstacles(w, true);
 }
 /**

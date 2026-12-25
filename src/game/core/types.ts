@@ -256,7 +256,11 @@ export interface World {
   decisionLog?: Map<string, import('../behaviour').DecisionEntry[]>;
 }
 /** The level's obstacles as polygons with the Keep Tier each waits for, the Map's own blockers, and what is solid now. */
-export interface ObstacleRules { base: Point[][]; entries: { polygon: Point[]; territory?: number; minTier?: number }[]; tiers: number[]; active: boolean[] }
+export interface ObstacleRules { base: Point[][]; entries: { polygon: Point[]; territory?: number; minTier?: number;
+  /** Kingdom: the obstacle is a tree, which a Lumber Mill stands near and fells (ADR 0016). */
+  tree?: { x: number; z: number; r: number } }[]; tiers: number[]; active: boolean[];
+  /** Kingdom: the mills whose felling `active` shows. */
+  mills?: string }
 export interface Structure extends Point { id: number; team: number; site: number; siteIndex: number; structure: StructureId; level: number; construction?: ConstructionJob; spawnTimer?: number;
   /** Rally Point of a production Structure (#152); wins over the Keep's. */
   rally?: Point }

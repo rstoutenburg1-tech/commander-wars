@@ -38,7 +38,7 @@ Owner's request: "I want to create a new scheme where the game is closer to a Ci
 |---|---|---|
 | Keep | none standing | Takes in goods, trains builders, returns the hero. One per player. Upgrades to Tier 2 (needs a Barracks) and 3 (needs two buildings that need Tier 2) |
 | Farm | Keep | Raises the troop cap |
-| Lumber Mill | Woods within 15 m | Makes wood. While a seat has none (standing, going up or planned), the wood of one is what it has, up to the price |
+| Lumber Mill | 5 trees within 12 m (see Lumber Mill and trees) | Makes wood. While a seat has none (standing, going up or planned), the wood of one is what it has, up to the price |
 | Gold Mine, Quarry | a Deposit | Makes gold, ore |
 | Barracks | Keep | Trains footmen |
 | Archery Range | Lumber Mill | Trains archers |
@@ -49,6 +49,16 @@ Owner's request: "I want to create a new scheme where the game is closer to a Ci
 | Workshop | Keep | Hero gear, as today |
 | Market | Tier 2 | Sends trade Caravans |
 | Wall, Gate, Tower | Keep | Defence. Timber, then stone from Tier 2 |
+
+### Lumber Mill and trees
+
+Owner, after the first Riverlands playtest: "the lumbermill should be able to be placed near any trees not one specific spot".
+
+- Trees are the obstacles of the match's obstacle file whose id starts with `tree` or `fill-tree`, as the Kingdom layout keeps them. A mill needs `placement.treesNeeded` (5) of them within `placement.treesReach` (12 m) of its box, not counting those it fells. With no trees known (no obstacle file) it needs a Woods point within `placement.woodsReach` (15 m). A coded Map (`default`) accepts either: its trees stand off the played ground.
+- A Woods point forbids no building. Deposits still do.
+- A mill fells the trees that touch its box grown by `placement.margin`: they do not block it and are not solid while it stands, finished or not. This is derived from the standing mills and never stored or sent; a client hides its trees by the same footprint. When the mill goes, the trees are solid again and units inside are pushed out. Other buildings fell nothing.
+- A mill that does not fit where asked takes the nearest pose within `placement.millSnap` (6 m) that does, at any angle in steps of 15 degrees, the asked angle first; preview and build share the one function.
+- A refusal of reason `blocked` says what is in the way (a building, trees, rocks or cliffs, the merchant, a Deposit). The preview of a mill also carries `trees`: up to 24 of the nearest that count.
 
 - Rams and catapults share a building: both are Siege engines, and either alone would leave it idle for most of a match.
 - **Walls** are drawn as a line and become pieces of up to 8 m, each a Unit with its own health, so an attacker makes a hole and does not remove the wall. A Gate is placed on a wall line and replaces the pieces under it: it takes a wall only when that runs under or right beside the pressed point (`walls.snap`), its middle moves at most `gates.slide` (3 m) along the wall from there, and pressed at the end of a wall it carries it on. Gates keep Lock, Hold open and Auto.

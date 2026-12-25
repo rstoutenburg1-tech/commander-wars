@@ -1,6 +1,7 @@
 import { boxDistance, boxOnBlockedGround, clearRoute, distance, hasBody, home, placeBeside, spawn, type ActionRefusal, type GroundBox, type Point, type Unit, type World } from '../core';
 import { refreshStats, statsFor } from '../units';
-import { buildersFor, kingdomRefusal, lookersFor } from './build';
+import { buildersFor, inTheWay, kingdomRefusal, lookersFor } from './build';
+import { groundInTheWay } from './trees';
 import { beginPlan } from './plan';
 import { defenceDefinition, round3, roundPoint, type Material } from './defences';
 import { along, defenceNeeds, enemiesIn, joints, offMap, offset, onPlace, facingIn, snapLine, uneven, wallClashes } from './defence-site';
@@ -50,7 +51,10 @@ function assess(w: World, seat: number, rawFrom: unknown, rawTo: unknown, rawMat
   const halfDepth = rules.thickness / 2;
   if (offMap(w, { ...offset(from, axis, whole / 2), halfWidth: whole / 2, halfDepth, yaw })) return kingdomRefusal('off-map');
   const kept = ground(w, from, axis, yaw, whole);
-  if (!('start' in kept)) return kingdomRefusal('blocked', undefined, roundPoint(kept));
+  if (!('start' in kept)) {
+    const at = roundPoint(kept);
+    return inTheWay(groundInTheWay(w, { ...at, halfWidth: 0.5, halfDepth: 0.5, yaw: 0 }).what, at);
+  }
   const length = kept.end - kept.start, count = Math.max(1, Math.ceil(length / rules.pieceLength - 1e-6)), each = length / count;
   const { price } = rules[material], player = w.players[seat];
   const cost = { gold: price.gold * length, wood: price.wood * length, ore: price.ore * length };
@@ -66,7 +70,10 @@ function assess(w: World, seat: number, rawFrom: unknown, rawTo: unknown, rawMat
   const pieces: GroundBox[] = [];
   for (let i = 0; i < count; i++) {
     const box = pieceAt(i), centre = { x: box.x, z: box.z };
-    const reason = offMap(w, box) ? 'off-map' : onPlace(w, box) || wallClashes(w, seat, box) ? 'blocked' : uneven(w, box) ? 'uneven' : enemiesIn(w, seat, box) ? 'units-in-the-way' : undefined;
+    if (offMap(w, box)) return kingdomRefusal('off-map', undefined, centre);
+    const covered = onPlace(w, box) ?? (wallClashes(w, seat, box) && inTheWay('building'));
+    if (covered) return { ...covered, at: centre };
+    const reason = uneven(w, box) ? 'uneven' : enemiesIn(w, seat, box) ? 'units-in-the-way' : undefined;
     if (reason) return kingdomRefusal(reason, undefined, centre);
     pieces.push(box);
   }

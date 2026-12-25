@@ -1,7 +1,7 @@
 import { boxCorners, boxDistance, boxOnBlockedGround, boxOverlapsPolygon, boxSamples, enemies, hasBody, unitFootprint, type ActionRefusal, type GroundBox, type Point, type Unit, type World } from '../core';
 import { terrainHeightAt } from '../maps';
 import { hasUnitFlag, isBuilderKind, isStructureUnit, statsFor } from '../units';
-import { kingdomRefusal } from './build';
+import { inTheWay, kingdomRefusal } from './build';
 import { knownUnits } from './knowledge';
 import { isDefence, isGate, isTower, isWall, round3, type Material } from './defences';
 
@@ -60,10 +60,12 @@ export function snapLine(w: World, seat: number, point: Point, places: readonly 
 }
 
 export const offMap = (w: World, box: GroundBox) => boxCorners(box).some(c => Math.abs(c.x) > w.map.size.half || Math.abs(c.z) > w.map.size.half);
-/** The merchant's ground, a Deposit or a Woods point. */
-export function onPlace(w: World, box: GroundBox) {
+/** The merchant's ground or a Deposit under the box, as its refusal. */
+export function onPlace(w: World, box: GroundBox): ActionRefusal | undefined {
   const merchant = w.map.merchant;
-  return boxDistance(merchant, box) < merchant.radius + 2 || [...w.kingdom!.deposits, ...w.kingdom!.woods].some(place => boxDistance(place, box) === 0);
+  if (boxDistance(merchant, box) < merchant.radius + 2) return inTheWay('merchant', merchant);
+  const covered = w.kingdom!.deposits.find(place => boxDistance(place, box) === 0);
+  return covered && inTheWay('deposit', covered);
 }
 /** Height is tested on the open ground of the box only: an end that runs into a cliff does not make it uneven. */
 export function uneven(w: World, box: GroundBox) {
@@ -87,7 +89,7 @@ function runsAlong(w: World, piece: GroundBox, other: GroundBox) {
 /** Whether a wall piece would stand on a building it may not: any but walls and Towers it meets, and Gates it leaves open. */
 export function wallClashes(w: World, seat: number, piece: GroundBox) {
   const alliance = w.players[seat].alliance, opening = w.balance.kingdom.gates.opening / 2;
-  return buildings(w, knownUnits(w, seat)).some(u => {
+  return buildings(w, knownUnits(w, seat)).find(u => {
     const box = boxOf(u);
     if (!isDefence(u) || w.players[u.team]?.alliance !== alliance) return boxesOverlap(piece, box);
     if (isTower(u)) return false;
@@ -97,7 +99,7 @@ export function wallClashes(w: World, seat: number, piece: GroundBox) {
 /** Whether a Gate or Tower would stand on a building it may not. Walls and Towers it meets; a Gate's opening is kept clear of them. */
 export function joinerClashes(w: World, seat: number, box: GroundBox, role: 'gate' | 'tower', replaced: ReadonlySet<Unit>) {
   const alliance = w.players[seat].alliance, opening = w.balance.kingdom.gates.opening / 2;
-  return buildings(w, knownUnits(w, seat)).some(u => {
+  return buildings(w, knownUnits(w, seat)).find(u => {
     if (replaced.has(u)) return false;
     const other = boxOf(u);
     if (!isDefence(u) || w.players[u.team]?.alliance !== alliance) return boxesOverlap(box, other);

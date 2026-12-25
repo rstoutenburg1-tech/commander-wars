@@ -7,6 +7,7 @@ import { buildRefusal } from '../build';
 import type { BuildingDefinition } from '../buildings';
 import type { KingdomDeposit, KingdomPlace } from '../layout';
 import { pictureOf } from '../sight';
+import { millGroundMayFit, nearTrees, treeGroups, treesKnown } from '../trees';
 import type { Think } from './act';
 
 /**
@@ -168,18 +169,35 @@ export function depositSite(t: Think, building: BuildingDefinition, anchor: Poin
   });
 }
 
-/** A mill beside the nearest Woods, on the town's side where it can be. */
-export function woodsSite(t: Think, building: BuildingDefinition, anchor: Point): Found {
-  const { w } = t, woods = [...w.kingdom!.woods].sort((a, b) => distance(a, anchor) - distance(b, anchor)).slice(0, 2);
-  // A grid round each Woods point, the shortest way for the Carts first: good ground by the trees can be very small.
-  const candidates: Point[] = [], reach = 8;
-  for (const place of woods) {
-    const at: Point[] = [];
-    for (let x = -reach; x <= reach; x++) for (let z = -reach; z <= reach; z++) at.push({ x: place.x + x * 3, z: place.z + z * 3 });
-    candidates.push(...at.sort((a, b) => distance(a, anchor) - distance(b, anchor) || a.x - b.x || a.z - b.z));
+/** Groups of trees looked at for a mill, and how far apart they are taken. */
+const GROUPS = 12, GROUP_GAP = 24;
+
+/** The groups of trees nearest the Keep, spread out. */
+function nearGroups(w: World, anchor: Point): Point[] {
+  const out: Point[] = [];
+  for (const group of [...treeGroups(w)].sort((a, b) => distance(a, anchor) - distance(b, anchor) || a.x - b.x || a.z - b.z)) {
+    if (out.every(other => distance(other, group) >= GROUP_GAP)) out.push(group);
+    if (out.length >= GROUPS) break;
   }
+  return out;
+}
+
+/** A mill by trees near the Keep, on the town's side where it can be; with no trees known, beside the nearest Woods. */
+export function woodsSite(t: Think, building: BuildingDefinition, anchor: Point): Found {
+  const { w } = t, trees = treesKnown(w), woods = [...w.kingdom!.woods].sort((a, b) => distance(a, anchor) - distance(b, anchor)).slice(0, 2);
+  // A grid round each place, the shortest way for the Carts first: good ground by the trees can be very small. A coded Map's
+  // Woods come before its trees, which stand off the played ground. A mill moves itself a little to fit, so trees take a coarser grid.
+  const candidates: Point[] = [];
+  const grid = (place: Point, reach: number, step: number) => {
+    const at: Point[] = [];
+    for (let x = -reach; x <= reach; x++) for (let z = -reach; z <= reach; z++) at.push({ x: place.x + x * step, z: place.z + z * step });
+    candidates.push(...at.sort((a, b) => distance(a, anchor) - distance(b, anchor) || a.x - b.x || a.z - b.z));
+  };
+  if (!trees || w.map.source !== 'authored') for (const place of woods) grid(place, 8, 3);
+  if (trees) for (const place of nearGroups(w, anchor)) grid(place, 3, 6);
   return search(t, building.id, building.id, candidates.length, i => {
     const point = candidates[i], yaw = facing(point, anchor), box = footprintAt(w, building.kind, point, yaw);
+    if (trees) return nearTrees(w, building, box) && millGroundMayFit(w, box) ? { point, yaw } : undefined;
     const reached = woods.some(place => { const gap = boxDistance(place, box); return gap > 0 && gap <= w.balance.kingdom.placement.woodsReach; });
     return reached && !boxOnBlockedGround(box, w.map) ? { point, yaw } : undefined;
   });
