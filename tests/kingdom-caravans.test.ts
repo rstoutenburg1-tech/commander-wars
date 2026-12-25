@@ -3,7 +3,7 @@ import test from 'node:test';
 import { damageUnit } from '../src/game/combat';
 import { actionRefusal, applyAction, applyAiAction, bodyFits, boxDistance, buildHud, createWorld, defaultSettings, distance, ownSelection, spawn, step, type GameAction, type Point, type Unit, type World } from '../src/game/core';
 import { inMerchantZone } from '../src/game/items';
-import { buildingBox, buildRefusal, isFinished, stepSight, tradeGold, troopCap, wallRefusal } from '../src/game/kingdom';
+import { buildingBox, buildRefusal, isFinished, stepSight, tradeGold, wallRefusal } from '../src/game/kingdom';
 import { moveWithGates } from '../src/game/structures';
 import { statsFor, unitDefinition, type Kind } from '../src/game/units';
 import { quantize, SnapshotDecoder } from '../src/network/delta';
@@ -87,7 +87,7 @@ test('a whole run: the stock pays 80, the merchant pays by the distance, the sea
   assert.deepEqual([c.market, c.regiment, c.speed, c.maxHp], [market.id, -1, 2.72, 780 * (1 + w.balance.tuning.hero.unitStatsPerTier)]);
   assert.equal(statsFor(w, 'caravan').speed, statsFor(w, 'cart').speed * 0.8);
   assert.equal(statsFor(w, 'caravan').hp, statsFor(w, 'cart').hp * 3);
-  assert.equal(troopCap(w, 0), 12);
+  assert.equal(buildHud(w, 0, ownSelection(w, 0, undefined)).troops!.have, 0);
   assert.equal(applyAction(w, 0, { type: 'order', ids: [c.id], order: 'move', point: { x: 0, z: 0 } }), true);
   assert.equal(c.tactical, false);
   assert.equal(market.trade!.sell, 'wood');

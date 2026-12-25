@@ -59,6 +59,8 @@ export interface Unit extends Point {
   store?: number;
   /** A finished place of work at which no builder has a post: it makes nothing. For its owner and his allies. */
   noWorkers?: true;
+  /** Health hunger has taken and that comes back once the seat has food. Server side: not sent to clients. */
+  starved?: number;
   /** Since when it has had none, and what its owner has been told: that, and that a builder cannot get there. Server side: not sent to clients. */
   staffing?: { since?: number; told?: true; cutOff?: true };
   /** When a producer makes the Carts it lacks; set from the step it is first found finished. */
@@ -177,6 +179,9 @@ export interface Player {
   rally?: Point;
   /** Kingdom: the own place of work the Keep's Rally Point was set on: new builders work there while it has places. `rally` is then ground beside it. */
   rallyWork?: number;
+  /** Kingdom: food in stock (see kingdom/food.ts), and what the seat has been told of it, and when. Server side: the HUD carries the stock. */
+  food?: number;
+  foodTold?: { hungry?: true; hungryAt?: number; short?: true; shortAt?: number };
   /** Kingdom: the last five things this seat alone was told (see kingdom/notice.ts). */
   notices?: string[];
   /** Kingdom: when this seat was last told that a Cart is attacked. Server side: not sent to clients. */

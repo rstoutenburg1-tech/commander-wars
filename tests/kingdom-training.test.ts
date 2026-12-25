@@ -93,7 +93,7 @@ test('the start stock and the refusals of train, in order', () => {
   w.players[0].tier = 2;
   refused(w, t(siege.id, 'catapult'), 'needs-tier');
   // Cap before queue and cost.
-  for (let i = 0; i < 27; i++) spawn(w, 0, 'footman', { x: keep.x + 30 + i % 9, z: keep.z + 30 + Math.floor(i / 9) }, 0);
+  for (let i = 0; i < 49; i++) spawn(w, 0, 'footman', { x: keep.x + 30 + i % 9, z: keep.z + 30 + Math.floor(i / 9) }, 0);
   refused(w, t(barracks.id, 'footman', 2), 'cap');
   for (const u of troops(w)) u.hp = 0;
   barracks.queue = Array<Kind>(9).fill('footman'); barracks.training = { done: 0, total: 12 };
@@ -177,28 +177,32 @@ test('the queue works one at a time in order; cancel and demolish pay back in fu
   assert.deepEqual(stock(w), paid); assert.equal(troops(w).length, count);
 });
 
-test('queued troops count against the cap; a lost Farm makes a finished one wait, told once, and nothing is lost', () => {
+test('queued troops count against the cap; one finished with no room waits, told once, and nothing is lost', () => {
   const w = kingdom(); rich(w);
   put(w, 'keep');
-  const farm = put(w, 'farm'), barracks = put(w, 'barracks'), range = (put(w, 'lumbermill'), put(w, 'archeryrange'));
-  assert.equal(troopCap(w, 0), 20);
+  const barracks = put(w, 'barracks'), range = (put(w, 'lumbermill'), put(w, 'archeryrange'));
+  assert.equal(troopCap(w), 50);
+  // Thirty are there already, so that there is room for twenty more.
+  const there = Array.from({ length: 30 }, (_, i) => spawn(w, 0, 'footman', { x: start(w).x + 40 + i % 6 * 2, z: start(w).z + 40 + Math.floor(i / 6) * 2 }, 0));
   for (let i = 0; i < 2; i++) train(w, barracks, 'footman', 5);
   train(w, range, 'archer', 5); train(w, range, 'archer', 4);
   refused(w, { type: 'train', building: range.id, kind: 'archer', count: 2 }, 'cap');
   train(w, range, 'archer');
   refused(w, { type: 'train', building: range.id, kind: 'archer' }, 'cap');
-  farm.hp = 0;
+  // Eight more come than were counted on.
+  for (let i = 0; i < 8; i++) there.push(spawn(w, 0, 'footman', { x: start(w).x + 40 + i * 2, z: start(w).z + 52 }, 0));
   w.players[0].notices = [];
   run(w, 200);
-  assert.equal(troops(w).length, 12);
+  assert.equal(troops(w).length, 50);
   const left = (barracks.queue?.length ?? 0) + (range.queue?.length ?? 0);
   assert.equal(left, 8);
   assert.ok(barracks.roomWait || range.roomWait);
   assert.equal(w.players[0].notices!.filter(n => /waiting for room/.test(n)).length, 1);
   const waiting = barracks.roomWait ? barracks : range;
   assert.equal(buildHud(w, 0, ownSelection(w, 0, { ids: [waiting.id], regiments: [] })).selection.unit!.training!.waiting, true);
-  put(w, 'farm'); run(w, 120);
-  assert.equal(troops(w).length, 20);
+  for (const u of there.slice(0, 8)) u.hp = 0;
+  run(w, 120);
+  assert.equal(troops(w).length, 50);
   assert.equal(barracks.queue, undefined); assert.equal(range.queue, undefined);
   assert.equal(barracks.roomWait, undefined);
 });
@@ -439,8 +443,8 @@ test('a sensible opening, through actions only, reaches a first army and the hig
   let next = 0, ticks = 0;
   run(w, 1800, () => {
     if (ticks++ % 20) return;
-    // The others work, where the most places are free.
-    for (const u of builders(w).slice(1)) if (u.post === undefined && u.job === undefined) {
+    // Whoever has nothing to do works, where the most places are free.
+    for (const u of builders(w)) if (u.post === undefined && u.job === undefined) {
       const to = w.units.filter(m => m.team === 0 && m.hp > 0 && isFinished(m) && resourceMadeBy(m.kind) && freePlaces(w, m)).sort((a, b) => freePlaces(w, b) - freePlaces(w, a) || a.id - b.id)[0];
       if (to) act({ type: 'work', ids: [u.id], target: to.id });
     }

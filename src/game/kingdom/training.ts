@@ -6,6 +6,7 @@ import { isRouting, markRecruits } from '../combat';
 import { isBuilderKind, isStructureUnit, isTroopDefinition, statsFor, unitDefinition, type Kind } from '../units';
 import { buildingBox } from './body';
 import { isFinished, kingdomBuildings, type BuildingDefinition } from './buildings';
+import { tooHungry } from './food';
 import { stepLongWar, trainingTime } from './long-war';
 import { tellSeat } from './notice';
 import { troopCap } from './troops';
@@ -28,7 +29,8 @@ const TEXT: Record<string, string> = {
   unfinished: 'That building is not finished',
   'cannot-train': 'That is not trained there',
   'needs-tier': 'Upgrade your Keep first',
-  cap: 'No room for more: build Farms',
+  cap: 'You have as many troops as you may',
+  hungry: 'Your people are hungry: put builders to work on a Farm',
   'queue-full': 'The queue is full',
   cost: 'Not enough resources',
   'not-queued': 'There is nothing at that place in the queue',
@@ -74,7 +76,8 @@ function assess(w: World, seat: number, id: unknown, kind: unknown, count: unkno
   if (isBuilderKind(entry.kind)) {
     const most = w.balance.kingdom.troops.builders;
     if (living(w, seat).filter(u => isBuilderKind(u.kind)).length + queued(w, seat, isBuilderKind) + n > most) return refusal('cap', `You may have ${most} builders`);
-  } else if (living(w, seat).filter(u => isTroopDefinition(u.kind)).length + queued(w, seat, isTroopDefinition) + n > troopCap(w, seat)) return refusal('cap');
+  } else if (living(w, seat).filter(u => isTroopDefinition(u.kind)).length + queued(w, seat, isTroopDefinition) + n > troopCap(w)) return refusal('cap');
+  if (tooHungry(w, seat, entry.kind)) return refusal('hungry');
   if ((building.queue?.length ?? 0) + n > w.balance.kingdom.troops.queue) return refusal('queue-full');
   const cost = priceFor(w, seat, entry.kind, n);
   if (player.gold < cost.gold || player.wood < cost.wood || player.ore < cost.ore) return refusal('cost', `Need ${Math.ceil(cost.gold)} gold, ${cost.wood} wood and ${cost.ore} ore`);
@@ -227,7 +230,7 @@ function release(w: World, building: Unit, kind: Kind): boolean {
 
 function roomFor(w: World, seat: number, kind: Kind): boolean {
   if (isBuilderKind(kind)) return living(w, seat).filter(u => isBuilderKind(u.kind)).length < w.balance.kingdom.troops.builders;
-  return living(w, seat).filter(u => isTroopDefinition(u.kind)).length < troopCap(w, seat);
+  return living(w, seat).filter(u => isTroopDefinition(u.kind)).length < troopCap(w);
 }
 
 export function stepTraining(w: World, dt: number) {
@@ -235,6 +238,8 @@ export function stepTraining(w: World, dt: number) {
   stepLongWar(w);
   for (const building of w.units.filter(u => u.queue && u.hp > 0 && isFinished(u))) {
     const kind = building.queue![0], job = building.training!;
+    // One already begun is finished; the next waits until there is food again.
+    if (job.done === 0 && tooHungry(w, building.team, kind)) continue;
     job.done = Math.min(job.total, job.done + dt);
     if (job.done < job.total - 1e-6) continue;
     if (!roomFor(w, building.team, kind)) {

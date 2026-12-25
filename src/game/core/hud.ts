@@ -1,5 +1,5 @@
 import { resourceIncome } from '../economy';
-import { defeatInfo, goodsInfo, tradeInfo, trainingInfo, troopCap, kingdomPages, kingdomUnitInfo, seatInfo, type DefeatInfo, type GoodsInfo, type KingdomUnitInfo, type LinePlacement, type Placement, type SeatInfo, type TradeInfo, type TrainingInfo } from '../kingdom';
+import { defeatInfo, foodInfo, goodsInfo, tradeInfo, trainingInfo, troopCap, kingdomPages, kingdomUnitInfo, seatInfo, type DefeatInfo, type FoodInfo, type GoodsInfo, type KingdomUnitInfo, type LinePlacement, type Placement, type SeatInfo, type TradeInfo, type TrainingInfo } from '../kingdom';
 import { STRUCTURES, structureName } from '../structures';
 import { hasUnitFlag, maxMana, unitDefinition, type Kind } from '../units';
 import { allied } from './match';
@@ -62,6 +62,8 @@ export interface Hud extends DefeatInfo, Partial<SeatInfo> {
   rallyPoints?: { source: number; keep: boolean; x: number; z: number }[];
   /** Kingdom only: the most troops this seat may have. */
   troopCap?: number;
+  /** Kingdom: the seat's food in stock and the most it may be, and what is made and eaten in a minute now. */
+  food?: FoodInfo;
 }
 
 /** A selection as received from a client: plain, possibly hostile data. */
@@ -155,6 +157,6 @@ export function buildHud(w: World, team: number, ctx: CardContext): Hud {
     resources: { income: { gold: round(income.gold), wood: round(income.wood), ore: round(income.ore) } },
     result: w.winner === null ? 'ongoing' : w.winner >= 0 && allied(w, w.winner, team) ? 'victory' : 'defeat',
     ...rallyPoints.length ? { rallyPoints } : {},
-    ...w.kingdom ? { troopCap: troopCap(w, team), ...seatInfo(w, team), ...defeatInfo(w, team) } : {},
+    ...w.kingdom ? { troopCap: troopCap(w), ...foodInfo(w, team), ...seatInfo(w, team), ...defeatInfo(w, team) } : {},
   };
 }

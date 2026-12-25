@@ -51,7 +51,7 @@ export function stepArmy(t: Think) {
   // One more against walls.
   const walled = state.war.target !== undefined && walledIn(t, state.war.target), engines = difficulty.rams + (walled ? 1 : 0);
   // The engines an attack needs are trained even when the army is otherwise full.
-  const cap = troopCap(w, p.id), most = Math.floor(cap * difficulty.army), weights = [...trainable].reduce((sum, kind) => sum + (mix[kind] ?? 0), 0);
+  const cap = troopCap(w), most = Math.floor(cap * difficulty.army), weights = [...trainable].reduce((sum, kind) => sum + (mix[kind] ?? 0), 0);
   let total = troopCount(t);
   // The price of the next Tier is kept too, whatever else the list is busy with: an army would eat its gold as it comes.
   const next = p.tier < 3 && !finishedKeep(t)!.upgrade ? w.balance.kingdom.tiers[String(p.tier + 1) as '2'].cost : FREE;

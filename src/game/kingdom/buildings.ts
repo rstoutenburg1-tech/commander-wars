@@ -26,8 +26,8 @@ export interface BuildingDefinition {
   makes?: Resource;
   /** Builders work at it, once it is finished (workers.ts): it makes nothing without them. */
   workplace?: true;
-  /** Each finished one raises the troop cap. */
-  raisesCap?: true;
+  /** A Farm: it makes food, straight into the seat's stock (food.ts). */
+  food?: true;
   /** What it trains, and the Keep Tier each kind needs (none: any). Prices and times are Balance `kingdom.training`. */
   trains?: readonly { kind: Kind; tier?: number }[];
   /** A troop building: the Regiment (0 based) its recruits join until the player says otherwise. */
@@ -36,7 +36,7 @@ export interface BuildingDefinition {
 
 const data: readonly BuildingDefinition[] = [
   { id: 'keep', kind: 'base', unique: true, trains: [{ kind: 'builder' }] },
-  { id: 'farm', kind: 'farm', workplace: true, raisesCap: true },
+  { id: 'farm', kind: 'farm', workplace: true, food: true },
   { id: 'lumbermill', kind: 'lumbermill', woods: true, makes: 'wood', workplace: true },
   { id: 'goldmine', kind: 'goldmine', deposit: 'gold', makes: 'gold', workplace: true },
   { id: 'quarry', kind: 'quarry', deposit: 'ore', makes: 'ore', workplace: true },

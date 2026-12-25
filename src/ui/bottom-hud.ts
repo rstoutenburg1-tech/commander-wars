@@ -432,7 +432,7 @@ export class HUD {
     setText('res-gold', String(Math.floor(p.gold))); setText('res-wood', String(Math.floor(p.wood))); setText('res-ore', String(Math.floor(p.ore)));
     setText('rate-gold', `+${Math.round(income.gold * 60)}/m`); setText('rate-wood', `+${Math.round(income.wood * 60)}/m`); setText('rate-ore', `+${Math.round(income.ore * 60)}/m`);
     const supply = w.units.filter(u => u.team === this.team && u.hp > 0 && isTroopDefinition(u.kind)).length;
-    const cap = troopCap(w, this.team);
+    const cap = troopCap(w);
     setText('res-supply', `${supply} / ${cap}`); document.querySelector('.res.supply')?.classList.toggle('capped', supply >= cap);
     setText('time', `${Math.floor(w.time / 60)}:${String(Math.floor(w.time % 60)).padStart(2, '0')}`);
     (document.querySelector('#paused-banner') as HTMLElement).hidden = this.showcaseMode || !w.paused || w.networked || w.winner !== null;

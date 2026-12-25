@@ -3896,9 +3896,18 @@ const defaultBalance = {
       "lookSeconds": 3,
       "attackedNotice": 20
     },
+    "food": {
+      "start": 100,
+      "capacity": 200,
+      "farm": 120,
+      "eats": { "builder": 10, "footman": 8, "archer": 8, "musketeer": 8, "knight": 12, "ram": 16, "catapult": 16 },
+      "hungerLoss": 0.005,
+      "hungerFloor": 0.25,
+      "recovery": 0.005,
+      "warning": 45,
+      "noticeSeconds": 60
+    },
     "troops": {
-      "keep": 12,
-      "farm": 8,
       "max": 50,
       "builders": 20,
       "queue": 10

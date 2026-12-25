@@ -235,7 +235,7 @@ function workerSlots(w: World, team: number, producers: Unit[]): CommandSlot[] {
   const full = freePlaces(w, to) ? undefined : { reason: 'full', message: `${producers.length > 1 ? 'They have' : `That ${nameOf(to.kind)} has`} all ${producers.length > 1 ? 'their' : 'its'} workers` };
   return [
     make('q', { type: 'kingdom', id: 'callWorker', actions: call ? [call] : [] }, 'Call a worker', 'command:work', { detail,
-      description: `Send the nearest idle builder to work here. ${resourceMadeBy(to.kind) ? `It makes ${resourceMadeBy(to.kind)} only` : 'It works only'} for those at work, up to ${max}.`,
+      description: `Send the nearest idle builder to work here. It makes ${resourceMadeBy(to.kind) ?? 'food'} only for those at work, up to ${max}.`,
       ...full ? refused(full) : call ? reasonFor(w, team, call) : refused({ reason: 'no-builder', message: 'No builder is idle' }) }),
     make('w', { type: 'kingdom', id: 'sendWorker', actions: send ? [send] : [] }, 'Send a worker away', 'command:dismount', { detail,
       description: 'One of the workers stops and stands idle.', ...send ? reasonFor(w, team, send) : refused({ reason: 'no-workers', message: 'Nobody works here' }) }),

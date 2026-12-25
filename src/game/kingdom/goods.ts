@@ -2,6 +2,7 @@ import { bodyFits, boxDistance, clearRoute, connectedOnGround, copyPoint, distan
 import { hasUnitFlag, statsFor, unitDefinition, unitDefinitionWithFlag, type Kind } from '../units';
 import { buildingBox } from './body';
 import { isFinished, kingdomBuildings } from './buildings';
+import { foodFrom } from './food';
 import { tellSeat } from './notice';
 import { noteRemoved } from './sight';
 import { standPlace } from './work';
@@ -23,8 +24,8 @@ export const resourceMadeBy = (kind: string): Resource | undefined =>
   (makers ??= new Map(kingdomBuildings().flatMap(building => building.makes ? [[building.kind, building.makes] as const] : []))).get(kind);
 
 export interface GoodsInfo {
-  /** `rate`: what it makes in a second now, with those of its `workers` who are at work; `workers` counts those on their way too. */
-  producer?: { resource: Resource; store: number; limit: number; rate: number; carts: number; workers: number; workersMax: number };
+  /** `rate`: what it makes in a second now, with those of its `workers` who are at work; `workers` counts those on their way too. A Farm has no store and no Carts. */
+  producer?: { resource: Resource | 'food'; store?: number; limit?: number; rate: number; carts?: number; workers: number; workersMax: number };
   carrying?: { resource: Resource; amount: number };
 }
 /** What the HUD says about a selected producer or Cart; nothing for any other Unit. */
@@ -32,9 +33,11 @@ export function goodsInfo(w: World, unit: Unit): GoodsInfo {
   if (!w.kingdom) return {};
   if (unit.carrying) return { carrying: { ...unit.carrying } };
   const resource = resourceMadeBy(unit.kind);
-  if (!resource || !isFinished(unit)) return {};
+  if (!isWorkplace(unit.kind) || !isFinished(unit)) return {};
   const rules = w.balance.kingdom.goods, carts = w.units.filter(u => u.hp > 0 && u.producer === unit.id).length;
-  const workers = w.units.filter(u => u.hp > 0 && u.post === unit.id), rate = Math.round(rateOf(w, unit, workers.filter(u => u.working).length) * 1000) / 1000;
+  const workers = w.units.filter(u => u.hp > 0 && u.post === unit.id), atWork = workers.filter(u => u.working).length;
+  const rate = Math.round((resource ? rateOf(w, unit, atWork) : foodFrom(w, atWork) / 60) * 1000) / 1000;
+  if (!resource) return { producer: { resource: 'food', rate, workers: workers.length, workersMax: maxWorkers(w) } };
   return { producer: { resource, store: Math.floor(unit.store ?? 0), limit: rules.limit, rate, carts, workers: workers.length, workersMax: maxWorkers(w) } };
 }
 

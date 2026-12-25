@@ -21,7 +21,7 @@ export function seatInfo(w: World, seat: number): SeatInfo {
   const idleIds = builders.filter(u => isIdle(w, u)).map(u => u.id);
   return {
     builders: { total: builders.length, idle: idleIds.length, limit: w.balance.kingdom.troops.builders, idleIds },
-    troops: { have: own.filter(u => isTroopDefinition(u.kind)).length, cap: troopCap(w, seat) },
+    troops: { have: own.filter(u => isTroopDefinition(u.kind)).length, cap: troopCap(w) },
   };
 }
 

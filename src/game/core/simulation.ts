@@ -6,7 +6,7 @@ import { progressHero } from '../units';
 import { stepObjectives } from './objectives';
 import { stepGates } from '../structures';
 import { syncObstacles } from './world';
-import { isKingdom, stepBoarding, stepBreaches, stepDefeat, stepEscorts, stepGoods, stepKingdom, stepKingdomAI, stepPlans, stepQuarry, stepSight, stepTiers, stepTrade, stepTraining } from '../kingdom';
+import { isKingdom, stepBoarding, stepBreaches, stepDefeat, stepEscorts, stepFood, stepGoods, stepKingdom, stepKingdomAI, stepPlans, stepQuarry, stepSight, stepTiers, stepTrade, stepTraining } from '../kingdom';
 import { beginNavigationTick, endNavigationTick, refreshNavigationTick } from './navigation';
 export function step(w: World, dt: number) {
   if (w.paused || w.winner !== null) return;
@@ -24,8 +24,8 @@ export function step(w: World, dt: number) {
   const structuresAtStart = w.structures;
   beginNavigationTick(w.map, w.structures, w.units);
   try {
-    // Kingdom: the computer players choose, builders are given their places and do their work, producers make goods, Carts haul them and Caravans trade (ADR 0016).
-    if (kingdom) { stepKingdomAI(w); stepPlans(w); stepKingdom(w, dt); stepGoods(w, dt); stepTrade(w); } else stepAI(w, dt);
+    // Kingdom: the computer players choose, builders are given their places and do their work, producers make goods, Carts haul them, everybody eats and Caravans trade (ADR 0016).
+    if (kingdom) { stepKingdomAI(w); stepPlans(w); stepKingdom(w, dt); stepGoods(w, dt); stepFood(w, dt); stepTrade(w); } else stepAI(w, dt);
     refreshNavigationTick(w.map, w.structures, w.units);
     if (kingdom) stepEscorts(w);
     stepRegiments(w, dt);

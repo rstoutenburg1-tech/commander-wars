@@ -47,7 +47,7 @@ export function createWorld(settings?: MatchSettings, options: { obstacles?: Obs
   map.territories.forEach((territory, team) => {
     const base = territory.base;
     const slot = match.slots[team];
-    w.players.push({ id: team, ...slot, gold: stock.gold, wood: stock.wood, ore: stock.ore,
+    w.players.push({ id: team, ...slot, gold: stock.gold, wood: stock.wood, ore: stock.ore, ...kingdom && { food: balance.kingdom.food.start },
       level: 1, xp: 0, respawn: 0, eliminated: slot.controller === 'closed', tier: 1, keepUpgrade: undefined,
       production: { interval: balance.rules.spawnInterval, counts: Object.fromEntries(trainableTroopKinds().map(kind => [kind, hasUnitFlag(kind, 'initialRecruit') ? balance.rules.startingCycleUnits : 0])), reserve: balance.tuning.world.startingReserve, timer: balance.rules.spawnInterval, regiment: 0, status: 'Ready' },
         mana: balance.rules.hero.mana, auraTimers: Object.fromEntries(Object.keys(balance.abilities).map(id => [id, 0])),

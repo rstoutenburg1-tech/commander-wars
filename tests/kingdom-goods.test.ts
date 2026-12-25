@@ -285,30 +285,22 @@ test('troops take a Cart before a building, a soldier before a Cart, and an enem
   assert.equal(archer.autoTarget, footman.id);
 });
 
-test('the troop cap: nothing without a Keep, twelve with one, eight a Farm, never above fifty', () => {
+test('the troop cap is fifty, with or without a Keep and Farms, and one order may name everybody', () => {
   const w = kingdom(); rich(w);
-  assert.equal(troopCap(w, 0), 0);
-  const keep = put(w, 'keep', start(w));
-  assert.equal(troopCap(w, 0), 12);
-  const id = w.nextId;
-  applyAction(w, 0, { type: 'build', building: 'farm', point: spot(w, 'farm', start(w)) });
-  assert.equal(troopCap(w, 0), 12);
-  const farms = [w.units.find(u => u.id === id)!]; delete farms[0].build;
-  assert.equal(troopCap(w, 0), 20);
-  for (let i = 0; i < 6; i++) farms.push(put(w, 'farm', start(w)));
-  assert.equal(troopCap(w, 0), 50);
+  assert.equal(troopCap(w), 50);
+  const keep = put(w, 'keep', start(w)), farm = put(w, 'farm', start(w));
+  assert.equal(troopCap(w), 50);
   const troops = Array.from({ length: 50 }, (_, i) => spawn(w, 0, 'footman', { x: keep.x + 30 + i % 10, z: keep.z + 30 + Math.floor(i / 10) }, i % 5));
   const builders = [unitOf(w, 0, 'builder'), ...Array.from({ length: 4 }, () => spawn(w, 0, 'builder', start(w), -1))];
   const ids = [...troops, unitOf(w, 0, 'hero'), ...builders].map(u => u.id);
   assert.equal(ids.length, 56);
   assert.equal(applyAction(w, 0, { type: 'order', ids, order: 'move', point: { x: 0, z: 0 } }), true);
-  for (const farm of farms) farm.hp = 0;
+  farm.hp = 0;
   run(w, 0.1);
-  assert.equal(troopCap(w, 0), 12);
   assert.equal(w.units.filter(u => u.kind === 'footman').length, 50);
-  assert.equal(buildHud(w, 0, ownSelection(w, 0, undefined)).troopCap, 12);
+  assert.equal(buildHud(w, 0, ownSelection(w, 0, undefined)).troopCap, 50);
   const classic = createWorld();
-  assert.equal(troopCap(classic, 0), classic.balance.rules.armyCap);
+  assert.equal(troopCap(classic), classic.balance.rules.armyCap);
   assert.equal('troopCap' in buildHud(classic, 0, ownSelection(classic, 0, undefined)), false);
 });
 

@@ -67,7 +67,7 @@ function ready(t: Think): boolean {
   // Whoever has just been thrown back from this town is followed home with what there is, before he has an army again.
   const chase = war.chase !== undefined && w.time <= war.chase.until;
   if (w.time < (chase ? plan.first : from) || armyMen(t).length) return false;
-  const men = levy(t), waited = w.time - from, hero = freeHero(t), most = Math.floor(troopCap(w, p.id) * w.balance.kingdom.ai.difficulty[p.difficulty].army);
+  const men = levy(t), waited = w.time - from, hero = freeHero(t), most = Math.floor(troopCap(w) * w.balance.kingdom.ai.difficulty[p.difficulty].army);
   const all = t.own.filter(u => isTroopDefinition(u.kind)).length;
   // A town that can feed no more sends what it has; one that has waited long sends less than it wanted.
   const wanted = Math.min(plan.size + plan.growth * war.attacks, Math.max(plan.size * rules.least, most - (all - men.length) - 1));

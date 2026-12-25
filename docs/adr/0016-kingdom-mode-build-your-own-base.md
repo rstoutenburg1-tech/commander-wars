@@ -37,7 +37,7 @@ Owner's request: "I want to create a new scheme where the game is closer to a Ci
 | Building | Needs | Does |
 |---|---|---|
 | Keep | none standing | Takes in goods, trains builders, returns the hero. One per player. Upgrades to Tier 2 (needs a Barracks) and 3 (needs two buildings that need Tier 2) |
-| Farm | Keep | Raises the troop cap |
+| Farm | Keep | Makes food, with workers |
 | Lumber Mill | 5 trees within 12 m (see Lumber Mill and trees) | Makes wood, with workers. While a seat has none (standing, going up or planned), the wood of one is what it has, up to the price |
 | Gold Mine, Quarry | a Deposit | Makes gold, ore, with workers |
 | Barracks | Keep | Trains footmen |
@@ -85,6 +85,17 @@ The owner, after playing (2026-12-24): "make it so you have to have peasants/bui
 - The Keep's Rally Point set on an own place of work (`Player.rallyWork`) sends new builders to work there while it has places. The Rally Point itself is then open ground beside it, where everybody else goes.
 - A place of work at which nobody has a post is marked (`Unit.noWorkers`) so that the client can show it over the building, and its owner is told once after 20 s, and again only after somebody has worked there.
 - Allies are sent posts and the mark; an enemy sees only a builder working.
+
+### Food
+
+The owner, after playing (2026-12-24): "Farm should have workers to. I want the economy to be very similar to the Scouring". The numbers are the Scouring's (Balance `kingdom.food`).
+
+- Every seat has food: it starts with 100 and holds at most 200. A Farm makes 60, 90 or 120 a minute with one, two or three builders at work, straight into the stock: no store and no Cart.
+- Living Units eat, a minute: a builder 10; a footman, archer or musketeer 8; a knight 12; a ram or catapult 16. The hero, Carts and Caravans eat nothing.
+- **Farms do not raise the troop cap any more.** The cap is 50 for everybody (`troops.max`); what an army may be is decided by who feeds it.
+- A seat with nothing in stock that eats more than it makes is hungry. Its troops and builders lose 0.5% of their full health a second times the share of the need that is not met, never below a quarter of it: hunger kills nobody. No new Unit begins training (refused `hungry`, and what is queued waits), except a builder for a seat that has none, who can work on a Farm. One already begun is finished.
+- What hunger took (`Unit.starved`) comes back at the same slow pace once the seat is no longer hungry, because Kingdom has no healing away from home. Wounds do not.
+- The seat is told when at the present balance the stock will be empty within 45 s, and when it is, each at most once in 60 s. Its HUD has the stock and what is made and eaten; nobody else is sent any of it.
 
 ### Goods, Carts and Caravans
 

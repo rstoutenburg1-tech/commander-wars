@@ -9,6 +9,7 @@ export * from './body';
 export * from './notice';
 export * from './work';
 export * from './workers';
+export * from './food';
 export * from './defences';
 export * from './walls';
 export * from './gate-tower';
