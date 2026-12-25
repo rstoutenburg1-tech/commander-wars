@@ -19,12 +19,15 @@ import { worldSnapshot } from '../src/network/delta';
 const FIXTURES = process.env.CW_CLIENT_FIXTURES ?? 'C:/Users/rstou/git/commander-wars-unreal/Fixtures';
 const riverlands = existsSync(path.join(FIXTURES, 'ServerMaps', 'riverlands.map.json'));
 
-function match(map = 'default', ai: readonly number[] = [0, 1, 2, 3]): World {
+/** `peace`: nobody attacks, scouts or raids: what is looked at is the towns (kingdom-ai-war.test.ts has the fighting). */
+function match(map = 'default', ai: readonly number[] = [0, 1, 2, 3], peace = false): World {
   const settings = defaultSettings();
   settings.mode = 'kingdom'; settings.map = map;
   settings.slots.forEach((slot, seat) => { slot.controller = ai.includes(seat) ? 'ai' : 'human'; });
   const obstacles = map === 'riverlands' ? loadObstacleFile(map, path.join(FIXTURES, 'Maps', 'riverlands.obstacles.json')).file : undefined;
-  return createWorld(settings, { obstacles });
+  const w = createWorld(settings, { obstacles });
+  if (peace) for (const { attack, raid } of Object.values(w.balance.kingdom.ai.difficulty) as { attack: { first: number }; raid: { from: number } }[]) attack.first = raid.from = Infinity;
+  return w;
 }
 const run = (w: World, seconds: number, each?: () => void) => {
   for (let i = 0; i < Math.round(seconds / 0.05); i++) { step(w, 0.05); if (each && i % 20 === 0) each(); }
@@ -69,7 +72,7 @@ function watcher(w: World, ringAt = 16) {
     }
     if (w.time >= ringAt * 60 && !ringState.length) for (let seat = 0; seat < 4; seat++) {
       const ring = w.kingdomAi?.[seat]?.ring;
-      ringState.push(closed(w, seat) ? 'closed' : ring?.reason ?? ring?.waiting ?? '');
+      ringState.push(closed(w, seat) ? 'closed' : ring?.reason ?? ring?.waiting ?? (ring ? ring.begun ? 'being built' : '' : `not begun; the list is at ${w.kingdomAi?.[seat]?.waiting}`));
     }
   };
   const report = (t: { diagnostic(text: string): void }) => {
@@ -122,7 +125,7 @@ function assertCartsRun(w: World, minutes: number) {
 }
 
 test('on the default Map four computer players build their towns, close their rings, and build again what they lose', t => {
-  const w = match(), seen = watcher(w), refused = refusals();
+  const w = match('default', [0, 1, 2, 3], true), seen = watcher(w), refused = refusals();
   t.after(refused.stop);
   run(w, 24 * 60, seen.each);
   seen.report(t);
@@ -169,7 +172,7 @@ test('on Riverlands four computer players build their towns, and where timber is
   const maps = loadAuthoredMaps(path.join(FIXTURES, 'ServerMaps'), () => {});
   t.after(() => maps.unregister());
   // The woods are far and tight here: the ring of a seat that can pay for one closes about a minute later than on the default Map.
-  const w = match('riverlands'), seen = watcher(w, 18), refused = refusals();
+  const w = match('riverlands', [0, 1, 2, 3], true), seen = watcher(w, 18), refused = refusals();
   t.after(refused.stop);
   run(w, 24 * 60, seen.each);
   seen.report(t);

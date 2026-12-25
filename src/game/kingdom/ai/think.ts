@@ -6,19 +6,21 @@ import { buildingDefinition, isFinished, kingdomBuildings, type BuildingDefiniti
 import { isDefence, isGate } from '../defences';
 import { tierRefusal } from '../tiers';
 import { act, builders, canPay, finishedKeep, freeBuilders, keepOf, type Think } from './act';
+import { stepMarkets } from './market';
 import { stepRing, stepTowers, type Progress } from './ring';
 import { depositSite, deposits, keepSite, stepLanes, townSite, woodsSite, type Found } from './sites';
-import { FREE, kingdomAiState } from './state';
-import { stepArmy, stepGarrison, troopCount } from './troops';
+import { FREE, kingdomAiState, type Price } from './state';
+import { stepArmy, stepTroops, troopCount } from './troops';
 
 /**
  * The computer player of Kingdom mode (ADR 0016): a list of steps from Balance `kingdom.ai.order`, not a planner. At each think it
  * takes the first step whose goal is not met, so that what is lost is built again, and it does everything through the same actions
- * as a player. Beside the list it trains, repairs and keeps its hero and troops at home.
+ * as a player. Beside the list it trains, repairs, trades, defends and attacks (troops.ts, war.ts).
  */
 
-/** `atTier`: not before the Keep is at this Tier. */
-interface Step { atTier?: number; build?: string; count?: number; builders?: number; troops?: number; tier?: number; walls?: boolean; towers?: boolean }
+/** `atTier`: not before the Keep is at this Tier. `keep`: its price is kept from training however small the army is.
+ * `surplus`: only while it has more wood than this and less gold than this. */
+interface Step { atTier?: number; keep?: boolean; surplus?: { wood: number; gold: number }; build?: string; count?: number; builders?: number; troops?: number; tier?: number; walls?: boolean; towers?: boolean }
 
 /** How often a builder is sent to one building before it is given up. */
 const GIVE_UP = 5;
@@ -35,10 +37,13 @@ function buildStep(t: Think, step: Step, anchor: Point, lanesKnown: boolean): Pr
   // A builder is on his way to see the ground: the price is kept for him.
   if (standing.length + t.own.filter(u => u.plan && !u.plan.from && u.plan.building === id).length >= count) {
     state.waiting = `${id}: looking at the ground`;
+    // One more mill does not hold up the list.
+    if (standing.length && definition.woods) return 'underway';
     if (!definition.unique) state.saving = { ...w.balance.kingdom.buildings[id as keyof typeof w.balance.kingdom.buildings].cost };
     return 'wait';
   }
   if (p.tier < Math.max(definition.tier ?? 1, step.atTier ?? 1)) return 'underway';
+  if (step.surplus && (p.wood < step.surplus.wood || p.gold > step.surplus.gold)) return 'underway';
   if (definition.needs && !t.own.some(u => u.kind === buildingDefinition(definition.needs)!.kind && isFinished(u))) return 'underway';
   if (!definition.unique && !finishedKeep(t)) return 'underway';
   if (!builders(t).length) return 'underway';
@@ -47,8 +52,10 @@ function buildStep(t: Think, step: Step, anchor: Point, lanesKnown: boolean): Pr
   const cost = w.balance.kingdom.buildings[id as keyof typeof w.balance.kingdom.buildings].cost;
   const price = definition.unique ? FREE : cost;
   state.waiting = `${id}: cost`;
-  // What there was no room for last time is not saved for: the list goes on past it.
-  if (!canPay(p, price, id === 'lumbermill' ? FREE : t.floor)) { if (state.exhausted[id]) return 'underway'; state.saving = { ...price }; return 'wait'; }
+  // What there was no room for is not saved for: the list goes on past it. In the town that is so only once the narrower lanes have
+  // been tried too: a ring begun meanwhile would take the ground.
+  const inTown = !definition.unique && !definition.deposit && !definition.woods, noRoom = (state.exhausted[id] ?? 0) > (inTown ? 1 : 0);
+  if (!canPay(p, price, id === 'lumbermill' && !standing.length ? FREE : t.floor)) { if (noRoom) return 'underway'; state.saving = { ...price }; return 'wait'; }
   const free = freeBuilders(t);
   // A new Keep does not wait for a builder to be done.
   const workers = free.length || !definition.unique ? free : builders(t);
@@ -56,14 +63,17 @@ function buildStep(t: Think, step: Step, anchor: Point, lanesKnown: boolean): Pr
   // Without a free builder the list goes on: a later step may be the one that trains him.
   if (!workers.length) { if (!state.saving.gold && !state.saving.wood && !state.saving.ore) state.saving = { ...price }; return 'underway'; }
   // The town is laid out round its ways: they are worked out first.
-  const inTown = !definition.unique && !definition.deposit && !definition.woods;
   state.waiting = `${id}: site`;
   if (inTown && !lanesKnown) return 'wait';
+  // The search for one more mill leaves some of the think's site checks to what comes after it, which goes on meanwhile.
+  const most = w.balance.kingdom.ai.sitesPerThink, extra = standing.length > 0 && !!definition.woods;
+  if (extra) t.checks = Math.min(1, t.checks ?? most);
   const found: Found = definition.unique ? keepSite(t, definition) : definition.deposit ? depositSite(t, definition, anchor)
     : definition.woods ? woodsSite(t, definition, anchor) : townSite(t, definition, anchor);
-  if (found === 'none') return 'none';
+  if (extra) t.checks = Math.max(0, most - 1);
+  if (found === 'none') return inTown && state.exhausted[id] === 1 ? 'wait' : 'none';
   // A search that has come to nothing before does not hold up the list.
-  if (found === 'searching') { if (state.exhausted[id]) return 'underway'; state.saving = { ...price }; return 'wait'; }
+  if (found === 'searching') { if (noRoom || extra) return 'underway'; state.saving = { ...price }; return 'wait'; }
   const nearest = [...workers].sort((a, b) => distance(a, found.point) - distance(b, found.point) || a.id - b.id)[0];
   if (!act(t, { type: 'build', building: id, point: found.point, yaw: found.yaw, ids: [nearest.id] }, true)) return 'underway';
   // A ring not yet begun is planned again, round what now stands.
@@ -103,21 +113,36 @@ function run(t: Think, step: Step, anchor: Point, lanesKnown: boolean): Progress
   return act(t, { type: 'upgradeKeep' }) ? 'acted' : 'underway';
 }
 
+const costsNoGold = (t: Think, step: Step) => !!step.build && t.w.balance.kingdom.buildings[step.build as 'farm']?.cost.gold === 0;
+
 /** The first step of the list whose goal is not met, worked on. */
 function stepList(t: Think, anchor: Point, lanesKnown: boolean) {
   const { w, p, state } = t, rules = w.balance.kingdom.ai, order = rules.order as readonly Step[];
   if (w.time < state.gapUntil) return;
   state.saving = { ...FREE };
-  delete state.step; delete state.waiting;
+  delete state.step; delete state.waiting; delete state.keeps;
+  let held: { step: number; waiting?: string; saving: Price } | undefined;
   for (let i = 0; i < order.length; i++) {
     if ((state.deferred[i] ?? 0) > w.time) continue;
+    // While a step waits for gold alone, mills and farms, which cost none, go on with the timber it does not need.
+    if (held && !costsNoGold(t, order[i])) continue;
     const result = run(t, order[i], anchor, lanesKnown);
     if (result === 'met' || result === 'underway') continue;
+    if (result === 'wait' && !held && state.saving.gold > p.gold && p.wood >= state.saving.wood && p.ore >= state.saving.ore) {
+      held = { step: i, waiting: state.waiting, saving: { ...state.saving } };
+      t.floor = { gold: t.floor.gold, wood: t.floor.wood + held.saving.wood, ore: t.floor.ore + held.saving.ore };
+      if (order[i].keep) state.keeps = true;
+      continue;
+    }
+    if (held && result === 'wait') break;
     if (result === 'none') { state.deferred[i] = w.time + rules.retrySeconds * Math.min(8, 2 ** Math.max(0, (state.exhausted[order[i].build ?? ''] ?? 1) - 1)); continue; }
     state.step = i;
+    if (order[i].keep) state.keeps = true;
     if (result === 'acted') { delete state.waiting; state.gapUntil = w.time + rules.stepGap * rules.difficulty[p.difficulty].delay; }
+    if (held) state.saving = held.saving;
     return;
   }
+  if (held) Object.assign(state, held);
 }
 
 /** Notes who has gone to look at ground for a building; a place that proved no good once seen is not tried again. */
@@ -202,7 +227,8 @@ function think(w: World, p: Player) {
   const t: Think = { w, p, state, own, floor: own.some(u => u.kind === mill) ? FREE : { ...w.balance.kingdom.buildings.lumbermill.cost } };
   const keep = keepOf(t), start = w.kingdom!.starts.find(s => s.site === w.map.territories[p.id].site)!, anchor = keep ?? start;
   const lanesKnown = stepLanes(t, anchor);
-  stepGarrison(t);
+  stepTroops(t);
+  stepMarkets(t);
   followPlans(t);
   // With a Keep and no builder, a builder comes before everything.
   const standing = finishedKeep(t);
@@ -213,7 +239,7 @@ function think(w: World, p: Player) {
     stepArmy(t);
     finishSites(t);
     unjam(t);
-    stepList(t, anchor, lanesKnown);
+    if (!t.ordered) stepList(t, anchor, lanesKnown);
     repair(t);
   }
 }

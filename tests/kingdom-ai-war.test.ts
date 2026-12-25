@@ -1,0 +1,228 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import test from 'node:test';
+import { observeAiActions } from '../src/game/ai';
+import { applyAction, createWorld, defaultSettings, distance, home, placeUnit, spawn, step, type Point, type Unit, type World } from '../src/game/core';
+import { canSee, isDefence, isFinished } from '../src/game/kingdom';
+import { isTroopDefinition, type Kind } from '../src/game/units';
+import { worldSnapshot } from '../src/network/delta';
+import { put } from './fixtures/kingdom-base';
+
+// Kingdom mode (ADR 0016): how the computer player defends, attacks, retreats and raids. Small scenes: seat 0 is the computer, the others stand idle.
+
+const FOE = 1;
+/** Regiments an attack is made of. */
+const inArmy = (u: Unit) => u.regiment >= 5 && u.regiment <= 7;
+
+/** Seat 0 with a Keep and no building list, seat 1 with a Keep; the first attack may come at `first` seconds. */
+function scene(first = Infinity): World {
+  const settings = defaultSettings();
+  settings.mode = 'kingdom';
+  settings.slots.forEach((slot, seat) => { slot.controller = seat === 0 ? 'ai' : 'human'; });
+  const w = createWorld(settings), ai = w.balance.kingdom.ai as unknown as { order: unknown[]; difficulty: Record<string, { attack: Record<string, number>; raid: Record<string, number> }> };
+  w.balance.kingdom.defeat.withoutKeep = Infinity;
+  ai.order = [];
+  Object.assign(ai.difficulty.normal.attack, { first, size: 10, guard: 3, rest: 20 });
+  ai.difficulty.normal.raid.from = Infinity;
+  for (const seat of [0, FOE]) { put(w, 'keep', 0, seat); Object.assign(w.players[seat], { gold: 0, wood: 0, ore: 0, tier: 2 }); }
+  return w;
+}
+const run = (w: World, seconds: number, each?: () => void) => { for (let i = 0; i < Math.round(seconds / 0.05); i++) { step(w, 0.05); if (each && i % 20 === 0) each(); } };
+/** Steps until `done`; fails after `limit` seconds. */
+function until(w: World, limit: number, done: () => boolean, what: string, each?: () => void) {
+  const from = w.time;
+  for (let i = 0; !done(); i++) { assert.ok(w.time - from < limit, `${what}: not within ${limit} s (phase ${w.kingdomAi?.[0]?.war.phase})`); step(w, 0.05); if (i % 20 === 0) each?.(); }
+}
+const REGIMENT: Record<string, number> = { footman: 0, archer: 1, musketeer: 2, knight: 3, ram: 4, catapult: 4 };
+function men(w: World, team: number, kind: Kind, count: number, at: Point): Unit[] {
+  return Array.from({ length: count }, (_, i) => {
+    const u = spawn(w, team, kind, { x: at.x + (i % 5) * 2.2 - 4.4, z: at.z + Math.floor(i / 5) * 2.2 }, REGIMENT[kind]);
+    placeUnit(w, u, u); u.goal = { x: u.x, z: u.z };
+    return u;
+  });
+}
+/** A finished mine on the gold Deposit of the seat's start. */
+function mineOf(w: World, seat: number): Unit {
+  const deposit = w.kingdom!.deposits.find(d => d.id.startsWith(`deposit-${seat}-`) && d.resource === 'gold')!, mine = spawn(w, seat, 'goldmine', deposit, -1);
+  mine.x = deposit.x; mine.z = deposit.z; mine.goal = { x: mine.x, z: mine.z }; mine.deposit = deposit.id;
+  return mine;
+}
+const troops = (w: World, team = 0) => w.units.filter(u => u.team === team && u.hp > 0 && isTroopDefinition(u.kind));
+const army = (w: World) => troops(w).filter(inArmy);
+const middle = (units: readonly Point[]) => ({ x: units.reduce((s, u) => s + u.x, 0) / units.length, z: units.reduce((s, u) => s + u.z, 0) / units.length });
+const keep = (w: World, team: number) => w.units.find(u => u.team === team && u.hp > 0 && u.kind === 'base');
+const war = (w: World) => w.kingdomAi![0].war;
+/** Seat 0 has once looked at this place, and remembers the buildings there. */
+function glimpse(w: World, at: Point) {
+  const scout = spawn(w, 0, 'hero', at, -1);
+  step(w, 0.05);
+  w.units.splice(w.units.indexOf(scout), 1);
+}
+const beside = (at: Point, dx: number, dz: number): Point => ({ x: at.x + dx, z: at.z + dz });
+/** The enemy's hero and builder out of the way. */
+const alone = (w: World) => { for (const u of w.units) if (u.team === FOE && (u.kind === 'hero' || u.kind === 'builder')) w.units.splice(w.units.indexOf(u), 1); };
+
+test('a raid on a mine is answered, by those at home and the hero, who go home afterwards', () => {
+  const w = scene(), mine = mineOf(w, 0), at = home(w, 0).rally;
+  men(w, 0, 'footman', 8, at); men(w, 0, 'archer', 4, beside(at, 0, 6));
+  const raiders = men(w, FOE, 'footman', 4, beside(mine, 0, -18));
+  assert.ok(applyAction(w, FOE, { type: 'order', ids: raiders.map(u => u.id), order: 'attack', point: { x: mine.x, z: mine.z }, target: mine.id }));
+  until(w, 90, () => raiders.every(u => u.hp <= 0), 'the raiders beaten');
+  assert.ok(mine.hp > 0);
+  assert.ok(troops(w).filter(u => distance(u, mine) < 45).length >= 8, 'they went out to the mine');
+  run(w, 90);
+  assert.ok(troops(w).every(u => distance(u, at) < 45), 'and home again');
+});
+
+test('those at home do not go after an enemy far from everything of theirs', () => {
+  const w = scene(), at = home(w, 0).rally;
+  men(w, 0, 'footman', 8, at);
+  men(w, FOE, 'footman', 3, beside(keep(w, 0)!, 90, -90));
+  run(w, 40);
+  assert.ok(troops(w).every(u => distance(u, at) < 45));
+});
+
+test('an army gathers outside, goes in one body, leaves a guard, and takes a Cart on its way', t => {
+  const w = scene(5), at = home(w, 0).rally, target = keep(w, FOE)!;
+  alone(w);
+  men(w, 0, 'footman', 8, at); men(w, 0, 'archer', 6, beside(at, 0, 6)); men(w, 0, 'knight', 4, beside(at, 0, 12)); men(w, 0, 'ram', 1, beside(at, 8, 0));
+  glimpse(w, beside(target, 30, 0));
+  until(w, 150, () => war(w).phase === 'march', 'the march');
+  const out = army(w), way = war(w).way;
+  assert.ok(out.length >= 10, `${out.length} went`);
+  assert.ok(troops(w).length - out.length >= 3, 'a guard stays');
+  assert.ok(distance(middle(out), home(w, 0).base) > 50, 'they gathered outside');
+  assert.ok(new Set(out.map(u => u.kind)).size >= 4, 'all arms together');
+  // A Cart with a load, standing on their way.
+  const place = way[Math.min(4, way.length - 1)], cart = spawn(w, FOE, 'cart', place, -1);
+  cart.producer = mineOf(w, FOE).id; cart.carrying = { resource: 'gold', amount: 40 };
+  let spread = 0, looks = 0;
+  until(w, 400, () => target.hp < target.maxHp - 1, 'the Keep attacked', () => {
+    if (cart.hp > 0) placeUnit(w, cart, place);
+    if (war(w).phase !== 'march') return;
+    const going = army(w), body = middle(going);
+    looks++; if (going.filter(u => distance(u, body) <= 35).length >= going.length * 0.8) spread++;
+  });
+  t.diagnostic(`${spread} of ${looks} looks found them together`);
+  assert.ok(looks > 30 && spread >= looks * 0.9, `${spread} of ${looks}`);
+  assert.ok(cart.hp <= 0, 'the Cart was taken');
+  assert.ok((w.players[0].plundered?.gold ?? 0) >= 40);
+});
+
+test('an army that is outmatched goes home, and comes back larger', () => {
+  const w = scene(5), at = home(w, 0).rally, target = keep(w, FOE)!;
+  men(w, 0, 'footman', 10, at); men(w, 0, 'archer', 4, beside(at, 0, 6));
+  const guards = men(w, FOE, 'knight', 16, beside(target, 20, 30));
+  glimpse(w, beside(target, 30, 0));
+  until(w, 150, () => war(w).phase === 'march', 'the march');
+  const first = army(w).length;
+  until(w, 400, () => war(w).phase === 'return', 'the retreat');
+  assert.equal(war(w).failed[FOE], 1);
+  until(w, 400, () => war(w).phase === 'home', 'home');
+  // No attack with what is left, and one with more when there are more.
+  run(w, 60);
+  assert.ok(war(w).phase === 'home' && !army(w).length);
+  men(w, 0, 'footman', 20, at); men(w, 0, 'knight', 8, beside(at, 0, 12));
+  for (const u of guards) u.hp = Math.min(u.hp, 1);
+  until(w, 240, () => war(w).phase === 'march', 'the second march');
+  assert.ok(army(w).length > first, `${army(w).length} after ${first}`);
+  assert.equal(war(w).attacks, 2);
+});
+
+test('a walled town is attacked with Rams, and its Keep falls', () => {
+  const w = scene(5), at = home(w, 0).rally, target = keep(w, FOE)!;
+  alone(w);
+  const corners = Array.from({ length: 8 }, (_, i) => ({ x: target.x + Math.cos((i + 0.5) / 8 * Math.PI * 2) * 34, z: target.z + Math.sin((i + 0.5) / 8 * Math.PI * 2) * 34 }));
+  Object.assign(w.players[FOE], { wood: 5000 });
+  const worker = spawn(w, FOE, 'builder', beside(target, 20, 0), -1);
+  corners.forEach((from, i) => assert.ok(applyAction(w, FOE, { type: 'buildWall', from, to: corners[(i + 1) % 8], ids: [worker.id] })));
+  w.players[FOE].wood = 0;
+  w.units.splice(w.units.indexOf(worker), 1);
+  for (const u of w.units) if (u.build) { delete u.build; u.hp = u.maxHp; }
+  const pieces = w.units.filter(u => u.team === FOE && isDefence(u)).length;
+  assert.ok(pieces >= 16);
+  men(w, 0, 'footman', 14, at); men(w, 0, 'archer', 6, beside(at, 0, 8)); men(w, 0, 'ram', 2, beside(at, 8, 0));
+  glimpse(w, beside(target, 40, 0));
+  until(w, 150, () => war(w).phase === 'march', 'the march');
+  assert.equal(army(w).filter(u => u.kind === 'ram').length, 2);
+  // A seat that is out loses everything at once: the walls are counted while its Keep stands.
+  let left = pieces;
+  until(w, 700, () => target.hp <= 0, 'the Keep fallen', () => { left = w.units.filter(u => u.team === FOE && u.hp > 0 && isDefence(u)).length || left; });
+  assert.ok(left < pieces && left >= pieces - 8, `${left} of ${pieces} pieces stand: a hole, not the whole wall`);
+});
+
+test('with no enemy town known somebody goes to look, and knows it then', () => {
+  const w = scene(200), at = home(w, 0).rally;
+  men(w, 0, 'knight', 3, at); men(w, 0, 'footman', 6, beside(at, 0, 6));
+  until(w, 60, () => w.kingdomAi?.[0]?.party?.task === 'scout', 'scouts');
+  until(w, 260, () => !!w.fog?.alliances[w.players[0].alliance]?.memory[keep(w, FOE)!.id], 'the Keep seen');
+  assert.ok(canSee(w, 0, keep(w, FOE)!));
+});
+
+test('raiders take a Cart at a mine they know, and run from soldiers', () => {
+  const play = (guarded: boolean) => {
+    const w = scene(), at = home(w, 0).rally, mine = mineOf(w, FOE);
+    alone(w);
+    w.balance.kingdom.ai.difficulty.normal.raid.from = 5 as never;
+    men(w, 0, 'knight', 4, at); men(w, 0, 'footman', 6, beside(at, 0, 6));
+    if (guarded) men(w, FOE, 'knight', 8, beside(mine, -12, 14));
+    glimpse(w, beside(mine, 0, 25));
+    until(w, 60, () => w.kingdomAi?.[0]?.party?.task === 'raid', 'the raid');
+    until(w, 400, () => !w.kingdomAi![0].party, 'its end');
+    return w;
+  };
+  const open = play(false);
+  assert.ok((open.players[0].plundered?.gold ?? 0) > 0, 'a load taken');
+  const closed = play(true);
+  assert.ok(troops(closed).filter(u => u.kind === 'knight').length >= 2, 'they got away');
+});
+
+test('nothing hidden is known: unseen enemies moved about change nothing it does', () => {
+  const play = (move: boolean) => {
+    const w = scene(5), at = home(w, 0).rally, actions: string[] = [];
+    men(w, 0, 'footman', 10, at); men(w, 0, 'archer', 4, beside(at, 0, 6));
+    // Idle troops of the two seats it does not attack, and of the one it does, in the far corner.
+    const foes = [2, 3, FOE].flatMap(team => men(w, team, 'footman', 8, { x: 200, z: team * 12 }));
+    glimpse(w, beside(keep(w, FOE)!, 30, 0));
+    const stop = observeAiActions((_seat, action, accepted) => actions.push(JSON.stringify([w.step, action, accepted])));
+    let turn = 0, unseen = 0;
+    run(w, 200, () => {
+      if (!move || ++turn % 7) return;
+      for (const u of foes) {
+        if (canSee(w, 0, u)) continue;
+        placeUnit(w, u, { x: 190 + 50 * Math.cos(turn / 7 + u.id), z: 20 + 60 * Math.sin(turn / 7 + u.id) }); u.goal = { x: u.x, z: u.z };
+        unseen++;
+      }
+    });
+    stop();
+    assert.ok(!move || unseen > 100);
+    return actions;
+  };
+  const still = play(false);
+  assert.ok(still.some(line => line.includes('"advance"')));
+  assert.deepEqual(play(true), still);
+});
+
+test('a replay of an attack gives the same result', () => {
+  const play = () => {
+    const w = scene(5), at = home(w, 0).rally;
+    men(w, 0, 'footman', 10, at); men(w, 0, 'archer', 4, beside(at, 0, 6)); men(w, FOE, 'footman', 6, beside(keep(w, FOE)!, 0, 40));
+    glimpse(w, beside(keep(w, FOE)!, 30, 0));
+    run(w, 240);
+    return createHash('sha256').update(JSON.stringify([worldSnapshot(w), w.kingdomAi])).digest('hex');
+  };
+  assert.equal(play(), play());
+});
+
+test('archers man the stone Tower, and the Market sells what there is too much of', () => {
+  const w = scene(), at = home(w, 0).rally, market = put(w, 'market'), tower = spawn(w, 0, 'stonetower', beside(at, 30, 0), -1);
+  tower.footprint = { halfWidth: 2.5, halfDepth: 2.5, yaw: 0 };
+  assert.ok(isFinished(market) && isFinished(tower));
+  men(w, 0, 'archer', 8, at);
+  w.players[0].ore = 1500;
+  until(w, 90, () => w.units.filter(u => u.garrison === tower.id).length === 2, 'two men in the Tower');
+  assert.equal(market.trade?.sell, 'ore');
+  w.players[0].ore = 100; w.players[0].wood = 100;
+  run(w, 10);
+  assert.equal(market.trade?.sell, 'off');
+});

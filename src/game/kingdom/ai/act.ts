@@ -3,6 +3,7 @@ import { actionRefusal, type GameAction, type Player, type Unit, type World } fr
 import { hasUnitFlag, isBuilderKind } from '../../units';
 import { isFinished } from '../buildings';
 import { isDefenceRole } from '../defences';
+import type { Foes } from './foes';
 import { FREE, type KingdomAiState, type Price } from './state';
 
 /** What the parts of a think share: the seat's own things as they stand, and the one way it acts, `applyAction`'s checks and all. */
@@ -16,6 +17,10 @@ export interface Think {
   floor: Price;
   /** How many costly site checks this think has left. */
   checks?: number;
+  /** What it knows of its enemies, once asked for (foes.ts). */
+  foes?: Foes;
+  /** Troops have been given an order, which places every man: the list waits for the next think. */
+  ordered?: true;
 }
 
 /** Own builders on their way to look at the ground for a wall, Gate or Tower. */
@@ -24,6 +29,9 @@ export const builders = (t: Think) => t.own.filter(u => u.hp > 0 && isBuilderKin
 /** His Keep, finished or not. */
 export const keepOf = (t: Think) => t.own.find(u => u.hp > 0 && hasUnitFlag(u.kind, 'keep'));
 export const finishedKeep = (t: Think) => t.own.find(u => u.hp > 0 && isFinished(u) && hasUnitFlag(u.kind, 'keep'));
+
+/** His living hero. */
+export const heroOf = (t: Think) => t.own.find(u => u.hp > 0 && hasUnitFlag(u.kind, 'hero'));
 
 /** A builder with nothing to do, or only repairing something that is not the Keep. */
 export function freeBuilders(t: Think): Unit[] {

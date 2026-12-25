@@ -33,7 +33,8 @@ export function siegeShotTiming(spec: ArtillerySpec, range: number) {
   return { flightTime: spec.flightTime + range * spec.flightTimePerMetre, arc: range * spec.arcHeightPerMetre };
 }
 
-const gap = targetGap;
+// Looked up when called: this file and `kingdom/` import each other, and which is loaded first depends on who asks.
+const gap: typeof targetGap = (w, from, to) => targetGap(w, from, to);
 
 /** Whether a siege engine may take `target` as its target at all: a ram only Structures, artillery nothing inside its minimum range. True for anything that is not a siege engine. */
 export function siegeTargetable(w: World, engine: Unit, target: Unit) {

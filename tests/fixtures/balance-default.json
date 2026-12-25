@@ -3028,6 +3028,7 @@
       "maxWaterDepth": 0.6
     },
     "combat": {
+      "chargeMultiplier": 1.8,
       "warcryMultiplier": 1.2,
       "warcryDamagePerRank": 0.1,
       "rallyAttackSpeedPerRank": 0.08,
@@ -3055,8 +3056,7 @@
       "slotMaxRings": 6,
       "slotStructureArc": 0.3,
       "crowdPenalty": 1.5,
-      "slotSettleDistance": 0.3,
-      "chargeMultiplier": 1.8
+      "slotSettleDistance": 0.3
     },
     "hero": {
       "baseHpPerTier": 0.25,
@@ -3100,6 +3100,11 @@
       "thirdAbilityLevel": 12,
       "levelPerRank": 3,
       "maxActiveAbilities": 3
+    },
+    "regiments": {
+      "disciplineRecoveryPerRank": 0.4,
+      "movingDestinationThreshold": 0.75,
+      "heroCohesionRadius": 16
     },
     "steering": {
       "separationDistanceFactor": 0.8,
@@ -3252,11 +3257,727 @@
           "towerMultiplier": 2
         }
       }
+    }
+  },
+  "kingdom": {
+    "start": {
+      "gold": 300,
+      "wood": 300,
+      "ore": 100
     },
-    "regiments": {
-      "disciplineRecoveryPerRank": 0.4,
-      "movingDestinationThreshold": 0.75,
-      "heroCohesionRadius": 16
+    "home": {
+      "hero": 16,
+      "muster": 26,
+      "retreat": 20
+    },
+    "builderBeside": 3,
+    "escort": {
+      "gap": 7,
+      "room": 4,
+      "near": 12,
+      "leash": 25
+    },
+    "sight": {
+      "attackSeconds": 2,
+      "unfinished": 10,
+      "rangeMargin": 5,
+      "radius": {
+        "hero": 45,
+        "footman": 38,
+        "archer": 38,
+        "musketeer": 38,
+        "knight": 38,
+        "ram": 38,
+        "catapult": 47,
+        "builder": 28,
+        "cart": 28,
+        "caravan": 28,
+        "base": 45,
+        "farm": 34,
+        "lumbermill": 34,
+        "goldmine": 34,
+        "quarry": 34,
+        "barracks": 34,
+        "archeryrange": 34,
+        "gunsmith": 34,
+        "stables": 34,
+        "siegeworkshop": 34,
+        "smithy": 34,
+        "market": 34,
+        "gate": 34,
+        "timbergate": 34,
+        "stonegate": 34,
+        "timbertower": 55,
+        "stonetower": 55,
+        "timberwall": 12,
+        "stonewall": 12
+      }
+    },
+    "buildings": {
+      "keep": {
+        "cost": {
+          "gold": 300,
+          "wood": 300,
+          "ore": 0
+        },
+        "work": 60
+      },
+      "farm": {
+        "cost": {
+          "gold": 0,
+          "wood": 60,
+          "ore": 0
+        },
+        "work": 20
+      },
+      "lumbermill": {
+        "cost": {
+          "gold": 0,
+          "wood": 80,
+          "ore": 0
+        },
+        "work": 25
+      },
+      "goldmine": {
+        "cost": {
+          "gold": 0,
+          "wood": 100,
+          "ore": 0
+        },
+        "work": 30
+      },
+      "quarry": {
+        "cost": {
+          "gold": 0,
+          "wood": 100,
+          "ore": 0
+        },
+        "work": 30
+      },
+      "barracks": {
+        "cost": {
+          "gold": 60,
+          "wood": 120,
+          "ore": 0
+        },
+        "work": 35
+      },
+      "archeryrange": {
+        "cost": {
+          "gold": 80,
+          "wood": 140,
+          "ore": 0
+        },
+        "work": 35
+      },
+      "gunsmith": {
+        "cost": {
+          "gold": 120,
+          "wood": 100,
+          "ore": 80
+        },
+        "work": 40
+      },
+      "stables": {
+        "cost": {
+          "gold": 140,
+          "wood": 140,
+          "ore": 0
+        },
+        "work": 40
+      },
+      "siegeworkshop": {
+        "cost": {
+          "gold": 150,
+          "wood": 180,
+          "ore": 60
+        },
+        "work": 45
+      },
+      "workshop": {
+        "cost": {
+          "gold": 80,
+          "wood": 100,
+          "ore": 30
+        },
+        "work": 35
+      },
+      "market": {
+        "cost": {
+          "gold": 120,
+          "wood": 150,
+          "ore": 0
+        },
+        "work": 40
+      }
+    },
+    "training": {
+      "footman": {
+        "cost": {
+          "gold": 45,
+          "wood": 10,
+          "ore": 0
+        },
+        "time": 12
+      },
+      "archer": {
+        "cost": {
+          "gold": 45,
+          "wood": 30,
+          "ore": 0
+        },
+        "time": 12
+      },
+      "musketeer": {
+        "cost": {
+          "gold": 65,
+          "wood": 0,
+          "ore": 25
+        },
+        "time": 15
+      },
+      "knight": {
+        "cost": {
+          "gold": 110,
+          "wood": 0,
+          "ore": 20
+        },
+        "time": 20
+      },
+      "ram": {
+        "cost": {
+          "gold": 80,
+          "wood": 120,
+          "ore": 0
+        },
+        "time": 25
+      },
+      "catapult": {
+        "cost": {
+          "gold": 140,
+          "wood": 140,
+          "ore": 40
+        },
+        "time": 35
+      },
+      "builder": {
+        "cost": {
+          "gold": 60,
+          "wood": 0,
+          "ore": 0
+        },
+        "time": 15
+      }
+    },
+    "tiers": {
+      "2": {
+        "cost": {
+          "gold": 250,
+          "wood": 300,
+          "ore": 100
+        },
+        "time": 90
+      },
+      "3": {
+        "cost": {
+          "gold": 500,
+          "wood": 500,
+          "ore": 300
+        },
+        "time": 90
+      }
+    },
+    "trade": {
+      "caravans": 1,
+      "stagger": 2,
+      "replaceSeconds": 60,
+      "load": 80,
+      "loadSeconds": 4,
+      "sellSeconds": 4,
+      "base": -0.1,
+      "per": 55,
+      "cap": 500,
+      "worth": {
+        "wood": 1,
+        "ore": 1.5
+      },
+      "inset": 3
+    },
+    "cards": {
+      "confirmSeconds": 3
+    },
+    "unfinishedHealth": 0.1,
+    "work": {
+      "reach": 1.5,
+      "standOff": 0.4,
+      "rates": [
+        1,
+        0.6,
+        0.4,
+        0.3,
+        0.2
+      ],
+      "moreWorkRadius": 40,
+      "stuckSeconds": 10,
+      "repairCost": 0.35,
+      "repairQuiet": 3
+    },
+    "walls": {
+      "thickness": 1.5,
+      "pieceLength": 8,
+      "snap": 2.5,
+      "minLength": 2,
+      "maxLength": 120,
+      "unevenLimit": 3,
+      "stoneTier": 2,
+      "timber": {
+        "price": {
+          "gold": 0,
+          "wood": 2,
+          "ore": 0
+        },
+        "work": 6
+      },
+      "stone": {
+        "price": {
+          "gold": 0,
+          "wood": 1,
+          "ore": 2
+        },
+        "work": 12
+      }
+    },
+    "gates": {
+      "width": 8,
+      "opening": 6,
+      "snap": 6,
+      "timber": {
+        "cost": {
+          "gold": 0,
+          "wood": 80,
+          "ore": 0
+        },
+        "work": 20
+      },
+      "stone": {
+        "cost": {
+          "gold": 0,
+          "wood": 40,
+          "ore": 80
+        },
+        "work": 35
+      }
+    },
+    "towers": {
+      "size": 5,
+      "capacity": 4,
+      "timber": {
+        "cost": {
+          "gold": 0,
+          "wood": 80,
+          "ore": 0
+        },
+        "work": 15
+      },
+      "stone": {
+        "cost": {
+          "gold": 0,
+          "wood": 40,
+          "ore": 80
+        },
+        "work": 25
+      }
+    },
+    "siege": {
+      "timberMelee": 0.2,
+      "searchSeconds": 0.5,
+      "rethinkSeconds": 2.5,
+      "betterWay": 0.7,
+      "engageRange": 16,
+      "standBack": 5
+    },
+    "placement": {
+      "margin": 1,
+      "lane": 4,
+      "unevenLimit": 1.5,
+      "depositSnap": 12,
+      "woodsReach": 15
+    },
+    "goods": {
+      "rate": {
+        "gold": 3,
+        "wood": 3,
+        "ore": 2
+      },
+      "limit": 200,
+      "load": 40,
+      "loadSeconds": 2,
+      "unloadSeconds": 2,
+      "carts": 2,
+      "cartStagger": 3,
+      "replaceSeconds": 30,
+      "reach": 2.5,
+      "stuckSeconds": 4,
+      "lookSeconds": 3,
+      "attackedNotice": 20
+    },
+    "troops": {
+      "keep": 12,
+      "farm": 8,
+      "max": 50,
+      "builders": 5,
+      "queue": 10
+    },
+    "plunder": {
+      "keepStock": 0.5,
+      "buildingCost": 0.25
+    },
+    "defeat": {
+      "withoutKeep": 300,
+      "warning": 60
+    },
+    "ai": {
+      "thinkScale": 1,
+      "stepGap": 3,
+      "retrySeconds": 45,
+      "sitesPerThink": 2,
+      "saveShare": 1,
+      "smallShare": 0.05,
+      "jamSeconds": 30,
+      "raid": {
+        "heroFar": 40,
+        "hurtFar": 12,
+        "regimentFar": 80
+      },
+      "difficulty": {
+        "easy": {
+          "delay": 4,
+          "builders": 2,
+          "army": 0.5,
+          "rams": 1,
+          "farms": 2,
+          "attack": {
+            "first": 900,
+            "size": 9,
+            "growth": 3,
+            "guard": 3,
+            "rest": 240
+          },
+          "raid": {
+            "from": 1020,
+            "every": 600,
+            "size": 3
+          }
+        },
+        "normal": {
+          "delay": 1,
+          "builders": 3,
+          "army": 0.95,
+          "rams": 1,
+          "farms": 5,
+          "attack": {
+            "first": 660,
+            "size": 10,
+            "growth": 10,
+            "guard": 3,
+            "rest": 60
+          },
+          "raid": {
+            "from": 780,
+            "every": 300,
+            "size": 3
+          }
+        },
+        "hard": {
+          "delay": 0,
+          "builders": 4,
+          "army": 1,
+          "rams": 2,
+          "farms": 5,
+          "attack": {
+            "first": 480,
+            "size": 12,
+            "growth": 12,
+            "guard": 4,
+            "rest": 45
+          },
+          "raid": {
+            "from": 600,
+            "every": 150,
+            "size": 4
+          }
+        }
+      },
+      "minArmy": [
+        6,
+        17,
+        30
+      ],
+      "trade": {
+        "reserve": {
+          "wood": 450,
+          "ore": 300
+        }
+      },
+      "defend": {
+        "near": 28,
+        "reach": 150,
+        "party": 35,
+        "value": {
+          "keep": 3,
+          "worker": 2,
+          "building": 2,
+          "defence": 1
+        },
+        "keepReach": 60,
+        "keepForce": 4,
+        "keepOdds": 1,
+        "quiet": 8,
+        "odds": 0.5,
+        "stand": 50,
+        "moved": 10,
+        "again": 15,
+        "army": 6,
+        "chaseOdds": 0.5,
+        "chaseSeconds": 90,
+        "towerMen": 4,
+        "perTower": 2,
+        "towerSpare": 3
+      },
+      "party": {
+        "scoutLead": 240,
+        "scouts": 2,
+        "lookFrom": 48,
+        "seenFrom": 25,
+        "stay": 30,
+        "again": 60,
+        "escort": 3,
+        "escortFor": 180,
+        "escortSeconds": 180,
+        "raidSeconds": 90,
+        "fear": 35,
+        "dare": 1.2,
+        "hunt": 45,
+        "chase": 20,
+        "reorder": 12
+      },
+      "war": {
+        "siegeWorth": 0.25,
+        "forget": 420,
+        "body": 45,
+        "perMetres": 50,
+        "perStrength": 0.25,
+        "perBuilding": 0.1,
+        "perFailure": 2.5,
+        "failures": 2,
+        "perTurn": 0.5,
+        "walled": 2,
+        "same": 4,
+        "keepTo": 900,
+        "patience": 100,
+        "least": 0.7,
+        "fewest": 7,
+        "leg": 32,
+        "legSeconds": 15,
+        "slack": 1.6,
+        "together": 15,
+        "before": 78,
+        "gatherAt": 66,
+        "gatherSeconds": 40,
+        "planSeconds": 20,
+        "marchSeconds": 120,
+        "fightSeconds": 480,
+        "stuck": 60,
+        "placeSeconds": 25,
+        "arrive": 40,
+        "backWithin": 45,
+        "homeWithin": 90,
+        "heroNear": 90,
+        "heroWell": 0.7,
+        "look": 55,
+        "meet": 38,
+        "notice": 0.12,
+        "hunt": 40,
+        "chase": 15,
+        "moved": 10,
+        "again": 15,
+        "town": 125,
+        "retreat": 0.5,
+        "spent": 0.3,
+        "sure": 2,
+        "stronger": 1.4,
+        "inTown": {
+          "hunt": 10,
+          "notice": 0.3
+        },
+        "breach": 20,
+        "keepWorth": 3,
+        "goOn": 0.45,
+        "rank": {
+          "keep": 0,
+          "shutKeep": 60,
+          "producer": 10,
+          "troops": 15,
+          "other": 30,
+          "shut": 40,
+          "noWay": 90,
+          "same": 15
+        }
+      },
+      "town": {
+        "near": 10,
+        "far": 45,
+        "reach": 49,
+        "farReach": 90,
+        "lane": 8,
+        "gap": 4,
+        "muster": 8,
+        "keepAway": 60
+      },
+      "ring": {
+        "radius": 53,
+        "radii": [
+          53,
+          57,
+          50,
+          62
+        ],
+        "corners": 12,
+        "gateMerge": 30,
+        "partialAbove": 0.3,
+        "patience": 470
+      },
+      "profiles": [
+        {
+          "mix": {
+            "footman": 4,
+            "archer": 3,
+            "musketeer": 2,
+            "knight": 3,
+            "catapult": 1
+          }
+        },
+        {
+          "mix": {
+            "footman": 3,
+            "archer": 3,
+            "musketeer": 4,
+            "knight": 2,
+            "catapult": 1
+          }
+        },
+        {
+          "mix": {
+            "footman": 3,
+            "archer": 4,
+            "musketeer": 2,
+            "knight": 3,
+            "catapult": 1
+          }
+        },
+        {
+          "mix": {
+            "footman": 5,
+            "archer": 2,
+            "musketeer": 3,
+            "knight": 2,
+            "catapult": 1
+          }
+        }
+      ],
+      "order": [
+        {
+          "count": 1
+        },
+        {
+          "count": 1
+        },
+        {
+          "count": 1
+        },
+        {
+          "builders": 2
+        },
+        {
+          "count": 1
+        },
+        {
+          "count": 1
+        },
+        {
+          "troops": 6
+        },
+        {
+          "count": 1
+        },
+        {
+          "builders": 3
+        },
+        {
+          "tier": 2
+        },
+        {
+          "count": 1
+        },
+        {
+          "count": 3,
+          "surplus": {
+            "wood": 900,
+            "gold": 300
+          }
+        },
+        {
+          "count": 2
+        },
+        {
+          "builders": 4
+        },
+        {
+          "count": 2
+        },
+        {
+          "count": 1
+        },
+        {
+          "count": 1
+        },
+        {
+          "tier": 3
+        },
+        {},
+        {
+          "count": 1
+        },
+        {
+          "count": 3
+        },
+        {
+          "count": 4,
+          "atTier": 3
+        },
+        {
+          "count": 5,
+          "atTier": 3
+        },
+        {
+          "atTier": 3
+        },
+        {
+          "count": 1,
+          "atTier": 3
+        },
+        {
+          "count": 1
+        },
+        {
+          "count": 2,
+          "atTier": 3
+        },
+        {
+          "count": 2,
+          "atTier": 3
+        }
+      ]
     }
   },
   "keepUpgrades": {
@@ -3466,562 +4187,6 @@
       "constructionTargets": [],
       "rosterIndexStride": 0,
       "constructionLocks": []
-    }
-  },
-  "kingdom": {
-    "start": {
-      "gold": 300,
-      "wood": 300,
-      "ore": 100
-    },
-    "home": {
-      "hero": 16,
-      "muster": 26,
-      "retreat": 20
-    },
-    "builderBeside": 3,
-    "escort": {
-      "gap": 7,
-      "room": 4,
-      "near": 12,
-      "leash": 25
-    },
-    "sight": {
-      "attackSeconds": 2,
-      "unfinished": 10,
-      "rangeMargin": 5,
-      "radius": {
-        "hero": 45,
-        "footman": 38,
-        "archer": 38,
-        "musketeer": 38,
-        "knight": 38,
-        "ram": 38,
-        "catapult": 47,
-        "builder": 28,
-        "cart": 28,
-        "caravan": 28,
-        "base": 45,
-        "farm": 34,
-        "lumbermill": 34,
-        "goldmine": 34,
-        "quarry": 34,
-        "barracks": 34,
-        "archeryrange": 34,
-        "gunsmith": 34,
-        "stables": 34,
-        "siegeworkshop": 34,
-        "smithy": 34,
-        "market": 34,
-        "gate": 34,
-        "timbergate": 34,
-        "stonegate": 34,
-        "timbertower": 55,
-        "stonetower": 55,
-        "timberwall": 12,
-        "stonewall": 12
-      }
-    },
-    "buildings": {
-      "keep": {
-        "cost": {
-          "gold": 300,
-          "wood": 300,
-          "ore": 0
-        },
-        "work": 60
-      },
-      "farm": {
-        "cost": {
-          "gold": 0,
-          "wood": 60,
-          "ore": 0
-        },
-        "work": 20
-      },
-      "lumbermill": {
-        "cost": {
-          "gold": 0,
-          "wood": 80,
-          "ore": 0
-        },
-        "work": 25
-      },
-      "goldmine": {
-        "cost": {
-          "gold": 0,
-          "wood": 100,
-          "ore": 0
-        },
-        "work": 30
-      },
-      "quarry": {
-        "cost": {
-          "gold": 0,
-          "wood": 100,
-          "ore": 0
-        },
-        "work": 30
-      },
-      "barracks": {
-        "cost": {
-          "gold": 60,
-          "wood": 120,
-          "ore": 0
-        },
-        "work": 35
-      },
-      "archeryrange": {
-        "cost": {
-          "gold": 80,
-          "wood": 140,
-          "ore": 0
-        },
-        "work": 35
-      },
-      "gunsmith": {
-        "cost": {
-          "gold": 120,
-          "wood": 100,
-          "ore": 80
-        },
-        "work": 40
-      },
-      "stables": {
-        "cost": {
-          "gold": 140,
-          "wood": 140,
-          "ore": 0
-        },
-        "work": 40
-      },
-      "siegeworkshop": {
-        "cost": {
-          "gold": 150,
-          "wood": 180,
-          "ore": 60
-        },
-        "work": 45
-      },
-      "workshop": {
-        "cost": {
-          "gold": 80,
-          "wood": 100,
-          "ore": 30
-        },
-        "work": 35
-      },
-      "market": {
-        "cost": {
-          "gold": 120,
-          "wood": 150,
-          "ore": 0
-        },
-        "work": 40
-      }
-    },
-    "cards": {
-      "confirmSeconds": 3
-    },
-    "unfinishedHealth": 0.1,
-    "work": {
-      "reach": 1.5,
-      "standOff": 0.4,
-      "rates": [
-        1,
-        0.6,
-        0.4,
-        0.3,
-        0.2
-      ],
-      "moreWorkRadius": 40,
-      "stuckSeconds": 10,
-      "repairCost": 0.35,
-      "repairQuiet": 3
-    },
-    "walls": {
-      "thickness": 1.5,
-      "pieceLength": 8,
-      "snap": 2.5,
-      "minLength": 2,
-      "maxLength": 120,
-      "unevenLimit": 3,
-      "stoneTier": 2,
-      "timber": {
-        "price": {
-          "gold": 0,
-          "wood": 2,
-          "ore": 0
-        },
-        "work": 6
-      },
-      "stone": {
-        "price": {
-          "gold": 0,
-          "wood": 1,
-          "ore": 2
-        },
-        "work": 12
-      }
-    },
-    "gates": {
-      "width": 8,
-      "opening": 6,
-      "snap": 6,
-      "timber": {
-        "cost": {
-          "gold": 0,
-          "wood": 80,
-          "ore": 0
-        },
-        "work": 20
-      },
-      "stone": {
-        "cost": {
-          "gold": 0,
-          "wood": 40,
-          "ore": 80
-        },
-        "work": 35
-      }
-    },
-    "towers": {
-      "size": 5,
-      "capacity": 4,
-      "timber": {
-        "cost": {
-          "gold": 0,
-          "wood": 80,
-          "ore": 0
-        },
-        "work": 15
-      },
-      "stone": {
-        "cost": {
-          "gold": 0,
-          "wood": 40,
-          "ore": 80
-        },
-        "work": 25
-      }
-    },
-    "siege": {
-      "timberMelee": 0.2,
-      "searchSeconds": 0.5,
-      "rethinkSeconds": 2.5,
-      "betterWay": 0.7,
-      "engageRange": 16,
-      "standBack": 5
-    },
-    "placement": {
-      "margin": 1,
-      "lane": 4,
-      "unevenLimit": 1.5,
-      "depositSnap": 12,
-      "woodsReach": 15
-    },
-    "goods": {
-      "rate": {
-        "gold": 3,
-        "wood": 3,
-        "ore": 2
-      },
-      "limit": 200,
-      "load": 40,
-      "loadSeconds": 2,
-      "unloadSeconds": 2,
-      "carts": 2,
-      "cartStagger": 3,
-      "replaceSeconds": 30,
-      "reach": 2.5,
-      "stuckSeconds": 4,
-      "lookSeconds": 3,
-      "attackedNotice": 20
-    },
-    "troops": {
-      "keep": 12,
-      "farm": 8,
-      "max": 50,
-      "builders": 5,
-      "queue": 10
-    },
-    "plunder": {
-      "keepStock": 0.5,
-      "buildingCost": 0.25
-    },
-    "defeat": {
-      "withoutKeep": 300,
-      "warning": 60
-    },
-    "training": {
-      "footman": {
-        "cost": {
-          "gold": 45,
-          "wood": 10,
-          "ore": 0
-        },
-        "time": 12
-      },
-      "archer": {
-        "cost": {
-          "gold": 45,
-          "wood": 30,
-          "ore": 0
-        },
-        "time": 12
-      },
-      "musketeer": {
-        "cost": {
-          "gold": 65,
-          "wood": 0,
-          "ore": 25
-        },
-        "time": 15
-      },
-      "knight": {
-        "cost": {
-          "gold": 110,
-          "wood": 0,
-          "ore": 20
-        },
-        "time": 20
-      },
-      "ram": {
-        "cost": {
-          "gold": 80,
-          "wood": 120,
-          "ore": 0
-        },
-        "time": 25
-      },
-      "catapult": {
-        "cost": {
-          "gold": 140,
-          "wood": 140,
-          "ore": 40
-        },
-        "time": 35
-      },
-      "builder": {
-        "cost": {
-          "gold": 60,
-          "wood": 0,
-          "ore": 0
-        },
-        "time": 15
-      }
-    },
-    "tiers": {
-      "2": {
-        "cost": {
-          "gold": 250,
-          "wood": 300,
-          "ore": 100
-        },
-        "time": 90
-      },
-      "3": {
-        "cost": {
-          "gold": 500,
-          "wood": 500,
-          "ore": 300
-        },
-        "time": 90
-      }
-    },
-    "ai": {
-      "thinkScale": 1,
-      "stepGap": 3,
-      "retrySeconds": 45,
-      "sitesPerThink": 2,
-      "saveShare": 1,
-      "jamSeconds": 30,
-      "raid": {
-        "heroFar": 40,
-        "hurtFar": 12,
-        "regimentFar": 80
-      },
-      "difficulty": {
-        "easy": {
-          "delay": 4,
-          "builders": 2,
-          "army": 0.5,
-          "rams": 1,
-          "farms": 2
-        },
-        "normal": {
-          "delay": 1,
-          "builders": 3,
-          "army": 0.85,
-          "rams": 1,
-          "farms": 4
-        },
-        "hard": {
-          "delay": 0,
-          "builders": 4,
-          "army": 1,
-          "rams": 2,
-          "farms": 5
-        }
-      },
-      "minArmy": [
-        6,
-        12,
-        20
-      ],
-      "town": {
-        "near": 10,
-        "far": 45,
-        "reach": 49,
-        "farReach": 90,
-        "lane": 8,
-        "gap": 4,
-        "muster": 8,
-        "keepAway": 60
-      },
-      "ring": {
-        "radius": 53,
-        "radii": [
-          53,
-          57,
-          50,
-          62
-        ],
-        "corners": 12,
-        "gateMerge": 30,
-        "partialAbove": 0.3,
-        "patience": 470
-      },
-      "profiles": [
-        {
-          "mix": {
-            "footman": 4,
-            "archer": 3,
-            "musketeer": 2,
-            "knight": 3,
-            "catapult": 1
-          }
-        },
-        {
-          "mix": {
-            "footman": 3,
-            "archer": 3,
-            "musketeer": 4,
-            "knight": 2,
-            "catapult": 1
-          }
-        },
-        {
-          "mix": {
-            "footman": 3,
-            "archer": 4,
-            "musketeer": 2,
-            "knight": 3,
-            "catapult": 1
-          }
-        },
-        {
-          "mix": {
-            "footman": 5,
-            "archer": 2,
-            "musketeer": 3,
-            "knight": 2,
-            "catapult": 1
-          }
-        }
-      ],
-      "order": [
-        {
-          "count": 1
-        },
-        {
-          "count": 1
-        },
-        {
-          "count": 1
-        },
-        {
-          "builders": 2
-        },
-        {
-          "count": 1
-        },
-        {
-          "count": 1
-        },
-        {
-          "troops": 6
-        },
-        {
-          "count": 1
-        },
-        {
-          "builders": 3
-        },
-        {
-          "count": 2
-        },
-        {
-          "tier": 2
-        },
-        {
-          "builders": 4
-        },
-        {
-          "count": 1
-        },
-        {},
-        {
-          "count": 2
-        },
-        {
-          "count": 1
-        },
-        {
-          "count": 1
-        },
-        {
-          "tier": 3
-        },
-        {
-          "atTier": 3
-        },
-        {
-          "count": 1,
-          "atTier": 3
-        },
-        {
-          "count": 1
-        },
-        {
-          "count": 3,
-          "atTier": 3
-        },
-        {
-          "count": 2,
-          "atTier": 3
-        },
-        {
-          "count": 5,
-          "atTier": 3
-        }
-      ]
-    },
-    "trade": {
-      "caravans": 1,
-      "stagger": 2,
-      "replaceSeconds": 60,
-      "load": 80,
-      "loadSeconds": 4,
-      "sellSeconds": 4,
-      "base": -0.1,
-      "per": 55,
-      "cap": 500,
-      "worth": {
-        "wood": 1,
-        "ore": 1.5
-      },
-      "inset": 3
     }
   }
 }

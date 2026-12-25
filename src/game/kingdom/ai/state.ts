@@ -28,6 +28,33 @@ export interface Ring {
 /** A way that is kept clear of buildings, and through which the ring gets a Gate. */
 export interface Lane { id: string; points: Point[] }
 
+/** Why the army is where it is. At `home` it grows; `plan` looks for a way; then it gathers outside its Gate, marches, fights and comes back. */
+export type WarPhase = 'home' | 'plan' | 'gather' | 'march' | 'fight' | 'return';
+export interface WarState {
+  phase: WarPhase;
+  /** When the phase began and when it ends whatever happens. */
+  since: number; limit: number;
+  /** The enemy seat it is after, and since when it has been after him. */
+  target?: number; chosen: number;
+  /** Attacks begun, those in a row that failed by seat, and the strength wanted against a seat that threw one back. */
+  attacks: number; failed: Record<number, number>; need: Record<number, number>;
+  /** No attack before this time; since then the army is waited for. */
+  next: number;
+  /** The way to the enemy's town, the leg it is on and when that leg ends at the latest. */
+  way: Point[]; leg: number; legLimit: number;
+  /** Strength at the start, the last time anything was won, and the health of what stands round it. */
+  start: number; won: number; standing: number;
+  /** The seat whose attack on this town has just failed, and how long he is to be gone after. */
+  chase?: { seat: number; until: number };
+  /** What it was last ordered to do, and when. */
+  aim?: Aim;
+  /** Thinks in a row at which it was too weak. */
+  weak: number;
+}
+export interface Aim { id?: number; point: Point; at: number; since: number }
+/** A small party of its own: scouts, raiders or an escort. `hero`: the hero goes alone. */
+export interface PartyState { task: 'scout' | 'raid' | 'escort'; hero?: true; point: Point; seat?: number; charge?: number; limit: number; there?: number; aim?: Aim }
+
 export interface KingdomAiState {
   /** World time of the next think. */
   next: number;
@@ -42,6 +69,8 @@ export interface KingdomAiState {
   found: Record<string, { point: Point; yaw: number }>;
   /** What the step waited for costs: training leaves it alone. */
   saving: Price;
+  /** Training leaves it alone even while the army is small. */
+  keeps?: true;
   /** Where the lanes were worked out from, and the lanes. */
   anchor?: Point;
   lanes: Lane[];
@@ -53,6 +82,20 @@ export interface KingdomAiState {
   sent: Record<number, number>;
   /** Builders sent to look at ground out of sight before they build there (`Unit.plan`), by id. */
   looking: Record<number, { building: string; kind: string; point: Point; yaw: number }>;
+  /** The attack, the party, and the danger at home the troops have gone to meet. */
+  war: WarState;
+  party?: PartyState;
+  danger?: Aim & { seat: number; most: number };
+  /** When a party may next go out, by task, and when a start was last looked at. */
+  partyAt: Record<string, number>;
+  scouted: Record<number, number>;
+  /** How strong each enemy seat was when last seen. */
+  known: Record<number, { strength: number; at: number }>;
+  /** The Carts and Caravans it has, and where one was lost to an enemy last. */
+  haulers: Record<number, { from: number }>;
+  robbed?: { at: number; from: number };
+  /** The hero is hurt and keeps out of everything until he is well. */
+  resting?: true;
   /** The step last worked on, and why it is waiting: for reports and tests. */
   step?: number;
   waiting?: string;
@@ -66,5 +109,7 @@ export function kingdomAiState(w: World, seat: number): KingdomAiState {
   return states[seat] ??= {
     // The seats think on different ticks.
     next: w.time + seat * 0.35, gapUntil: 0, deferred: {}, cursor: {}, exhausted: {}, found: {}, saving: { ...FREE }, lanes: [], sent: {}, looking: {}, jam: {}, bad: [], worstRefused: 0,
+    war: { phase: 'home', since: w.time, limit: Infinity, chosen: 0, attacks: 0, failed: {}, need: {}, next: 0, way: [], leg: 0, legLimit: 0, start: 0, won: 0, standing: 0, weak: 0 },
+    partyAt: {}, scouted: {}, known: {}, haulers: {},
   };
 }

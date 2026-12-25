@@ -117,12 +117,18 @@ Owner's request: "I want to create a new scheme where the game is closer to a Ci
 
 It follows a build order from Balance through the same actions as a human: Keep, mill, mine, farm, Barracks, a wall ring with a Gate toward the Map centre, then the other troop buildings as Tiers allow. It rebuilds what it loses, defends its base, and attacks with a set army, going for Carts it can see first and then the nearest building. It does not plan. The planner of ADR 0013 is written for Structure Sites and is not used in Kingdom yet.
 
-As built (first part: town and army; attacks, defence and raids follow):
+As built:
 
-- The list is data (Balance `kingdom.ai.order`), and differs from the order above: a second Lumber Mill where one fits, the Siege Workshop before Tier 3 (Tier 3 needs two Tier 2 buildings and the Market is not yet in the list), stone Towers at the Gates, the Workshop and the other of Stables and Gunsmith after it.
+- The list is data (Balance `kingdom.ai.order`), and differs from the order above: Tier 2 comes before the second Lumber Mill, and the Market right after it, because gold is what a town lacks first; then a second Farm, the first of Stables and Gunsmith, the Archery Range and Tier 3, and only then the wall, the Siege Workshop, more Farms, stone Towers at the Gates, the Workshop, the other troop building and a second Market.
+- The price of the next Tier is kept from training once the army has its set least size, and that of a step marked `keep` also before. While a step waits for gold alone, Farms and mills go on with the timber it does not need.
+- Its Markets sell the good it has too much of, above a reserve, and else nothing. While timber piles up and gold is short it builds up to three.
 - The ring has Gates on the ways to the mines, Woods and Map centre, built before the wall. Timber only. Where timber comes so slowly that the ring would take longer than `ring.patience`, it waits until the Keep is Tier 3, and the other steps go on.
 - While it has no Lumber Mill it spends nothing that would leave less wood than one costs: without it no wood ever comes in again.
 - A town with no room left may take the ground of a ring not yet begun, which is then planned again. When a Cart finds no way for `jamSeconds`, the building it stands against (else its own, once all its Carts are stuck) is taken down and put elsewhere if there is room.
+- **Defence.** Those at home and the hero meet enemies in sight near anything of theirs, the nearest to something valuable first, up to `defend.reach` from the Keep, and go home afterwards. What is far too strong they await beside the Keep. A few archers or musketeers man the stone Towers.
+- **Attack.** An army of a set size, larger with each attack, gathers outside the Gate and goes in one body from leg to leg; a guard stays. It chooses the enemy by distance, by what it has seen of his strength and town, and by its own failures there. It takes Carts and Caravans it meets on the way. In the town it goes straight for the Keep when it would break it before those in sight broke the army; else it fights a real defence, then breaks buildings, the Keep first when it lies open and last behind walls. Against known walls it waits for a Siege engine. It comes home when it is too weak for what it sees, when nothing is won for a while, or when its own Keep is in danger, and then wants more strength against that enemy. One whose attack on it has just failed is gone after at once. Every state has a time limit.
+- **One party** at a time is out beside the army: the hero or horsemen who look at the other starts while no enemy town is known, raiders on Carts and Caravans from Tier 2 on, or an escort after a Cart or Caravan was lost.
+- Army size, first attack, rest between attacks and raids depend on the difficulty (`kingdom.ai.difficulty`).
 
 ## Client
 
