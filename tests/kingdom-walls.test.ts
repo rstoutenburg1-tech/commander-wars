@@ -6,7 +6,7 @@ import {
   actionRefusal, applyAction, applyAiAction, bodyFits, boxDistance, createWorld, defaultSettings, home, navigationGridBuildCountForTests, placeUnit, spawn, step, walkable, NAVIGATION_CELL_SIZE,
   type GameAction, type Point, type Unit, type World,
 } from '../src/game/core';
-import { buildingBox, isFinished, wallRefusal } from '../src/game/kingdom';
+import { buildingBox, isFinished, previewAction, wallRefusal } from '../src/game/kingdom';
 import { terrainHeightAt } from '../src/game/maps';
 import { blockingGate } from '../src/game/structures';
 import { unitDefinition, type Kind } from '../src/game/units';
@@ -402,4 +402,44 @@ test('a line costs one walk grid, and the decoded World is the server\'s, open a
   finishAll(w); run(w, 0.1); same('finished');
   doAction(w, { type: 'gate', action: 'lock', gate: gate.id }); same('locked');
   doAction(w, { type: 'demolish', id: gate.id }); same('gone');
+});
+
+test('a Gate lands where it is pressed: on the wall under the point, never far along it, and carries a wall on from its end', () => {
+  const span = (u: Unit) => [u.x - u.footprint!.halfWidth, u.x + u.footprint!.halfWidth].map(x => Math.round(x * 100) / 100);
+  const scene = (x: number, z: number) => {
+    const { w } = base(), c = centreFor(w, 22);
+    const pieces = wall(w, { x: c.x - 16, z: c.z }, { x: c.x, z: c.z });
+    finishAll(w);
+    const gate = put(w, 'gate', { x: c.x + x, z: c.z + z }, 0);
+    return { w, c, pieces, gate };
+  };
+  // Past the end by more than a wall's snap: by itself, where it was pressed, and the wall is left alone.
+  for (const [x, z] of [[4, 0], [3, 8], [-8, 8]]) {
+    const { c, pieces, gate } = scene(x, z);
+    assert.ok(distance(gate, { x: c.x + x, z: c.z + z }) < 0.01, `alone at ${x},${z}: ${gate.x - c.x}, ${gate.z - c.z}`);
+    assert.deepEqual(pieces.map(span), [[c.x - 16, c.x - 8], [c.x - 8, c.x]].map(s => s.map(v => Math.round(v * 100) / 100)));
+  }
+  // At the end: the wall is carried on.
+  for (const x of [0, 1.5]) {
+    const { w, c, gate } = scene(x, 1);
+    assert.ok(Math.abs(gate.x - (c.x + x)) < 0.01 && Math.abs(gate.z - c.z) < 0.01, `at the end ${x}: ${gate.x - c.x}`);
+    const walls = w.units.filter(u => u.kind === 'timberwall' && u.team === 0).map(span);
+    assert.ok(Math.abs(Math.max(...walls.map(s => s[1])) - (gate.x - 4)) < 0.02, 'the wall comes up to the Gate');
+  }
+  // Within the line its middle moves no more than about 3 m.
+  for (const x of [-2, -6, -10]) {
+    const { c, gate } = scene(x, 1);
+    assert.ok(Math.abs(gate.x - (c.x + x)) <= 3.01 && Math.abs(gate.z - c.z) < 0.01, `pressed at ${x}: ${gate.x - c.x}`);
+  }
+  // A lost Gate is put straight back into its hole, with the walls still up to it, and preview shows the same place.
+  const { w } = base(), c = centreFor(w, 22);
+  wall(w, { x: c.x - 16, z: c.z }, { x: c.x - 4, z: c.z });
+  wall(w, { x: c.x + 4, z: c.z }, { x: c.x + 16, z: c.z });
+  finishAll(w);
+  for (const x of [0, 1.5, -2.5]) {
+    const shown = previewAction(w, 0, { type: 'build', building: 'gate', point: { x: c.x + x, z: c.z }, yaw: 0 })!;
+    assert.ok(Math.abs(shown.boxes[0].x - c.x) < 0.01, `pressed ${x} off the middle of the hole: ${shown.boxes[0].x - c.x}`);
+  }
+  const gate = put(w, 'gate', { x: c.x + 1.5, z: c.z }, 0);
+  assert.ok(Math.abs(gate.x - c.x) < 0.01);
 });

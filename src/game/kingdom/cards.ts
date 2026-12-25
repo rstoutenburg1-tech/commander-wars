@@ -4,7 +4,7 @@ import {
 } from '../core';
 import { hasUnitFlag, isBuilderKind, isStructureUnit, isTroopDefinition, isWorkerKind, unitDefinition, type Kind } from '../units';
 import { buildingDefinition, isFinished, kingdomBuildings, type BuildingDefinition } from './buildings';
-import { buildersFor } from './build';
+import { buildingPrice, buildersFor } from './build';
 import { defenceDefinition, isGate, isTower, isWall, type Material } from './defences';
 import { withKnownUnits } from './knowledge';
 import { NEEDS } from './tiers';
@@ -122,8 +122,7 @@ export function buildingNeeds(definition: BuildingDefinition): string[] {
 }
 
 function buildingSlot(w: World, team: number, key: GridKey, definition: BuildingDefinition, builders: number[]): CommandSlot {
-  const hasKeep = w.units.some(u => u.team === team && u.hp > 0 && hasUnitFlag(u.kind, 'keep'));
-  const cost = definition.unique && !hasKeep ? { gold: 0, wood: 0, ore: 0 } : w.balance.kingdom.buildings[definition.id as keyof World['balance']['kingdom']['buildings']].cost;
+  const price = buildingPrice(w, team, definition), cost = { ...price, wood: Math.floor(price.wood) };
   const needs = buildingNeeds(definition), footprint = unitDefinition(definition.kind).footprint!;
   const place: Placement = { building: definition.id, halfWidth: footprint.halfWidth, halfDepth: footprint.halfDepth, ...definition.deposit && { snap: 'deposit' as const, resource: definition.deposit } };
   const description = [roleOf(definition.kind), needs.length ? `Needs ${needs.join(', ')}.` : 'Free while you have no Keep.', definition.limit ? `At most ${definition.limit}.` : ''].filter(Boolean).join(' ');

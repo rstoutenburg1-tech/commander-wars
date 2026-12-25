@@ -29,12 +29,14 @@ function lineOf(w: World, seat: number, piece: Unit) {
 }
 
 /**
- * Where a Gate dropped near a wall goes: on the line of the nearest own piece, at its angle, moved along it so that it stays within the
- * unbroken stretch where it can. The pieces under it are removed or cut back.
+ * Where a Gate dropped on a wall goes: only an own piece that runs under or right beside the pressed point (`walls.snap` of its line) takes it,
+ * on that line and at its angle. Its middle stays at the pressed point, moved at most `gates.slide` metres along the wall to stay within the
+ * unbroken stretch, to leave no stub too short to be a wall, or to meet the wall on the far side of a hole. Pressed at the end of a wall it
+ * carries the wall on. The pieces under it are removed or cut back.
  */
 function onWall(w: World, seat: number, point: Point): { box: Omit<GroundBox, 'halfDepth'>; cuts: Cut[] } | undefined {
-  const rules = w.balance.kingdom.gates, half = rules.width / 2;
-  const near = buildings(w).filter(u => u.team === seat && isWall(u) && boxDistance(point, boxOf(u)) <= rules.snap)
+  const { gates: rules, walls } = w.balance.kingdom, half = rules.width / 2;
+  const near = buildings(w).filter(u => u.team === seat && isWall(u) && boxDistance(point, boxOf(u)) <= walls.snap)
     .sort((a, b) => boxDistance(point, boxOf(a)) - boxDistance(point, boxOf(b)) || a.id - b.id)[0];
   if (!near) return undefined;
   const yaw = boxOf(near).yaw, axis = along(yaw), line = lineOf(w, seat, near);
@@ -45,7 +47,19 @@ function onWall(w: World, seat: number, point: Point): { box: Omit<GroundBox, 'h
     for (const part of line) if (part.from <= high + 0.05 && part.to >= low - 0.05 && (part.from < low || part.to > high)) { low = Math.min(low, part.from); high = Math.max(high, part.to); grown = true; }
   }
   const wanted = (point.x - near.x) * axis.x + (point.z - near.z) * axis.z;
-  const at = high - low >= rules.width ? Math.min(high - half, Math.max(low + half, wanted)) : (low + high) / 2;
+  let at = wanted;
+  const move = (to: number) => { if (Math.abs(to - wanted) <= rules.slide) at = to; };
+  // Pressed at an end (the last metre of it, or past it) the Gate stays where it was pressed and carries the wall on.
+  if (high - low >= rules.width) { if (wanted > low + 1 && wanted < high - 1) move(Math.min(high - half, Math.max(low + half, wanted))); }
+  else move((low + high) / 2);
+  // A stub too short to be a wall is taken in.
+  if (at - half > low && at - half - low < walls.minLength) move(low + half);
+  if (at + half < high && high - at - half < walls.minLength) move(high - half);
+  // A hole is filled to the wall on its far side.
+  for (const part of line) {
+    if (part.from > high + 0.05 && part.from > at + half && part.from - at - half <= walls.snap) move(part.from - half);
+    else if (part.to < low - 0.05 && part.to < at - half && at - half - part.to <= walls.snap) move(part.to + half);
+  }
   const cuts: Cut[] = [];
   for (const part of line) {
     if (Math.min(part.to, at + half) - Math.max(part.from, at - half) <= STUB) continue;

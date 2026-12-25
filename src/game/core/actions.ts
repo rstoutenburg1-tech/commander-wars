@@ -10,7 +10,7 @@ import { enemies } from './match';
 import { clamp } from './math';
 import { rallyPointRefusal, setRallyPoint, type ActionRefusal } from './rally';
 import { gameSpeedRefusal, setGameSpeed } from './speed';
-import { besideRemembered, buildingRegimentRefusal, buildRefusal, buildWall, cancelBuild, cancelRefusal, cancelTrain, cancelTrainRefusal, demolish, demolishRefusal, escortRefusal, garrisonTower, orderEscort, orderTarget, orderWork, pressRefusal, selectionLimit, setBuildingRegiment, setTrade, siegeRefusal, startBuild, tierRefusal, tradeRefusal, train, trainRefusal, wallRefusal, workRefusal } from '../kingdom';
+import { besideRemembered, buildingRegimentRefusal, buildRefusal, buildWall, cancelBuild, cancelRefusal, cancelTrain, cancelTrainRefusal, demolish, demolishRefusal, escortRefusal, standDown, garrisonTower, orderEscort, orderTarget, orderWork, pressRefusal, selectionLimit, setBuildingRegiment, setTrade, siegeRefusal, startBuild, tierRefusal, tradeRefusal, train, trainRefusal, wallRefusal, workRefusal } from '../kingdom';
 export type GameAction =
   /** `facing` and `width` are from the time of formations (ADR 0015): an old client may send them, they are ignored. */
   | { type: 'order'; ids: number[]; regiments?: number[]; order: Order; point?: Point; target?: number; facing?: number; width?: number }
@@ -163,7 +163,7 @@ function dispatchAction(w: World, seat: number, input: unknown, ai: boolean): bo
       const occupied = w.units.some(u => u.team === seat && u.regiment === a.index && u.hp > 0 && isTroopDefinition(u.kind) && !troops.includes(u));
       const r = w.regiments.find(r => r.team === seat && r.index === a.index)!;
       const following = troops.every(u => u.order === 'follow') && (!occupied || r.movement === 'follow');
-      for (const u of troops) { u.regiment = a.index; delete u.spot; u.tactical = !following; if (!following && u.order === 'follow') u.order = 'move'; }
+      for (const u of troops) { u.regiment = a.index; delete u.spot; delete u.boarding; u.tactical = !following; if (!following && u.order === 'follow') u.order = 'move'; }
       if (!occupied) { r.anchor = { x: troops.reduce((s, u) => s + u.x, 0) / troops.length, z: troops.reduce((s, u) => s + u.z, 0) / troops.length }; r.goal = { ...r.anchor }; r.movement = following ? 'follow' : 'hold'; r.target = undefined; recordStandingOrder(w, r); }
       return true;
     }
@@ -233,7 +233,7 @@ function dispatchAction(w: World, seat: number, input: unknown, ai: boolean): bo
     case 'garrison':
       if (w.kingdom) return Number.isSafeInteger(a.unit) && Number.isSafeInteger(a.tower) && garrisonTower(w, seat, a.tower!, a.unit);
       return index(a.site, 4) && Number.isSafeInteger(a.unit) && garrisonUnit(w, a.site!, a.unit, seat);
-    case 'dismount': { const u = w.units.find(u => u.id === a.unit && u.team === seat && u.hp > 0); if (!u) return false; leaveTower(w, u); return true; }
+    case 'dismount': { const u = w.units.find(u => u.id === a.unit && u.team === seat && u.hp > 0); if (!u) return false; if (u.boarding !== undefined) standDown(u); leaveTower(w, u); return true; }
     case 'territoryRegiment': {
       if (!index(a.site, 4) || !index(a.index)) return false; const t = w.territories[a.site];
       if (!hasTerritoryPanel(w, a.site) || t.owner !== seat) return false; t.regiment = a.index; return true;

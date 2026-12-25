@@ -1,7 +1,7 @@
 import type { ActionRefusal, GroundBox, Point, World } from '../core';
 import { unitDefinition } from '../units';
 import { buildingDefinition } from './buildings';
-import { buildRefusal } from './build';
+import { buildingPrice, buildRefusal } from './build';
 import { defenceDefinition, isDefenceRole } from './defences';
 import { orderTarget, withKnownUnits } from './knowledge';
 import { selectionLimit } from './troops';
@@ -24,14 +24,14 @@ const round = (n: number) => Math.round(n * 1000) / 1000 + 0;
 const invalid: ActionRefusal = { reason: 'invalid', message: 'That cannot be previewed' };
 
 /** Where a refused building would have stood, when the test stopped before it got that far: where it was asked for. */
-function asked(w: World, id: unknown, point: unknown, yaw: unknown, material: unknown): Shape {
+function asked(w: World, seat: number, id: unknown, point: unknown, yaw: unknown, material: unknown): Shape {
   const p = point as Point | undefined, turn = yaw ?? 0;
   if (!p || typeof p !== 'object' || !Number.isFinite(p.x) || !Number.isFinite(p.z) || typeof turn !== 'number' || !Number.isFinite(turn)) return {};
   if (Math.abs(p.x) > w.map.size.half || Math.abs(p.z) > w.map.size.half) return {};
   const building = buildingDefinition(id), rules = w.balance.kingdom, at = { x: p.x, z: p.z, yaw: turn };
   if (building) return {
     boxes: [{ ...at, halfWidth: unitDefinition(building.kind).footprint!.halfWidth, halfDepth: unitDefinition(building.kind).footprint!.halfDepth, kind: building.kind }],
-    price: rules.buildings[building.id as keyof typeof rules.buildings].cost,
+    price: buildingPrice(w, seat, building),
   };
   const defence = typeof id === 'string' && isDefenceRole(id) && id !== 'wall' ? defenceDefinition(id, material ?? 'timber') : undefined;
   if (!defence) return {};
@@ -63,6 +63,6 @@ export function previewAction(w: World, seat: number, input: unknown): Preview {
     const shape: Shape = {};
     if (a.type === 'buildWall') return answer(wallRefusal(w, seat, a.from, a.to, a.material, shape), shape);
     const refusal = buildRefusal(w, seat, a.building, a.point, a.yaw, a.material, shape);
-    return answer(refusal, shape.boxes ? shape : asked(w, a.building, a.point, a.yaw, a.material));
+    return answer(refusal, shape.boxes ? shape : asked(w, seat, a.building, a.point, a.yaw, a.material));
   });
 }

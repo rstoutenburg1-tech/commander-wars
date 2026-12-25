@@ -58,6 +58,17 @@ export function lookersFor(w: World, seat: number, ids: readonly number[] | unde
   return found.length ? found : living(w, seat).filter(u => isBuilderKind(u.kind)).sort((a, b) => Number(!!a.plan) - Number(!!b.plan) || distance(a, at) - distance(b, at) || a.id - b.id).slice(0, 1);
 }
 
+/**
+ * What a building costs `seat` now. A seat with no Keep pays nothing for one (ADR 0016): it could otherwise neither rebuild nor be beaten.
+ * With no Lumber Mill, standing, being built or planned, no wood comes in, so the wood of one is what the seat has, up to the price.
+ */
+export function buildingPrice(w: World, seat: number, definition: BuildingDefinition): { gold: number; wood: number; ore: number } {
+  const cost = w.balance.kingdom.buildings[definition.id as keyof World['balance']['kingdom']['buildings']].cost, own = living(w, seat);
+  if (definition.unique && !own.some(u => hasUnitFlag(u.kind, 'keep'))) return { gold: 0, wood: 0, ore: 0 };
+  const lost = definition.makes === 'wood' && !own.some(u => u.kind === definition.kind || u.plan && !u.plan.from && u.plan.building === definition.id);
+  return { gold: cost.gold, wood: lost ? Math.min(cost.wood, Math.max(0, w.players[seat].wood)) : cost.wood, ore: cost.ore };
+}
+
 /** `unseen`: nothing the seat knows stands against it, but it has not all the ground in sight. */
 interface Site { unseen: boolean; definition: BuildingDefinition; box: GroundBox; deposit?: KingdomDeposit; price: { gold: number; wood: number; ore: number } }
 
@@ -66,6 +77,23 @@ const MERCHANT_ROOM = 2;
 const living = (w: World, seat: number) => w.units.filter(u => u.team === seat && u.hp > 0);
 const stands = (w: World, seat: number, kind: string) => living(w, seat).some(u => u.kind === kind && isFinished(u));
 const boxOf = (u: Unit): GroundBox => { const footprint = unitFootprint(u)!; return { x: u.x, z: u.z, halfWidth: footprint.halfWidth, halfDepth: footprint.halfDepth, yaw: footprint.yaw ?? 0 }; };
+
+const TURN = Math.PI / 12;
+/**
+ * A mine cannot be moved off its Deposit, only turned, so it takes the nearest angle to the asked one (in steps of 15 degrees) at which
+ * the ground is free of blocked ground and known buildings. With no such angle it stays as asked and is refused for its reason.
+ */
+function turnToFit(w: World, seat: number, box: GroundBox, deposit: KingdomDeposit): number {
+  const rules = w.balance.kingdom.placement, known = knownUnits(w, seat).filter(u => u.hp > 0 && unitFootprint(u));
+  const places = [...w.kingdom!.deposits, ...w.kingdom!.woods].filter(place => place.id !== deposit.id);
+  for (let i = 0; i < 24; i++) {
+    const yaw = box.yaw + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * TURN, at = { ...box, yaw };
+    const wider = (by: number) => ({ ...at, halfWidth: at.halfWidth + by, halfDepth: at.halfDepth + by });
+    if (boxOnBlockedGround(wider(rules.margin), w.map) || places.some(place => boxDistance(place, at) === 0)) continue;
+    if (!known.some(u => boxOverlapsPolygon(wider(isDefence(u) ? rules.margin : rules.lane), boxCorners(boxOf(u))))) return yaw;
+  }
+  return box.yaw;
+}
 
 /** Where and for how much the building would be placed, or why it cannot be. The first thing a player would want to know comes first. */
 function assess(w: World, seat: number, id: unknown, rawPoint: unknown, rawYaw: unknown, shape?: Shape): Site | ActionRefusal {
@@ -76,7 +104,6 @@ function assess(w: World, seat: number, id: unknown, rawPoint: unknown, rawYaw: 
   if (!definition) return refusal('unknown-building');
   const player = w.players[seat], balance = w.balance.kingdom, rules = balance.placement;
   if (!living(w, seat).some(u => isBuilderKind(u.kind))) return refusal('no-builder');
-  const hasKeep = living(w, seat).some(u => hasUnitFlag(u.kind, 'keep'));
   if (definition.unique) {
     if (living(w, seat).some(u => u.kind === definition.kind)) return refusal('have-keep');
   } else {
@@ -87,9 +114,7 @@ function assess(w: World, seat: number, id: unknown, rawPoint: unknown, rawYaw: 
   if (definition.limit && living(w, seat).filter(u => u.kind === definition.kind).length >= definition.limit)
     return refusal('limit', `You may have at most ${definition.limit} ${unitDefinition(definition.kind).hud.name}s`);
   if (definition.tier && player.tier < definition.tier) return refusal('needs-tier', `Needs a Tier ${definition.tier} Keep`);
-  const cost = balance.buildings[definition.id as keyof typeof balance.buildings].cost;
-  // A seat with no Keep pays nothing for one (ADR 0016): it could otherwise neither rebuild nor be beaten.
-  const price = definition.unique && !hasKeep ? { gold: 0, wood: 0, ore: 0 } : { gold: cost.gold, wood: cost.wood, ore: cost.ore };
+  const price = buildingPrice(w, seat, definition);
   if (player.gold < price.gold || player.wood < price.wood || player.ore < price.ore) return refusal('cost', `Need ${price.gold} gold, ${price.wood} wood and ${price.ore} ore`);
 
   const footprint = unitDefinition(definition.kind).footprint!;
@@ -104,6 +129,7 @@ function assess(w: World, seat: number, id: unknown, rawPoint: unknown, rawYaw: 
     deposit = near.find(d => !taken.some(u => u.hp > 0 && u.deposit === d.id));
     if (!deposit) return refusal('deposit-taken');
     box.x = deposit.x; box.z = deposit.z;
+    box.yaw = turnToFit(w, seat, box, deposit);
   }
   if (shape) Object.assign(shape, { boxes: [{ ...box, kind: definition.kind }], price });
   if (offMap()) return refusal('off-map');
@@ -142,7 +168,7 @@ export function buildRefusal(w: World, seat: number, buildingId: unknown, point:
 }
 
 /**
- * Places the building as an unfinished site and takes its price. A mine or quarry goes onto its Deposit's point. The seat's and
+ * Places the building as an unfinished site and takes its price. A mine or quarry goes onto its Deposit's point, turned to fit. The seat's and
  * its allies' bodies inside are put on free ground, and the listed builders (else the nearest free one) get it as their job.
  * On ground not all in sight it is planned instead (plan.ts) and nothing is taken; `looked` is the plan being carried out.
  */

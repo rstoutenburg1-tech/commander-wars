@@ -13,6 +13,10 @@ export interface Unit extends Point {
   id: number; team: number; kind: Kind; hp: number; maxHp: number;
   damage: number; meleeDamage: number; speed: number; range: number; cooldown: number; attackTimer: number;
   order: Order; goal: Point; target?: number; autoTarget?: number; autoTargetAnchor?: Point; reacquireAfter?: number; facing: number; regiment: number; travel: number; tactical: boolean; garrison?: number;
+  /** The Kingdom Tower he walks to, to go in on arrival; any other order ends it. Not sent to clients. */
+  boarding?: number;
+  /** A Kingdom Tower that has turned a man away as full and said so. Not sent to clients. */
+  turnedAway?: boolean;
   /** A recruit that joined its Regiment while it was Routing (#180, ADR 0010): not Routing itself, ordered on its own (tactical) and waiting at the Rally Point or muster point; a plain member again when the Regiment rallies. */
   waiting?: true;
   /**

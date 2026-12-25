@@ -6,7 +6,7 @@ import { progressHero } from '../units';
 import { stepObjectives } from './objectives';
 import { stepGates } from '../structures';
 import { syncObstacles } from './world';
-import { isKingdom, stepBreaches, stepDefeat, stepEscorts, stepGoods, stepKingdom, stepKingdomAI, stepPlans, stepQuarry, stepSight, stepTiers, stepTrade, stepTraining } from '../kingdom';
+import { isKingdom, stepBoarding, stepBreaches, stepDefeat, stepEscorts, stepGoods, stepKingdom, stepKingdomAI, stepPlans, stepQuarry, stepSight, stepTiers, stepTrade, stepTraining } from '../kingdom';
 import { beginNavigationTick, endNavigationTick, refreshNavigationTick } from './navigation';
 export function step(w: World, dt: number) {
   if (w.paused || w.winner !== null) return;
@@ -31,6 +31,7 @@ export function step(w: World, dt: number) {
     stepRegiments(w, dt);
     if (kingdom) { stepQuarry(w); stepBreaches(w); }
     stepCombat(w, dt);
+    if (kingdom) stepBoarding(w);
   } finally {
     endNavigationTick(structuresAtStart);
     endNavigationTick(w.structures);
