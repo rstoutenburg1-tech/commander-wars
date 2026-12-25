@@ -191,6 +191,7 @@ export class Input {
       case 'support': this.dispatch({ type: 'support', support: command.support }); break;
       case 'gate': this.dispatch({ type: 'gate', action: command.action, site: command.site }); if (command.action === 'repair') this.selectGate(command.site, false); break;
       case 'territoryRegiment': this.dispatch({ type: 'territoryRegiment', site: command.site, index: command.index }); break;
+      case 'kingdom': for (const action of command.actions ?? []) this.dispatch(action); break;
     }
   }
   setTargeting(mode: Targeting | null) {

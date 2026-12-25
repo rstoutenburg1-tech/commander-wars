@@ -1,0 +1,340 @@
+import {
+  GRID_KEYS, actionRefusal, distance, unitFootprint, type ActionRefusal, type CardContext, type CardKind, type CardInvocation, type CommandSlot,
+  type GameAction, type GridKey, type TradeGood, type Unit, type World,
+} from '../core';
+import { hasUnitFlag, isBuilderKind, isStructureUnit, isTroopDefinition, isWorkerKind, unitDefinition, type Kind } from '../units';
+import { buildingDefinition, isFinished, kingdomBuildings, type BuildingDefinition } from './buildings';
+import { buildersFor } from './build';
+import { defenceDefinition, isGate, isTower, isWall, type Material } from './defences';
+import { withKnownUnits } from './knowledge';
+import { NEEDS } from './tiers';
+import { tradeInfo } from './trade';
+import { musterRegimentOf } from './training';
+
+/**
+ * What a player of Kingdom mode can press (ADR 0016): the command cards of builders, buildings, defences and sites, and the Escort
+ * slot of troops and the hero. A slot holds no rule: its reason is what `actionRefusal` says of the action it would send.
+ */
+
+/** How the client places a building from a `place` slot: it shows a turned ghost and sends `build`. */
+export interface Placement { building: string; material?: Material; halfWidth: number; halfDepth: number; snap?: 'deposit' | 'wall'; resource?: string }
+/** A `line` slot: the client lets a line be dragged and sends `buildWall`. */
+export interface LinePlacement { material: Material; pieceLength: number }
+
+/** The data of a Kingdom slot's command. */
+export interface KingdomCommand {
+  type: 'kingdom';
+  id: string;
+  /** What a plain press sends. */
+  actions?: GameAction[];
+  /** With a ground `point`: the building placed there (square to the Map), by the listed builders. */
+  build?: { building: string; material?: Material; ids: number[] };
+  /** With a ground `point`: the Rally Point of each of these buildings. */
+  rally?: number[];
+  /** With a `target`: these builders work on it, or these troops escort it. */
+  work?: number[];
+  escort?: { ids: number[]; regiments: number[] };
+  /** Acts only on a second press (`CardContext.armed`). */
+  confirm?: true;
+}
+
+export interface CardPage { id: string; title: string; slots: CommandSlot[] }
+
+/** The actions a press of a Kingdom slot sends; empty when it needs a point or a target that was not given. */
+export function kingdomPressActions(command: KingdomCommand, invocation: CardInvocation): GameAction[] {
+  const { point, target } = invocation;
+  if (command.build) return point ? [{ type: 'build', point, ...command.build }] : [];
+  if (command.rally) return point ? command.rally.map(source => ({ type: 'rallyPoint', source, point })) : [];
+  if (command.work) return target !== undefined ? [{ type: 'work', ids: command.work, target }] : [];
+  if (command.escort) return target !== undefined ? [{ type: 'order', order: 'follow', ...command.escort, target }] : [];
+  return command.actions ?? [];
+}
+
+/** The selected own living Units, in the order the player's client named them. */
+function selected(w: World, team: number, ctx: CardContext): Unit[] {
+  const own = new Map(w.units.filter(u => u.team === team && u.hp > 0).map(u => [u.id, u]));
+  return [...ctx.ids].flatMap(id => own.get(id) ?? []);
+}
+
+const definitionOfKind = (kind: string) => kingdomBuildings().find(entry => entry.kind === kind);
+
+/** The card kind one building is selected as. */
+function buildingKind(unit: Unit): CardKind {
+  if (!isFinished(unit)) return 'site';
+  if (hasUnitFlag(unit.kind, 'keep')) return 'keep';
+  if (isWall(unit)) return 'wall';
+  if (isGate(unit)) return 'gate';
+  if (isTower(unit)) return 'tower';
+  const definition = definitionOfKind(unit.kind);
+  return definition ? `building:${definition.id}` : 'none';
+}
+
+/** A mixed selection shows the first of: hero, troops, builder, building (the first selected), Cart or Caravan. */
+export function kingdomCardKind(w: World, team: number, ctx: CardContext): CardKind {
+  if (!w.players[team] || w.players[team].eliminated) return 'none';
+  const units = selected(w, team, ctx);
+  if (units.some(u => hasUnitFlag(u.kind, 'hero'))) return 'hero';
+  if (units.some(u => isTroopDefinition(u.kind)) || ctx.regiments?.length) return 'troops';
+  if (units.some(u => isBuilderKind(u.kind))) return 'builder';
+  const building = units.find(u => isStructureUnit(u.kind));
+  if (building) return buildingKind(building);
+  return units.some(u => isWorkerKind(u.kind)) ? 'worker' : 'none';
+}
+
+type Extra = Partial<CommandSlot>;
+const make = (key: GridKey, command: KingdomCommand, label: string, icon: string, extra: Extra = {}): CommandSlot => ({ key, command, label, icon, ...extra });
+const refused = (refusal: ActionRefusal | null | undefined): Extra => refusal ? { reason: refusal.message, refusal } : {};
+const reasonFor = (w: World, team: number, action: GameAction): Extra => refused(actionRefusal(w, team, action));
+
+interface Price { gold: number; wood: number; ore: number }
+const priceText = (c: Price) => `${c.gold}g / ${c.wood}w / ${c.ore}o`;
+/** Far off every Map: a `build` there passes every check of the seat and its stock and is then refused `off-map`. */
+const NOWHERE = { x: 1e9, z: 1e9 };
+
+/** Why `building` cannot be placed anywhere now; null when only the place can still be wrong. */
+function anywhereRefusal(w: World, team: number, building: string, material?: Material): ActionRefusal | null {
+  const found = actionRefusal(w, team, { type: 'build', building, point: NOWHERE, material });
+  return found?.reason === 'off-map' ? null : found;
+}
+
+/** The same for a wall line, whose price goes by its length: the shortest one must be affordable. */
+function lineRefusal(w: World, team: number, material: Material): ActionRefusal | null {
+  const found = actionRefusal(w, team, { type: 'buildWall', from: NOWHERE, to: { x: NOWHERE.x + w.balance.kingdom.walls.pieceLength, z: NOWHERE.z }, material });
+  if (found && found.reason !== 'off-map') return found;
+  const { price } = w.balance.kingdom.walls[material], least = w.balance.kingdom.walls.minLength, player = w.players[team];
+  const cost = { gold: price.gold * least, wood: price.wood * least, ore: price.ore * least };
+  return player.gold < cost.gold || player.wood < cost.wood || player.ore < cost.ore
+    ? { reason: 'cost', message: `Need ${Math.ceil(cost.gold)} gold, ${Math.ceil(cost.wood)} wood and ${Math.ceil(cost.ore)} ore` } : null;
+}
+
+const nameOf = (kind: string) => unitDefinition(kind).hud.name;
+const roleOf = (kind: string) => unitDefinition(kind).hud.role;
+
+/** What a building needs, in words, for its tooltip and the selection panel. */
+export function buildingNeeds(definition: BuildingDefinition): string[] {
+  const out: string[] = [];
+  if (!definition.unique) out.push('a finished Keep');
+  if (definition.needs) out.push(`a finished ${nameOf(buildingDefinition(definition.needs)!.kind)}`);
+  if (definition.tier) out.push(`a Tier ${definition.tier} Keep`);
+  if (definition.woods) out.push('Woods beside it');
+  if (definition.deposit) out.push(`a free ${definition.deposit === 'ore' ? 'ore' : 'gold'} Deposit`);
+  return out;
+}
+
+function buildingSlot(w: World, team: number, key: GridKey, definition: BuildingDefinition, builders: number[]): CommandSlot {
+  const hasKeep = w.units.some(u => u.team === team && u.hp > 0 && hasUnitFlag(u.kind, 'keep'));
+  const cost = definition.unique && !hasKeep ? { gold: 0, wood: 0, ore: 0 } : w.balance.kingdom.buildings[definition.id as keyof World['balance']['kingdom']['buildings']].cost;
+  const needs = buildingNeeds(definition), footprint = unitDefinition(definition.kind).footprint!;
+  const place: Placement = { building: definition.id, halfWidth: footprint.halfWidth, halfDepth: footprint.halfDepth, ...definition.deposit && { snap: 'deposit' as const, resource: definition.deposit } };
+  const description = [roleOf(definition.kind), needs.length ? `Needs ${needs.join(', ')}.` : 'Free while you have no Keep.', definition.limit ? `At most ${definition.limit}.` : ''].filter(Boolean).join(' ');
+  return make(key, { type: 'kingdom', id: `build:${definition.id}`, build: { building: definition.id, ids: builders } }, nameOf(definition.kind), `building:${definition.id}`,
+    { detail: priceText(cost), description, place, ...refused(anywhereRefusal(w, team, definition.id)) });
+}
+
+function defenceSlot(w: World, team: number, key: GridKey, role: 'wall' | 'gate' | 'tower', material: Material, builders: number[]): CommandSlot {
+  const rules = w.balance.kingdom, kind = defenceDefinition(role, material)!.kind, id = `build:${role}:${material}`;
+  const needs = material === 'stone' ? `Needs a finished Keep of Tier ${rules.walls.stoneTier}.` : 'Needs a finished Keep.';
+  const command: KingdomCommand = { type: 'kingdom', id, ...role === 'wall' ? {} : { build: { building: role, material, ids: builders } } };
+  const extra: Extra = { description: `${roleOf(kind)} ${needs}` };
+  if (role === 'wall') {
+    Object.assign(extra, { detail: `${priceText(rules.walls[material].price)} per m`, line: { material, pieceLength: rules.walls.pieceLength }, ...refused(lineRefusal(w, team, material)) });
+  } else {
+    const gate = role === 'gate', half = (gate ? rules.gates.width : rules.towers.size) / 2;
+    Object.assign(extra, {
+      detail: priceText((gate ? rules.gates : rules.towers)[material].cost),
+      place: { building: role, material, halfWidth: half, halfDepth: gate ? rules.walls.thickness / 2 : half, snap: 'wall' as const },
+      ...refused(anywhereRefusal(w, team, role, material)),
+    });
+  }
+  return make(key, command, nameOf(kind), `building:${role}:${material}`, extra);
+}
+
+const PAGES: { id: string; key: GridKey; title: string; description: string; buildings: string[] }[] = [
+  { id: 'economy', key: 'a', title: 'Economy', description: 'The Keep, food, goods and trade.', buildings: ['keep', 'farm', 'lumbermill', 'goldmine', 'quarry', 'market'] },
+  { id: 'military', key: 's', title: 'Military', description: 'Buildings that train troops, and the Workshop.', buildings: ['barracks', 'archeryrange', 'gunsmith', 'stables', 'siegeworkshop', 'workshop'] },
+];
+const DEFENCES = { id: 'defences', key: 'd' as GridKey, title: 'Defences', description: 'Walls, Gates and Towers.' };
+
+function builderCard(w: World, team: number, ctx: CardContext): CommandSlot[] {
+  const builders = selected(w, team, ctx).filter(u => isBuilderKind(u.kind)).map(u => u.id);
+  const page = (entry: { id: string; key: GridKey; title: string; description: string }): CommandSlot =>
+    make(entry.key, { type: 'kingdom', id: `page:${entry.id}` }, entry.title, `page:${entry.id}`, { description: entry.description, clientOnly: true });
+  return [
+    { key: 'q', command: { type: 'move' }, label: 'Move', description: 'Click the ground to walk there. He drops his job.' },
+    { key: 'w', command: { type: 'stop' }, label: 'Stop', description: 'Halt where he stands. He drops his job.' },
+    make('e', { type: 'kingdom', id: 'repair', work: builders }, 'Repair or help build', 'command:work', { needsTarget: true, description: 'Click a building of your own or an ally\'s: an unfinished one is built, a damaged one repaired.' }),
+    ...[...PAGES, DEFENCES].map(page),
+  ];
+}
+
+/** The building pages of the builder card. Every building is on one of them, once. */
+export function kingdomPages(w: World, team: number, ctx: CardContext): CardPage[] {
+  if (kingdomCardKind(w, team, ctx) !== 'builder') return [];
+  return withKnownUnits(w, team, () => builderPages(w, team, ctx));
+}
+function builderPages(w: World, team: number, ctx: CardContext): CardPage[] {
+  const builders = selected(w, team, ctx).filter(u => isBuilderKind(u.kind)).map(u => u.id);
+  const defences = (['wall', 'gate', 'tower'] as const).flatMap(role => (['timber', 'stone'] as const).map(material => [role, material] as const));
+  return [
+    ...PAGES.map(({ id, title, buildings }) => ({ id, title, slots: buildings.map((building, i) => buildingSlot(w, team, GRID_KEYS[i], buildingDefinition(building)!, builders)) })),
+    // Timber on the top row, stone below it.
+    { id: DEFENCES.id, title: DEFENCES.title, slots: defences.map(([role, material], i) => defenceSlot(w, team, GRID_KEYS[material === 'timber' ? i / 2 : 4 + (i - 1) / 2], role, material, builders)) },
+  ];
+}
+
+function demolishSlot(w: World, team: number, ctx: CardContext, buildings: Unit[]): CommandSlot {
+  const armed = ctx.armed === 'demolish';
+  return make('v', { type: 'kingdom', id: 'demolish', confirm: true, actions: buildings.map(b => ({ type: 'demolish', id: b.id })) },
+    armed ? 'Press again to demolish' : 'Demolish', 'command:demolish', {
+      description: `Take ${buildings.length > 1 ? 'them' : 'it'} down at once. Nothing is paid back but what it had queued. Press twice within ${w.balance.kingdom.cards.confirmSeconds} seconds.`,
+      ...armed && { active: true }, ...reasonFor(w, team, { type: 'demolish', id: buildings[0].id }),
+    });
+}
+
+const rallySlot = (key: GridKey, buildings: Unit[]): CommandSlot => make(key, { type: 'kingdom', id: 'rallyPoint', rally: buildings.map(b => b.id) }, 'Rally Point', 'command:rallyPoint',
+  { needsPoint: true, description: 'Click where new recruits shall go. Click the building itself to clear it.' });
+
+/** The building of these whose queue is shortest (`sign` 1) or longest (-1); a finished one, the lowest id on a tie. */
+const byQueue = (buildings: Unit[], sign: 1 | -1) => [...buildings].sort((a, b) => sign * ((a.queue?.length ?? 0) - (b.queue?.length ?? 0)) || a.id - b.id)[0];
+
+function trainSlot(w: World, team: number, key: GridKey, buildings: Unit[], kind: Kind): CommandSlot {
+  const to = byQueue(buildings, 1), { cost, time } = w.balance.kingdom.training[kind as keyof World['balance']['kingdom']['training']];
+  const action: GameAction = { type: 'train', building: to.id, kind };
+  return make(key, { type: 'kingdom', id: `train:${kind}`, actions: [action] }, `Train ${nameOf(kind)}`, `troop:${kind}`,
+    { detail: `${priceText(cost)} · ${time}s`, description: roleOf(kind).replace(/\{bonus:\w+\}/g, 'extra'), ...reasonFor(w, team, action) });
+}
+
+function keepCard(w: World, team: number, ctx: CardContext, keeps: Unit[]): CommandSlot[] {
+  const tier = w.players[team].tier, next = w.balance.kingdom.tiers[(tier + 1) as unknown as keyof World['balance']['kingdom']['tiers']];
+  const need = NEEDS[tier + 1];
+  const needs = !need ? '' : 'building' in need ? ` Needs a finished ${nameOf(buildingDefinition(need.building)!.kind)}.` : ` Needs ${need.count} finished Tier ${need.ofTier} buildings.`;
+  return [
+    { key: 'q', command: { type: 'upgradeKeep' }, label: next ? 'Upgrade Keep' : 'Maximum level', ...next && { detail: `${priceText(next.cost)} · ${next.time}s` },
+      description: `Advance the keep: opens technology, raises the hero level cap by ${w.balance.tuning.hero.levelsPerTier} and adds ${Math.round(w.balance.tuning.hero.unitStatsPerTier * 100)}% to troop stats.${needs}`,
+      ...reasonFor(w, team, { type: 'upgradeKeep' }) },
+    trainSlot(w, team, 'w', keeps, 'builder' as Kind),
+    rallySlot('e', keeps),
+    demolishSlot(w, team, ctx, keeps),
+  ];
+}
+
+const SELL: [GridKey, TradeGood, string][] = [['q', 'wood', 'Sell wood'], ['w', 'ore', 'Sell ore'], ['e', 'off', 'Stop selling']];
+
+function buildingCard(w: World, team: number, ctx: CardContext, definition: BuildingDefinition, buildings: Unit[]): CommandSlot[] {
+  const demolish = demolishSlot(w, team, ctx, buildings), first = buildings[0];
+  if (definition.trains) {
+    const last = byQueue(buildings, -1), index = Math.max(0, (last.queue?.length ?? 0) - 1);
+    const cancel: GameAction = { type: 'cancelTrain', building: last.id, index };
+    const regiment = musterRegimentOf(first)!, next = (regiment + 1) % w.balance.rules.regimentCount;
+    return [
+      ...definition.trains.map((entry, i) => trainSlot(w, team, GRID_KEYS[i], buildings, entry.kind)),
+      make('e', { type: 'kingdom', id: 'cancelTrain', actions: [cancel] }, 'Cancel last', 'command:cancelTrain', { description: 'Take the last recruit out of the queue, at full price back.', ...reasonFor(w, team, cancel) }),
+      rallySlot('r', buildings),
+      make('a', { type: 'kingdom', id: 'regiment', actions: buildings.map(b => ({ type: 'buildingRegiment', id: b.id, index: next })) }, 'Regiment', 'command:regiment',
+        { detail: `Regiment ${regiment + 1}`, description: 'Cycle which Regiment the recruits join.', ...reasonFor(w, team, { type: 'buildingRegiment', id: first.id, index: next }) }),
+      demolish,
+    ];
+  }
+  if (definition.trades) {
+    const trade = tradeInfo(w, first).trade!;
+    return [
+      ...SELL.map(([key, sell, label]) => make(key, { type: 'kingdom', id: `trade:${sell}`, actions: buildings.map(b => ({ type: 'trade', building: b.id, sell })) }, label, `command:trade:${sell}`, {
+        ...sell !== 'off' && { detail: `${trade.gold[sell]} gold a load` },
+        description: sell === 'off' ? 'The Caravan loads nothing more.' : `The Caravan takes ${trade.load} ${sell} at a time to the merchant and brings the gold home. A farther Market earns more.`,
+        ...buildings.every(b => (tradeInfo(w, b).trade?.sell) === sell) && { active: true }, ...reasonFor(w, team, { type: 'trade', building: first.id, sell }),
+      })),
+      demolish,
+    ];
+  }
+  if (definition.id === 'workshop') return [
+    { key: 'q', command: { type: 'panel', panel: 'workshop' }, label: 'Recipes', detail: 'Craft gear', description: 'Open workshop recipes and army supplies.' },
+    demolish,
+  ];
+  return [demolish];
+}
+
+function siteCard(w: World, team: number, sites: Unit[]): CommandSlot[] {
+  const paid = { gold: 0, wood: 0, ore: 0 };
+  for (const site of sites) {
+    const left = Math.max(0, 1 - site.build!.done / site.build!.need);
+    paid.gold += site.build!.paid.gold * left; paid.wood += site.build!.paid.wood * left; paid.ore += site.build!.paid.ore * left;
+  }
+  const site = sites[0], free = buildersFor(w, team, undefined, u => distance(u, site)).map(u => u.id);
+  const call: GameAction = { type: 'work', ids: free, target: site.id };
+  return [
+    make('q', { type: 'kingdom', id: 'cancelBuild', actions: sites.map(s => ({ type: 'cancelBuild', id: s.id })) }, 'Cancel', 'command:cancelBuild',
+      { detail: `${priceText({ gold: Math.floor(paid.gold), wood: Math.floor(paid.wood), ore: Math.floor(paid.ore) })} back`, description: 'Take the unfinished building away. The share not built is paid back.', ...reasonFor(w, team, { type: 'cancelBuild', id: site.id }) }),
+    make('w', { type: 'kingdom', id: 'callBuilder', actions: free.length ? [call] : [] }, 'Call a builder', 'command:work',
+      { description: 'Send the nearest free builder here.', ...free.length ? reasonFor(w, team, call) : refused({ reason: 'no-builder', message: 'No builder is free' }) }),
+  ];
+}
+
+function wallCard(w: World, team: number, ctx: CardContext, pieces: Unit[]): CommandSlot[] {
+  const piece = pieces[0], material = unitDefinition(piece.kind).material as Material;
+  const replace = (key: GridKey, role: 'gate' | 'tower'): CommandSlot => {
+    const kind = defenceDefinition(role, material)!.kind, rules = w.balance.kingdom;
+    const action: GameAction = { type: 'build', building: role, material, point: { x: piece.x, z: piece.z }, yaw: unitFootprint(piece)!.yaw };
+    return make(key, { type: 'kingdom', id: `replace:${role}`, actions: [action] }, `${nameOf(kind)} here`, `building:${role}:${material}`,
+      { detail: priceText((role === 'gate' ? rules.gates : rules.towers)[material].cost), description: `Build a ${nameOf(kind)} on this wall. ${roleOf(kind)}`, ...reasonFor(w, team, action) });
+  };
+  return [{ ...demolishSlot(w, team, ctx, pieces), key: 'q' }, replace('w', 'gate'), replace('e', 'tower')];
+}
+
+const MODES = [
+  ['q', 'lock', 'locked', 'Lock', 'Shut for everyone, your own troops too.'],
+  ['w', 'holdOpen', 'heldOpen', 'Hold open', 'Stays open for anyone, enemies included.'],
+  ['e', 'auto', 'auto', 'Auto', 'Opens for your troops, workers, hero and allies as they come to it, and shuts behind them.'],
+] as const;
+
+function gateCard(w: World, team: number, ctx: CardContext, gates: Unit[]): CommandSlot[] {
+  const records = gates.flatMap(gate => w.gates.find(g => g.id === gate.id) ?? []);
+  return [
+    ...MODES.map(([key, action, mode, label, description]) => make(key, { type: 'kingdom', id: `gate:${action}`, actions: gates.map(g => ({ type: 'gate', action, gate: g.id })) }, label, `command:gate:${action}`,
+      { description, ...records.every(g => g.mode === mode) && { active: true }, ...reasonFor(w, team, { type: 'gate', action, gate: gates[0].id }) })),
+    demolishSlot(w, team, ctx, gates),
+  ];
+}
+
+function towerCard(w: World, team: number, ctx: CardContext, towers: Unit[]): CommandSlot[] {
+  const ids = new Set(towers.map(t => t.id)), men = w.units.filter(u => u.team === team && u.hp > 0 && u.garrison !== undefined && ids.has(u.garrison));
+  return [
+    make('q', { type: 'kingdom', id: 'letOut', actions: men.map(u => ({ type: 'dismount', unit: u.id })) }, 'Let the men out', 'command:dismount',
+      { detail: `${men.length} inside`, description: 'Those in the Tower come down on its inner side.', ...men.length ? {} : refused({ reason: 'empty', message: 'Nobody is in this Tower' }) }),
+    demolishSlot(w, team, ctx, towers),
+  ];
+}
+
+/** The card of every Kingdom selection but troops and the hero (`kingdomEscort`). */
+export function kingdomSlots(w: World, team: number, ctx: CardContext, kind: CardKind): CommandSlot[] {
+  return withKnownUnits(w, team, () => slotsOf(w, team, ctx, kind));
+}
+function slotsOf(w: World, team: number, ctx: CardContext, kind: CardKind): CommandSlot[] {
+  if (kind === 'builder') return builderCard(w, team, ctx);
+  if (kind === 'none' || kind === 'worker') return [];
+  const buildings = selected(w, team, ctx).filter(u => isStructureUnit(u.kind) && buildingKind(u) === kind);
+  if (!buildings.length) return [];
+  if (kind === 'site') return siteCard(w, team, buildings);
+  if (kind === 'keep') return keepCard(w, team, ctx, buildings);
+  if (kind === 'wall') return wallCard(w, team, ctx, buildings);
+  if (kind === 'gate') return gateCard(w, team, ctx, buildings);
+  if (kind === 'tower') return towerCard(w, team, ctx, buildings);
+  return buildingCard(w, team, ctx, definitionOfKind(buildings[0].kind)!, buildings);
+}
+
+/** The keys the Escort slot takes, the first that is free: `a` on the troop card, where the hero's card has it from the end. */
+const ESCORT_KEYS = { troops: ['a'], hero: ['x', 'z', 'f', 'd', 's', 'a', 'c'] } as const;
+
+/** The troop and hero cards with the Escort slot. A classic card is returned as it is. */
+export function kingdomEscort(w: World, team: number, ctx: CardContext, kind: 'troops' | 'hero', slots: CommandSlot[]): CommandSlot[] {
+  if (!w.kingdom) return slots;
+  const units = selected(w, team, ctx), troops = units.filter(u => isTroopDefinition(u.kind) && u.garrison === undefined);
+  const regiments = [...new Set([...ctx.regiments ?? [], ...troops.map(u => u.regiment)])];
+  const key = ESCORT_KEYS[kind].find(k => !slots.some(slot => slot.key === k));
+  // The hero's card has it only while there are troops to send.
+  if (!key || kind === 'hero' && !regiments.length) return slots;
+  const ids = units.map(u => u.id), escort = make(key, { type: 'kingdom', id: 'guard', escort: { ids, regiments } }, 'Escort', 'command:escort', {
+    needsTarget: true, description: 'Click a Cart, Caravan, builder or hero of your own or an ally\'s: the selected regiments guard it.',
+    ...regiments.length ? reasonFor(w, team, { type: 'order', order: 'follow', ids, regiments }) : refused({ reason: 'no-troops', message: 'Select troops first' }),
+  });
+  return [...slots, escort];
+}

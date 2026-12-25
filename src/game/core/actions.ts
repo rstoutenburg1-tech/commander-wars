@@ -10,7 +10,7 @@ import { enemies } from './match';
 import { clamp } from './math';
 import { rallyPointRefusal, setRallyPoint, type ActionRefusal } from './rally';
 import { gameSpeedRefusal, setGameSpeed } from './speed';
-import { besideRemembered, buildingRegimentRefusal, buildRefusal, buildWall, cancelBuild, cancelRefusal, cancelTrain, cancelTrainRefusal, demolish, demolishRefusal, escortRefusal, garrisonTower, orderEscort, orderTarget, orderWork, selectionLimit, setBuildingRegiment, setTrade, siegeRefusal, startBuild, tierRefusal, tradeRefusal, train, trainRefusal, wallRefusal, workRefusal } from '../kingdom';
+import { besideRemembered, buildingRegimentRefusal, buildRefusal, buildWall, cancelBuild, cancelRefusal, cancelTrain, cancelTrainRefusal, demolish, demolishRefusal, escortRefusal, garrisonTower, orderEscort, orderTarget, orderWork, pressRefusal, selectionLimit, setBuildingRegiment, setTrade, siegeRefusal, startBuild, tierRefusal, tradeRefusal, train, trainRefusal, wallRefusal, workRefusal } from '../kingdom';
 export type GameAction =
   /** `facing` and `width` are from the time of formations (ADR 0015): an old client may send them, they are ignored. */
   | { type: 'order'; ids: number[]; regiments?: number[]; order: Order; point?: Point; target?: number; facing?: number; width?: number }
@@ -76,7 +76,7 @@ export function actionRefusal(w: World, seat: number, input: unknown): ActionRef
   if (a.type === 'build') return buildRefusal(w, seat, a.building, a.point, a.yaw, a.material);
   if (a.type === 'buildWall') return wallRefusal(w, seat, a.from, a.to, a.material);
   if (a.type === 'demolish') return demolishRefusal(w, seat, a.id);
-  if (a.type === 'cancelBuild') return cancelRefusal(w);
+  if (a.type === 'cancelBuild' && !w.kingdom) return cancelRefusal(w);
   if (a.type === 'work') return workRefusal(w, seat, a.ids, a.target);
   if (a.type === 'train') return trainRefusal(w, seat, a.building, a.kind, a.count);
   if (a.type === 'cancelTrain') return cancelTrainRefusal(w, seat, a.building, a.index);
@@ -85,6 +85,7 @@ export function actionRefusal(w: World, seat: number, input: unknown): ActionRef
   // A classic Keep upgrade has no coded reason.
   if (a.type === 'upgradeKeep' && w.kingdom) return tierRefusal(w, seat);
   if (routingOnly(w, seat, input as GameAction)) return ROUTING_REFUSAL;
+  if (a.type === 'cancelBuild' || a.type === 'gate' || a.type === 'garrison' || a.type === 'dismount') return pressRefusal(w, seat, a);
   return a.type === 'order' ? escortRefusal(w, seat, input) ?? siegeRefusal(w, seat, input) : null;
 }
 

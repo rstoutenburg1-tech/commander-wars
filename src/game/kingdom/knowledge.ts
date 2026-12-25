@@ -51,9 +51,19 @@ export function knownPiece(w: World, team: number, unit: Unit): Unit | undefined
   return inView(w, team, unit) ? unit : rememberedUnit(w, team, unit.id);
 }
 
+let held: { w: World; seat: number; units?: readonly Unit[] } | undefined;
+/** Runs a read that changes nothing with `knownUnits` of this seat worked out at most once, however often it is asked for. */
+export function withKnownUnits<T>(w: World, seat: number, read: () => T): T {
+  const before = held;
+  held = { w, seat };
+  try { return read(); } finally { held = before; }
+}
+
 /** The Units `seat` knows of, for checks whose answer he is told: `w.units` only for a seat from which nothing is hidden. */
 export function knownUnits(w: World, seat: number): readonly Unit[] {
-  return !w.kingdom || seesAll(w, allianceOf(w, seat)) ? w.units : pictureOf(w, seat).units;
+  if (!w.kingdom || seesAll(w, allianceOf(w, seat))) return w.units;
+  if (held?.w === w && held.seat === seat) return held.units ??= pictureOf(w, seat).units;
+  return pictureOf(w, seat).units;
 }
 
 /** Whether `seat` sees all the ground of this box grown by `margin` metres and the widest body: nothing can then stand there unknown. */

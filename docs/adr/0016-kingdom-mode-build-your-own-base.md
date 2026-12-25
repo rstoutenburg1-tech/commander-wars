@@ -115,6 +115,15 @@ Owner's request: "I want to create a new scheme where the game is closer to a Ci
 
 It follows a build order from Balance through the same actions as a human: Keep, mill, mine, farm, Barracks, a wall ring with a Gate toward the Map centre, then the other troop buildings as Tiers allow. It rebuilds what it loses, defends its base, and attacks with a set army, going for Carts it can see first and then the nearest building. It does not plan. The planner of ADR 0013 is written for Structure Sites and is not used in Kingdom yet.
 
+## Client
+
+The client draws what the server sends and holds no rule (ADR 0003).
+
+- **Command cards.** Every selection has its own card kind, under which a player keeps his slot order. A builder's card opens three pages (Economy, Military, Defences) that hold every building once. A slot says what it needs from the client besides a press: a ground point, a target Unit, a place (a turned ghost, then a `build` action) or a line (then `buildWall`).
+- **Preview.** The client may not judge a place, so it asks: `preview` carries a `build` or `buildWall` action and is answered with the boxes that would stand, the price and the refusal. The server answers with the placement tests of the action itself, so the two cannot disagree, and by what the seat knows. At most 15 are answered a second for each connection.
+- **Demolish** takes a second press within 3 s (Balance `kingdom.cards.confirmSeconds`), held by the server for that seat and dropped when the selection changes. The `demolish` action itself needs no second sending. The Keep's card shows Demolish as refused, since a Keep cannot be demolished.
+- **HUD.** `builders` (with the idle ones' ids, so a key can pick the next), `troops`, a selected builder's job, and for a selected building what it needs, its state, its builders and the seconds left at the present pace.
+
 ## Consequences
 
 - Gates are found by Territory number in many places (`mapGate(map, site)`, `gatePosition`, the `site` of the gate actions). A Gate must carry its own place, facing and opening. Classic fills those from the Map and keeps its behaviour.

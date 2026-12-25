@@ -1,0 +1,54 @@
+import { distance, type Unit, type World } from '../core';
+import { isBuilderKind, isStructureUnit, isTroopDefinition, unitDefinition } from '../units';
+import { isFinished, kingdomBuildings } from './buildings';
+import { buildingNeeds } from './cards';
+import { defenceRepairPrice } from './defences';
+import { troopCap } from './troops';
+import { jobOf } from './work';
+
+/** What the HUD says of a Kingdom seat's builders, troops and selected builder or building. Pure reads. */
+
+/** A builder this near his goal with no job has nothing to do. */
+const ARRIVED = 0.5;
+
+const living = (w: World, seat: number) => w.units.filter(u => u.team === seat && u.hp > 0);
+
+export interface SeatInfo {
+  builders: { total: number; idle: number; limit: number; idleIds: number[] };
+  troops: { have: number; cap: number };
+}
+export function seatInfo(w: World, seat: number): SeatInfo {
+  const own = living(w, seat), builders = own.filter(u => isBuilderKind(u.kind));
+  const idleIds = builders.filter(u => !jobOf(w, u) && distance(u, u.goal) < ARRIVED).map(u => u.id);
+  return {
+    builders: { total: builders.length, idle: idleIds.length, limit: w.balance.kingdom.troops.builders, idleIds },
+    troops: { have: own.filter(u => isTroopDefinition(u.kind)).length, cap: troopCap(w, seat) },
+  };
+}
+
+export interface KingdomUnitInfo {
+  /** A builder's job; absent when he has none. */
+  job?: { id: number; name: string; task: 'build' | 'repair' };
+  /** A building: what it needs, its state, the builders given to it, and the seconds left at the pace of those now at work. */
+  building?: { state: 'building' | 'damaged' | 'ready'; needs: string[]; workers: number; secondsLeft?: number };
+}
+export function kingdomUnitInfo(w: World, unit: Unit): KingdomUnitInfo {
+  if (!w.kingdom) return {};
+  if (isBuilderKind(unit.kind)) {
+    const on = jobOf(w, unit);
+    return on ? { job: { id: on.id, name: unitDefinition(on.kind).hud.name, task: on.build ? 'build' : 'repair' } } : {};
+  }
+  if (!isStructureUnit(unit.kind)) return {};
+  const definition = kingdomBuildings().find(entry => entry.kind === unit.kind);
+  const workers = w.units.filter(u => u.hp > 0 && isBuilderKind(u.kind) && u.job === unit.id);
+  const rates = w.balance.kingdom.work.rates;
+  const pace = workers.filter(u => u.working).reduce((sum, _u, n) => sum + (rates[n] ?? 0), 0);
+  const work = !isFinished(unit) ? unit.build!.need - unit.build!.done : unit.hp < unit.maxHp
+    ? (definition ? w.balance.kingdom.buildings[definition.id as keyof World['balance']['kingdom']['buildings']].work : defenceRepairPrice(w, unit)?.work ?? 0) * (unit.maxHp - unit.hp) / unit.maxHp : 0;
+  return { building: {
+    state: !isFinished(unit) ? 'building' : unit.hp < unit.maxHp ? 'damaged' : 'ready',
+    needs: definition ? buildingNeeds(definition) : ['a finished Keep'],
+    workers: workers.length,
+    ...pace > 0 && work > 0 && { secondsLeft: Math.ceil(work / pace - 1e-6) },
+  } };
+}

@@ -103,6 +103,7 @@ Rate limit: more than 60 messages from one connection in one second closes it (W
 | `action` | `action`, `sequence` | A player command (below). `sequence` is an integer that must be strictly greater than the previous one the member sent (the first must be `>= 1`). |
 | `selection` | `ids`, `regiments?`, `gateSite?`, `territorySite?` | The player's current selection, so the server can build their HUD. Send it whenever the selection changes. See "The HUD". |
 | `card` | `id`, `sequence`, `point?`, `target?`, `shift?` | Run a command card slot by its `id`. Shares the `action` sequence counter and gets an `actionResult`. See "The HUD". |
+| `preview` | `n`, `action` | Kingdom: what a `build` or `buildWall` action would do; changes nothing. See "Kingdom cards and preview". |
 | `ping` | `sent` (number) | Echoed back as `pong`. |
 | `resync` | none | "Send me a full snapshot." |
 | `leave` | none | Leave the lobby/match. The seat is taken over by AI if a match is running. |
@@ -121,8 +122,9 @@ The seat of an action is always the sender's seat; the server ignores any other 
 | `snapshot` | `seq`, `ack`, `hud`, `world` | A full world, rounded. `seq` is the snapshot's sequence number. |
 | `delta` | `seq`, `ack`, `hud?`, `base`, `patch`, `fx` | Changes since snapshot `base` (below). |
 | `actionResult` | `sequence`, `accepted` | Verdict for the `action` with that `sequence`. When `accepted` is false an `error` message follows immediately. |
+| `preview` | `n`, `ok`, `reason?`, `message?`, `at?`, `price`, `boxes` | Answer to `preview`, to the sender alone. |
 | `pong` | `sent` | Echo of `ping.sent`. |
-| `error` | `message`, `code?`, plus code-specific fields | Human-readable refusal. Does not close the connection. `code` is an optional machine-readable string; most errors have none. Codes: `protocol-version`, with the extra fields `clientVersion` (number or `null`) and `serverVersion` (number); `action-refused` (after `actionResult` `accepted: false` for a `rallyPoint` or `gameSpeed` action, for an `order`, `escort` or `assign` that reaches only routing Regiments, or for a `card` command refused for one of these reasons), with the extra field `reason` (see Actions). A client must ignore unknown `code`s and extra fields. |
+| `error` | `message`, `code?`, plus code-specific fields | Human-readable refusal. Does not close the connection. `code` is an optional machine-readable string; most errors have none. Codes: `protocol-version`, with the extra fields `clientVersion` (number or `null`) and `serverVersion` (number); `action-refused` (after `actionResult` `accepted: false` for a `rallyPoint` or `gameSpeed` action, for any refused Kingdom action (with `at: {x, z}` where the trouble has a place, and for a disabled Kingdom card slot), for an `order`, `escort` or `assign` that reaches only routing Regiments, or for a `card` command refused for one of these reasons), with the extra field `reason` (see Actions). A client must ignore unknown `code`s and extra fields. |
 | `left` | none | Reply to `leave`. |
 
 `ack` (on `start`, `snapshot`, `delta`) is the highest action `sequence` this member has had processed. Messages built by the server are `{"type":"snapshot","seq":N,"ack":A,"world":{...}}` and `{"type":"delta","seq":N,"ack":A,"base":B,"patch":{...},"fx":[...]}`; key order carries no meaning.
@@ -188,6 +190,30 @@ hud: {
 - **Result.** `world.winner` is also on the wire (a seat id, `-1` for no survivor, `null` while playing); `hud.result` applies the alliance rule for you.
 
 **Card command.** `{type:"card", id, sequence, point?, target?, shift?}` runs the slot whose `id` matches in the server's current card for your selection, through the same `applyAction` path as an `action`, so rule validation is unchanged. `shift: true` on a `troop:<kind>` slot removes one from the wave, as shift-click does in the browser. A slot that is disabled, missing or client-only gets `actionResult` with `accepted: false` and an `error`; when the refusal has a reason (for example `routing`: every selected soldier belongs to a routing Regiment) the `error` carries `code: "action-refused"` and `reason`, as for an `action`. Orders that need several actions (a mixed selection) are all applied; the result is accepted if any was.
+
+## Kingdom cards and preview
+
+Kingdom mode (ADR 0016) only; a classic HUD is unchanged. All additive.
+
+**Card kinds**: `troops`, `hero`, `keep`, `builder`, `building:<building id>`, `wall`, `gate`, `tower`, `site` (an unfinished building), `worker` (Cart or Caravan, no slots). A client keeps its slot order per kind, and must take any string.
+
+**Pages**: `card.pages?: [ { id, title, slots } ]`. A slot `page:<id>` (`clientOnly`) opens one; the client goes back by itself. A page slot is pressed with an ordinary `card` message.
+
+**What a slot needs**:
+
+| Field | The client |
+|---|---|
+| (none) | sends `card` with the slot's `id` |
+| `needsPoint` | waits for a ground click: `card` with `point` |
+| `needsTarget` | waits for a click on a Unit: `card` with `target` |
+| `place: { building, material?, halfWidth, halfDepth, snap?: "deposit"\|"wall", resource? }` | shows a turned ghost, asks `preview`, then sends `{type:"action", action:{type:"build", building, material?, point, yaw, ids}}` with the selected builders' ids. `card` with a `point` places it unturned |
+| `line: { material, pieceLength }` | lets a line be dragged, asks `preview`, then sends `{type:"action", action:{type:"buildWall", from, to, material, ids}}` |
+
+The `demolish` slot is accepted on the first press without acting; the next `hud` shows it as `Press again to demolish` with `active: true` for 3 s.
+
+**Preview**. `{type:"preview", n:12, action:{type:"build", building:"goldmine", point:{x:-200,z:180}, yaw:0, ids:[3]}}` is answered `{type:"preview", n:12, ok:false, reason:"deposit-taken", message:"That Deposit is taken", price:{gold:0,wood:100,ore:0}, boxes:[{x:-200,z:180,halfWidth:10,halfDepth:11.875,yaw:0,kind:"goldmine"}]}`. `boxes` are where the building or each wall piece would stand after snapping (`x`, `z`, half sizes in metres, `yaw` in radians); empty where a line has no pieces (too short, too long, blocked ground). At most 15 are answered a second for each connection; one that comes too soon waits and is replaced by any newer one, so match `n`. They count toward the 60 messages a second.
+
+**HUD data**: `builders: { total, idle, limit, idleIds }`, `troops: { have, cap }`, `troopCap`, `keepless?`, `heroWaiting?`; `selection.unit.job?: { id, name, task: "build"|"repair" }` for a builder; `selection.unit.building?: { state: "building"|"damaged"|"ready", needs: string[], workers, secondsLeft? }` for a building.
 
 ## Map
 
