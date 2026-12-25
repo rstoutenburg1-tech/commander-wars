@@ -157,6 +157,8 @@ test('a builder walks round an obstacle to a point, where it is sent and no furt
 
 test('a builder refuses to fight, and an enemy hero kills it for XP and no gold', () => {
   const w = createWorld(kingdomSettings());
+  // The computer seats are left idle (kingdom-ai.test.ts has them).
+  w.aiEnabled = false;
   const builder = unitOf(w, 0, 'builder'), enemy = unitOf(w, 1, 'hero');
   placeUnit(w, builder, { x: 40, z: 40 }); builder.goal = { x: builder.x, z: builder.z };
   placeUnit(w, enemy, { x: 46, z: 40 }); enemy.goal = { x: enemy.x, z: enemy.z };
@@ -172,6 +174,8 @@ test('a builder refuses to fight, and an enemy hero kills it for XP and no gold'
 
 test('ten minutes with four seats: no throw, no winner and no classic income, though units die', () => {
   const w = createWorld(kingdomSettings());
+  // The computer seats are left idle (kingdom-ai.test.ts has them).
+  w.aiEnabled = false;
   // Nobody builds a Keep here: the clock that would put every seat out (kingdom-plunder.test.ts) is held off.
   w.balance.kingdom.defeat.withoutKeep = Infinity;
   for (const team of [0, 1]) for (let i = 0; i < 8; i++) spawn(w, team, 'footman', { x: team ? 8 : -8, z: i * 1.5 }, 0);

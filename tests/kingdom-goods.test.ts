@@ -9,7 +9,8 @@ import { SnapshotDecoder, SnapshotEncoder, worldSnapshot } from '../src/network/
 
 // Kingdom mode (ADR 0016): producers make goods, Carts carry them to the Keep, and the troop cap.
 
-const kingdom = () => createWorld({ ...defaultSettings(), mode: 'kingdom' });
+/** The other seats are computer players, which these tests leave idle (kingdom-ai.test.ts has them). */
+const kingdom = () => Object.assign(createWorld({ ...defaultSettings(), mode: 'kingdom' }), { aiEnabled: false });
 const unitOf = (w: World, team: number, kind: string) => w.units.find(u => u.team === team && u.kind === kind)!;
 const rich = (w: World) => { for (const p of w.players) { p.gold = p.wood = p.ore = 10000; p.tier = 2; } };
 const run = (w: World, seconds: number, each?: () => void) => { for (let i = 0; i < Math.round(seconds / 0.05); i++) { step(w, 0.05); each?.(); } };

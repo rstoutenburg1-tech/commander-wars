@@ -5,7 +5,7 @@ import type { Priority } from '../combat';
 import type { StructureId } from '../structures';
 import type { Balance, BehaviourId } from '../balance';
 import type { MapDefinition } from '../maps';
-import type { Fog, KingdomLayout } from '../kingdom';
+import type { Fog, KingdomAiState, KingdomLayout } from '../kingdom';
 import type { MatchController, AIDifficulty, MatchSettings } from './match';
 export interface Point { x: number; z: number }
 export type Order = 'move' | 'advance' | 'hold' | 'attack' | 'follow' | 'retreat';
@@ -210,6 +210,8 @@ export interface World {
   kingdom?: KingdomLayout;
   /** Kingdom: what each alliance remembers of the fog of war (kingdom/sight.ts). Server side: not sent to clients. */
   fog?: Fog;
+  /** Kingdom: what each computer seat keeps between its thinks (kingdom/ai/). Server side: not sent to clients. */
+  kingdomAi?: Record<number, KingdomAiState>;
   /** This World is one seat's picture of a Kingdom match: a client holds it, and keeps no fog of its own. */
   fogged?: true;
   /** Only when the match has an obstacle file (#139); see syncObstacles. */

@@ -8,7 +8,8 @@ import { SnapshotDecoder, SnapshotEncoder, worldSnapshot } from '../src/network/
 
 // Kingdom mode (ADR 0016): placing buildings as unfinished sites, on a Kingdom layout made from the default Map.
 
-const kingdom = (obstacles?: ObstacleFile) => createWorld({ ...defaultSettings(), mode: 'kingdom' }, obstacles ? { obstacles } : {});
+/** The other seats are computer players, which these tests leave idle (kingdom-ai.test.ts has them). */
+const kingdom = (obstacles?: ObstacleFile) => Object.assign(createWorld({ ...defaultSettings(), mode: 'kingdom' }, obstacles ? { obstacles } : {}), { aiEnabled: false });
 const unitOf = (w: World, team: number, kind: string) => w.units.find(u => u.team === team && u.kind === kind)!;
 const rich = (w: World) => { for (const p of w.players) { p.gold = p.wood = p.ore = 10000; p.tier = 2; } };
 const finish = (building: Unit) => { delete building.build; building.hp = building.maxHp; };

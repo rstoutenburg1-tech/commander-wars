@@ -1,5 +1,5 @@
 import { hasUnitFlag, isArmyUnit, isSiegeEngine, isStructureUnit, isTroopDefinition, trainableTroopKinds, unitDefinition } from '../units';
-import { cast, dispatchSkillHooks, skillDefinitions, trainSkill, type SkillId } from '../abilities';
+import { trainHeroSkills, useHeroAbilities } from './hero-skills';
 import { hasTerritoryPanel, homeStructure, homeStructureForRole, playerStructureIncomeLevel, playerStructureLevel, playerStructureRoleLevel, STRUCTURES, structureForIncome, structureIdsForRole, setGateMode, buildTower, teamGates, type StructureId, type StructureRole } from '../structures';
 import { distance, enemies, home, projectWalkable, type Player, type Point, type Unit, type World } from '../core';
 import { composition, send, setProduction } from './ai-support';
@@ -8,11 +8,6 @@ import { cycleCost, resourceIncome, startKeepUpgrade, startStructureUpgrade, str
 import { startCraft } from '../items';
 import { inRoutingRegiment, isRouting } from '../combat';
 
-const AI_SKILL_TRAINING_PROFILES = {
-  rallyOpening: ['rally', 'wind', 'discipline', 'resilience', 'cleave', 'inspiration', 'martial', 'ultimate'],
-  cleaveOpening: ['cleave', 'martial', 'wind', 'rally', 'resilience', 'discipline', 'inspiration', 'ultimate'],
-} as const satisfies Record<string, readonly SkillId[]>;
-const AI_ABILITY_USE_ORDER: readonly SkillId[] = ['wind', 'rally', 'cleave'];
 
 function nextStructure(w: World, p: Player, wave: ReturnType<typeof cycleCost>): StructureId | 'base' | undefined {
   const tuning = w.balance.tuning.ai, elapsed = w.time / w.balance.aiDifficulties[p.difficulty].upgradeDelay;
@@ -109,9 +104,7 @@ export function stepAI(w: World, dt: number) {
     if (p.eliminated || (p.aiTimer -= dt) > 0) continue;
     const difficulty = w.balance.aiDifficulties[p.difficulty], numbers = difficulty, tuning = w.balance.tuning.ai, planner = w.balance.rules.aiPlanner;
     p.aiTimer = numbers.thinkInterval;
-    const trainingOrder = p.id === 2 ? AI_SKILL_TRAINING_PROFILES.cleaveOpening : AI_SKILL_TRAINING_PROFILES.rallyOpening;
-    const definitions = skillDefinitions();
-    if (!planner) for (const id of trainingOrder) if (definitions.some(definition => definition.id === id)) trainSkill(w, p.id, id);
+    if (!planner) trainHeroSkills(w, p);
     const hero = w.units.find(u => u.team === p.id && hasUnitFlag(u.kind, 'hero') && u.hp > 0);
     const army = w.units.filter(u => u.hp > 0 && u.team === p.id && isArmyUnit(u.kind));
     const b = home(w, p.id).base, ownGate = teamGates(w, p.id)[0];
@@ -123,8 +116,7 @@ export function stepAI(w: World, dt: number) {
     // Stable team tie-break prevents all three AIs opening on the human.
     const target = threat ?? bases.find(base => base.team === (p.id + 1) % 4) ?? bases[0];
     const retreat = hero && hero.hp < hero.maxHp * numbers.retreatHp;
-    const abilityUseDefinitions = [...AI_ABILITY_USE_ORDER.flatMap(id => definitions.filter(definition => definition.id === id)), ...definitions.filter(definition => !AI_ABILITY_USE_ORDER.includes(definition.id as typeof AI_ABILITY_USE_ORDER[number]))];
-    dispatchSkillHooks('aiUse', (_id, useAbility) => useAbility({ world: w, player: p, hero, visible, tactics: difficulty.tactics, cast }), abilityUseDefinitions);
+    useHeroAbilities(w, p, hero, visible, difficulty.tactics);
     if (difficulty.tactics && hero && army.some(u => distance(u, hero) < tuning.resupplyInjuryRadius && u.hp < u.maxHp * tuning.resupplyHealthThreshold) && !w.units.some(u => u.hp > 0 && enemies(w, p.id, u.team) && (isArmyUnit(u.kind) || hasUnitFlag(u.kind, 'boss') || hasUnitFlag(u.kind, 'keep')) && distance(u, hero) < tuning.resupplyEnemyRadius)) useSupport(w, p.id, 'resupply');
     if (difficulty.tactics && hero && army.filter(u => hasUnitFlag(u.kind, 'rangedTroop')).length >= tuning.siegeRangedMinimum && w.units.some(u => u.hp > 0 && enemies(w, p.id, u.team) && isStructureUnit(u.kind) && (!hasUnitFlag(u.kind, 'gate') || !w.gates.find(g => g.id === u.id)?.open) && distance(u, hero) < tuning.siegeEnemyRadius)) useSupport(w, p.id, 'siege');
     const ready = w.time >= numbers.firstAttack && army.length >= numbers.minAttackArmy;

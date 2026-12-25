@@ -8,6 +8,7 @@ import { stepGates } from '../structures';
 import { syncObstacles } from './world';
 import { isKingdom, stepBreaches, stepDefeat, stepGoods, stepKingdom, stepSight, stepTiers, stepTraining } from '../kingdom';
 import { beginNavigationTick, endNavigationTick, refreshNavigationTick } from './navigation';
+import { stepKingdomAI } from '../kingdom';
 export function step(w: World, dt: number) {
   if (w.paused || w.winner !== null) return;
   const effectsAtStart = new Set(w.effects);
@@ -25,7 +26,7 @@ export function step(w: World, dt: number) {
   beginNavigationTick(w.map, w.structures, w.units);
   try {
     // Kingdom: builders are given their places and do their work, producers make goods and Carts haul them (ADR 0016).
-    if (kingdom) { stepKingdom(w, dt); stepGoods(w, dt); } else stepAI(w, dt);
+    if (kingdom) { stepKingdomAI(w); stepKingdom(w, dt); stepGoods(w, dt); } else stepAI(w, dt);
     refreshNavigationTick(w.map, w.structures, w.units);
     stepRegiments(w, dt);
     if (kingdom) stepBreaches(w);

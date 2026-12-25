@@ -1,0 +1,217 @@
+import { distance, type Player, type Point, type Unit, type World } from '../../core';
+import { hasUnitFlag, isStructureUnit, statsFor } from '../../units';
+import { targetGap } from '../body';
+import { buildingDefinition, isFinished, kingdomBuildings, type BuildingDefinition } from '../buildings';
+import { isDefence, isGate } from '../defences';
+import { tierRefusal } from '../tiers';
+import { act, builders, canPay, finishedKeep, freeBuilders, keepOf, type Think } from './act';
+import { stepRing, stepTowers, type Progress } from './ring';
+import { depositSite, deposits, keepSite, stepLanes, townSite, woodsSite, type Found } from './sites';
+import { FREE, kingdomAiState } from './state';
+import { stepArmy, stepGarrison, troopCount } from './troops';
+
+/**
+ * The computer player of Kingdom mode (ADR 0016): a list of steps from Balance `kingdom.ai.order`, not a planner. At each think it
+ * takes the first step whose goal is not met, so that what is lost is built again, and it does everything through the same actions
+ * as a player. Beside the list it trains, repairs and keeps its hero and troops at home.
+ */
+
+/** `atTier`: not before the Keep is at this Tier. */
+interface Step { atTier?: number; build?: string; count?: number; builders?: number; troops?: number; tier?: number; walls?: boolean; towers?: boolean }
+
+/** How often a builder is sent to one building before it is given up. */
+const GIVE_UP = 5;
+
+function buildStep(t: Think, step: Step, anchor: Point, lanesKnown: boolean): Progress | 'none' {
+  const { w, p, state } = t, rules = w.balance.kingdom.ai, profile = rules.profiles[p.id % rules.profiles.length];
+  const id = step.build === 'first' ? profile.first : step.build === 'second' ? profile.second : step.build!;
+  const definition: BuildingDefinition | undefined = buildingDefinition(id);
+  // A building this game does not have is left out of the list.
+  if (!definition) return 'met';
+  const count = id === 'farm' ? Math.min(step.count!, rules.difficulty[p.difficulty].farms) : step.count!;
+  const standing = t.own.filter(u => u.hp > 0 && u.kind === definition.kind);
+  if (standing.length >= count) return standing.filter(isFinished).length >= count ? 'met' : 'underway';
+  if (p.tier < Math.max(definition.tier ?? 1, step.atTier ?? 1)) return 'underway';
+  if (definition.needs && !t.own.some(u => u.kind === buildingDefinition(definition.needs)!.kind && isFinished(u))) return 'underway';
+  if (!definition.unique && !finishedKeep(t)) return 'underway';
+  if (!builders(t).length) return 'underway';
+  // No Deposit left to take: nothing is saved for a mine that cannot be.
+  if (definition.deposit && !deposits(t, definition.deposit, anchor).some(d => !t.own.some(u => u.deposit === d.id))) return 'underway';
+  const cost = w.balance.kingdom.buildings[id as keyof typeof w.balance.kingdom.buildings].cost;
+  const price = definition.unique ? FREE : cost;
+  state.waiting = `${id}: cost`;
+  // What there was no room for last time is not saved for: the list goes on past it.
+  if (!canPay(p, price, id === 'lumbermill' ? FREE : t.floor)) { if (state.exhausted[id]) return 'underway'; state.saving = { ...price }; return 'wait'; }
+  const free = freeBuilders(t);
+  // A new Keep does not wait for a builder to be done.
+  const workers = free.length || !definition.unique ? free : builders(t);
+  state.waiting = `${id}: builder`;
+  // Without a free builder the list goes on: a later step may be the one that trains him.
+  if (!workers.length) { if (!state.saving.gold && !state.saving.wood && !state.saving.ore) state.saving = { ...price }; return 'underway'; }
+  // The town is laid out round its ways: they are worked out first.
+  const inTown = !definition.unique && !definition.deposit && !definition.woods;
+  state.waiting = `${id}: site`;
+  if (inTown && !lanesKnown) return 'wait';
+  const found: Found = definition.unique ? keepSite(t, definition) : definition.deposit ? depositSite(t, definition, anchor)
+    : definition.woods ? woodsSite(t, definition, anchor) : townSite(t, definition, anchor);
+  if (found === 'none') return 'none';
+  // A search that has come to nothing before does not hold up the list.
+  if (found === 'searching') { if (state.exhausted[id]) return 'underway'; state.saving = { ...price }; return 'wait'; }
+  const nearest = [...workers].sort((a, b) => distance(a, found.point) - distance(b, found.point) || a.id - b.id)[0];
+  if (!act(t, { type: 'build', building: id, point: found.point, yaw: found.yaw, ids: [nearest.id] }, true)) return 'underway';
+  // A ring not yet begun is planned again, round what now stands.
+  if (inTown && state.ring && !state.ring.begun) state.ring = undefined;
+  return 'acted';
+}
+
+function run(t: Think, step: Step, anchor: Point, lanesKnown: boolean): Progress | 'none' {
+  const { w, p, state } = t, difficulty = w.balance.kingdom.ai.difficulty[p.difficulty];
+  if (step.build) return buildStep(t, step, anchor, lanesKnown);
+  if (step.troops !== undefined) return troopCount(t) >= step.troops ? 'met' : 'underway';
+  if (step.walls) return finishedKeep(t) ? stepRing(t, anchor, lanesKnown) : 'underway';
+  if (step.towers) return finishedKeep(t) && p.tier >= (step.atTier ?? 1) ? stepTowers(t) : 'underway';
+  const keep = finishedKeep(t);
+  if (step.builders !== undefined) {
+    const want = Math.min(step.builders, difficulty.builders);
+    const queued = keep?.queue?.length ?? 0, alive = builders(t).length;
+    if (alive + queued >= want) return alive >= want ? 'met' : 'underway';
+    if (!keep) return 'underway';
+    const cost = w.balance.kingdom.training.builder.cost;
+    state.waiting = 'builder: cost';
+    if (!canPay(p, cost, t.floor)) { state.saving = { ...cost }; return 'wait'; }
+    return act(t, { type: 'train', building: keep.id, kind: 'builder' }) ? 'acted' : 'underway';
+  }
+  if (p.tier >= step.tier!) return 'met';
+  if (!keep || keep.upgrade) return 'underway';
+  const refused = tierRefusal(w, p.id)?.reason;
+  state.waiting = `tier ${step.tier}: ${refused ?? 'go'}`;
+  const price = w.balance.kingdom.tiers[String(step.tier) as '2'].cost;
+  if (refused === 'cost' || !refused && !canPay(p, price, t.floor)) { state.saving = { ...price }; return 'wait'; }
+  // A building the Tier asks for is going up: nothing further down the list takes its price meanwhile.
+  if (refused === 'needs-more-buildings' && t.own.some(u => u.hp > 0 && u.build && kingdomBuildings().some(b => b.kind === u.kind && b.tier === step.tier! - 1))) {
+    state.saving = { ...price };
+    return 'wait';
+  }
+  if (refused) return 'underway';
+  return act(t, { type: 'upgradeKeep' }) ? 'acted' : 'underway';
+}
+
+/** The first step of the list whose goal is not met, worked on. */
+function stepList(t: Think, anchor: Point, lanesKnown: boolean) {
+  const { w, p, state } = t, rules = w.balance.kingdom.ai, order = rules.order as readonly Step[];
+  if (w.time < state.gapUntil) return;
+  state.saving = { ...FREE };
+  delete state.step; delete state.waiting;
+  for (let i = 0; i < order.length; i++) {
+    if ((state.deferred[i] ?? 0) > w.time) continue;
+    const result = run(t, order[i], anchor, lanesKnown);
+    if (result === 'met' || result === 'underway') continue;
+    if (result === 'none') { state.deferred[i] = w.time + rules.retrySeconds * Math.min(8, 2 ** Math.max(0, (state.exhausted[order[i].build ?? ''] ?? 1) - 1)); continue; }
+    state.step = i;
+    if (result === 'acted') { delete state.waiting; state.gapUntil = w.time + rules.stepGap * rules.difficulty[p.difficulty].delay; }
+    return;
+  }
+}
+
+/** Unfinished buildings with nobody on them get a builder; one nobody can get to is given up. */
+function finishSites(t: Think) {
+  const { w, state } = t;
+  const sites = t.own.filter(u => u.hp > 0 && u.build);
+  for (const key in state.sent) if (!sites.some(u => u.id === Number(key))) delete state.sent[key];
+  if (!sites.length) return;
+  const tended = new Set(builders(t).map(u => u.job));
+  const free = freeBuilders(t);
+  // The Keep, then Gates, then the rest, the nearest first.
+  const rank = (u: Unit) => hasUnitFlag(u.kind, 'keep') ? 0 : isGate(u) ? 1 : 2;
+  for (const worker of free) {
+    const site = sites.filter(u => !tended.has(u.id)).sort((a, b) => rank(a) - rank(b) || distance(a, worker) - distance(b, worker) || a.id - b.id)[0];
+    if (!site) return;
+    tended.add(site.id);
+    state.sent[site.id] = (state.sent[site.id] ?? 0) + 1;
+    if (state.sent[site.id] > GIVE_UP && !hasUnitFlag(site.kind, 'keep')) { act(t, { type: 'cancelBuild', id: site.id }); continue; }
+    act(t, { type: 'work', ids: [worker.id], target: site.id });
+  }
+}
+
+/**
+ * A Cart that has found no way for `jamSeconds` is shut in: the building it stands against comes down, else the one it serves, and
+ * nothing is put on that spot again. Only when it can be paid for again.
+ */
+function unjam(t: Think) {
+  const { w, p, state } = t;
+  const stuck = t.own.filter(u => u.hp > 0 && u.producer !== undefined && u.cartRun?.blocked);
+  for (const key in state.jam) if (!stuck.some(u => u.id === Number(key))) delete state.jam[key];
+  for (const cart of stuck) {
+    if (w.time - (state.jam[cart.id] ??= w.time) < w.balance.kingdom.ai.jamSeconds) continue;
+    delete state.jam[cart.id];
+    const radius = statsFor(w, cart.kind).radius;
+    const against = t.own.find(u => u.hp > 0 && !u.build && isStructureUnit(u.kind) && !hasUnitFlag(u.kind, 'keep') && !isDefence(u) && targetGap(w, cart, u) <= radius + 0.5);
+    // What stands in the way comes down whatever it cost: the goods it lets in pay for another. The building the Cart serves
+    // only when all its Carts are shut in and it can be built again from what there is.
+    const culprit = against && against.id !== cart.producer ? against : t.own.find(u => u.id === cart.producer && u.hp > 0 && !u.build);
+    const definition = culprit && kingdomBuildings().find(entry => entry.kind === culprit.kind);
+    if (!culprit || !definition) continue;
+    if (culprit.id === cart.producer && t.own.some(u => u.producer === culprit.id && u.hp > 0 && !u.cartRun?.blocked)) continue;
+    if (culprit.id === cart.producer && !canPay(p, w.balance.kingdom.buildings[definition.id as keyof typeof w.balance.kingdom.buildings].cost)) continue;
+    state.bad.push({ x: culprit.x, z: culprit.z, yaw: culprit.footprint?.yaw ?? culprit.facing });
+    act(t, { type: 'demolish', id: culprit.id });
+    return;
+  }
+}
+
+/** Builders with nothing else to do repair: the Keep first, then Gates. */
+function repair(t: Think) {
+  const { w, p } = t;
+  const free = builders(t).filter(u => u.job === undefined);
+  if (!free.length) return;
+  const rank = (u: Unit) => hasUnitFlag(u.kind, 'keep') ? 0 : isGate(u) ? 1 : 2;
+  const damaged = t.own.filter(u => u.hp > 0 && !u.build && isStructureUnit(u.kind) && u.hp < u.maxHp - 1 &&
+    (u.damagedAt === undefined || w.time - u.damagedAt >= w.balance.kingdom.work.repairQuiet));
+  if (!damaged.length || p.wood + p.gold + p.ore < 1) return;
+  damaged.sort((a, b) => rank(a) - rank(b) || a.hp / a.maxHp - b.hp / b.maxHp || a.id - b.id);
+  act(t, { type: 'work', ids: [free[0].id], target: damaged[0].id });
+}
+
+function think(w: World, p: Player) {
+  const state = kingdomAiState(w, p.id);
+  const own = w.units.filter(u => u.team === p.id && u.hp > 0), mill = buildingDefinition('lumbermill')!.kind;
+  // Without wood coming in nothing can be built again, so the price of a mill is never spent on anything else.
+  const t: Think = { w, p, state, own, floor: own.some(u => u.kind === mill) ? FREE : { ...w.balance.kingdom.buildings.lumbermill.cost } };
+  const keep = keepOf(t), start = w.kingdom!.starts.find(s => s.site === w.map.territories[p.id].site)!, anchor = keep ?? start;
+  const lanesKnown = stepLanes(t, anchor);
+  stepGarrison(t);
+  // With a Keep and no builder, a builder comes before everything.
+  const standing = finishedKeep(t);
+  if (!builders(t).length && standing) {
+    state.saving = { ...w.balance.kingdom.training.builder.cost };
+    if (!standing.queue?.length && canPay(p, state.saving)) act(t, { type: 'train', building: standing.id, kind: 'builder' });
+  } else {
+    stepArmy(t);
+    finishSites(t);
+    unjam(t);
+    stepList(t, anchor, lanesKnown);
+    repair(t);
+  }
+}
+
+let observer: ((seat: number, milliseconds: number) => void) | undefined;
+/** For measurements and tests: how long each think took. */
+export function observeKingdomThink(watch: (seat: number, milliseconds: number) => void): () => void {
+  observer = watch;
+  return () => { if (observer === watch) observer = undefined; };
+}
+
+/** Runs the computer players of a Kingdom match, one seat in a step at most. */
+export function stepKingdomAI(w: World) {
+  if (!w.kingdom || !w.aiEnabled || w.fogged) return;
+  // A seat a person plays again is forgotten: the computer starts afresh if it takes over once more.
+  for (const p of w.players) if (p.controller !== 'ai' && w.kingdomAi?.[p.id]) delete w.kingdomAi[p.id];
+  for (const p of w.players) {
+    if (p.controller !== 'ai' || p.eliminated || kingdomAiState(w, p.id).next > w.time + 1e-9) continue;
+    kingdomAiState(w, p.id).next = w.time + w.balance.aiDifficulties[p.difficulty].thinkInterval * w.balance.kingdom.ai.thinkScale;
+    const from = observer && performance.now();
+    think(w, p);
+    observer?.(p.id, performance.now() - from!);
+    return;
+  }
+}

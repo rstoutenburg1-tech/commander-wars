@@ -29,7 +29,7 @@ function wireGate(whole: Gate): Omit<Gate, 'x' | 'z' | 'facing' | 'openingHalf' 
 /** The geometry a client gives a Gate, at the precision of every other number it holds from the server. */
 const clientGeometry = (map: MapDefinition, site: number) => quantize(gateGeometry(map, site)) as unknown as ReturnType<typeof gateGeometry>;
 export function worldSnapshot(world: World): WorldSnapshot {
-  const { balance: _balance, map: _map, obstacleRules: _obstacleRules, step: _step, fog: _fog, ...snapshot } = world; // obstacle rules are server-side only: thousands of entries would exceed the client's message limit
+  const { balance: _balance, map: _map, obstacleRules: _obstacleRules, step: _step, fog: _fog, kingdomAi: _kingdomAi, ...snapshot } = world; // obstacle rules are server-side only: thousands of entries would exceed the client's message limit
   return {
     ...snapshot,
     units: snapshot.units.map(({ navigationRoute: _route, commitment: _commitment, jobProgress: _progress, cartRun: _run, aim: _aim, breach: _breach, ...unit }) => unit),

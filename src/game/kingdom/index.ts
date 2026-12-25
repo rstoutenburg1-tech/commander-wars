@@ -22,3 +22,4 @@ export * from './sight';
 export * from './plunder';
 export * from './defeat';
 export * from './hero-return';
+export * from './ai';

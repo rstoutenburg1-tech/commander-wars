@@ -13,7 +13,8 @@ import { SnapshotDecoder, SnapshotEncoder } from '../src/network/delta';
 
 // Kingdom mode (ADR 0016): walls drawn as a line, Gates, Towers and demolishing.
 
-const kingdom = () => createWorld({ ...defaultSettings(), mode: 'kingdom' });
+/** The other seats are computer players, which these tests leave idle (kingdom-ai.test.ts has them). */
+const kingdom = () => Object.assign(createWorld({ ...defaultSettings(), mode: 'kingdom' }), { aiEnabled: false });
 const unitOf = (w: World, team: number, kind: string) => w.units.find(u => u.team === team && u.kind === kind)!;
 const rich = (w: World) => { for (const p of w.players) { p.gold = p.wood = p.ore = 10000; p.tier = 2; } };
 const run = (w: World, seconds: number) => { for (let i = 0; i < Math.round(seconds / 0.05); i++) step(w, 0.05); };

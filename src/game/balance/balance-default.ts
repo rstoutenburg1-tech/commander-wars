@@ -3744,6 +3744,71 @@ const defaultBalance = {
     "defeat": {
       "withoutKeep": 300,
       "warning": 60
+    },
+    "ai": {
+      "thinkScale": 1,
+      "stepGap": 3,
+      "retrySeconds": 45,
+      "sitesPerThink": 2,
+      "saveShare": 1,
+      "jamSeconds": 30,
+      "raid": { "heroFar": 40, "hurtFar": 12, "regimentFar": 80 },
+      "difficulty": {
+        "easy": { "delay": 4, "builders": 2, "army": 0.5, "rams": 1, "farms": 2 },
+        "normal": { "delay": 1, "builders": 3, "army": 0.85, "rams": 1, "farms": 4 },
+        "hard": { "delay": 0, "builders": 4, "army": 1, "rams": 2, "farms": 5 }
+      },
+      "minArmy": [6, 12, 20],
+      "town": {
+        "near": 10,
+        "far": 45,
+        "reach": 49,
+        "farReach": 90,
+        "lane": 8,
+        "gap": 4,
+        "muster": 8,
+        "keepAway": 60
+      },
+      "ring": {
+        "radius": 53,
+        "radii": [53, 57, 50, 62],
+        "corners": 12,
+        "gateMerge": 30,
+        "partialAbove": 0.3,
+        "patience": 470
+      },
+      "profiles": [
+        { "first": "stables", "second": "gunsmith", "mix": { "footman": 4, "archer": 3, "musketeer": 2, "knight": 3, "catapult": 1 } },
+        { "first": "gunsmith", "second": "stables", "mix": { "footman": 3, "archer": 3, "musketeer": 4, "knight": 2, "catapult": 1 } },
+        { "first": "stables", "second": "gunsmith", "mix": { "footman": 3, "archer": 4, "musketeer": 2, "knight": 3, "catapult": 1 } },
+        { "first": "gunsmith", "second": "stables", "mix": { "footman": 5, "archer": 2, "musketeer": 3, "knight": 2, "catapult": 1 } }
+      ],
+      "order": [
+        { "build": "keep", "count": 1 },
+        { "build": "lumbermill", "count": 1 },
+        { "build": "goldmine", "count": 1 },
+        { "builders": 2 },
+        { "build": "barracks", "count": 1 },
+        { "build": "farm", "count": 1 },
+        { "troops": 6 },
+        { "build": "quarry", "count": 1 },
+        { "builders": 3 },
+        { "build": "lumbermill", "count": 2 },
+        { "tier": 2 },
+        { "builders": 4 },
+        { "build": "archeryrange", "count": 1 },
+        { "walls": true },
+        { "build": "farm", "count": 2 },
+        { "build": "first", "count": 1 },
+        { "build": "siegeworkshop", "count": 1 },
+        { "tier": 3 },
+        { "towers": true, "atTier": 3 },
+        { "build": "workshop", "count": 1, "atTier": 3 },
+        { "build": "second", "count": 1 },
+        { "build": "farm", "count": 3, "atTier": 3 },
+        { "build": "goldmine", "count": 2, "atTier": 3 },
+        { "build": "farm", "count": 5, "atTier": 3 }
+      ]
     }
   }
 } as const;

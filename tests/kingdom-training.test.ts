@@ -11,7 +11,8 @@ import { quantize, SnapshotDecoder, SnapshotEncoder, worldSnapshot } from '../sr
 
 // Kingdom mode (ADR 0016): training troops and builders, Keep Tiers and the Workshop.
 
-const kingdom = () => createWorld({ ...defaultSettings(), mode: 'kingdom' });
+/** The other seats are computer players, which these tests leave idle (kingdom-ai.test.ts has them). */
+const kingdom = () => Object.assign(createWorld({ ...defaultSettings(), mode: 'kingdom' }), { aiEnabled: false });
 const rich = (w: World) => { for (const p of w.players) p.gold = p.wood = p.ore = 10000; };
 const run = (w: World, seconds: number, each?: () => void) => { for (let i = 0; i < Math.round(seconds / 0.05); i++) { step(w, 0.05); each?.(); } };
 function until(w: World, limit: number, done: () => boolean): number {

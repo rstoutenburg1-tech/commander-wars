@@ -97,6 +97,13 @@ Owner's request: "I want to create a new scheme where the game is closer to a Ci
 
 It follows a build order from Balance through the same actions as a human: Keep, mill, mine, farm, Barracks, a wall ring with a Gate toward the Map centre, then the other troop buildings as Tiers allow. It rebuilds what it loses, defends its base, and attacks with a set army, going for Carts it can see first and then the nearest building. It does not plan. The planner of ADR 0013 is written for Structure Sites and is not used in Kingdom yet.
 
+As built (first part: town and army; attacks, defence and raids follow):
+
+- The list is data (Balance `kingdom.ai.order`), and differs from the order above: a second Lumber Mill where one fits, the Siege Workshop before Tier 3 (Tier 3 needs two Tier 2 buildings and the Market is not yet in the list), stone Towers at the Gates, the Workshop and the other of Stables and Gunsmith after it.
+- The ring has Gates on the ways to the mines, Woods and Map centre, built before the wall. Timber only. Where timber comes so slowly that the ring would take longer than `ring.patience`, it waits until the Keep is Tier 3, and the other steps go on.
+- While it has no Lumber Mill it spends nothing that would leave less wood than one costs: without it no wood ever comes in again.
+- A town with no room left may take the ground of a ring not yet begun, which is then planned again. When a Cart finds no way for `jamSeconds`, the building it stands against (else its own, once all its Carts are stuck) is taken down and put elsewhere if there is room.
+
 ## Consequences
 
 - Gates are found by Territory number in many places (`mapGate(map, site)`, `gatePosition`, the `site` of the gate actions). A Gate must carry its own place, facing and opening. Classic fills those from the Map and keeps its behaviour.

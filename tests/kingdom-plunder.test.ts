@@ -14,7 +14,8 @@ import { quantize, SnapshotDecoder, SnapshotEncoder, worldSnapshot } from '../sr
 function kingdom(slots?: (slot: MatchSettings['slots'][number], seat: number) => void): World {
   const settings: MatchSettings = { ...defaultSettings(), mode: 'kingdom' };
   if (slots) settings.slots.forEach(slots);
-  return createWorld(settings);
+  // The computer seats are left idle (kingdom-ai.test.ts has them).
+  return Object.assign(createWorld(settings), { aiEnabled: false });
 }
 const run = (w: World, seconds: number, each?: () => void) => { for (let i = 0; i < Math.round(seconds / 0.05); i++) { step(w, 0.05); each?.(); } };
 const own = (w: World, seat: number) => w.units.filter(u => u.team === seat && u.hp > 0);
