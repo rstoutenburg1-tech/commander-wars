@@ -1,5 +1,5 @@
 import {
-  bodyFits, boxDistance, boxOnBlockedGround, command, connectedOnGround, distance, home, roundBox, spawn,
+  beginNavigationTick, bodyFits, boxDistance, boxOnBlockedGround, command, connectedOnGround, distance, endNavigationTick, home, roundBox, spawn,
   type ActionRefusal, type ConstructionJob, type GroundBox, type Point, type Unit, type World,
 } from '../core';
 import { isRouting, markRecruits } from '../combat';
@@ -224,7 +224,11 @@ export function stepTraining(w: World, dt: number) {
       continue;
     }
     delete building.roomWait;
-    if (release(w, building, kind)) drop(w, building, 0);
+    // The walk grid is taken once for all the places tried, not once for each.
+    beginNavigationTick(w.map, w.structures, w.units);
+    let out: boolean;
+    try { out = release(w, building, kind); } finally { endNavigationTick(w.structures); }
+    if (out) drop(w, building, 0);
   }
 }
 
