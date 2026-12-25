@@ -4,6 +4,8 @@ import { hasUnitFlag, isTroopDefinition, trainableTroopKinds, unitDefinition } f
 import { abilityDefinition, learnedAbilities, type Ability } from '../abilities';
 import { skillDescription, troopRoleDescription } from '../balance';
 import type { Engagement, World } from './types';
+import { kingdomCardKind, kingdomEscort, kingdomSlots, type KingdomCommand, type LinePlacement, type Placement } from '../kingdom';
+import type { ActionRefusal } from './rally';
 import { hasTerritoryPanel, STRUCTURES, structureName, territoryStructures, towerReason, type StructureId } from '../structures';
 
 /** The 4×3 command grid, addressed by key position: QWER / ASDF / ZXCV. */
@@ -20,7 +22,8 @@ export type Command =
   | { type: 'ability'; ability: Ability } | { type: 'panel'; panel: PanelId }
   | { type: 'upgradeStructure'; id: number } | { type: 'upgradeKeep' } | { type: 'troop'; kind: string } | { type: 'support'; support: Support }
   | { type: 'gate'; action: 'lock' | 'holdOpen' | 'auto' | 'repair' | 'tower'; site: number }
-  | { type: 'territoryRegiment'; site: number; index: number };
+  | { type: 'territoryRegiment'; site: number; index: number }
+  | KingdomCommand;
 
 export interface CommandSlot {
   key: GridKey; command: Command; label: string;
@@ -31,10 +34,20 @@ export interface CommandSlot {
   /** Why the command can't run right now; absent when it can. */
   reason?: string;
   active?: boolean;
+  /** Kingdom (ADR 0016): the icon key where the command's type does not say it, the reason's code, and what a press needs. */
+  icon?: string;
+  refusal?: ActionRefusal;
+  needsPoint?: boolean;
+  needsTarget?: boolean;
+  place?: Placement;
+  line?: LinePlacement;
+  clientOnly?: boolean;
 }
 
-export type CardKind = 'none' | 'troops' | 'hero' | 'structure' | 'keep' | 'gate';
-export interface CardContext { ids: ReadonlySet<number>; regiments?: readonly number[]; gateSite?: number; territorySite?: number }
+/** Kingdom adds `builder`, `building:<building id>`, `wall`, `tower`, `site` and `worker`: the client keeps a slot order for each. */
+export type CardKind = 'none' | 'troops' | 'hero' | 'structure' | 'keep' | 'gate' | 'builder' | `building:${string}` | 'wall' | 'tower' | 'site' | 'worker';
+/** `armed`: the id of the slot that has been pressed once and acts on a second press. */
+export interface CardContext { ids: ReadonlySet<number>; regiments?: readonly number[]; gateSite?: number; territorySite?: number; armed?: string }
 
 const ENGAGEMENTS: Engagement[] = ['aggressive', 'defensive', 'charge'];
 const ENGAGEMENT_NAMES: Record<Engagement, string> = { aggressive: 'Aggressive', defensive: 'Defensive', charge: 'Charge' };
@@ -56,6 +69,7 @@ function territoryStructureTip(structure: StructureId, balance: World['balance']
 }
 
 export function cardKind(w: World, team: number, ctx: CardContext): CardKind {
+  if (w.kingdom) return kingdomCardKind(w, team, ctx);
   if (ctx.gateSite !== undefined) return 'gate';
   if (ctx.territorySite !== undefined && hasTerritoryPanel(w, ctx.territorySite) && w.territories[ctx.territorySite].owner === team && !w.players[team].eliminated) return 'structure';
   const units = w.units.filter(u => ctx.ids.has(u.id) && u.team === team && u.hp > 0);
@@ -94,7 +108,7 @@ export function commandCard(w: World, team: number, ctx: CardContext): CommandSl
     const engagement = same(r => r.engagement), priority = same(r => r.priority);
     const detached = w.units.some(u => ctx.ids.has(u.id) && u.team === team && u.hp > 0 && isTroopDefinition(u.kind) && u.tactical && u.garrison === undefined);
     const noRegiment = regiments.length ? undefined : 'Select troops first';
-    return [
+    return kingdomEscort(w, team, ctx, 'troops', [
       ...orderRow(),
       slot('z', { type: 'escort' }, 'Escort hero', { reason: hero ? undefined : 'Hero is down', description: 'The selected regiments follow and guard the hero until they get their own order.' }),
       slot('x', { type: 'engagement', value: nextEngagement(engagement ?? 'charge') }, 'Engagement', { detail: engagement ? ENGAGEMENT_NAMES[engagement] : regiments.length ? 'Mixed' : undefined, reason: noRegiment, description: 'Cycle how far the regiment chases enemies: Aggressive, Defensive or Charge.' }),
@@ -102,7 +116,7 @@ export function commandCard(w: World, team: number, ctx: CardContext): CommandSl
       // The grid has twelve keys: Retreat gives way to Rejoin while detached soldiers are selected.
       detached ? slot('v', { type: 'rejoin' }, 'Rejoin', { description: "Send detached soldiers back to their regiment." })
         : slot('v', { type: 'retreat' }, 'Retreat', { description: 'Fall back toward your keep without stopping to fight.' }),
-    ];
+    ]);
   }
   if (kind === 'hero') {
     const learned = learnedAbilities(p), normal = learned.filter(a => abilityDefinition(a).hotkey.slot === 'normal');
@@ -113,10 +127,11 @@ export function commandCard(w: World, team: number, ctx: CardContext): CommandSl
     const ultimate = learned.find(a => abilityDefinition(a).hotkey.slot === 'ultimate');
     if (ultimate) slots.push(ability('c', ultimate));
     slots.push(slot('v', { type: 'panel', panel: 'hero' }, 'Hero menu', { detail: 'Skills & items', description: 'Open skills, training, combat style and escort settings.' }));
-    return slots;
+    return kingdomEscort(w, team, ctx, 'hero', slots);
   }
+  if (w.kingdom) return kingdomSlots(w, team, ctx, kind);
   if (kind === 'keep') {
-    const next = w.kingdom ? w.balance.kingdom.tiers[(p.tier + 1) as unknown as keyof typeof w.balance.kingdom.tiers] : w.balance.keepUpgrades[p.tier + 1];
+    const next = w.balance.keepUpgrades[p.tier + 1];
     return [slot('q', { type: 'upgradeKeep' }, next ? 'Upgrade Keep' : 'Maximum level', { detail: next ? `${priceText(next.cost)} · ${next.time}s` : undefined, reason: keepUpgradeReason(w, team) ?? undefined, description: `Advance the keep: opens technology, raises the hero level cap by ${w.balance.tuning.hero.levelsPerTier} and adds ${Math.round(w.balance.tuning.hero.unitStatsPerTier * 100)}% to troop stats.` })];
   }
   if (kind === 'structure') {

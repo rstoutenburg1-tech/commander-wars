@@ -4,13 +4,13 @@ import { isTroopDefinition, refreshStats, hasUnitFlag, isRangedTroopDefinition, 
 import { inMerchantZone, equipmentBonuses } from '../items';
 import { blockingGate, gateInTheWay, moveWithGates, shutGateBetween, leaveTower, captureTerritory } from '../structures';
 import { skillDefinition, dispatchSkillHooks, type AuraTickResult } from '../abilities';
-import { announceTo, blowStopped, breachTarget, buildingBox, canGetAt, canHurt, cartAttacked, cornerPassed, inTheirReach, isDefence, isKingdom, materialFactor, plunder, revealAttacker, sameGround, sideGround, stepHeroReturn, targetGap, tellSeat, walkAs, type SideGround } from '../kingdom';
+import { announceTo, blowStopped, breachTarget, buildingBox, canGetAt, canHurt, cartAttacked, cornerPassed, inTheirReach, inView, isDefence, isKingdom, materialFactor, plunder, revealAttacker, sameGround, sideGround, stepHeroReturn, targetGap, tellSeat, walkAs, type SideGround } from '../kingdom';
 import { isUnitTarget, releaseDeadTarget } from './regiment-movement';
 import { launchSiegeShot, ramBlockers, resolveSiegeImpact, siegeMayStrike, siegeTargetable } from './siege';
 import { PROJECTILE_IMPACT_DURATION, projectileTiming } from './projectiles';
 import { meleeHitDelay } from './melee';
 import { SlotBook, ringCount, ringRadius, ringZeroCapacity, slotPoint, placesToSwing, type Slot, type SlotTarget, type SlotTuning } from './slots';
-import { hasRoom, separateUnits } from './separation';
+import { hasRoom, separateUnits, workersPass } from './separation';
 import { clumpRadius, findWays, hasArrived, nextPoint, ownWay, passFriends, standHere, stepAside, type Near, type Walking } from './walking';
 import { dealWalks } from './walks';
 import { ENGAGEMENT_RANGE, isEngaged, updateEngagement } from './engagement';
@@ -91,7 +91,10 @@ export function kill(w: World, victim: Unit, attacker: Unit) {
     // The hero's death makes the Team's Regiments decide again on their next step, with no commit time (ADR 0014, Stability).
     for (const r of w.regiments) if (r.team === victim.team) r.redecide = true;
     for (const r of w.regiments.filter(r => r.team === victim.team && distance(r.anchor, victim) <= w.balance.cohesion.heroDeathRadius)) changeCohesion(w, r, 'heroDeath', { by: -w.balance.cohesion.heroDeathLoss }, () => noteFrom(r, victim));
-    announceTo(w, [victim.team, attacker.team], `${TEAMS[victim.team].name} commander fell. Respawning in ${owner.respawn}s.`);
+    // Kingdom: how long he is away says what Tier his side is, which the enemy is not told.
+    const fell = `${TEAMS[victim.team].name} commander fell.`, respawning = `${fell} Respawning in ${owner.respawn}s.`;
+    if (!w.kingdom) announceTo(w, [victim.team, attacker.team], respawning);
+    else { tellSeat(w, victim.team, respawning); tellSeat(w, attacker.team, fell); }
   }
   const box = buildingBox(w, victim);
   // Kingdom (ADR 0016): a building that falls, the Keep too, is a building lost and nothing more. Its ground is open from the next step.
@@ -204,8 +207,8 @@ function moveInUnitHash(hash: UnitSpatialHash, unit: Unit) {
 }
 /** The share of their radii two units keep: two of one side who are both on the way to a place dealt to them (`walkers`) pass a little closer, or a crowd of them would stand locked. */
 const keeps = (w: World, a: Unit, b: Unit, walkers?: ReadonlySet<number>) => walkers && a.team === b.team && walkers.has(a.id) && walkers.has(b.id) ? PASSING_FLOOR : w.balance.tuning.steering.overlapFloor;
-/** A walking hero and his own men do not touch each other. */
-const passes = (a: Unit, b: Unit, passing: ReadonlySet<number> | undefined) => !!passing && a.team === b.team && (passing.has(a.id) || passing.has(b.id));
+/** A walking hero and his own men do not touch each other, nor do two walking workers. */
+const passes = (a: Unit, b: Unit, passing: ReadonlySet<number> | undefined) => workersPass(a, b) || !!passing && a.team === b.team && (passing.has(a.id) || passing.has(b.id));
 /** True when a unit standing at `at` would be closer to any neighbour than the overlap floor allows. */
 function overlapsNeighbourAt(w: World, hash: UnitSpatialHash, unit: Unit, at: Point, walkers?: ReadonlySet<number>, passing?: ReadonlySet<number>) {
   const radius = hash.radii.get(unit.id);
@@ -414,7 +417,7 @@ export function stepCombat(w: World, dt: number) {
     const withinLeash = (t: Unit) => fighting || !r || targetGap(w, u, t) <= attackRange ||
       (buildingBox(w, t) ? targetGap(w, anchorOf(t), t) : distance(t, anchorOf(t))) <= w.balance.doctrine[r.engagement].leash;
     const ranged = isRangedTroopDefinition(u.kind) || definition.flags.artillery === true;
-    const targetValid = (t: Unit) => t.hp > 0 && enemies(w, u.team, t.team) && !inMerchantZone(t, w.map) && !(groundMelee && t.garrison !== undefined) && (!definition.flags.boss || !isStructureUnit(t.kind) && distance(t, w.map.boss) <= w.map.boss.radius) && (!siege || siegeTargetable(w, u, t)) && (!w.kingdom || canHurt(w, u, t) && canGetAt(w, u, t, attackRange, groundMelee));
+    const targetValid = (t: Unit) => t.hp > 0 && enemies(w, u.team, t.team) && !inMerchantZone(t, w.map) && !(groundMelee && t.garrison !== undefined) && (!definition.flags.boss || !isStructureUnit(t.kind) && distance(t, w.map.boss) <= w.map.boss.radius) && (!siege || siegeTargetable(w, u, t)) && (!w.kingdom || inView(w, u.team, t) && canHurt(w, u, t) && canGetAt(w, u, t, attackRange, groundMelee));
     if (definition.flags.boss) {
       clampBoss(w, u);
       updateTargetSpatialHash(targetingHash, u);
@@ -430,7 +433,7 @@ export function stepCombat(w: World, dt: number) {
       if (r && !u.tactical) { if (r.order?.movement === 'attack' && r.order.target !== undefined) chase = { id: r.order.target, place: r.order.goal }; }
       else if (u.target !== undefined) chase = { id: u.target, place: u.goal };
       const unit = chase && unitById.get(chase.id);
-      if (!unit || unit.hp <= 0 || !isUnitTarget(unit.kind)) chase = undefined;
+      if (!unit || unit.hp <= 0 || !isUnitTarget(unit.kind) || !inView(w, u.team, unit)) chase = undefined;
     }
     // A blow that a wall stands in the way of is out of reach.
     const gapTo = (t: Unit) => { const gap = targetGap(w, u, t); return w.kingdom && groundMelee && gap <= attackRange && blowStopped(w, u, t) ? attackRange + BEHIND_WALL : gap; };
@@ -452,7 +455,7 @@ export function stepCombat(w: World, dt: number) {
     }
     // Kingdom: what shuts his group out of where it is going, and an ordered target he cannot get at yet.
     const breach = w.kingdom && !explicit ? breachTarget(w, u, unitById) : undefined;
-    if (w.kingdom && !explicit && explicitTarget && explicitTarget.hp > 0 && u.order === 'attack') aside = true;
+    if (w.kingdom && !explicit && explicitTarget && explicitTarget.hp > 0 && u.order === 'attack' && inView(w, u.team, explicitTarget)) aside = true;
     const named = explicit && explicit.id === chase?.id ? explicit : undefined;
     const tracked = unitById.get(u.autoTarget ?? -1);
     if (!explicit && tracked && tracked !== breach && targetValid(tracked) && !withinLeash(tracked)) {
@@ -514,7 +517,8 @@ export function stepCombat(w: World, dt: number) {
       visitTargetCandidates(targetingHash, u, attackRange, t => { if (targetValid(t) && !passive(t) && !hasUnitFlag(t.kind, 'gate') && !hasUnitFlag(t.kind, 'boss')) near.push(t); });
       enemy = routingSelfDefence(w, u, near, gapTo, attackRange);
     }
-    const barrier = gateInTheWay(w, u, enemy ?? u.goal, [u.garrison ?? -1, enemy?.garrison ?? -1, enemy && hasUnitFlag(enemy.kind, 'gate') ? enemy.id : -1]);
+    let barrier = gateInTheWay(w, u, enemy ?? u.goal, [u.garrison ?? -1, enemy?.garrison ?? -1, enemy && hasUnitFlag(enemy.kind, 'gate') ? enemy.id : -1]);
+    if (barrier && !inView(w, u.team, barrier)) barrier = undefined;
     if (barrier && enemy) enemy = enemies(w, u.team, barrier.team) ? barrier : undefined;
     else if (barrier && !passive(barrier) && enemies(w, u.team, barrier.team) && u.order !== 'move' && u.order !== 'retreat' && u.order !== 'hold' && w.players[u.team]?.autoTracking) { enemy = barrier; u.autoTarget = barrier.id; }
     // An engaged soldier, or the hero, whose chosen enemy is out of reach strikes one that is in reach rather than stand beside it (#140).
@@ -673,7 +677,7 @@ export function stepCombat(w: World, dt: number) {
     const free = (point: Point) => reserved.every(other => distance(other.point, point) >= other.keep);
     for (const t of living) {
       if (t.hp <= 0 || t.garrison !== undefined || !isUnitTarget(t.kind) || !enemies(w, first.team, t.team) || inRoutingRegiment(w, t) || inMerchantZone(t, w.map)) continue;
-      if (!near(t)) continue;
+      if (!near(t) || !inView(w, first.team, t)) continue;
       const targetRadius = statsFor(w, t.kind).radius;
       if (!list.some(p => distance(p.u, t) - targetRadius <= ENGAGEMENT_RANGE)) continue;
       const bias = matchesPriority(t, r!.priority) || list.some(p => p.named === t) ? PREFERRED_WALK_BIAS : 0;
@@ -913,7 +917,7 @@ export function stepCombat(w: World, dt: number) {
       u.facing = turnToward(u.facing, walked ? Math.atan2(u.x - before.x, u.z - before.z) : Math.atan2(target.x - before.x, target.z - before.z), turnLimit);
     }
     u.travel = Math.min(w.balance.tuning.combat.maxTravelDistance, u.travel + Math.min(distance(u, before), amount));
-    if (!definition.flags.hero && distance(u, w.map.merchant) < w.map.merchant.radius + statsFor(w, u.kind).radius && distance(u, movementGoal) < 1.5) {
+    if (!definition.flags.hero && !definition.flags.caravan && distance(u, w.map.merchant) < w.map.merchant.radius + statsFor(w, u.kind).radius && distance(u, movementGoal) < 1.5) {
       // The merchant's circle is shut to troops that stop in it: one that has arrived there is walked out to the rim, a step at a time. A soldier still on its way is let through, because lanes cross the circle where rock hems it in (a push back to the rim would be a hop of metres, #118).
       const rim = w.map.merchant.radius + statsFor(w, u.kind).radius, angle = Math.atan2(u.z - w.map.merchant.z, u.x - w.map.merchant.x);
       const out = { x: w.map.merchant.x + Math.cos(angle) * rim, z: w.map.merchant.z + Math.sin(angle) * rim }, gap = distance(u, out);

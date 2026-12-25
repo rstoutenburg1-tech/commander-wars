@@ -67,7 +67,11 @@ Owner's request: "I want to create a new scheme where the game is closer to a Ci
 
 - A mine, quarry or mill makes goods into its own store, which has a limit. When a load is ready one of its two Carts takes it to the Keep by road or open ground, unloads and goes back. Only then does the player own it. A longer way therefore earns less, and a Gate on Lock stops the player's own Carts.
 - A Cart is a Unit: it can be attacked, it does not fight, and the player does not steer it. A lost Cart is replaced after a delay at no cost. A Regiment can be told to escort one.
-- A Market sends a **Caravan** to the merchant and back. It pays by the distance between them, and it carries the profit only on the way home.
+- **Escort.** The order `follow` with a `target`, an own or allied Cart, Caravan, builder or hero. The Regiment walks round a hero as round its own; it trails a worker, at about 7 to 12 m, and waits where it is while the worker comes back toward it, so it does not shut a yard or a Gate. It goes at an enemy within 12 m of what it guards, or attacking it from within 25 m (Balance `kingdom.escort`), and comes back. When the guarded Unit is gone the Regiment holds and its owner is told once. Other seats see nothing of it.
+- A Market sends a **Caravan** to the merchant and back. It **sells goods for gold**: at the Market it takes a load (80) of the wood or ore its owner has set it to sell (or nothing, on `off`) out of the stock, sells it at the merchant's rim and brings the gold home; the seat has the gold when the Caravan unloads at the Market. So it carries something worth taking **both ways**, the goods out and the gold back.
+- Price: `load x worth x (distance / 55 - 0.1)`, the distance straight from the Market to the merchant's rim, capped at 500 m; wood is worth 1 and ore 1.5. It is fixed when the load is taken. A farther Market earns more for a load and somewhat more for a minute. With wood at 1, a Market 250 to 300 m out earns about 85 to 90 gold a minute more than the wood was worth, half of a Gold Mine 50 m from the Keep; one under about 60 m out sells at a loss.
+- A player may have two Markets. Each has one Caravan, three times a Cart's health and four fifths of its speed; a lost one is replaced after 60 s at no cost. A Market that goes leaves a loaded Caravan to finish: outward it sells and takes the gold to the Keep, homeward to the Keep or a nearer Market.
+- A selling Caravan stands inside the merchant's zone, where nothing can be damaged, so the ambush is on the road.
 
 ### Plunder replaces bounties
 
@@ -87,10 +91,26 @@ Owner's request: "I want to create a new scheme where the game is closer to a Ci
 - An enemy building once seen stays on that seat's picture as it was last seen, until the spot is looked at again.
 - **Out of sight is not dead.** The Unreal client takes a Unit that is missing from a message as killed: it leaves a body, shows damage and plays the sound. So in Kingdom each message lists what left the picture and why (`killed`, `destroyed`, `removed` or `hidden`), and the client shows a death only for the first two. `removed` is a Unit taken away without being killed (cancelled, demolished, a Cart that went with its producer, a wall piece a Gate replaced) or a remembered building found gone.
 - Sight: each Unit and building has a radius in Balance `kingdom.sight`, at least its reach and 5 m (so the catapult has 47 m); walls and hills do not block it, a building is seen when any part of its box is, and an attacker is seen for 2 s.
-- An enemy player is sent only what the lobby shows, whether he is out, and his Tier while his Keep is in sight or remembered. An enemy Unit is sent without its owner's plans; what a Cart carries is shown. A Regiment with nobody in sight says nothing. Each seat gets its own notices and no World events.
+- An enemy player is sent only what the lobby shows, whether he is out, and his Tier while his Keep is in sight or remembered. An enemy Unit is sent without its owner's plans; what a Cart or a Caravan carries is shown, and never what a Market is set to sell. A Regiment with nobody in sight says nothing. Each seat gets its own notices and no World events.
 - Not hidden: Unit and projectile ids are given out in turn, so an id seen tells roughly how much has been made. An effect seen at one end carries the place of the other.
 - Play in the browser with no server has no fog.
-- Orders are checked against the same picture (not yet built): a player cannot target what they cannot see. The AI player reads it through the same function (ADR 0013: it knows only what a player could).
+- The AI player reads the picture through the same function (ADR 0013: it knows only what a player could).
+
+#### Orders and refusals
+
+- An order that names an id the seat neither sees nor remembers is answered exactly as one naming an id that does not exist, so ids cannot be probed. A remembered building may be ordered attacked: the troops go where it was seen, and if it is gone the order ends there as an advance; nothing is told before they see it.
+- An enemy ordered attacked who goes out of sight is gone after where he was last seen. If he is seen again on the way, or from there, the chase goes on; else the troops stand there as after an advance. His death out of sight is not told either. Automatic targets, tower men, Siege engines, Gates on Auto and the Behaviour loop read only enemies the alliance sees, as of the last step. A man's sight is wider than anything he goes for by himself, so this changes little: what it takes away is what only another's eyes, or nobody's, had.
+- A building, wall, Gate or Tower goes up only on ground the alliance sees: what it stands on and, round an ordinary building, the placement margin. Every check reads only what the seat knows, so no answer depends on anything hidden, and nothing is put onto an unseen thing that the builders would not see.
+- **Planned buildings.** An order that only the sight of its ground stands against is accepted as a plan, answered exactly as an order for ground in sight. The builders named (else the nearest free one, else the nearest) walk there; nothing is paid, reserved or put on the Map. As soon as the ground is in sight the order is carried out with the ordinary checks and the price is taken; if it is refused then, the owner is told why, with the building's name, and the builders stand. A plan also ends at once when the seat learns that a building or a taken Deposit is in the way, with another order to the builder, with his death, with `cancelBuild` naming him (for all who share it), or when he cannot get near. A wall line is planned as a whole: a builder walks along it, each stretch counts once it has been looked at (a long line is never all in sight at once), and then the whole line is placed. The plan is `Unit.plan` on the builder, for the owner to draw; other seats are not sent it.
+- With no plan the alternative was a plain refusal ("your builders cannot see that ground"), which made a player walk a builder to a Deposit he already knew of. A radius round one's own buildings instead of sight was rejected too: it leaves a ring in which a refusal would tell that something hidden is there.
+- A Rally Point is judged by what the seat knows, with no need to see the place.
+- The way through walls is chosen among pieces seen or remembered, as they were seen; a piece never seen is walked up to and looked at.
+
+#### Accepted leaks
+
+- Everybody's Units walk by the true walk grid. An enemy wall not yet seen bends a way the owner can see, and an order's goal is put on free ground beside a building that stands there unseen. Where troops wait before an unseen wall says where it is.
+- "That would close off part of the Map" is judged without unseen buildings, so a seat can close a pocket together with a wall it does not know.
+- Unit and projectile ids are given out in turn.
 - Measured on this machine with 4 seats of 152 Units each (608), with other work running: sight 1.4 ms a tick (median; 1.9 ms at the 95th percentile), one seat's message 2.7 ms (4.1), four seats' 9.8 ms (13.4), against 5.4 ms (7.1) for the classic shared encoding of the same World. A solo match needs one view.
 
 ### The first AI player
@@ -103,6 +123,15 @@ As built (first part: town and army; attacks, defence and raids follow):
 - The ring has Gates on the ways to the mines, Woods and Map centre, built before the wall. Timber only. Where timber comes so slowly that the ring would take longer than `ring.patience`, it waits until the Keep is Tier 3, and the other steps go on.
 - While it has no Lumber Mill it spends nothing that would leave less wood than one costs: without it no wood ever comes in again.
 - A town with no room left may take the ground of a ring not yet begun, which is then planned again. When a Cart finds no way for `jamSeconds`, the building it stands against (else its own, once all its Carts are stuck) is taken down and put elsewhere if there is room.
+
+## Client
+
+The client draws what the server sends and holds no rule (ADR 0003).
+
+- **Command cards.** Every selection has its own card kind, under which a player keeps his slot order. A builder's card opens three pages (Economy, Military, Defences) that hold every building once. A slot says what it needs from the client besides a press: a ground point, a target Unit, a place (a turned ghost, then a `build` action) or a line (then `buildWall`).
+- **Preview.** The client may not judge a place, so it asks: `preview` carries a `build` or `buildWall` action and is answered with the boxes that would stand, the price and the refusal. The server answers with the placement tests of the action itself, so the two cannot disagree, and by what the seat knows. At most 15 are answered a second for each connection.
+- **Demolish** takes a second press within 3 s (Balance `kingdom.cards.confirmSeconds`), held by the server for that seat and dropped when the selection changes. The `demolish` action itself needs no second sending. The Keep's card shows Demolish as refused, since a Keep cannot be demolished.
+- **HUD.** `builders` (with the idle ones' ids, so a key can pick the next), `troops`, a selected builder's job, and for a selected building what it needs, its state, its builders and the seconds left at the present pace.
 
 ## Consequences
 

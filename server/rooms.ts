@@ -1,21 +1,24 @@
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { WebSocket } from 'ws';
 import { obstaclesForMatch, REPO_OBSTACLES_DIR } from './obstacles';
-import { actionRefusal, applyAction, buildHud, gameSpeed, cardActions, cleanSelection, ownSelection, defaultSettings, validateSettings, createWorld, step, type MatchSettings, type StoredSelection, type World } from '../src/game/core';
+import { actionRefusal, applyAction, buildHud, gameSpeed, cardActions, cardSlot, cleanSelection, ownSelection, defaultSettings, validateSettings, createWorld, step, type MatchSettings, type StoredSelection, type World } from '../src/game/core';
 import { PROTOCOL_VERSION, type LobbyMember, type LobbyState, type ServerMessage } from '../src/network/protocol';
 import { MatchClock, TickStats, TICK_FIRING_MS, TICK_REPORT_MS } from './match-clock';
 import { SnapshotEncoder, worldSnapshot } from '../src/network/delta';
 import { SeatEncoder, type AllianceView } from '../src/network/seat-snapshot';
 import { announce } from '../src/game/kingdom';
+import { PreviewQueue, needsSecondPress, stillArmed, type Armed } from './kingdom-presses';
 
 /** baseSeq: the last snapshot this member's socket was sent; undefined means the next one must be full. */
 interface Member extends LobbyMember { token: string; socket?: WebSocket; lastSequence: number; disconnectedAt?: number; baseSeq?: number; selection?: StoredSelection; hudJson?: string;
   /** Kingdom (fog of war): this seat's own encoder. A classic room has one for all, `Room.encoder`. */
-  view?: SeatEncoder }
+  view?: SeatEncoder;
+  /** Kingdom: a slot pressed once that acts on a second press. */
+  armed?: Armed }
 export interface Room { code: string; hostId: string; phase: LobbyState['phase']; settings: MatchSettings; members: Member[]; revision: number; world?: World; offlineSince?: number; encoder?: SnapshotEncoder; tickTimer?: ReturnType<typeof setInterval>;
   /** Game Speed (#152): steps owed to the wall clock (gameSpeed * elapsed / step length), see match-clock.ts. */
   clock?: MatchClock; stats?: TickStats }
-interface Connection { room?: Room; member?: Member; rateStart: number; rateCount: number }
+interface Connection { room?: Room; member?: Member; rateStart: number; rateCount: number; previews?: PreviewQueue }
 /** Replaceable sources of randomness (lobby codes, member ids, reconnect tokens). Production uses node:crypto; the protocol transcript generator injects fixed sequences. */
 export interface RoomRandom { int(max: number): number; uuid(): string; token(): string }
 export interface RoomOptions {
@@ -89,7 +92,11 @@ export class RoomManager {
   private broadcast(room: Room, message: ServerMessage) { for (const member of room.members) this.send(member.socket, message); }
   /** This member's HUD as JSON, built from their stored selection against the live world; never another seat's. */
   private hud(room: Room, member: Member) {
-    return JSON.stringify(buildHud(room.world!, member.seat, ownSelection(room.world!, member.seat, member.selection)));
+    return JSON.stringify(buildHud(room.world!, member.seat, this.cardContext(room, member)));
+  }
+  private cardContext(room: Room, member: Member) {
+    const ctx = ownSelection(room.world!, member.seat, member.selection);
+    return room.world!.kingdom ? { ...ctx, armed: stillArmed(member.armed, ctx, this.now()) } : ctx;
   }
   private snapshot(room: Room) {
     if (!room.world) return;
@@ -195,6 +202,8 @@ export class RoomManager {
     if (message.type === 'selection') {
       if (!Array.isArray(message.ids) || (message.regiments !== undefined && !Array.isArray(message.regiments))) fail('Invalid selection');
       const clean = cleanSelection(message);
+      // Another selection: what was pressed once is forgotten.
+      if (member.armed && clean.ids.slice().sort((a, b) => a - b).join(',') !== member.armed.ids) member.armed = undefined;
       member.selection = room.world ? this.owned(room.world, member.seat, clean) : clean;
       if (room.phase === 'playing' && room.world) this.urgentSnapshots.add(room);
       return;
@@ -206,7 +215,15 @@ export class RoomManager {
       const p = message.point as { x?: unknown; z?: unknown } | undefined;
       if (p !== undefined && (!p || typeof p.x !== 'number' || typeof p.z !== 'number' || !Number.isFinite(p.x) || !Number.isFinite(p.z))) fail('Invalid point');
       member.lastSequence = message.sequence as number;
-      const ctx = ownSelection(room.world, member.seat, member.selection);
+      const ctx = this.cardContext(room, member);
+      if (room.world.kingdom) {
+        const armed = needsSecondPress(room.world, member.seat, ctx, message.id, this.now());
+        member.armed = armed;
+        if (armed) {
+          this.send(socket, { type: 'actionResult', sequence: member.lastSequence, accepted: true });
+          this.urgentSnapshots.add(room); return;
+        }
+      }
       const actions = cardActions(room.world, member.seat, ctx, message.id, { point: p as { x: number; z: number } | undefined, target: Number.isSafeInteger(message.target) ? message.target as number : undefined, shift: message.shift === true });
       let accepted = false;
       for (const action of actions) if (applyAction(room.world, member.seat, action)) accepted = true;
@@ -216,8 +233,18 @@ export class RoomManager {
         // A coded reason when there is one (#150: an order to a routing Regiment), as for a plain `action`.
         const world = room.world, refusal = actions.map(action => actionRefusal(world, member.seat, action)).find(entry => entry !== null);
         if (refusal) throw new CodedError(refusal.message, { code: 'action-refused', reason: refusal.reason, ...(refusal.at && { at: refusal.at }) });
+        // Kingdom: a disabled slot says why, as a refused action does.
+        const why = world.kingdom ? cardSlot(world, member.seat, ctx, message.id)?.refusal : undefined;
+        if (why) throw new CodedError(why.message, { code: 'action-refused', reason: why.reason, ...(why.at && { at: why.at }) });
         fail('Command unavailable');
       }
+      return;
+    }
+    if (message.type === 'preview') {
+      if (room.phase !== 'playing' || !room.world) fail('The match is not running');
+      if (!Number.isSafeInteger(message.n) || !message.action || typeof message.action !== 'object' || Array.isArray(message.action)) fail('Invalid preview');
+      const reply = (connection.previews ??= new PreviewQueue()).offer(this.now(), room.world, member.seat, { n: message.n as number, action: message.action });
+      if (reply) this.send(socket, reply);
       return;
     }
     if (message.type === 'action') {
@@ -315,6 +342,10 @@ export class RoomManager {
         this.lobby(room); this.urgentSnapshots.add(room);
       }
       if (wall - stats.windowStart >= TICK_REPORT_MS) this.tickLog(stats.line(room.code, wall, room.world.time, room.world.units.length));
+      for (const member of room.members) {
+        const reply = member.socket && room.world && this.connections.get(member.socket)?.previews?.due(wall, room.world, member.seat);
+        if (reply) this.send(member.socket, reply);
+      }
       if (ran > 0 || this.urgentSnapshots.has(room)) this.snapshot(room);
       this.urgentSnapshots.delete(room);
     } else clock?.advance(wall, 0, false);

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { lit } from './fixtures/lit';
 import test from 'node:test';
 import { damageUnit, kill } from '../src/game/combat';
 import {
@@ -14,8 +15,7 @@ import { quantize, SnapshotDecoder, SnapshotEncoder, worldSnapshot } from '../sr
 function kingdom(slots?: (slot: MatchSettings['slots'][number], seat: number) => void): World {
   const settings: MatchSettings = { ...defaultSettings(), mode: 'kingdom' };
   if (slots) settings.slots.forEach(slots);
-  // The computer seats are left idle (kingdom-ai.test.ts has them).
-  return Object.assign(createWorld(settings), { aiEnabled: false });
+  return lit(createWorld(settings));
 }
 const run = (w: World, seconds: number, each?: () => void) => { for (let i = 0; i < Math.round(seconds / 0.05); i++) { step(w, 0.05); each?.(); } };
 const own = (w: World, seat: number) => w.units.filter(u => u.team === seat && u.hp > 0);
@@ -79,7 +79,7 @@ test('a destroyed Cart gives all it carried, to the seat that struck, once', () 
   assert.equal(notices(w, 1)[0], 'Plundered 40 wood from a Cart.');
   assert.equal(notices(w, 0)[0], 'Plundered from your Cart: 40 wood.');
   assert.equal(loot(w).length, 1);
-  assert.deepEqual({ ...loot(w)[0], color: undefined }, { x: cart.x, z: cart.z, radius: 1, life: 2, duration: 2, color: undefined, kind: 'plunder', seat: 1, loot: { gold: 0, wood: 40, ore: 0 } });
+  assert.deepEqual({ ...loot(w)[0], color: undefined }, { x: cart.x, z: cart.z, radius: 1, life: 2, duration: 2, color: undefined, kind: 'plunder', seat: 1, from: 0, loot: { gold: 0, wood: 40, ore: 0 } });
   const empty = spawn(w, 0, 'cart', at(9), -1);
   strike(w, attacker, empty);
   assert.equal(loot(w).length, 1);

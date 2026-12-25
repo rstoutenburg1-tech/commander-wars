@@ -213,6 +213,14 @@ export interface Picture {
   tiers: Map<number, number>;
 }
 
+/** The enemy building `seat` remembers under this id, as `pictureOf` holds it: undefined while its spot is in sight. */
+export function rememberedUnit(w: World, seat: number, id: number): Unit | undefined {
+  const alliance = allianceOf(w, seat);
+  if (seesAll(w, alliance)) return undefined;
+  const memory = w.fog?.alliances[alliance!]?.memory[id];
+  return memory && !inSight(gridOf(w, alliance!), memory.unit) ? memory.unit : undefined;
+}
+
 /** What `seat` knows of the Units: the living ones it sees, and the enemy buildings it remembers, with when it last saw them. */
 export function pictureOf(w: World, seat: number): Picture {
   const alliance = allianceOf(w, seat)!, all = seesAll(w, alliance), sight = w.fog?.alliances[alliance];

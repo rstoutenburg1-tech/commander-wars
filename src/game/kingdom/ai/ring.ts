@@ -4,7 +4,7 @@ import { buildingDefinition } from '../buildings';
 import { isDefence, isGate, isTower, isWall } from '../defences';
 import { joinerRefusal } from '../gate-tower';
 import { wallRefusal } from '../walls';
-import { act, canPay, freeBuilders, type Think } from './act';
+import { act, canPay, freeBuilders, lookingForDefence, type Think } from './act';
 import { forwardOf } from './sites';
 import type { Ring, RingGate, RingLine } from './state';
 
@@ -168,6 +168,7 @@ export function stepRing(t: Think, center: Point, lanesKnown: boolean): Progress
   if (!ring.begun && p.tier < 3) {
     if (timberLeft(t, ring, ownDefences(t).map(boxOf)) > woodRate(t, center) * w.balance.kingdom.ai.ring.patience) { ring.waiting = 'timber comes too slowly here: the ring waits until the Keep is Tier 3'; return 'underway'; }
   }
+  if (lookingForDefence(t)) return 'underway';
   let unbuilt = false;
   for (let i = 0; i < ring.gates.length; i++) {
     const gate = ring.gates[i], standing = ownGateAt(t, gate);
@@ -259,6 +260,7 @@ function woodRate(t: Think, center: Point) {
 export function stepTowers(t: Think): Progress {
   const { w, p, state } = t, ring = state.ring;
   if (!ring || p.tier < w.balance.kingdom.walls.stoneTier) return 'underway';
+  if (lookingForDefence(t)) return 'underway';
   let unbuilt = false;
   for (const gate of ring.gates) {
     if (gate.noTower) continue;

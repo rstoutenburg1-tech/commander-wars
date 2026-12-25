@@ -1,8 +1,9 @@
 import { selectedRegiments } from '../combat';
 import { hasUnitFlag, isTroopDefinition } from '../units';
 import { enemies } from './match';
+import { kingdomPages, kingdomPressActions, orderTarget } from '../kingdom';
 import { orderGroups, planOrderRequest, regimentMembers } from './selection';
-import { commandCard, type CardContext, type Command } from './command-card';
+import { commandCard, type CardContext, type Command, type CommandSlot } from './command-card';
 import type { GameAction } from './actions';
 import type { Order, Point, World } from './types';
 
@@ -19,6 +20,7 @@ export function commandId(command: Command): string {
     case 'support': return `support:${command.support}`;
     case 'gate': return `gate:${command.action}:${command.site}`;
     case 'territoryRegiment': return `territoryRegiment:${command.site}:${command.index}`;
+    case 'kingdom': return command.id;
     default: return command.type;
   }
 }
@@ -43,7 +45,8 @@ export function commandActions(w: World, team: number, ctx: CardContext, command
     case 'move': return invocation.point ? order('move', invocation.point) : [];
     case 'attackMove': {
       if (!invocation.point) return [];
-      const enemy = w.units.find(u => u.id === invocation.target && u.hp > 0 && enemies(w, team, u.team));
+      const named = w.kingdom ? orderTarget(w, team, invocation.target) : w.units.find(u => u.id === invocation.target && u.hp > 0);
+      const enemy = named && enemies(w, team, named.team) ? named : undefined;
       return enemy ? order('attack', invocation.point, enemy.id, invocation.point) : order('advance', invocation.point);
     }
     case 'stop': return orderGroups(w, team, selected, regiments).map(g => ({ type: 'order', ids: g.ids, order: 'advance', point: g.center, regiments: g.regiment === undefined ? [] : [g.regiment] }));
@@ -68,11 +71,19 @@ export function commandActions(w: World, team: number, ctx: CardContext, command
     case 'support': return [{ type: 'support', support: command.support }];
     case 'gate': return [{ type: 'gate', action: command.action, site: command.site }];
     case 'territoryRegiment': return [{ type: 'territoryRegiment', site: command.site, index: command.index }];
+    case 'kingdom': return kingdomPressActions(command, invocation);
   }
+}
+
+/** The slot with this id on the live card or, in Kingdom, on one of its pages. */
+export function cardSlot(w: World, team: number, ctx: CardContext, id: string): CommandSlot | undefined {
+  const match = (slot: CommandSlot) => commandId(slot.command) === id;
+  return commandCard(w, team, ctx).find(match) ?? (w.kingdom ? kingdomPages(w, team, ctx).flatMap(page => page.slots).find(match) : undefined);
 }
 
 /** Resolve a slot id against the live command card and return its actions; empty if the slot is absent or unavailable (as a browser click would do nothing). */
 export function cardActions(w: World, team: number, ctx: CardContext, id: string, invocation: CardInvocation = {}): GameAction[] {
-  const slot = commandCard(w, team, ctx).find(s => commandId(s.command) === id);
-  return !slot || slot.reason ? [] : commandActions(w, team, ctx, slot.command, invocation);
+  const slot = cardSlot(w, team, ctx, id);
+  if (!slot || slot.reason || slot.command.type === 'kingdom' && slot.command.confirm && ctx.armed !== id) return [];
+  return commandActions(w, team, ctx, slot.command, invocation);
 }

@@ -35,16 +35,16 @@ export function goodsInfo(w: World, unit: Unit): GoodsInfo {
   return { producer: { resource, store: Math.floor(unit.store ?? 0), limit: rules.limit, rate: rules.rate[resource], carts } };
 }
 
-/** A Cart was hit: its owner is told, not more often than the Balance says. */
+/** A Cart or Caravan was hit: its owner is told, not more often than the Balance says (each of the two on its own). */
 export function cartAttacked(w: World, cart: Unit) {
-  const player = w.players[cart.team];
-  if (!player || player.cartWarnedAt !== undefined && w.time - player.cartWarnedAt < w.balance.kingdom.goods.attackedNotice) return;
-  player.cartWarnedAt = w.time;
+  const player = w.players[cart.team], warned = unitDefinition(cart.kind).flags.caravan ? 'caravanWarnedAt' : 'cartWarnedAt';
+  if (!player || player[warned] !== undefined && w.time - player[warned] < w.balance.kingdom.goods.attackedNotice) return;
+  player[warned] = w.time;
   tellSeat(w, cart.team, `Your ${unitDefinition(cart.kind).hud.name} is under attack.`);
 }
 
 /** Open ground beside a producer for a new Cart: the side toward home, clear of other bodies. */
-function beside(w: World, producer: Unit, radius: number): Point {
+export function beside(w: World, producer: Unit, radius: number): Point {
   const box = buildingBox(w, producer)!, round = roundBox(box, radius + w.balance.kingdom.work.standOff), toward = home(w, producer.team).heroSpawn;
   const spots: Point[] = [];
   for (let s = 0; s < round.length; s += 2 * radius) spots.push(round.at(s));
@@ -69,25 +69,34 @@ function produce(w: World, producer: Unit, resource: Resource, carts: number, dt
 }
 
 /** The Cart stops where it is. */
-function stand(cart: Unit) { cart.order = 'hold'; cart.goal = { x: cart.x, z: cart.z }; clearRoute(cart); }
+export function stand(cart: Unit) { cart.order = 'hold'; cart.goal = { x: cart.x, z: cart.z }; clearRoute(cart); }
 
 /** A Cart with no way waits, looks again later, and its owner hears of it once for as long as any Cart of his has none. */
 function noWay(w: World, cart: Unit) {
   const run = cart.cartRun!;
-  if (!run.blocked && !w.units.some(u => u.team === cart.team && u.hp > 0 && u.cartRun?.blocked)) tellSeat(w, cart.team, `A ${unitDefinition(cart.kind).hud.name} of yours can find no way and is waiting.`);
+  if (!run.blocked && !w.units.some(u => u.team === cart.team && u.kind === cart.kind && u.hp > 0 && u.cartRun?.blocked)) tellSeat(w, cart.team, `A ${unitDefinition(cart.kind).hud.name} of yours can find no way and is waiting.`);
   run.blocked = true; run.look = w.time + w.balance.kingdom.goods.lookSeconds;
   delete run.since; delete run.tries;
   cart.haul = 'waiting';
   stand(cart);
 }
 
-/** Sends the Cart on toward a place beside the building. True once it is there. */
-function reach(w: World, cart: Unit, building: Unit, workers: readonly Unit[]): boolean {
-  const rules = w.balance.kingdom.goods, box = buildingBox(w, building) as GroundBox;
-  if (boxDistance(cart, box) <= rules.reach) {
+/** Where a Cart or Caravan is going: what it turns to once there, whether a point is there, and a place to walk to that is none of `others`. */
+export interface Destination { face: Point; arrived(p: Point): boolean; place(others: readonly Point[]): Point | undefined }
+
+/** A place beside a building. */
+export function besideBuilding(w: World, mover: Unit, building: Unit): Destination {
+  const box = buildingBox(w, building) as GroundBox;
+  return { face: building, arrived: p => boxDistance(p, box) <= w.balance.kingdom.goods.reach, place: others => standPlace(w, mover, box, others) };
+}
+
+/** Sends the Cart on toward its destination. True once it is there. */
+export function walkTo(w: World, cart: Unit, to: Destination, workers: readonly Unit[]): boolean {
+  const rules = w.balance.kingdom.goods;
+  if (to.arrived(cart)) {
     delete cart.cartRun;
     if (distance(cart, cart.goal) > 0 || cart.order !== 'hold') stand(cart);
-    cart.facing = Math.atan2(building.x - cart.x, building.z - cart.z);
+    cart.facing = Math.atan2(to.face.x - cart.x, to.face.z - cart.z);
     return true;
   }
   const run = cart.cartRun ??= {};
@@ -99,20 +108,22 @@ function reach(w: World, cart: Unit, building: Unit, workers: readonly Unit[]): 
   }
   const stuck = w.time - run.since >= rules.stuckSeconds;
   const radius = statsFor(w, cart.kind).radius;
-  const good = !stuck && cart.order === 'move' && boxDistance(cart.goal, box) <= rules.reach && bodyFits(cart.goal, radius, w.map, w.structures, w.units) &&
+  const good = !stuck && cart.order === 'move' && to.arrived(cart.goal) && bodyFits(cart.goal, radius, w.map, w.structures, w.units) &&
     connectedOnGround(cart, cart.goal, w.map, w.structures, w.units);
   if (!good) {
     if (stuck) { run.since = w.time; run.tries = (run.tries ?? 0) + 1; if (run.tries >= TRIES) { noWay(w, cart); return false; } }
     const others = workers.filter(u => u !== cart).map(u => u.goal);
     // Stuck on the way to one place, it tries another.
     if (stuck) others.push(copyPoint(cart.goal));
-    const place = standPlace(w, cart, box, others);
+    const place = to.place(others);
     if (!place) { noWay(w, cart); return false; }
     delete run.look;
     cart.order = 'move'; cart.goal = copyPoint(place); clearRoute(cart);
   }
   return false;
 }
+
+const reach = (w: World, cart: Unit, building: Unit, workers: readonly Unit[]) => walkTo(w, cart, besideBuilding(w, cart, building), workers);
 
 /** One step of one Cart's round. */
 function haul(w: World, cart: Unit, producer: Unit | undefined, keep: Unit | undefined, workers: readonly Unit[]) {

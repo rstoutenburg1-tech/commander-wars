@@ -58,5 +58,5 @@ export function plunder(w: World, victim: Unit, attacker: Unit) {
   const name = unitDefinition(victim.kind).hud.name;
   tellSeat(w, taker.id, `Plundered ${list} from ${/^[AEIOU]/.test(name) ? 'an' : 'a'} ${name}.`);
   tellSeat(w, owner.id, `Plundered from your ${name}: ${list}.`);
-  w.effects.push({ x: victim.x, z: victim.z, radius: 1, life: SHOWN, duration: SHOWN, color: TEAMS[taker.id]?.color ?? '#ffc872', kind: 'plunder', seat: taker.id, loot });
+  w.effects.push({ x: victim.x, z: victim.z, radius: 1, life: SHOWN, duration: SHOWN, color: TEAMS[taker.id]?.color ?? '#ffc872', kind: 'plunder', seat: taker.id, from: owner.id, loot });
 }

@@ -51,6 +51,8 @@ export interface KingdomAiState {
   bad: { x: number; z: number; yaw: number }[];
   /** How often a builder has been sent to this unfinished building. */
   sent: Record<number, number>;
+  /** Builders sent to look at ground out of sight before they build there (`Unit.plan`), by id. */
+  looking: Record<number, { building: string; kind: string; point: Point; yaw: number }>;
   /** The step last worked on, and why it is waiting: for reports and tests. */
   step?: number;
   waiting?: string;
@@ -63,6 +65,6 @@ export function kingdomAiState(w: World, seat: number): KingdomAiState {
   const states = w.kingdomAi ??= {};
   return states[seat] ??= {
     // The seats think on different ticks.
-    next: w.time + seat * 0.35, gapUntil: 0, deferred: {}, cursor: {}, exhausted: {}, found: {}, saving: { ...FREE }, lanes: [], sent: {}, jam: {}, bad: [], worstRefused: 0,
+    next: w.time + seat * 0.35, gapUntil: 0, deferred: {}, cursor: {}, exhausted: {}, found: {}, saving: { ...FREE }, lanes: [], sent: {}, looking: {}, jam: {}, bad: [], worstRefused: 0,
   };
 }

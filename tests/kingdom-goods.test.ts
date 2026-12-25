@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { lit } from './fixtures/lit';
 import test from 'node:test';
 import { damageUnit } from '../src/game/combat';
 import { applyAction, boxDistance, bodyFits, buildHud, createWorld, defaultSettings, connectedOnGround, distance, ownSelection, placeUnit, spawn, step, type GameAction, type Point, type Unit, type World } from '../src/game/core';
@@ -9,8 +10,7 @@ import { SnapshotDecoder, SnapshotEncoder, worldSnapshot } from '../src/network/
 
 // Kingdom mode (ADR 0016): producers make goods, Carts carry them to the Keep, and the troop cap.
 
-/** The other seats are computer players, which these tests leave idle (kingdom-ai.test.ts has them). */
-const kingdom = () => Object.assign(createWorld({ ...defaultSettings(), mode: 'kingdom' }), { aiEnabled: false });
+const kingdom = () => lit(createWorld({ ...defaultSettings(), mode: 'kingdom' }));
 const unitOf = (w: World, team: number, kind: string) => w.units.find(u => u.team === team && u.kind === kind)!;
 const rich = (w: World) => { for (const p of w.players) { p.gold = p.wood = p.ore = 10000; p.tier = 2; } };
 const run = (w: World, seconds: number, each?: () => void) => { for (let i = 0; i < Math.round(seconds / 0.05); i++) { step(w, 0.05); each?.(); } };
@@ -343,8 +343,10 @@ test('over ten minutes with four seats no Cart leaves open ground or stands for 
   const full = new SnapshotDecoder().full(JSON.parse(JSON.stringify(worldSnapshot(w))));
   assert.equal(carts(w).length, 12);
   assert.equal(w.units.filter(u => u.kind === 'cart').length, 48);
-  const shape = (world: World) => world.units.map(u => [u.id, u.kind, u.haul, u.producer, u.carrying?.amount, Math.round(u.store ?? -1), Math.round(u.x), Math.round(u.z)]);
+  const shape = (world: World) => world.units.map(u => [u.id, u.kind, u.haul, u.producer, u.carrying?.amount, Math.round(u.x), Math.round(u.z)]);
   assert.deepEqual(shape(decoder.world!), shape(full));
+  // A store fills all the time and is rounded on the wire.
+  decoder.world!.units.forEach((u, i) => assert.ok(Math.abs((u.store ?? -1) - (full.units[i].store ?? -1)) < 0.05, `store of ${u.id}`));
   assert.deepEqual(decoder.world!.players.map(p => [p.gold, p.wood, p.ore]), w.players.map(p => [p.gold, p.wood, p.ore]));
   assert.ok(decoder.world!.units.every(u => u.cartRun === undefined && u.navigationRoute === undefined));
   assert.ok(decoder.world!.players.every(p => p.cartWarnedAt === undefined));

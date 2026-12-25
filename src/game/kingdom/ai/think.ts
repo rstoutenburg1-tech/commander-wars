@@ -1,6 +1,7 @@
 import { distance, type Player, type Point, type Unit, type World } from '../../core';
 import { hasUnitFlag, isStructureUnit, statsFor } from '../../units';
 import { targetGap } from '../body';
+import { buildRefusal } from '../build';
 import { buildingDefinition, isFinished, kingdomBuildings, type BuildingDefinition } from '../buildings';
 import { isDefence, isGate } from '../defences';
 import { tierRefusal } from '../tiers';
@@ -31,6 +32,12 @@ function buildStep(t: Think, step: Step, anchor: Point, lanesKnown: boolean): Pr
   const count = id === 'farm' ? Math.min(step.count!, rules.difficulty[p.difficulty].farms) : step.count!;
   const standing = t.own.filter(u => u.hp > 0 && u.kind === definition.kind);
   if (standing.length >= count) return standing.filter(isFinished).length >= count ? 'met' : 'underway';
+  // A builder is on his way to see the ground: the price is kept for him.
+  if (standing.length + t.own.filter(u => u.plan && !u.plan.from && u.plan.building === id).length >= count) {
+    state.waiting = `${id}: looking at the ground`;
+    if (!definition.unique) state.saving = { ...w.balance.kingdom.buildings[id as keyof typeof w.balance.kingdom.buildings].cost };
+    return 'wait';
+  }
   if (p.tier < Math.max(definition.tier ?? 1, step.atTier ?? 1)) return 'underway';
   if (definition.needs && !t.own.some(u => u.kind === buildingDefinition(definition.needs)!.kind && isFinished(u))) return 'underway';
   if (!definition.unique && !finishedKeep(t)) return 'underway';
@@ -113,6 +120,22 @@ function stepList(t: Think, anchor: Point, lanesKnown: boolean) {
   }
 }
 
+/** Notes who has gone to look at ground for a building; a place that proved no good once seen is not tried again. */
+function followPlans(t: Think) {
+  const { w, p, state } = t;
+  for (const key in state.looking) {
+    const { building, kind, point, yaw } = state.looking[key], builder = t.own.find(u => u.id === Number(key));
+    if (builder?.plan?.building === building && builder.plan.point && distance(builder.plan.point, point) < 0.01) continue;
+    delete state.looking[key];
+    if (!builder || t.own.some(u => u.kind === kind && distance(u, point) < 2)) continue;
+    if (buildRefusal(w, p.id, building, point, yaw)?.reason !== 'cost') state.bad.push({ x: point.x, z: point.z, yaw });
+  }
+  for (const u of t.own) {
+    const definition = u.plan?.point && buildingDefinition(u.plan.building);
+    if (definition) state.looking[u.id] = { building: definition.id, kind: definition.kind, point: { ...u.plan!.point! }, yaw: u.plan!.yaw ?? 0 };
+  }
+}
+
 /** Unfinished buildings with nobody on them get a builder; one nobody can get to is given up. */
 function finishSites(t: Think) {
   const { w, state } = t;
@@ -162,7 +185,7 @@ function unjam(t: Think) {
 /** Builders with nothing else to do repair: the Keep first, then Gates. */
 function repair(t: Think) {
   const { w, p } = t;
-  const free = builders(t).filter(u => u.job === undefined);
+  const free = builders(t).filter(u => u.job === undefined && !u.plan);
   if (!free.length) return;
   const rank = (u: Unit) => hasUnitFlag(u.kind, 'keep') ? 0 : isGate(u) ? 1 : 2;
   const damaged = t.own.filter(u => u.hp > 0 && !u.build && isStructureUnit(u.kind) && u.hp < u.maxHp - 1 &&
@@ -180,6 +203,7 @@ function think(w: World, p: Player) {
   const keep = keepOf(t), start = w.kingdom!.starts.find(s => s.site === w.map.territories[p.id].site)!, anchor = keep ?? start;
   const lanesKnown = stepLanes(t, anchor);
   stepGarrison(t);
+  followPlans(t);
   // With a Keep and no builder, a builder comes before everything.
   const standing = finishedKeep(t);
   if (!builders(t).length && standing) {

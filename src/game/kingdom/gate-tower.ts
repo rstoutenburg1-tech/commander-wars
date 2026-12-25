@@ -1,10 +1,13 @@
 import { boxDistance, clearRoute, distance, hasBody, home, placeUnit, spawn, stationUnit, bodyFits, boxOnBlockedGround, type ActionRefusal, type GroundBox, type Point, type Unit, type World } from '../core';
 import { refreshStats, statsFor } from '../units';
-import { buildersFor, kingdomRefusal } from './build';
+import { buildersFor, kingdomRefusal, lookersFor } from './build';
+import { beginPlan } from './plan';
 import { defenceDefinition, isDefenceRole, isGate, isWall, roundPoint, type DefenceRole, type Material } from './defences';
 import { along, boxOf, buildings, defenceNeeds, enemiesIn, joinerClashes, joints, offMap, offset, onPlace, facingIn, snap, uneven } from './defence-site';
 import { removeBuilding } from './demolish';
+import { groundInSight } from './knowledge';
 import { assignJob } from './work';
+import type { Shape } from './preview';
 
 /** Placing a Gate, on a wall line or by itself, and a Tower (ADR 0016). `joinerRefusal` only reads. */
 
@@ -12,7 +15,7 @@ import { assignJob } from './work';
 const STUB = 0.05;
 
 interface Cut { piece: Unit; keep?: { at: Point; halfWidth: number } }
-interface Plan { role: DefenceRole; material: Material; box: GroundBox; cuts: Cut[] }
+interface Plan { unseen: boolean; role: DefenceRole; material: Material; box: GroundBox; cuts: Cut[] }
 
 /** The own wall pieces on the line of `piece`, as metres along it from its middle. */
 function lineOf(w: World, seat: number, piece: Unit) {
@@ -53,7 +56,7 @@ function onWall(w: World, seat: number, point: Point): { box: Omit<GroundBox, 'h
   return { box: { ...roundPoint(offset(near, axis, at)), halfWidth: half, yaw }, cuts };
 }
 
-function assess(w: World, seat: number, role: DefenceRole, rawPoint: unknown, rawYaw: unknown, rawMaterial: unknown): Plan | ActionRefusal {
+function assess(w: World, seat: number, role: DefenceRole, rawPoint: unknown, rawYaw: unknown, rawMaterial: unknown, shape?: Shape): Plan | ActionRefusal {
   if (!w.kingdom) return kingdomRefusal('not-kingdom');
   const p = rawPoint as Point | undefined, given = rawYaw ?? 0;
   if (!p || typeof p !== 'object' || !Number.isFinite(p.x) || !Number.isFinite(p.z) || typeof given !== 'number' || !Number.isFinite(given)) return kingdomRefusal('invalid');
@@ -73,25 +76,31 @@ function assess(w: World, seat: number, role: DefenceRole, rawPoint: unknown, ra
     box = { ...at, halfWidth: rules.towers.size / 2, halfDepth: rules.towers.size / 2, yaw: facingIn(given, at, home(w, seat).base) };
   }
   if (offMap(w, box)) return kingdomRefusal('off-map');
+  if (shape) Object.assign(shape, { boxes: [{ ...box, kind: defenceDefinition(role, material)!.kind }], price: cost });
   const replaced = new Set(cuts.map(cut => cut.piece));
   if (onPlace(w, box) || boxOnBlockedGround(box, w.map) || joinerClashes(w, seat, box, role as 'gate' | 'tower', replaced)) return kingdomRefusal('blocked');
   if (uneven(w, box)) return kingdomRefusal('uneven');
   if (enemiesIn(w, seat, box)) return kingdomRefusal('units-in-the-way');
-  return { role, material, box, cuts };
+  return { unseen: !groundInSight(w, seat, box), role, material, box, cuts };
 }
 
-export function joinerRefusal(w: World, seat: number, role: DefenceRole, point: unknown, yaw?: unknown, material?: unknown): ActionRefusal | null {
-  const found = assess(w, seat, role, point, yaw, material);
+export function joinerRefusal(w: World, seat: number, role: DefenceRole, point: unknown, yaw?: unknown, material?: unknown, shape?: Shape): ActionRefusal | null {
+  const found = assess(w, seat, role, point, yaw, material, shape);
+  if (shape && !('reason' in found)) shape.unseen = found.unseen;
   return 'reason' in found ? found : null;
 }
 
 /** True for the building ids that are placed here and not as ordinary buildings. */
 export const isJoiner = (id: unknown): id is DefenceRole => id !== 'wall' && isDefenceRole(id);
 
-export function startJoiner(w: World, seat: number, role: DefenceRole, point: unknown, yaw?: unknown, material?: unknown, ids?: readonly number[]): boolean {
+export function startJoiner(w: World, seat: number, role: DefenceRole, point: unknown, yaw?: unknown, material?: unknown, ids?: readonly number[], looked?: boolean): boolean {
   const found = assess(w, seat, role, point, yaw, material);
   if ('reason' in found) return false;
   const { box, cuts } = found, balance = w.balance.kingdom, rules = (role === 'gate' ? balance.gates : balance.towers)[found.material], player = w.players[seat];
+  if (found.unseen && !looked) {
+    beginPlan(w, lookersFor(w, seat, ids, box), { building: role, point: { x: box.x, z: box.z }, yaw: box.yaw, material: found.material });
+    return true;
+  }
   const price = { gold: rules.cost.gold, wood: rules.cost.wood, ore: rules.cost.ore };
   player.gold -= price.gold; player.wood -= price.wood; player.ore -= price.ore;
   for (const { piece, keep } of cuts) {

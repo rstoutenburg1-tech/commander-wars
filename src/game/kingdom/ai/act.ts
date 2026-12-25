@@ -2,6 +2,7 @@ import { send } from '../../ai';
 import { actionRefusal, type GameAction, type Player, type Unit, type World } from '../../core';
 import { hasUnitFlag, isBuilderKind } from '../../units';
 import { isFinished } from '../buildings';
+import { isDefenceRole } from '../defences';
 import { FREE, type KingdomAiState, type Price } from './state';
 
 /** What the parts of a think share: the seat's own things as they stand, and the one way it acts, `applyAction`'s checks and all. */
@@ -17,6 +18,8 @@ export interface Think {
   checks?: number;
 }
 
+/** Own builders on their way to look at the ground for a wall, Gate or Tower. */
+export const lookingForDefence = (t: Think) => t.own.some(u => u.plan && (u.plan.from || isDefenceRole(u.plan.building)));
 export const builders = (t: Think) => t.own.filter(u => u.hp > 0 && isBuilderKind(u.kind));
 /** His Keep, finished or not. */
 export const keepOf = (t: Think) => t.own.find(u => u.hp > 0 && hasUnitFlag(u.kind, 'keep'));
@@ -26,6 +29,7 @@ export const finishedKeep = (t: Think) => t.own.find(u => u.hp > 0 && isFinished
 export function freeBuilders(t: Think): Unit[] {
   const units = new Map(t.w.units.map(u => [u.id, u]));
   return builders(t).filter(u => {
+    if (u.plan) return false;
     const job = u.job === undefined ? undefined : units.get(u.job);
     return !job || job.hp <= 0 || !job.build && (job.hp >= job.maxHp || !hasUnitFlag(job.kind, 'keep'));
   });

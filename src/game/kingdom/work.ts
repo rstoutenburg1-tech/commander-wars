@@ -29,7 +29,7 @@ function stop(builder: Unit) { builder.goal = { x: builder.x, z: builder.z }; cl
 
 /** Gives the builder a job: whatever he was walking to is forgotten. */
 export function assignJob(builder: Unit, building: Unit) {
-  dropJob(builder);
+  dropJob(builder); delete builder.plan;
   builder.job = building.id; builder.order = 'move'; builder.tactical = true; builder.target = undefined; builder.navigationStuck = undefined; clearRoute(builder);
 }
 
@@ -48,7 +48,7 @@ export function standPlace(w: World, builder: Unit, box: GroundBox, others: read
 }
 
 /** True when the builder has gone so long without getting nearer his place that the building counts as out of reach. */
-function stalled(w: World, builder: Unit): boolean {
+export function stalled(w: World, builder: Unit): boolean {
   const progress = builder.jobProgress ??= { since: w.time };
   const route = builder.navigationRoute;
   // The length of the way left where there is one, not the straight line: a way round a wall leads off before it leads in.

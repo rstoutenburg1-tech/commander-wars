@@ -2,6 +2,7 @@ import { clumpRadius } from '../combat';
 import { allied, clearRoute, copyPoint, distance, nearestOnBox, projectWalkable, slotGround, type Breach, type Point, type Regiment, type Unit, type World } from '../core';
 import { hasUnitFlag, isArmyUnit, isRangedTroopDefinition, isSiegeEngine, isStructureUnit, isTroopDefinition, statsFor, unitDefinition } from '../units';
 import { isDefence, isGate } from './defences';
+import { inView, knownPiece } from './knowledge';
 import { canHurt, materialFactor } from './material';
 import { tellSeat } from './notice';
 import { regionAt, regionsBeside, sideGround, type Piece, type SideGround } from './side-ground';
@@ -48,7 +49,10 @@ function pricer(w: World, group: Group): (piece: Piece) => number {
   const { members, team, fight } = group, pitch = w.balance.tuning.combat.slotPitch, strength = new Map<string, { engines: number; blows: number[]; shots: number }>();
   let pace = Infinity, widest = 0;
   for (const u of members) { pace = Math.min(pace, u.speed || Infinity); widest = Math.max(widest, statsFor(w, u.kind).radius); }
-  return ({ unit, box, gate }) => {
+  return ({ unit: whole, box, gate }) => {
+    // Only what is seen or remembered is weighed, as it was seen. A building never seen counts as open ground: whoever walks up to it sees it.
+    const unit = knownPiece(w, team, whole);
+    if (!unit) return 0.01;
     if (allied(w, team, unit.team) || !fight) return BARRED * (gate && allied(w, team, unit.team) ? 0.5 : 1) + BARRED;
     let sum = strength.get(unit.kind);
     if (!sum) {
@@ -94,6 +98,8 @@ function decide(w: World, group: Group, before: Breach | undefined, current: Uni
   const lead = members.reduce((best, u) => distance(u, middle) < distance(best, middle) ? u : best);
   const way = findWayIn(side, lead, group.to, price), told = before?.told;
   if (!way) return { searched: w.time, signature, wait: true, beyond: 0, told };
+  // The first thing in the way has never been seen: walk up to it and look.
+  if (!way.barred && !knownPiece(w, team, way.first.unit)) return { searched: w.time, signature, wait: true, beyond: 0, told, mouth: way.mouth, ...standBefore(side, way, region, rules.standBack) };
   if (way.barred) {
     const own = allied(w, team, way.barred.unit.team);
     if (!told && group.tell && (fight || own)) tellSeat(w, team, message(w, team, way.barred));
@@ -146,7 +152,7 @@ export function stepBreaches(w: World) {
     if (u.hp <= 0 || !isArmyUnit(u.kind) || u.garrison !== undefined || !w.players[u.team]) continue;
     const r = isTroopDefinition(u.kind) && !u.tactical ? regiments.get(`${u.team}:${u.regiment}`) : undefined;
     if (u.order === 'hold') { if (!r) delete u.breach; continue; }
-    const side = sideGround(w, u.team), region = regionAt(side, u), named = byId.get(u.target ?? -1), target = named && named.hp > 0 ? named : undefined;
+    const side = sideGround(w, u.team), region = regionAt(side, u), named = byId.get(u.target ?? -1), target = named && named.hp > 0 && inView(w, u.team, named) ? named : undefined;
     let aim = r ? aims.get(r) : loneAim(side, u, target);
     if (r && !aim) aims.set(r, aim = regimentAim(side, r, target));
     if (!aim) continue;

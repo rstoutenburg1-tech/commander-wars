@@ -1,4 +1,4 @@
-import { clearRoute, distance, freeGroundNear, home, placeBeside, stationUnit, type Unit, type World } from '../core';
+import { clearRoute, distance, freeGroundNear, home, placeBeside, stationUnit, type ActionRefusal, type Unit, type World } from '../core';
 import { statsFor } from '../units';
 import { canGarrison } from '../structures';
 import { isTower } from './defences';
@@ -10,12 +10,27 @@ const PLACES = [[-1.1, -1.1], [1.1, -1.1], [-1.1, 1.1], [1.1, 1.1]] as const;
 
 const inTower = (w: World, tower: Unit) => w.units.filter(u => u.hp > 0 && u.garrison === tower.id);
 
+function assess(w: World, seat: number, towerId: unknown, unitId: unknown): { tower: Unit; u: Unit; men: Unit[] } | ActionRefusal {
+  const tower = w.units.find(u => u.id === towerId && u.team === seat && u.hp > 0 && !u.build && isTower(u)), u = w.units.find(u => u.id === unitId && u.team === seat && u.hp > 0);
+  if (!tower || !u || w.players[seat].eliminated) return { reason: 'not-yours', message: 'That needs a finished Tower and a unit of yours' };
+  if (!canGarrison(u)) return { reason: 'cannot-garrison', message: 'Only archers and musketeers man a Tower' };
+  if (u.garrison !== undefined) return { reason: 'garrisoned', message: 'He is in a Tower already' };
+  const men = inTower(w, tower);
+  if (men.length >= w.balance.kingdom.towers.capacity) return { reason: 'tower-full', message: 'The Tower is full' };
+  if (distance(u, tower) > w.balance.tuning.gates.garrisonDistance) return { reason: 'too-far', message: 'Move them to the Tower first' };
+  return { tower, u, men };
+}
+
+export function garrisonRefusal(w: World, seat: number, towerId: unknown, unitId: unknown): ActionRefusal | null {
+  const found = assess(w, seat, towerId, unitId);
+  return 'reason' in found ? found : null;
+}
+
 export function garrisonTower(w: World, seat: number, towerId: number, unitId: number): boolean {
   if (!w.kingdom) return false;
-  const tower = w.units.find(u => u.id === towerId && u.team === seat && u.hp > 0 && !u.build && isTower(u)), u = w.units.find(u => u.id === unitId && u.team === seat && u.hp > 0);
-  if (!tower || !u || w.players[seat].eliminated || !canGarrison(u) || u.garrison !== undefined) return false;
-  const men = inTower(w, tower);
-  if (men.length >= w.balance.kingdom.towers.capacity || distance(u, tower) > w.balance.tuning.gates.garrisonDistance) return false;
+  const found = assess(w, seat, towerId, unitId);
+  if ('reason' in found) return false;
+  const { tower, u, men } = found;
   const taken = new Set(men.map(man => PLACES.findIndex(([x, z]) => man.x === tower.x + x && man.z === tower.z + z)));
   const [x, z] = PLACES.find((_, i) => !taken.has(i)) ?? PLACES[0];
   u.garrison = tower.id; u.order = 'hold'; u.target = undefined; u.autoTarget = undefined; u.autoTargetAnchor = undefined; u.reacquireAfter = undefined; u.commitment = undefined; u.tactical = true;

@@ -1,5 +1,5 @@
 import { resourceIncome } from '../economy';
-import { defeatInfo, goodsInfo, trainingInfo, troopCap, type DefeatInfo, type GoodsInfo, type TrainingInfo } from '../kingdom';
+import { defeatInfo, goodsInfo, tradeInfo, trainingInfo, troopCap, kingdomPages, kingdomUnitInfo, seatInfo, type DefeatInfo, type GoodsInfo, type KingdomUnitInfo, type LinePlacement, type Placement, type SeatInfo, type TradeInfo, type TrainingInfo } from '../kingdom';
 import { STRUCTURES, structureName } from '../structures';
 import { hasUnitFlag, maxMana, unitDefinition, type Kind } from '../units';
 import { allied } from './match';
@@ -32,21 +32,28 @@ export interface HudSlot {
   tooltip: { title: string; body?: string };
   /** The command needs a ground point (and optionally an enemy unit id) in the `card` message. */
   needsPoint?: boolean;
-  /** The command only opens a client-side window; `card` does nothing for it. */
+  /** The command only opens a client-side window or card page; `card` does nothing for it. */
   clientOnly?: boolean;
+  /** Kingdom: a Unit is clicked; its id is the `target` of the `card` message. */
+  needsTarget?: boolean;
+  /** Kingdom: the client shows a turned ghost and sends a `build` action with the selected builders' ids. */
+  place?: Placement;
+  /** Kingdom: the client lets a line be dragged and sends a `buildWall` action. */
+  line?: LinePlacement;
 }
 export interface HudSelection {
   /** Heading for the selection panel. */
   title: string;
-  unit?: { id: number; kind: Kind; name: string; hp: number; maxHp: number; mana?: number; maxMana?: number; level?: number } & GoodsInfo & TrainingInfo;
+  unit?: { id: number; kind: Kind; name: string; hp: number; maxHp: number; mana?: number; maxMana?: number; level?: number } & GoodsInfo & TradeInfo & TrainingInfo & KingdomUnitInfo;
   counts?: { kind: Kind; name: string; count: number }[];
   /** `routing` (#150) is present, and true, only while that Regiment is routing: it ignores orders until it rallies. */
   regiments?: { index: number; name: string; size: number; cohesion: number; routing?: true }[];
   structure?: { id: number; structure: string; name: string; level: number; hp?: number; maxHp?: number };
   gate?: { site: number; name: string; mode: GateMode; open: boolean; tower: boolean; hp: number; maxHp: number };
 }
-export interface Hud extends DefeatInfo {
-  card: { kind: CardKind; slots: HudSlot[] };
+export interface Hud extends DefeatInfo, Partial<SeatInfo> {
+  /** `pages` (Kingdom, the builder card): further slot sets, each opened by the slot `page:<id>`. */
+  card: { kind: CardKind; slots: HudSlot[]; pages?: { id: string; title: string; slots: HudSlot[] }[] };
   selection: HudSelection;
   /** Per-second income by resource; the stockpile is players[seat].gold/wood/ore in the snapshot. */
   resources: { income: { gold: number; wood: number; ore: number } };
@@ -91,14 +98,18 @@ const cooldownFor = (w: World, team: number, slot: CommandSlot): HudSlot['cooldo
 const iconFor = (c: CommandSlot['command']) => c.type === 'ability' ? `ability:${c.ability}` : c.type === 'troop' ? `troop:${c.kind}` : `command:${c.type}`;
 
 export function hudSlot(w: World, team: number, slot: CommandSlot): HudSlot {
-  const out: HudSlot = { key: slot.key, id: commandId(slot.command), label: slot.label, icon: iconFor(slot.command), enabled: !slot.reason, tooltip: { title: slot.label } };
+  const out: HudSlot = { key: slot.key, id: commandId(slot.command), label: slot.label, icon: slot.icon ?? iconFor(slot.command), enabled: !slot.reason, tooltip: { title: slot.label } };
   if (slot.detail) out.detail = slot.detail;
   if (slot.reason) out.reason = slot.reason;
   if (slot.active) out.active = true;
   if (slot.description) out.tooltip.body = slot.description;
   const cooldown = cooldownFor(w, team, slot); if (cooldown) out.cooldown = cooldown;
   if (slot.command.type === 'move' || slot.command.type === 'attackMove') out.needsPoint = true;
-  if (slot.command.type === 'panel') out.clientOnly = true;
+  if (slot.command.type === 'panel' || slot.clientOnly) out.clientOnly = true;
+  if (slot.needsPoint) out.needsPoint = true;
+  if (slot.needsTarget) out.needsTarget = true;
+  if (slot.place) out.place = slot.place;
+  if (slot.line) out.line = slot.line;
   return out;
 }
 
@@ -106,7 +117,7 @@ const hp = (n: number) => Math.max(0, Math.ceil(n));
 function summarise(w: World, team: number, ctx: CardContext, kind: CardKind): HudSelection {
   const p = w.players[team];
   const units = w.units.filter(u => ctx.ids.has(u.id) && u.team === team && u.hp > 0);
-  if (kind === 'gate') {
+  if (kind === 'gate' && !w.kingdom) {
     const g = w.gates.find(g => g.site === ctx.gateSite && g.owner === team), gate = g && w.units.find(u => u.id === g.id);
     return g ? { title: unitDefinition('gate').hud.name, gate: { site: g.site, name: unitDefinition('gate').hud.name, mode: g.mode, open: g.open, tower: g.tower, hp: hp(gate?.hp ?? 0), maxHp: hp(gate?.maxHp ?? 0) } } : { title: '' };
   }
@@ -121,7 +132,7 @@ function summarise(w: World, team: number, ctx: CardContext, kind: CardKind): Hu
     const unit: NonNullable<HudSelection['unit']> = { id: u.id, kind: u.kind, name: definition.hud.name, hp: hp(u.hp), maxHp: hp(u.maxHp) };
     if (hero) { unit.mana = Math.floor(p.mana); unit.maxMana = Math.round(maxMana(p, w.balance)); unit.level = p.level; }
     if (keep) unit.level = p.tier;
-    Object.assign(unit, goodsInfo(w, u), trainingInfo(w, u));
+    Object.assign(unit, goodsInfo(w, u), tradeInfo(w, u), trainingInfo(w, u), kingdomUnitInfo(w, u));
     return { title: definition.hud.name, unit, ...regiments.length ? { regiments } : {} };
   }
   if (units.length > 1) {
@@ -137,12 +148,13 @@ function summarise(w: World, team: number, ctx: CardContext, kind: CardKind): Hu
 export function buildHud(w: World, team: number, ctx: CardContext): Hud {
   const kind = cardKind(w, team, ctx), income = resourceIncome(w, w.players[team]);
   const round = (n: number) => Math.round(n * 1000) / 1000, rallyPoints = rallyPointsOf(w, team);
+  const pages = w.kingdom ? kingdomPages(w, team, ctx).map(page => ({ ...page, slots: page.slots.map(slot => hudSlot(w, team, slot)) })) : [];
   return {
-    card: { kind, slots: commandCard(w, team, ctx).map(slot => hudSlot(w, team, slot)) },
+    card: { kind, slots: commandCard(w, team, ctx).map(slot => hudSlot(w, team, slot)), ...pages.length && { pages } },
     selection: summarise(w, team, ctx, kind),
     resources: { income: { gold: round(income.gold), wood: round(income.wood), ore: round(income.ore) } },
     result: w.winner === null ? 'ongoing' : w.winner >= 0 && allied(w, w.winner, team) ? 'victory' : 'defeat',
     ...rallyPoints.length ? { rallyPoints } : {},
-    ...w.kingdom ? { troopCap: troopCap(w, team), ...defeatInfo(w, team) } : {},
+    ...w.kingdom ? { troopCap: troopCap(w, team), ...seatInfo(w, team), ...defeatInfo(w, team) } : {},
   };
 }

@@ -7,6 +7,7 @@ import { copyPoint, distance } from './math';
 import { slotGround } from './placement';
 import { enemies, localPlayer } from './match';
 import { home } from './world';
+import { rememberedUnit } from '../kingdom';
 
 /** What a unit was doing ends with a new order: its enemies, its commitment and its way. */
 function forgetOldOrder(u: Unit) {
@@ -16,6 +17,8 @@ function forgetOldOrder(u: Unit) {
 /** The orders that send troops to a point; two in a row to the same point leave everybody the spot he has. */
 const walks = (order: Order) => order === 'move' || order === 'advance' || order === 'retreat';
 const SAME_POINT = 1;
+/** A living enemy, or in Kingdom an enemy building the side remembers, which may be gone. */
+const mayName = (w: World, team: number, target: number) => w.units.some(u => u.id === target && u.hp > 0 && enemies(w, team, u.team)) || !!w.kingdom && !!rememberedUnit(w, team, target);
 /** An order to a whole Regiment. A routing Regiment ignores it (#150): it runs until it rallies. */
 export function commandRegiment(w: World, team: number, index: number, order: Order, point?: Point, target?: number) {
   if (isRouting(w.regiments.find(r => r.team === team && r.index === index))) return;
@@ -25,14 +28,15 @@ export function commandRegiment(w: World, team: number, index: number, order: Or
 export function orderRegiment(w: World, team: number, index: number, order: Order, point?: Point, target?: number) {
   const r = w.regiments.find(r => r.team === team && r.index === index);
   if (!r) return;
-  if (target !== undefined && !w.units.some(u => u.id === target && u.hp > 0 && enemies(w, team, u.team))) return;
+  const escort = order === 'follow' && !!w.kingdom && target !== undefined;
+  if (target !== undefined && !escort && !mayName(w, team, target)) return;
   const troops = w.units.filter(u => u.hp > 0 && u.team === team && u.regiment === index && isTroopDefinition(u.kind) && u.garrison === undefined);
   if (troops.length) r.anchor = centroid(troops);
   const before = { movement: r.movement, goal: r.goal };
   r.movement = order;
   r.target = target;
   if (point) r.goal = projectWalkable(point, w.map, w.structures, w.units, troops[0]);
-  if (order === 'hold') r.goal = { ...r.anchor };
+  if (order === 'hold' || escort) r.goal = { ...r.anchor };
   if (order === 'retreat') r.goal = { ...home(w, team).rally };
   face(r);
   const sameWay = walks(order) && walks(before.movement) && distance(before.goal, r.goal) <= SAME_POINT && troops.every(u => u.spot && !u.tactical);
@@ -78,7 +82,7 @@ export function setEffectiveOrder(w: World, r: Regiment, order: { movement: Orde
   if (order.movement === 'hold') holdSpots(r, troops);
 }
 export function command(w: World, ids: Set<number>, order: Order, point?: Point, target?: number, regimentIndices: readonly number[] = [], team = localPlayer(w)) {
-  if (target !== undefined && !w.units.some(u => u.id === target && u.hp > 0 && enemies(w, team, u.team))) return;
+  if (target !== undefined && !mayName(w, team, target)) return;
   // Soldiers of a routing Regiment ignore orders (#150), even picked out one by one.
   const units = w.units.filter(u => ids.has(u.id) && u.team === team && u.hp > 0 && isArmyUnit(u.kind) && !inRoutingRegiment(w, u));
   for (const u of units) leaveTower(w, u);
@@ -126,7 +130,7 @@ function orderBuilders(w: World, builders: readonly Unit[], others: readonly Uni
   const spots = looseSpots(w, [...others, ...builders]);
   for (const u of builders) {
     const spot = spots.get(u.id)!;
-    u.tactical = true; u.order = moving ? 'move' : 'hold'; u.target = undefined; forgetOldOrder(u); delete u.job; delete u.working; delete u.unpaid; delete u.jobProgress;
+    u.tactical = true; u.order = moving ? 'move' : 'hold'; u.target = undefined; forgetOldOrder(u); delete u.job; delete u.plan; delete u.working; delete u.unpaid; delete u.jobProgress;
     u.goal = moving ? slotGround(w, { x: point!.x + spot.x, z: point!.z + spot.z }, u) : { x: u.x, z: u.z };
   }
 }

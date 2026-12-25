@@ -37,6 +37,8 @@ export interface Unit extends Point {
   deposit?: string;
   /** A builder's job: the id of the building it is to work on. A move or hold order clears it. */
   job?: number;
+  /** Kingdom, fog of war: a building this builder is walking to look at the ground of (kingdom/plan.ts). */
+  plan?: BuildPlan;
   /** A builder who is adding to a building or repairing it this step (ADR 0016); absent otherwise. */
   working?: true;
   /** A builder's repair waits because his seat cannot pay for it; its owner has been told. */
@@ -58,6 +60,16 @@ export interface Unit extends Point {
   haulUntil?: number;
   /** How a Cart is getting on: where it last was and since when, when it looks for a way again, and whether it has none. Server side: not sent to clients. */
   cartRun?: { x?: number; z?: number; since?: number; tries?: number; look?: number; blocked?: true };
+  /** What a Kingdom Market sells; set once it is finished. */
+  trade?: { sell: TradeGood };
+  /** A Caravan's Market, by id. */
+  market?: number;
+  /** The gold the merchant pays for what an outward Caravan has aboard, fixed when it was loaded. */
+  bargain?: number;
+  /** A Caravan whose Market is gone: the building it takes its gold to. Server side: not sent to clients. */
+  bringTo?: number;
+  /** A Caravan's owner has been told that it waits for goods. Server side: not sent to clients. */
+  toldShort?: true;
   /** What a Kingdom building has queued to train, the one in work first (paid when ordered); absent when nothing is. */
   queue?: Kind[];
   /** How far the first of the queue has got, in seconds of its training time. */
@@ -77,6 +89,8 @@ export interface Unit extends Point {
   aim?: Point & { dx: number; dz: number; fight: boolean };
   /** Kingdom: walls keep him from where he is ordered (kingdom/breach.ts). Server side: not sent to clients. */
   breach?: Breach;
+  /** Kingdom: where the enemy he is ordered to attack was last seen (kingdom/quarry.ts). Server side: not sent to clients. */
+  lastSeen?: Point;
 }
 /** What a group shut out of its goal does about it: the `piece` it breaks, or none while it `wait`s, and where its men stand meanwhile. */
 export interface Breach {
@@ -93,7 +107,9 @@ export interface Breach {
   goal?: Point;
 }
 export type Resource = 'gold' | 'wood' | 'ore';
-export type CartHaul = 'loading' | 'toKeep' | 'unloading' | 'returning' | 'waiting';
+/** The last two are a Caravan's alone. */
+export type CartHaul = 'loading' | 'toKeep' | 'unloading' | 'returning' | 'waiting' | 'toMerchant' | 'selling';
+export type TradeGood = 'wood' | 'ore' | 'off';
 /** Work done and needed, in seconds of one builder's work, and what was paid. */
 export interface BuildSite { done: number; need: number; paid: { gold: number; wood: number; ore: number } }
 export interface Footprint { halfWidth: number; halfDepth: number; yaw: number }
@@ -108,6 +124,8 @@ export interface Effect extends Point {
   area?: number;
   /** Kingdom (kind `plunder`): the seat that took the goods and how much, at the place they were taken. */
   seat?: number; loot?: Record<Resource, number>;
+  /** Kingdom (kind `plunder`): the seat they were taken from. */
+  from?: number;
 }
 /**
  * A shot in flight. With `area` (an artillery shot, #151) it lands on that fixed point, not on its target, and hits every enemy whose body
@@ -147,6 +165,10 @@ export interface Player {
   notices?: string[];
   /** Kingdom: when this seat was last told that a Cart is attacked. Server side: not sent to clients. */
   cartWarnedAt?: number;
+  /** Kingdom: the same for a Caravan. Server side: not sent to clients. */
+  caravanWarnedAt?: number;
+  /** Kingdom: a Caravan of this seat has come home once. Server side: not sent to clients. */
+  caravanHome?: true;
   /** Kingdom: all this seat has plundered, and all that has been plundered from it. Absent means nothing yet. */
   plundered?: Record<Resource, number>; lostGoods?: Record<Resource, number>;
   /** Kingdom: the time since which this seat has had no finished Keep, and that it was warned (kingdom/defeat.ts). */
@@ -158,12 +180,16 @@ export interface Player {
 }
 export type Engagement = 'aggressive' | 'defensive' | 'charge';
 /** The player's standing order to a Regiment (ADR 0014, State): kept apart from `Regiment.movement`, `goal` and `target`, which a Behaviour may set (the effective order). */
+/** An order to build on ground not yet seen: a building (`point`, `yaw`) or a wall line (`from`, `to`; `looked`: stretches of it seen). */
+export interface BuildPlan { building: string; point?: Point; yaw?: number; material?: 'timber' | 'stone'; from?: Point; to?: Point; looked?: number }
 export interface StandingOrder {
   movement: Order; goal: Point; target?: number; facing: number;
   /** Kingdom: the point asked for, when walls keep `goal` short of it. */
   aim?: Point;
   /** A Move that has arrived (ADR 0014 amendment 4): the Regiment stands guard at the goal, its effective order an Advance to it. A new order is a new object without it. */
   stand?: true;
+  /** Kingdom: where the named enemy was last seen, for when he is out of sight (kingdom/quarry.ts). */
+  lastSeen?: Point;
 }
 export interface Regiment {
   team: number; index: number; movement: Order;

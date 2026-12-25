@@ -9,7 +9,7 @@ import { tellSeat } from './notice';
  */
 
 /** What must stand finished for each Tier: a building, or so many buildings that need a lower Tier. */
-const NEEDS: Record<number, { building: string } | { ofTier: number; count: number }> = { 2: { building: 'barracks' }, 3: { ofTier: 2, count: 2 } };
+export const NEEDS: Record<number, { building: string } | { ofTier: number; count: number }> = { 2: { building: 'barracks' }, 3: { ofTier: 2, count: 2 } };
 
 const TEXT: Record<string, string> = {
   'not-kingdom': 'Kingdom matches only',

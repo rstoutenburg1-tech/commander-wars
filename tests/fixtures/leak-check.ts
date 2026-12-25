@@ -14,7 +14,7 @@ import { KINGDOM_WELCOME } from '../../src/game/kingdom';
 export const ENEMY_FIELDS = new Set(['id', 'team', 'kind', 'x', 'z', 'hp', 'maxHp', 'damage', 'meleeDamage', 'speed', 'range', 'cooldown', 'attackTimer', 'order', 'goal', 'facing',
   'regiment', 'travel', 'tactical', 'footprint', 'opening', 'build', 'deposit', 'working', 'carrying', 'haul', 'target', 'autoTarget', 'garrison', 'remembered', 'seenAt']);
 /** Keys whose numbers name a Unit. */
-const ID_KEYS = new Set(['id', 'target', 'autoTarget', 'source', 'garrison', 'job', 'producer', 'attacker']);
+const ID_KEYS = new Set(['id', 'target', 'autoTarget', 'source', 'garrison', 'job', 'producer', 'market', 'attacker']);
 
 type Source = Point & { r: number };
 const radiusOf = (w: World, u: Unit) => u.build ? w.balance.kingdom.sight.unfinished : w.balance.kingdom.sight.radius[u.kind as keyof World['balance']['kingdom']['sight']['radius']] ?? 0;
@@ -111,12 +111,16 @@ export class LeakCheck {
       // Sight may have moved on since the effect was sent.
       if ((message.fx ?? []).some((f: any) => f.x === e.x && f.z === e.z && f.kind === e.kind) && e.source === undefined && e.target === undefined) leaks.push(`client.effects[${i}]: nothing of it is in sight`);
     }
+    // Orders: nothing an enemy was last seen doing, and what was plundered only to the two sides of it.
+    for (const u of client.units) if (!own(u.team) && u.lastSeen !== undefined) leaks.push(`client.units[${u.id}].lastSeen`);
+    for (const [i, e] of client.effects.entries()) if (e.kind === 'plunder' && !own(e.seat!) && !own(e.from!)) leaks.push(`client.effects[${i}]: others' plunder`);
     // Enemy players: the public facts, a Tier only for a Keep that is known, and nothing else.
     for (const [i, p] of client.players.entries()) {
       if (own(i)) { if (i !== seat && p.notices) leaks.push(`client.players[${i}].notices: an ally's`); continue; }
       const at = `client.players[${i}]`;
       for (const key of ['gold', 'wood', 'ore', 'xp', 'mana', 'bankedXP', 'aiTimer', 'respawn', 'siegeUntil'] as const) if (p[key]) leaks.push(`${at}.${key}: ${p[key]}`);
       for (const key of ['notices', 'rally', 'keepUpgrade', 'craft', 'planner'] as const) if (p[key] !== undefined) leaks.push(`${at}.${key}`);
+      for (const key of ['plundered', 'lostGoods', 'keepLostAt', 'keepWarned', 'heroWaiting', 'cartWarnedAt'] as const) if (p[key] !== undefined) leaks.push(`${at}.${key}`);
       if (Object.values(p.cooldowns).some(Boolean) || Object.values(p.auraTimers).some(Boolean)) leaks.push(`${at}.cooldowns`);
       if (Object.keys(p.production.counts).length || Object.keys(p.items).length) leaks.push(`${at}.production or items`);
       const keep = client.units.some(u => u.team === i && u.kind === 'base');

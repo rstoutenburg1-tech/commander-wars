@@ -2,6 +2,7 @@ import { boxCorners, boxDistance, boxOnBlockedGround, boxOverlapsPolygon, boxSam
 import { terrainHeightAt } from '../maps';
 import { hasUnitFlag, isBuilderKind, isStructureUnit, statsFor } from '../units';
 import { kingdomRefusal } from './build';
+import { knownUnits } from './knowledge';
 import { isDefence, isGate, isTower, isWall, round3, type Material } from './defences';
 
 /** What every defence is checked for, and the line geometry walls, Gates and Towers share. All pure reads. */
@@ -9,7 +10,7 @@ import { isDefence, isGate, isTower, isWall, round3, type Material } from './def
 /** Two boxes that only touch do not overlap. */
 const SKIN = 0.05;
 export const boxOf = (u: Unit): GroundBox => { const footprint = unitFootprint(u)!; return { x: u.x, z: u.z, halfWidth: footprint.halfWidth, halfDepth: footprint.halfDepth, yaw: footprint.yaw ?? 0 }; };
-export const buildings = (w: World) => w.units.filter(u => u.hp > 0 && isStructureUnit(u.kind) && unitFootprint(u));
+export const buildings = (w: World, units: readonly Unit[] = w.units) => units.filter(u => u.hp > 0 && isStructureUnit(u.kind) && unitFootprint(u));
 export const boxesOverlap = (a: GroundBox, b: GroundBox) => {
   const shrunk = { ...a, halfWidth: a.halfWidth - SKIN, halfDepth: a.halfDepth - SKIN };
   return boxOverlapsPolygon(shrunk, boxCorners(b));
@@ -74,7 +75,7 @@ export function uneven(w: World, box: GroundBox) {
   }
   return high - low > w.balance.kingdom.walls.unevenLimit;
 }
-export const enemiesIn = (w: World, seat: number, box: GroundBox) => w.units.some(u => hasBody(u) && enemies(w, seat, u.team) && boxDistance(u, box) < statsFor(w, u.kind).radius);
+export const enemiesIn = (w: World, seat: number, box: GroundBox) => knownUnits(w, seat).some(u => hasBody(u) && enemies(w, seat, u.team) && boxDistance(u, box) < statsFor(w, u.kind).radius);
 
 /** True when a wall piece runs along on top of this wall piece or Gate, instead of meeting or crossing it. */
 function runsAlong(w: World, piece: GroundBox, other: GroundBox) {
@@ -86,7 +87,7 @@ function runsAlong(w: World, piece: GroundBox, other: GroundBox) {
 /** Whether a wall piece would stand on a building it may not: any but walls and Towers it meets, and Gates it leaves open. */
 export function wallClashes(w: World, seat: number, piece: GroundBox) {
   const alliance = w.players[seat].alliance, opening = w.balance.kingdom.gates.opening / 2;
-  return buildings(w).some(u => {
+  return buildings(w, knownUnits(w, seat)).some(u => {
     const box = boxOf(u);
     if (!isDefence(u) || w.players[u.team]?.alliance !== alliance) return boxesOverlap(piece, box);
     if (isTower(u)) return false;
@@ -96,7 +97,7 @@ export function wallClashes(w: World, seat: number, piece: GroundBox) {
 /** Whether a Gate or Tower would stand on a building it may not. Walls and Towers it meets; a Gate's opening is kept clear of them. */
 export function joinerClashes(w: World, seat: number, box: GroundBox, role: 'gate' | 'tower', replaced: ReadonlySet<Unit>) {
   const alliance = w.players[seat].alliance, opening = w.balance.kingdom.gates.opening / 2;
-  return buildings(w).some(u => {
+  return buildings(w, knownUnits(w, seat)).some(u => {
     if (replaced.has(u)) return false;
     const other = boxOf(u);
     if (!isDefence(u) || w.players[u.team]?.alliance !== alliance) return boxesOverlap(box, other);

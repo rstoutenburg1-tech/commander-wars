@@ -1,5 +1,5 @@
 import { moveUnit, touchesFootprint, type Point, type Unit, type World } from '../core';
-import { hasUnitFlag, isRangedTroopDefinition, isSiegeEngine, isStructureUnit, statsFor } from '../units';
+import { hasUnitFlag, isRangedTroopDefinition, isSiegeEngine, isStructureUnit, isWorkerKind, statsFor } from '../units';
 
 interface Body { unit: Unit; radius: number; ranged: boolean; inertia: number; among: number; dx: number; dz: number; moved: number }
 
@@ -9,6 +9,9 @@ const MAX_ROOM = Infinity;
 export function hasRoom(w: World, p: Point, radius: number) {
   return !touchesFootprint(p, Math.min(radius, MAX_ROOM), w.map, w.structures, w.units);
 }
+
+/** Two workers of one side who are both walking go through each other: Carts meet head-on at every corner of a town. Standing ones keep apart. */
+export const workersPass = (a: Unit, b: Unit) => a.order === 'move' && b.order === 'move' && a.team === b.team && isWorkerKind(a.kind) && isWorkerKind(b.kind);
 
 const cellKey = (cx: number, cz: number) => (cx + 8192) * 16384 + (cz + 8192);
 
@@ -54,7 +57,7 @@ export function separateUnits(w: World, units: readonly Unit[], holding: Readonl
           // Each pair once: only the body that comes later in unit order is paired with this one.
           if (b.unit.id <= a.unit.id) continue;
           const friends = a.unit.team === b.unit.team;
-          if (friends && (own.passing?.has(a.unit.id) || own.passing?.has(b.unit.id))) continue;
+          if (friends && (own.passing?.has(a.unit.id) || own.passing?.has(b.unit.id) || workersPass(a.unit, b.unit))) continue;
           const dx = b.unit.x - a.unit.x, dz = b.unit.z - a.unit.z, d = Math.hypot(dx, dz);
           const factor = a.ranged && b.ranged ? tune.rangedSpacingFactor : tune.overlapFloor;
           const min = (a.radius + b.radius) * factor;
