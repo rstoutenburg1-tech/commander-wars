@@ -57,6 +57,8 @@ export interface UnitDefinition {
     builder?: boolean;
     /** A Cart (ADR 0016): a worker that carries a producer's goods to the Keep. Nobody commands it. */
     cart?: boolean;
+    /** A Caravan (ADR 0016): a carrier (it has `cart` too) that trades a Market's goods with the merchant, and may stand in his zone. */
+    caravan?: boolean;
     initialRecruit?: boolean;
     /** A siege engine (#151): a large crewed machine. It never fights as an individual when its Regiment is engaged, and does not open an engagement. */
     siege?: boolean;
@@ -86,6 +88,7 @@ export const UNIT_DEFINITION_DATA = {
   // Kingdom mode only (ADR 0016).
   builder: { id: 'builder', category: 'worker', statsKey: 'builder', trainable: false, attack: { style: 'none' }, model: { type: 'character', asset: 'character_rogue', props: [], visibleProps: [], discScale: 0.8, healthBarWidth: 1.75 }, hud: { name: 'Builder', noun: 'builder', plural: 'builders', portrait: '⚒', role: 'An unarmed worker. It moves and holds where you send it and cannot fight.' }, flags: { canGarrison: false, rangedTroop: false, builder: true } },
   cart: { id: 'cart', category: 'worker', statsKey: 'cart', trainable: false, attack: { style: 'none' }, model: { type: 'character', asset: 'character_rogue', props: [], visibleProps: [], discScale: 1.3, healthBarWidth: 2 }, hud: { name: 'Cart', noun: 'cart', plural: 'carts', portrait: '▣', role: 'Carries goods to the Keep. It cannot fight and takes no orders.' }, flags: { canGarrison: false, rangedTroop: false, cart: true } },
+  caravan: { id: 'caravan', category: 'worker', statsKey: 'caravan', trainable: false, attack: { style: 'none' }, model: { type: 'character', asset: 'character_rogue', props: [], visibleProps: [], discScale: 1.6, healthBarWidth: 2.4 }, hud: { name: 'Caravan', noun: 'caravan', plural: 'caravans', portrait: '▤', role: 'Takes a Market\'s goods to the merchant and brings gold back. It cannot fight and takes no orders.' }, flags: { canGarrison: false, rangedTroop: false, cart: true, caravan: true } },
   // The Kingdom buildings besides the Keep (see kingdom/buildings.ts).
   farm: { id: 'farm', category: 'structure-unit', statsKey: 'farm', trainable: false, attack: { style: 'none' }, footprint: { halfWidth: 7, halfDepth: 7 }, model: { type: 'building', asset: 'building_lumbermill', rotateWithFacing: true, healthBarWidth: 5 }, hud: { name: 'Farm', portrait: '⚘', role: 'Raises the troop cap.' }, flags: { canGarrison: false, rangedTroop: false } },
   lumbermill: { id: 'lumbermill', category: 'structure-unit', statsKey: 'lumbermill', trainable: false, attack: { style: 'none' }, footprint: { halfWidth: 8.75, halfDepth: 8.75 }, model: { type: 'building', asset: 'building_lumbermill', rotateWithFacing: true, healthBarWidth: 5 }, hud: { name: 'Lumber Mill', portrait: '♣', role: 'Makes wood from the Woods beside it.' }, flags: { canGarrison: false, rangedTroop: false } },

@@ -14,7 +14,7 @@ import { KINGDOM_WELCOME } from '../../src/game/kingdom';
 export const ENEMY_FIELDS = new Set(['id', 'team', 'kind', 'x', 'z', 'hp', 'maxHp', 'damage', 'meleeDamage', 'speed', 'range', 'cooldown', 'attackTimer', 'order', 'goal', 'facing',
   'regiment', 'travel', 'tactical', 'footprint', 'opening', 'build', 'deposit', 'working', 'carrying', 'haul', 'target', 'autoTarget', 'garrison', 'remembered', 'seenAt']);
 /** Keys whose numbers name a Unit. */
-const ID_KEYS = new Set(['id', 'target', 'autoTarget', 'source', 'garrison', 'job', 'producer', 'attacker']);
+const ID_KEYS = new Set(['id', 'target', 'autoTarget', 'source', 'garrison', 'job', 'producer', 'market', 'attacker']);
 
 type Source = Point & { r: number };
 const radiusOf = (w: World, u: Unit) => u.build ? w.balance.kingdom.sight.unfinished : w.balance.kingdom.sight.radius[u.kind as keyof World['balance']['kingdom']['sight']['radius']] ?? 0;

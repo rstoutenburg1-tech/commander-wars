@@ -12,6 +12,10 @@ export interface BuildingDefinition {
   kind: Kind;
   /** One to a seat, standing or under construction, and free while the seat has none: the Keep. */
   unique?: true;
+  /** The most of them a seat may have, standing or under construction. */
+  limit?: number;
+  /** A Market: it sends Caravans to the merchant (trade.ts). */
+  trades?: true;
   needs?: string;
   tier?: number;
   /** Stands on a free Deposit of this resource. */
@@ -41,7 +45,7 @@ const data: readonly BuildingDefinition[] = [
   { id: 'siegeworkshop', kind: 'siegeworkshop', tier: 2, trains: [{ kind: 'ram', tier: 2 }, { kind: 'catapult', tier: 3 }], regiment: 4 },
   // The kind is not called `workshop`: that word is a Structure role and a panel in the browser client.
   { id: 'workshop', kind: 'smithy' },
-  { id: 'market', kind: 'market', tier: 2 },
+  { id: 'market', kind: 'market', tier: 2, limit: 2, trades: true },
 ];
 const buildings = new Map(data.map(building => [building.id, Object.freeze(building)]));
 

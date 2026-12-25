@@ -30,9 +30,9 @@ function sharedPlayer({ notices: _notices, planner: _planner, ...player }: Playe
 /** An own or allied Unit without the ids of what is not in the picture. */
 function withoutHidden(u: Unit, known: ReadonlySet<number>): Unit {
   const hidden = (id: number | undefined) => id !== undefined && !known.has(id);
-  if (!hidden(u.target) && !hidden(u.autoTarget) && !hidden(u.garrison) && !hidden(u.job) && !hidden(u.producer)) return u;
+  if (!hidden(u.target) && !hidden(u.autoTarget) && !hidden(u.garrison) && !hidden(u.job) && !hidden(u.producer) && !hidden(u.market)) return u;
   const out = { ...u };
-  for (const key of ['target', 'autoTarget', 'garrison', 'job', 'producer'] as const) if (hidden(out[key])) delete out[key];
+  for (const key of ['target', 'autoTarget', 'garrison', 'job', 'producer', 'market'] as const) if (hidden(out[key])) delete out[key];
   return out;
 }
 

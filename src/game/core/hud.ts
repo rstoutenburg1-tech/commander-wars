@@ -1,5 +1,5 @@
 import { resourceIncome } from '../economy';
-import { goodsInfo, trainingInfo, troopCap, type GoodsInfo, type TrainingInfo } from '../kingdom';
+import { goodsInfo, tradeInfo, trainingInfo, troopCap, type TradeInfo, type GoodsInfo, type TrainingInfo } from '../kingdom';
 import { STRUCTURES, structureName } from '../structures';
 import { hasUnitFlag, maxMana, unitDefinition, type Kind } from '../units';
 import { allied } from './match';
@@ -38,7 +38,7 @@ export interface HudSlot {
 export interface HudSelection {
   /** Heading for the selection panel. */
   title: string;
-  unit?: { id: number; kind: Kind; name: string; hp: number; maxHp: number; mana?: number; maxMana?: number; level?: number } & GoodsInfo & TrainingInfo;
+  unit?: { id: number; kind: Kind; name: string; hp: number; maxHp: number; mana?: number; maxMana?: number; level?: number } & GoodsInfo & TradeInfo & TrainingInfo;
   counts?: { kind: Kind; name: string; count: number }[];
   /** `routing` (#150) is present, and true, only while that Regiment is routing: it ignores orders until it rallies. */
   regiments?: { index: number; name: string; size: number; cohesion: number; routing?: true }[];
@@ -121,7 +121,7 @@ function summarise(w: World, team: number, ctx: CardContext, kind: CardKind): Hu
     const unit: NonNullable<HudSelection['unit']> = { id: u.id, kind: u.kind, name: definition.hud.name, hp: hp(u.hp), maxHp: hp(u.maxHp) };
     if (hero) { unit.mana = Math.floor(p.mana); unit.maxMana = Math.round(maxMana(p, w.balance)); unit.level = p.level; }
     if (keep) unit.level = p.tier;
-    Object.assign(unit, goodsInfo(w, u), trainingInfo(w, u));
+    Object.assign(unit, goodsInfo(w, u), tradeInfo(w, u), trainingInfo(w, u));
     return { title: definition.hud.name, unit, ...regiments.length ? { regiments } : {} };
   }
   if (units.length > 1) {

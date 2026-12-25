@@ -65,7 +65,10 @@ Owner's request: "I want to create a new scheme where the game is closer to a Ci
 
 - A mine, quarry or mill makes goods into its own store, which has a limit. When a load is ready one of its two Carts takes it to the Keep by road or open ground, unloads and goes back. Only then does the player own it. A longer way therefore earns less, and a Gate on Lock stops the player's own Carts.
 - A Cart is a Unit: it can be attacked, it does not fight, and the player does not steer it. A lost Cart is replaced after a delay at no cost. A Regiment can be told to escort one.
-- A Market sends a **Caravan** to the merchant and back. It pays by the distance between them, and it carries the profit only on the way home.
+- A Market sends a **Caravan** to the merchant and back. It **sells goods for gold**: at the Market it takes a load (80) of the wood or ore its owner has set it to sell (or nothing, on `off`) out of the stock, sells it at the merchant's rim and brings the gold home; the seat has the gold when the Caravan unloads at the Market. So it carries something worth taking **both ways**, the goods out and the gold back.
+- Price: `load x worth x (distance / 55 - 0.1)`, the distance straight from the Market to the merchant's rim, capped at 500 m; wood is worth 1 and ore 1.5. It is fixed when the load is taken. A farther Market earns more for a load and somewhat more for a minute. With wood at 1, a Market 250 to 300 m out earns about 85 to 90 gold a minute more than the wood was worth, half of a Gold Mine 50 m from the Keep; one under about 60 m out sells at a loss.
+- A player may have two Markets. Each has one Caravan, three times a Cart's health and four fifths of its speed; a lost one is replaced after 60 s at no cost. A Market that goes leaves a loaded Caravan to finish: outward it sells and takes the gold to the Keep, homeward to the Keep or a nearer Market.
+- A selling Caravan stands inside the merchant's zone, where nothing can be damaged, so the ambush is on the road.
 
 ### Plunder replaces bounties
 
@@ -83,7 +86,7 @@ Owner's request: "I want to create a new scheme where the game is closer to a Ci
 - An enemy building once seen stays on that seat's picture as it was last seen, until the spot is looked at again.
 - **Out of sight is not dead.** The Unreal client takes a Unit that is missing from a message as killed: it leaves a body, shows damage and plays the sound. So in Kingdom each message lists what left the picture and why (`killed`, `destroyed`, `removed` or `hidden`), and the client shows a death only for the first two. `removed` is a Unit taken away without being killed (cancelled, demolished, a Cart that went with its producer, a wall piece a Gate replaced) or a remembered building found gone.
 - Sight: each Unit and building has a radius in Balance `kingdom.sight`, at least its reach and 5 m (so the catapult has 47 m); walls and hills do not block it, a building is seen when any part of its box is, and an attacker is seen for 2 s.
-- An enemy player is sent only what the lobby shows, whether he is out, and his Tier while his Keep is in sight or remembered. An enemy Unit is sent without its owner's plans; what a Cart carries is shown. A Regiment with nobody in sight says nothing. Each seat gets its own notices and no World events.
+- An enemy player is sent only what the lobby shows, whether he is out, and his Tier while his Keep is in sight or remembered. An enemy Unit is sent without its owner's plans; what a Cart or a Caravan carries is shown, and never what a Market is set to sell. A Regiment with nobody in sight says nothing. Each seat gets its own notices and no World events.
 - Not hidden: Unit and projectile ids are given out in turn, so an id seen tells roughly how much has been made. An effect seen at one end carries the place of the other.
 - Play in the browser with no server has no fog.
 - Orders are checked against the same picture (not yet built): a player cannot target what they cannot see. The AI player reads it through the same function (ADR 0013: it knows only what a player could).
