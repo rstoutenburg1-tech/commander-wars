@@ -19,6 +19,7 @@ const TEXT: Record<string, string> = {
   'unknown-building': 'There is no such building',
   'no-builder': 'You have no builder left',
   'have-keep': 'You already have a Keep',
+  limit: 'You have as many of those as you may',
   'needs-keep': 'Finish your Keep first',
   'needs-tier': 'Upgrade your Keep first',
   cost: 'Not enough resources',
@@ -74,6 +75,8 @@ function assess(w: World, seat: number, id: unknown, rawPoint: unknown, rawYaw: 
     const needed = definition.needs ? buildingDefinition(definition.needs)! : undefined;
     if (needed && !stands(w, seat, needed.kind)) return refusal(`needs-${needed.id}`, `Needs a finished ${unitDefinition(needed.kind).hud.name}`);
   }
+  if (definition.limit && living(w, seat).filter(u => u.kind === definition.kind).length >= definition.limit)
+    return refusal('limit', `You may have at most ${definition.limit} ${unitDefinition(definition.kind).hud.name}s`);
   if (definition.tier && player.tier < definition.tier) return refusal('needs-tier', `Needs a Tier ${definition.tier} Keep`);
   const cost = balance.buildings[definition.id as keyof typeof balance.buildings].cost;
   // A seat with no Keep pays nothing for one (ADR 0016): it could otherwise neither rebuild nor be beaten.

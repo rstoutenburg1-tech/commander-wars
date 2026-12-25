@@ -58,6 +58,16 @@ export interface Unit extends Point {
   haulUntil?: number;
   /** How a Cart is getting on: where it last was and since when, when it looks for a way again, and whether it has none. Server side: not sent to clients. */
   cartRun?: { x?: number; z?: number; since?: number; tries?: number; look?: number; blocked?: true };
+  /** What a Kingdom Market sells; set once it is finished. */
+  trade?: { sell: TradeGood };
+  /** A Caravan's Market, by id. */
+  market?: number;
+  /** The gold the merchant pays for what an outward Caravan has aboard, fixed when it was loaded. */
+  bargain?: number;
+  /** A Caravan whose Market is gone: the building it takes its gold to. Server side: not sent to clients. */
+  bringTo?: number;
+  /** A Caravan's owner has been told that it waits for goods. Server side: not sent to clients. */
+  toldShort?: true;
   /** What a Kingdom building has queued to train, the one in work first (paid when ordered); absent when nothing is. */
   queue?: Kind[];
   /** How far the first of the queue has got, in seconds of its training time. */
@@ -95,7 +105,9 @@ export interface Breach {
   goal?: Point;
 }
 export type Resource = 'gold' | 'wood' | 'ore';
-export type CartHaul = 'loading' | 'toKeep' | 'unloading' | 'returning' | 'waiting';
+/** The last two are a Caravan's alone. */
+export type CartHaul = 'loading' | 'toKeep' | 'unloading' | 'returning' | 'waiting' | 'toMerchant' | 'selling';
+export type TradeGood = 'wood' | 'ore' | 'off';
 /** Work done and needed, in seconds of one builder's work, and what was paid. */
 export interface BuildSite { done: number; need: number; paid: { gold: number; wood: number; ore: number } }
 export interface Footprint { halfWidth: number; halfDepth: number; yaw: number }
@@ -151,6 +163,10 @@ export interface Player {
   notices?: string[];
   /** Kingdom: when this seat was last told that a Cart is attacked. Server side: not sent to clients. */
   cartWarnedAt?: number;
+  /** Kingdom: the same for a Caravan. Server side: not sent to clients. */
+  caravanWarnedAt?: number;
+  /** Kingdom: a Caravan of this seat has come home once. Server side: not sent to clients. */
+  caravanHome?: true;
   /** Kingdom: all this seat has plundered, and all that has been plundered from it. Absent means nothing yet. */
   plundered?: Record<Resource, number>; lostGoods?: Record<Resource, number>;
   /** Kingdom: the time since which this seat has had no finished Keep, and that it was warned (kingdom/defeat.ts). */
