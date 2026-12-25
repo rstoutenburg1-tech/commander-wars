@@ -2,9 +2,8 @@ import { boxDistance, boxOnBlockedGround, connectedOnGround, distance, home, uni
 import { isStructureUnit } from '../../units';
 import { buildingDefinition } from '../buildings';
 import { isDefence, isGate, isTower, isWall } from '../defences';
-import { joinerRefusal } from '../gate-tower';
 import { wallRefusal } from '../walls';
-import { act, canPay, freeBuilders, lookingForDefence, type Think } from './act';
+import { act, attempt, canPay, freeBuilders, lookingForDefence, type Think } from './act';
 import { forwardOf } from './sites';
 import type { Ring, RingGate, RingLine } from './state';
 
@@ -53,14 +52,23 @@ function crossing(a: Point, b: Point, c: Point, d: Point): { along: number; ahea
   return u >= 0 && u <= 1 && v >= 0 && v <= 1 ? { along: v * Math.hypot(sx, sz), ahead: u } : undefined;
 }
 
-export function planRing(t: Think, center: Point): Ring {
-  const { w, state } = t, rules = w.balance.kingdom.ai.ring;
-  let radius: number = rules.radius, best = Infinity;
-  for (const choice of rules.radii) {
-    const bad = fouled(w, corners(w, center, choice, rules.corners));
-    if (bad < best) { best = bad; radius = choice; }
-    if (!bad) break;
+/** Looks at one radius a think and plans the ring at the one that stands on the fewest buildings; undefined while it is looking. */
+export function planRing(t: Think, center: Point): Ring | undefined {
+  const { w, state } = t, { radii, corners: count, radius } = w.balance.kingdom.ai.ring;
+  if (!state.ringSize || distance(state.ringSize.center, center) > 0) state.ringSize = { center: { x: center.x, z: center.z }, tried: 0, radius, bad: Infinity };
+  const size = state.ringSize;
+  if (size.bad > 0 && size.tried < radii.length) {
+    const choice = radii[size.tried++], bad = fouled(w, corners(w, center, choice, count));
+    if (bad < size.bad) { size.bad = bad; size.radius = choice; }
+    return undefined;
   }
+  delete state.ringSize;
+  return ringAt(t, center, size.radius, size.bad);
+}
+
+/** The ring at this radius, `best` metres of which stand on buildings: its Gates where the lanes cross it, and its lines. */
+function ringAt(t: Think, center: Point, radius: number, best: number): Ring {
+  const { w, state } = t, rules = w.balance.kingdom.ai.ring;
   const points = corners(w, center, radius, rules.corners), ring: Ring = { center: { x: center.x, z: center.z }, radius, gates: [], lines: [] };
   const edges = points.map((a, i) => [a, points[(i + 1) % points.length]] as const);
   const forward = forwardOf(w, center);
@@ -158,6 +166,7 @@ export function stepRing(t: Think, center: Point, lanesKnown: boolean): Progress
     if (ownDefences(t).some(u => u.team === p.id && isWall(u))) return 'met';
     if (!lanesKnown) return 'underway';
     state.ring = planRing(t, center);
+    if (!state.ring) return 'wait';
   }
   const ring = state.ring, idle = freeBuilders(t);
   delete ring.waiting;
@@ -173,7 +182,7 @@ export function stepRing(t: Think, center: Point, lanesKnown: boolean): Progress
     const price = w.balance.kingdom.gates.timber.cost;
     if (!canPay(p, price, t.floor)) return save(t, ring);
     if (!idle.length) { ring.waiting = 'waiting for a builder'; return 'underway'; }
-    const refused = joinerRefusal(w, p.id, 'gate', gate, gate.yaw)?.reason;
+    const refused = attempt(t, { type: 'build', building: 'gate', point: { x: gate.x, z: gate.z }, yaw: gate.yaw, ids: [idle[0].id] });
     if (refused === 'units-in-the-way') return 'underway';
     if (refused) {
       // Something stands there: the ring goes without this Gate, and without the wall that would shut the way.
@@ -181,7 +190,6 @@ export function stepRing(t: Think, center: Point, lanesKnown: boolean): Progress
       ring.gates.splice(i, 1);
       return 'underway';
     }
-    if (!act(t, { type: 'build', building: 'gate', point: { x: gate.x, z: gate.z }, yaw: gate.yaw, ids: [idle[0].id] }, true)) return 'underway';
     ring.begun = true;
     return 'acted';
   }
@@ -194,16 +202,14 @@ export function stepRing(t: Think, center: Point, lanesKnown: boolean): Progress
     const cost = { gold: price.gold * length, wood: price.wood * length, ore: price.ore * length };
     if (!canPay(p, cost, t.floor)) return save(t, ring);
     if (!idle.length) { ring.waiting = 'waiting for a builder'; return 'underway'; }
-    const refused = wallRefusal(w, p.id, from, to);
-    if (refused) {
-      if (refused.reason === 'cost') return save(t, ring);
-      if (refused.reason === 'units-in-the-way') continue;
-      // Too little left of a line to build anything: that is no hole worth telling of.
-      if (refused.reason === 'too-short') { ring.lines.splice(i, 1); return 'underway'; }
-      cut(ring, i, refused.at ?? lerp(line.from, line.to, (gap.from + gap.to) / 2), `part of the wall could not be placed (${refused.reason})`);
-      return 'underway';
-    }
-    return act(t, { type: 'buildWall', from, to, ids: idle.slice(0, 2).map(u => u.id) }, true) ? 'acted' : 'underway';
+    const refused = attempt(t, { type: 'buildWall', from, to, ids: idle.slice(0, 2).map(u => u.id) });
+    if (!refused) return 'acted';
+    if (refused === 'cost') return save(t, ring);
+    if (refused === 'units-in-the-way') continue;
+    // Too little left of a line to build anything: that is no hole worth telling of.
+    if (refused === 'too-short') { ring.lines.splice(i, 1); return 'underway'; }
+    cut(ring, i, wallRefusal(w, p.id, from, to)?.at ?? lerp(line.from, line.to, (gap.from + gap.to) / 2), `part of the wall could not be placed (${refused})`);
+    return 'underway';
   }
   if (ownDefences(t).some(u => u.build && !isTower(u))) return 'underway';
   if (!ring.checked) { ring.checked = true; openWays(t, ring); }
@@ -249,13 +255,14 @@ function woodRate(t: Think, center: Point) {
   }, 0);
 }
 
-/** A stone Tower at each Gate of the ring. */
+/** A stone Tower at each Gate of the ring; one place is tried a think. */
 export function stepTowers(t: Think): Progress {
   const { w, p, state } = t, ring = state.ring;
   if (!ring || p.tier < w.balance.kingdom.walls.stoneTier) return 'underway';
   if (lookingForDefence(t)) return 'underway';
   let unbuilt = false;
-  for (const gate of ring.gates) {
+  const from = (ring.towerAt ?? 0) % Math.max(1, ring.gates.length);
+  for (const gate of [...ring.gates.slice(from), ...ring.gates.slice(0, from)]) {
     if (gate.noTower) continue;
     const tower = ownDefences(t).find(u => isTower(u) && distance(u, gate) < 9);
     if (tower) { unbuilt ||= !!tower.build; continue; }
@@ -263,10 +270,13 @@ export function stepTowers(t: Think): Progress {
     const price = w.balance.kingdom.towers.stone.cost, idle = freeBuilders(t);
     if (!canPay(p, price, t.floor)) { state.saving = { ...price }; return 'wait'; }
     if (!idle.length) return 'wait';
-    const refusals = [1, -1].map(side => ({ point: towerSpot(ring, gate, side), refused: joinerRefusal(w, p.id, 'tower', towerSpot(ring, gate, side), gate.yaw, 'stone')?.reason }));
-    const free = refusals.find(choice => !choice.refused);
-    if (!free) { if (!refusals.some(choice => choice.refused === 'units-in-the-way')) gate.noTower = true; continue; }
-    return act(t, { type: 'build', building: 'tower', point: free.point, yaw: gate.yaw, material: 'stone', ids: [idle[0].id] }, true) ? 'acted' : 'underway';
+    const sides = [1, -1].filter(side => !gate.shut?.includes(side)), side = sides[(gate.turn ?? 0) % sides.length];
+    const refused = attempt(t, { type: 'build', building: 'tower', point: towerSpot(ring, gate, side), yaw: gate.yaw, material: 'stone', ids: [idle[0].id] });
+    if (!refused) return 'acted';
+    gate.turn = (gate.turn ?? 0) + 1;
+    if (refused !== 'units-in-the-way') { (gate.shut ??= []).push(side); if (gate.shut.length > 1) gate.noTower = true; }
+    ring.towerAt = ring.gates.indexOf(gate) + 1;
+    return 'underway';
   }
   return unbuilt ? 'underway' : 'met';
 }

@@ -1,5 +1,5 @@
 import {
-  boxCorners, boxDistance, boxOnBlockedGround, boxOverlapsPolygon, distance, home, route, unitFootprint,
+  boxCells, boxCorners, boxDistance, boxOnBlockedGround, boxOverlapsPolygon, distance, home, route, unitFootprint, walkGrid,
   type GroundBox, type Point, type Unit, type World,
 } from '../../core';
 import { isStructureUnit, unitDefinition } from '../../units';
@@ -18,8 +18,10 @@ export interface Site { point: Point; yaw: number }
 /** `searching`: go on at the next think. `none`: every candidate was refused. */
 export type Found = Site | 'searching' | 'none';
 
-/** Candidates whose cheap tests are run in one think, at most. */
-const PREFILTERED = 60;
+/** Candidates looked at in one think, at most, and how many of them may ask for the exact ground test, which is not cheap. */
+const PREFILTERED = 90, GROUND_TESTS = 6;
+/** The walk grid keeps this far from what blocks: a shut cell that deep inside a box means blocked ground in it. */
+const GRID_ROOM = 2;
 const QUARTER = Math.PI / 2;
 /** The side of the Keep each building likes, in degrees from the way to the Map's middle. */
 const SIDE: Record<string, number> = { barracks: 45, archeryrange: -45, gunsmith: 95, stables: -95, siegeworkshop: 135, workshop: -135, market: 70, farm: 180 };
@@ -53,6 +55,27 @@ export function stepLanes(t: Think, anchor: Point): boolean {
   return state.lanes.length >= targets.length;
 }
 
+/** Whether the ground of the box is free: most of what is not is told by the walk grid, the rest by the exact test, a few times a think. */
+function groundFree(t: Think, box: GroundBox): boolean | 'later' {
+  const { w } = t, grid = walkGrid(w.map, w.structures, w.units), halfWidth = box.halfWidth - GRID_ROOM, halfDepth = box.halfDepth - GRID_ROOM;
+  let shut = false;
+  if (halfWidth > 0 && halfDepth > 0) boxCells(grid, { ...box, halfWidth, halfDepth }, index => { shut ||= !grid.ground[index]; });
+  if (shut) return false;
+  t.ground ??= GROUND_TESTS;
+  if (t.ground-- <= 0) return 'later';
+  return !boxOnBlockedGround(box, w.map);
+}
+
+/** Lists of candidates worked out once: they depend on the Map and the place they are taken from only. */
+const lists = new WeakMap<World, Map<string, unknown>>();
+function listed<T>(w: World, key: string, make: () => T): T {
+  let known = lists.get(w);
+  if (!known) lists.set(w, known = new Map());
+  let list = known.get(key) as T | undefined;
+  if (list === undefined) known.set(key, list = make());
+  return list;
+}
+
 /** True when the box comes within `clear` of a lane. */
 function onLane(t: Think, box: GroundBox, clear: number, reach: number): boolean {
   const room = reach + Math.max(box.halfWidth, box.halfDepth) + clear;
@@ -67,7 +90,7 @@ function onLane(t: Think, box: GroundBox, clear: number, reach: number): boolean
 }
 
 /** The cheap tests of a town site: inside the town, clear of its open places, lanes, gates and other buildings. */
-function townFits(t: Think, box: GroundBox, anchor: Point, tight: boolean): boolean {
+function townFits(t: Think, box: GroundBox, anchor: Point, tight: boolean): boolean | 'later' {
   const { w, state, p } = t, rules = w.balance.kingdom.ai.town, reach = tight ? rules.farReach : rules.reach;
   if (boxCorners(box).some(c => distance(c, anchor) > reach || Math.abs(c.x) > w.map.size.half - 1 || Math.abs(c.z) > w.map.size.half - 1)) return false;
   const at = home(w, p.id);
@@ -85,11 +108,14 @@ function townFits(t: Think, box: GroundBox, anchor: Point, tight: boolean): bool
     if (u.hp <= 0 || !isStructureUnit(u.kind) || !unitFootprint(u) || distance(u, box) > 45) continue;
     if (boxOverlapsPolygon(grown, boxCorners(boxOfUnit(u)))) return false;
   }
-  return !onLane(t, box, tight ? rules.lane / 4 : rules.lane / 2, reach) && !boxOnBlockedGround(box, w.map);
+  return !onLane(t, box, tight ? rules.lane / 4 : rules.lane / 2, reach) && groundFree(t, box);
 }
 
-/** Tries the candidates from where the search stands; `make` gives a candidate's site, or nothing when the cheap tests drop it. */
-function search(t: Think, key: string, building: string, count: number, make: (i: number) => Site | undefined): Found {
+/**
+ * Tries the candidates from where the search stands; `make` gives a candidate's site, nothing when the cheap tests drop it, or
+ * `later` when this think has tested enough.
+ */
+function search(t: Think, key: string, building: string, count: number, make: (i: number) => Site | undefined | 'later'): Found {
   const { w, state, p } = t;
   const kept = state.found[key];
   delete state.found[key];
@@ -99,6 +125,7 @@ function search(t: Think, key: string, building: string, count: number, make: (i
   let i = state.cursor[key] ?? 0;
   for (let looked = 0; i < count && looked < PREFILTERED && t.checks > 0; i++, looked++) {
     const site = make(i);
+    if (site === 'later') break;
     if (!site || state.bad.some(b => distance(b, site.point) < 4 && Math.abs(b.yaw - site.yaw) < 0.1)) continue;
     t.checks--;
     if (!buildRefusal(w, p.id, building, site.point, site.yaw)) { delete state.cursor[key]; state.found[key] = site; return 'searching'; }
@@ -121,16 +148,10 @@ function townGrid(anchor: Point, reach: number): Site[] {
   return sites.sort((a, b) => distance(a.point, anchor) - distance(b.point, anchor));
 }
 
-/** A site in the town. Once every candidate has been refused, the next search takes narrower lanes, less room and a fine grid over more ground. */
-export function townSite(t: Think, building: BuildingDefinition, anchor: Point): Found {
-  const rules = t.w.balance.kingdom.ai.town, passes = t.state.exhausted[building.id] ?? 0, tight = passes > 0;
-  const fits = (site: Site) => townFits(t, footprintAt(t.w, building.kind, site.point, site.yaw), anchor, tight) ? site : undefined;
-  if (passes > 1) {
-    const grid = townGrid(anchor, rules.farReach);
-    return search(t, building.id, building.id, grid.length, i => fits(grid[i]));
-  }
-  const side = (SIDE[building.id] ?? 110) * Math.PI / 180, forward = forwardOf(t.w, anchor);
-  const distances = building.id === 'farm' ? [34, 30, 38, 26, 42, 22, 46, 50, 62, 68, 74] : [28, 32, 24, 36, 40, 44, 22, 48, 66, 72, 78];
+/** Rings of places round the Keep, those on the side the building likes first. */
+function townRings(t: Think, id: string, anchor: Point, tight: boolean): Site[] {
+  const rules = t.w.balance.kingdom.ai.town, side = (SIDE[id] ?? 110) * Math.PI / 180, forward = forwardOf(t.w, anchor);
+  const distances = id === 'farm' ? [34, 30, 38, 26, 42, 22, 46, 50, 62, 68, 74] : [28, 32, 24, 36, 40, 44, 22, 48, 66, 72, 78];
   const candidates: { angle: number; d: number; score: number }[] = [];
   for (const d of distances) {
     if (d > (tight ? rules.farReach : rules.far) || d < rules.near) continue;
@@ -140,22 +161,31 @@ export function townSite(t: Think, building: BuildingDefinition, anchor: Point):
     }
   }
   candidates.sort((a, b) => a.score - b.score || a.d - b.d || a.angle - b.angle);
-  return search(t, building.id, building.id, candidates.length, i => {
-    const point = polar(anchor, candidates[i].angle, candidates[i].d), yaw = facing(point, anchor);
-    return fits({ point, yaw });
-  });
+  return candidates.map(({ angle, d }) => { const point = polar(anchor, angle, d); return { point, yaw: facing(point, anchor) }; });
+}
+const ringsOf = (t: Think, id: string, anchor: Point, tight: boolean) => listed(t.w, `rings ${id} ${anchor.x} ${anchor.z} ${tight}`, () => townRings(t, id, anchor, tight));
+
+/** A site in the town. Once every candidate has been refused, the next search takes narrower lanes, less room and a fine grid over more ground. */
+export function townSite(t: Think, building: BuildingDefinition, anchor: Point): Found {
+  const rules = t.w.balance.kingdom.ai.town, passes = t.state.exhausted[building.id] ?? 0, tight = passes > 0;
+  const fits = (site: Site) => { const free = townFits(t, footprintAt(t.w, building.kind, site.point, site.yaw), anchor, tight); return free === 'later' ? free : free ? site : undefined; };
+  if (passes > 1) {
+    const grid = listed(t.w, `town ${anchor.x} ${anchor.z}`, () => townGrid(anchor, rules.farReach));
+    return search(t, building.id, building.id, grid.length, i => fits(grid[i]));
+  }
+  const rings = ringsOf(t, building.id, anchor, tight);
+  return search(t, building.id, building.id, rings.length, i => fits(rings[i]));
 }
 
+/** A Deposit or Woods nearest to the start of a player who is still in and not an ally is his. */
+function theirs({ w, p }: Think, place: Point): boolean {
+  const start = [...w.kingdom!.starts].sort((a, b) => distance(a, place) - distance(b, place))[0];
+  const owner = w.players.find((q, seat) => w.map.territories[seat]?.site === start.site && q);
+  return !!owner && !owner.eliminated && owner.alliance !== p.alliance;
+}
 /** Deposits of this resource that are nobody else's to take, nearest first. */
 export function deposits(t: Think, resource: KingdomDeposit['resource'], anchor: Point): KingdomDeposit[] {
-  const { w, p } = t, alliance = p.alliance;
-  // A Deposit nearest to the start of a player who is still in and not an ally is his.
-  const theirs = (d: KingdomDeposit) => {
-    const start = [...w.kingdom!.starts].sort((a, b) => distance(a, d) - distance(b, d))[0];
-    const owner = w.players.find((q, seat) => w.map.territories[seat]?.site === start.site && q);
-    return !!owner && !owner.eliminated && owner.alliance !== alliance;
-  };
-  return w.kingdom!.deposits.filter(d => d.resource === resource && !theirs(d)).sort((a, b) => distance(a, anchor) - distance(b, anchor));
+  return t.w.kingdom!.deposits.filter(d => d.resource === resource && !theirs(t, d)).sort((a, b) => distance(a, anchor) - distance(b, anchor));
 }
 
 /** A mine or quarry on a free Deposit, turned whichever way it fits. */
@@ -168,20 +198,29 @@ export function depositSite(t: Think, building: BuildingDefinition, anchor: Poin
   });
 }
 
+/** The Woods a mill may be put at: the two nearest that are nobody else's and not too far for Carts. */
+const woodsFor = (t: Think, anchor: Point) => t.w.kingdom!.woods.filter(place => distance(place, anchor) <= t.w.balance.kingdom.ai.town.woodsFar && !theirs(t, place))
+  .sort((a, b) => distance(a, anchor) - distance(b, anchor)).slice(0, 2);
+
 /** A mill beside the nearest Woods, on the town's side where it can be. */
 export function woodsSite(t: Think, building: BuildingDefinition, anchor: Point): Found {
-  const { w } = t, woods = [...w.kingdom!.woods].sort((a, b) => distance(a, anchor) - distance(b, anchor)).slice(0, 2);
-  // A grid round each Woods point, the shortest way for the Carts first: good ground by the trees can be very small.
-  const candidates: Point[] = [], reach = 8;
-  for (const place of woods) {
-    const at: Point[] = [];
-    for (let x = -reach; x <= reach; x++) for (let z = -reach; z <= reach; z++) at.push({ x: place.x + x * 3, z: place.z + z * 3 });
-    candidates.push(...at.sort((a, b) => distance(a, anchor) - distance(b, anchor) || a.x - b.x || a.z - b.z));
-  }
+  const { w } = t, woods = woodsFor(t, anchor), room = w.balance.kingdom.placement, { halfWidth, halfDepth } = unitDefinition(building.kind).footprint!;
+  // Every place of a grid round each Woods point, the shortest way for the Carts first: good ground by the trees can be very small.
+  const candidates = woods.flatMap(place => listed(w, `woods ${place.id} ${anchor.x} ${anchor.z}`, () => {
+    const sites: Site[] = [], reach = Math.ceil((room.woodsReach + Math.max(halfWidth, halfDepth)) / 3);
+    for (let x = -reach; x <= reach; x++) for (let z = -reach; z <= reach; z++) {
+      const point = { x: place.x + x * 3, z: place.z + z * 3 }, yaw = facing(point, anchor);
+      const gap = boxDistance(place, footprintAt(w, building.kind, point, yaw));
+      if (gap > 0 && gap <= room.woodsReach) sites.push({ point, yaw });
+    }
+    return sites.sort((a, b) => distance(a.point, anchor) - distance(b.point, anchor) || a.point.x - b.point.x || a.point.z - b.point.z);
+  }));
+  const standing = t.own.filter(u => u.hp > 0 && isStructureUnit(u.kind) && unitFootprint(u)).map(boxOfUnit);
   return search(t, building.id, building.id, candidates.length, i => {
-    const point = candidates[i], yaw = facing(point, anchor), box = footprintAt(w, building.kind, point, yaw);
-    const reached = woods.some(place => { const gap = boxDistance(place, box); return gap > 0 && gap <= w.balance.kingdom.placement.woodsReach; });
-    return reached && !boxOnBlockedGround(box, w.map) ? { point, yaw } : undefined;
+    const { point, yaw } = candidates[i], box = footprintAt(w, building.kind, point, yaw), wide = { ...box, halfWidth: halfWidth + room.lane, halfDepth: halfDepth + room.lane };
+    if (standing.some(other => distance(other, box) < 45 && boxOverlapsPolygon(wide, boxCorners(other)))) return undefined;
+    const free = groundFree(t, box);
+    return free === 'later' ? free : free ? candidates[i] : undefined;
   });
 }
 
@@ -198,6 +237,7 @@ export function keepSite(t: Think, building: BuildingDefinition): Found {
   return search(t, building.id, building.id, ordered.length * spots, i => {
     const at = ordered[Math.floor(i / spots)], k = i % spots;
     const point = k ? polar(at, forward + (k - 1) / 8 * Math.PI * 2, 6 * Math.ceil(k / 8)) : { x: at.x, z: at.z };
-    return boxOnBlockedGround(footprintAt(w, building.kind, point, 0), w.map) ? undefined : { point, yaw: 0 };
+    const free = groundFree(t, footprintAt(w, building.kind, point, 0));
+    return free === 'later' ? free : free ? { point, yaw: 0 } : undefined;
   });
 }

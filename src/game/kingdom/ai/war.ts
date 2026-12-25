@@ -5,7 +5,7 @@ import { isDefence, isTower } from '../defences';
 import { troopCap } from '../troops';
 import { finishedKeep, type Think } from './act';
 import { keepInDanger } from './defend';
-import { behindWall, bodyOf, centreOf, enemySeats, foesOf, knownStrength, middleOf, near, startOf, strength, townOf, walledIn } from './foes';
+import { behindWall, bodyOf, centreOf, enemySeats, foesOf, knownStrength, middleOf, near, roundTo, startOf, strength, townOf, walledIn } from './foes';
 import { armyHero, armyMen, bringHome, freeHero, handOver, homeMen, intoArmy, orderMen, routs, steady, ATTACK } from './groups';
 import type { WarPhase } from './state';
 
@@ -43,7 +43,7 @@ export function chooseSeat(t: Think, from: Point, any = false): number | undefin
     if (!town.length && !any) continue;
     const towers = foesOf(t).buildings.filter(u => u.team === seat && isTower(u)).length;
     const score = distance(from, centreOf(t, seat)) / rules.perMetres + knownStrength(t, seat) * rules.perStrength + towers + town.length * rules.perBuilding +
-      Math.min(war.failed[seat] ?? 0, rules.failures) * rules.perFailure + (seat - t.p.id + 4) % 4 * rules.perTurn + (walledIn(t, seat) && !engines ? rules.walled : 0) - (seat === war.chase?.seat && t.w.time <= war.chase.until ? rules.same : 0) - (seat === war.target && t.w.time - war.chosen < rules.keepTo ? rules.same : 0);
+      Math.min(war.failed[seat] ?? 0, rules.failures) * rules.perFailure + roundTo(t, seat) * rules.perTurn + (walledIn(t, seat) && !engines ? rules.walled : 0) - (seat === war.chase?.seat && t.w.time <= war.chase.until ? rules.same : 0) - (seat === war.target && t.w.time - war.chosen < rules.keepTo ? rules.same : 0);
     if (score < least - 1e-9) { least = score; best = seat; }
   }
   return best;

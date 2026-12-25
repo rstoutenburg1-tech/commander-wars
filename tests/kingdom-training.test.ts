@@ -6,7 +6,7 @@ import {
   actionRefusal, applyAction, bodyFits, buildHud, createWorld, defaultSettings, distance, home, ownSelection, spawn, step,
   type GameAction, type Point, type Unit, type World,
 } from '../src/game/core';
-import { buildRefusal, isFinished, kingdomBuildings, troopCap } from '../src/game/kingdom';
+import { buildRefusal, isFinished, kingdomBuildings, LONG_WAR_NOTICE, troopCap } from '../src/game/kingdom';
 import { refreshStats, statsFor, unitDefinition, type Kind } from '../src/game/units';
 import { quantize, SnapshotDecoder, SnapshotEncoder, worldSnapshot } from '../src/network/delta';
 
@@ -476,4 +476,36 @@ test('ten minutes with four seats training and fighting: no throw, and the decod
   assert.deepEqual(decoder.world!.players.map(p => [p.tier, p.gold, p.wood, p.ore]), w.players.map(p => [p.tier, p.gold, p.wood, p.ore]));
   assert.ok(trained > 40, `${trained}`);
   t.diagnostic(`${trained} troops trained, ${w.units.filter(u => unitDefinition(u.kind).category === 'troop' && u.hp > 0).length} alive`);
+});
+
+test('a long war: troops take longer and longer to train, for everybody, also those in work; builders and prices do not change', () => {
+  const w = kingdom(), other = kingdom(), { from, full, most } = w.balance.kingdom.longWar, base = w.balance.kingdom.training.footman.time;
+  assert.ok(from >= 1200 && full > from && most > 1);
+  rich(w); w.aiEnabled = false;
+  const keep = put(w, 'keep'), barracks = put(w, 'barracks');
+  for (const seat of [1, 2, 3]) put(w, 'keep', seat);
+  const told = (seat: number) => w.players[seat].notices?.filter(n => n === LONG_WAR_NOTICE).length ?? 0;
+  const card = () => { const slot = buildHud(w, 0, { ids: new Set([barracks.id]) }).card.slots.find(s => s?.label === `Train ${unitDefinition('footman').hud.name}`)!; return Number(/([\d.]+)s$/.exec(slot.detail!)![1]); };
+  const timed = (building: Unit, kind: string) => { const gold = w.players[0].gold, now = w.time; train(w, building, kind); const paid = gold - w.players[0].gold; until(w, 200, () => !building.queue); return { seconds: w.time - now, paid }; };
+  const close = (a: number, b: number) => assert.ok(Math.abs(a - b) < 0.2, `${a} for ${b}`);
+  const before = timed(barracks, 'footman'), builder = timed(keep, 'builder');
+  close(before.seconds, base); assert.equal(card(), base); assert.equal(told(0), 0);
+  w.time = from; step(w, 0.05);
+  assert.deepEqual([0, 1, 2, 3].map(told), [1, 1, 1, 1], 'every player is told');
+  // Half way there, on a recruit half done: only what is left of him takes longer, and the bar never runs back.
+  w.time = from; train(w, barracks, 'footman'); run(w, base / 2);
+  const half = { ...barracks.training! };
+  w.time = (from + full) / 2; step(w, 0.05);
+  const pace = 1 + (most - 1) / 2;
+  close(barracks.training!.done, half.done); close(barracks.training!.total, half.done + (half.total - half.done) * pace);
+  const left = barracks.training!.total - barracks.training!.done, now = w.time;
+  until(w, 200, () => !barracks.queue);
+  assert.ok(w.time - now >= left - 0.1 && w.time - now < left * 1.1 + 0.2, `${w.time - now} for ${left}`);
+  w.time = full; step(w, 0.05);
+  const late = timed(barracks, 'footman');
+  close(late.seconds, base * most); assert.equal(card(), base * most); assert.equal(late.paid, before.paid);
+  close(timed(keep, 'builder').seconds, builder.seconds);
+  assert.deepEqual([0, 1, 2, 3].map(told), [1, 1, 1, 1], 'once');
+  assert.equal((quantize(worldSnapshot(w)) as unknown as World).trainingPace, most, 'a client that draws its own card knows it');
+  assert.equal(other.trainingPace, undefined);
 });

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { lit } from './fixtures/lit';
 import test from 'node:test';
-import { actionRefusal, applyAction, applyAiAction, bodyFits, boxDistance, createWorld, defaultSettings, home, placeUnit, spawn, step, walkable, type Point, type Unit, type World } from '../src/game/core';
-import { buildingDefinition, buildRefusal, isFinished, kingdomBuildings } from '../src/game/kingdom';
+import { actionRefusal, applyAction, applyAiAction, bodyFits, boxDistance, createWorld, defaultSettings, footprintCutsOff, home, placeUnit, spawn, step, walkable, type Point, type Unit, type World } from '../src/game/core';
+import { buildingDefinition, buildRefusal, closesIn, isFinished, kingdomBuildings } from '../src/game/kingdom';
 import type { Obstacle, ObstacleFile } from '../src/game/maps';
 import { unitDefinition } from '../src/game/units';
 import { SnapshotDecoder, SnapshotEncoder, worldSnapshot } from '../src/network/delta';
@@ -296,4 +296,21 @@ test('the server gets a coded reason, an AI player builds the same way and a cla
     assert.equal(actionRefusal(classic, 0, action)?.reason, 'not-kingdom');
   }
   assert.equal(classic.units.length, before);
+});
+
+test('whether a building closes ground in: looking close by first gives the answer of the whole walk grid', () => {
+  const w = kingdom(); rich(w);
+  raise(w, 'keep', start(w));
+  for (const id of ['barracks', 'farm', 'farm', 'farm']) raise(w, id, start(w));
+  const { starts, deposits, woods } = w.kingdom!, targets = [...starts, ...deposits, ...woods];
+  let seed = 7, cut = 0;
+  const next = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  for (let i = 0; i < 400; i++) {
+    // Every other one is a long bar, as only such a one cuts anything off.
+    const box = { x: start(w).x + next() * 200 - 100, z: start(w).z + next() * 200 - 100, halfWidth: 2 + next() * (i % 2 ? 60 : 8), halfDepth: 1 + next() * 8, yaw: next() * 3 };
+    const whole = footprintCutsOff(box, targets, w.map, w.structures, w.units);
+    assert.equal(closesIn(w, box, targets, w.units), whole, JSON.stringify(box));
+    cut += Number(whole);
+  }
+  assert.ok(cut > 3 && cut < 200, `${cut} cut something off`);
 });

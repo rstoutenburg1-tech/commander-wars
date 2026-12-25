@@ -9,6 +9,7 @@ import { defenceDefinition, isGate, isTower, isWall, type Material } from './def
 import { withKnownUnits } from './knowledge';
 import { NEEDS } from './tiers';
 import { tradeInfo } from './trade';
+import { trainingTime } from './long-war';
 import { musterRegimentOf } from './training';
 
 /**
@@ -197,10 +198,10 @@ const rallySlot = (key: GridKey, buildings: Unit[]): CommandSlot => make(key, { 
 const byQueue = (buildings: Unit[], sign: 1 | -1) => [...buildings].sort((a, b) => sign * ((a.queue?.length ?? 0) - (b.queue?.length ?? 0)) || a.id - b.id)[0];
 
 function trainSlot(w: World, team: number, key: GridKey, buildings: Unit[], kind: Kind): CommandSlot {
-  const to = byQueue(buildings, 1), { cost, time } = w.balance.kingdom.training[kind as keyof World['balance']['kingdom']['training']];
+  const to = byQueue(buildings, 1), { cost } = w.balance.kingdom.training[kind as keyof World['balance']['kingdom']['training']];
   const action: GameAction = { type: 'train', building: to.id, kind };
   return make(key, { type: 'kingdom', id: `train:${kind}`, actions: [action] }, `Train ${nameOf(kind)}`, `troop:${kind}`,
-    { detail: `${priceText(cost)} · ${time}s`, description: roleOf(kind).replace(/\{bonus:\w+\}/g, 'extra'), ...reasonFor(w, team, action) });
+    { detail: `${priceText(cost)} · ${trainingTime(w, kind)}s`, description: roleOf(kind).replace(/\{bonus:\w+\}/g, 'extra'), ...reasonFor(w, team, action) });
 }
 
 function keepCard(w: World, team: number, ctx: CardContext, keeps: Unit[]): CommandSlot[] {

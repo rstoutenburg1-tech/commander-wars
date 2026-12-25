@@ -1,10 +1,11 @@
 import {
-  allied, boxDistance, boxOnBlockedGround, boxSamples, boxCorners, boxOverlapsPolygon, clearRoute, distance, enemies, footprintCutsOff, hasBody, placeUnit, spawn, unitFootprint, bodyFits,
+  allied, boxDistance, boxOnBlockedGround, boxSamples, boxCorners, boxOverlapsPolygon, clearRoute, distance, enemies, hasBody, placeUnit, spawn, unitFootprint, bodyFits,
   type ActionRefusal, type GroundBox, type Point, type Unit, type World,
 } from '../core';
 import { terrainHeightAt } from '../maps';
 import { hasUnitFlag, isBuilderKind, statsFor, unitDefinition } from '../units';
 import { buildingDefinition, isFinished, type BuildingDefinition } from './buildings';
+import { closesIn } from './closes-in';
 import type { KingdomDeposit } from './layout';
 import { isJoiner, joinerRefusal, startJoiner } from './gate-tower';
 import { isDefence } from './defences';
@@ -155,7 +156,7 @@ function assess(w: World, seat: number, id: unknown, rawPoint: unknown, rawYaw: 
   if (known.some(u => hasBody(u) && enemies(w, seat, u.team) && boxDistance(u, box) < statsFor(w, u.kind).radius)) return refusal('units-in-the-way');
   const { starts, deposits, woods } = w.kingdom;
   const targets = [...starts, ...deposits, ...woods, ...living(w, seat).filter(u => isBuilderKind(u.kind))];
-  if (footprintCutsOff(box, targets, w.map, w.structures, known)) return refusal('closes-in');
+  if (closesIn(w, box, targets, known)) return refusal('closes-in');
   return { unseen: !groundInSight(w, seat, box, rules.margin), definition, box, deposit, price };
 }
 
