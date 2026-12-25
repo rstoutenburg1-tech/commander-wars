@@ -78,6 +78,23 @@ const living = (w: World, seat: number) => w.units.filter(u => u.team === seat &
 const stands = (w: World, seat: number, kind: string) => living(w, seat).some(u => u.kind === kind && isFinished(u));
 const boxOf = (u: Unit): GroundBox => { const footprint = unitFootprint(u)!; return { x: u.x, z: u.z, halfWidth: footprint.halfWidth, halfDepth: footprint.halfDepth, yaw: footprint.yaw ?? 0 }; };
 
+const TURN = Math.PI / 12;
+/**
+ * A mine cannot be moved off its Deposit, only turned, so it takes the nearest angle to the asked one (in steps of 15 degrees) at which
+ * the ground is free of blocked ground and known buildings. With no such angle it stays as asked and is refused for its reason.
+ */
+function turnToFit(w: World, seat: number, box: GroundBox, deposit: KingdomDeposit): number {
+  const rules = w.balance.kingdom.placement, known = knownUnits(w, seat).filter(u => u.hp > 0 && unitFootprint(u));
+  const places = [...w.kingdom!.deposits, ...w.kingdom!.woods].filter(place => place.id !== deposit.id);
+  for (let i = 0; i < 24; i++) {
+    const yaw = box.yaw + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * TURN, at = { ...box, yaw };
+    const wider = (by: number) => ({ ...at, halfWidth: at.halfWidth + by, halfDepth: at.halfDepth + by });
+    if (boxOnBlockedGround(wider(rules.margin), w.map) || places.some(place => boxDistance(place, at) === 0)) continue;
+    if (!known.some(u => boxOverlapsPolygon(wider(isDefence(u) ? rules.margin : rules.lane), boxCorners(boxOf(u))))) return yaw;
+  }
+  return box.yaw;
+}
+
 /** Where and for how much the building would be placed, or why it cannot be. The first thing a player would want to know comes first. */
 function assess(w: World, seat: number, id: unknown, rawPoint: unknown, rawYaw: unknown, shape?: Shape): Site | ActionRefusal {
   if (!w.kingdom) return refusal('not-kingdom');
@@ -112,6 +129,7 @@ function assess(w: World, seat: number, id: unknown, rawPoint: unknown, rawYaw: 
     deposit = near.find(d => !taken.some(u => u.hp > 0 && u.deposit === d.id));
     if (!deposit) return refusal('deposit-taken');
     box.x = deposit.x; box.z = deposit.z;
+    box.yaw = turnToFit(w, seat, box, deposit);
   }
   if (shape) Object.assign(shape, { boxes: [{ ...box, kind: definition.kind }], price });
   if (offMap()) return refusal('off-map');
@@ -150,7 +168,7 @@ export function buildRefusal(w: World, seat: number, buildingId: unknown, point:
 }
 
 /**
- * Places the building as an unfinished site and takes its price. A mine or quarry goes onto its Deposit's point. The seat's and
+ * Places the building as an unfinished site and takes its price. A mine or quarry goes onto its Deposit's point, turned to fit. The seat's and
  * its allies' bodies inside are put on free ground, and the listed builders (else the nearest free one) get it as their job.
  * On ground not all in sight it is planned instead (plan.ts) and nothing is taken; `looked` is the plan being carried out.
  */

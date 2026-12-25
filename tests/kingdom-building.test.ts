@@ -192,10 +192,14 @@ test('a mine snaps onto a free Deposit of its kind, and every Deposit of the def
   assert.equal(reason(w, 'quarry', gold), 'needs-deposit', 'the wrong kind');
   for (const deposit of w.kingdom!.deposits) {
     const team = Number(deposit.id.split('-')[1]), building = deposit.resource === 'gold' ? 'goldmine' : 'quarry';
-    const yaw = [0, Math.PI / 2, Math.PI / 12, Math.PI].find(yaw => !buildRefusal(w, team, building, deposit, yaw));
-    assert.notEqual(yaw, undefined, `${deposit.id}: ${reason(w, building, deposit, 0, team)}`);
+    // However it is asked for, it turns to the nearest angle that fits: right on the Deposit nothing else could be done about the ground.
+    for (let step = 0; step < 24; step++) assert.equal(reason(w, building, deposit, step * Math.PI / 12, team), null, `${deposit.id} at ${step * 15} degrees`);
+    const shape: { boxes?: { yaw: number }[] } = {}, yaw = Math.PI / 4;
+    assert.equal(buildRefusal(w, team, building, deposit, yaw, undefined, shape), null);
     const mine = place(w, building, { x: deposit.x + 7, z: deposit.z - 7 }, yaw, team);
     assert.deepEqual([mine.x, mine.z, mine.deposit], [deposit.x, deposit.z, deposit.id]);
+    assert.equal(mine.footprint!.yaw, shape.boxes![0].yaw, 'it stands as it was previewed');
+    assert.ok(Math.abs(mine.footprint!.yaw! - yaw) <= Math.PI / 4 + 1e-9, 'turned no further than it must be');
     assert.equal(reason(w, building, deposit, yaw, team), 'deposit-taken', 'a second one, while the first is being built');
     finish(mine);
   }
