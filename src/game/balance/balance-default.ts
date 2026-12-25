@@ -118,7 +118,7 @@ const defaultBalance = {
       "cooldown": 1,
       "cost": 0,
       "xp": 10,
-      "radius": 1
+      "radius": 0.75
     },
     "caravan": {
       "hp": 780,
@@ -3863,6 +3863,7 @@ const defaultBalance = {
     },
     "placement": {
       "margin": 1,
+      "lane": 4,
       "unevenLimit": 1.5,
       "depositSnap": 12,
       "woodsReach": 15

@@ -7,6 +7,7 @@ import { hasUnitFlag, isBuilderKind, statsFor, unitDefinition } from '../units';
 import { buildingDefinition, isFinished, type BuildingDefinition } from './buildings';
 import type { KingdomDeposit } from './layout';
 import { isJoiner, joinerRefusal, startJoiner } from './gate-tower';
+import { isDefence } from './defences';
 import { groundInSight, knownUnits } from './knowledge';
 import { removeBuilding } from './demolish';
 import { assignJob, jobOf } from './work';
@@ -107,7 +108,9 @@ function assess(w: World, seat: number, id: unknown, rawPoint: unknown, rawYaw: 
   if ([...w.kingdom.deposits, ...w.kingdom.woods].some(place => place.id !== deposit?.id && boxDistance(place, box) === 0)) return refusal('blocked');
 
   const grown = { ...box, halfWidth: box.halfWidth + rules.margin, halfDepth: box.halfDepth + rules.margin };
-  if (known.some(u => u.hp > 0 && unitFootprint(u) && boxOverlapsPolygon(grown, boxCorners(boxOf(u))))) return refusal('blocked');
+  // Between two buildings there is a lane in which two Carts can pass; walls and what stands in them may come closer.
+  const lane = { ...box, halfWidth: box.halfWidth + rules.lane, halfDepth: box.halfDepth + rules.lane };
+  if (known.some(u => u.hp > 0 && unitFootprint(u) && boxOverlapsPolygon(isDefence(u) ? grown : lane, boxCorners(boxOf(u))))) return refusal('blocked');
   if (boxOnBlockedGround(grown, w.map)) return refusal('blocked');
   if (w.map.terrain?.heights) {
     let low = Infinity, high = -Infinity;
