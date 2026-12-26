@@ -78,7 +78,8 @@ function ready(t: Think): boolean {
     if (foe === undefined ? long <= rules.patience : men.length < plan.size || !hero && long <= rules.fullPatience) return false;
     if (foe === undefined || long > 2 * rules.fullPatience) return true;
     if (walledIn(t, foe) && !siegeIn(men) && long <= rules.fullPatience) return false;
-    const foes = knownStrength(t, foe);
+    // Even an empty town has its Keep, and a hero may be there; one that has thrown it back wants more each time.
+    const foes = (knownStrength(t, foe) + rules.keepWorth) * (1 + (war.failed[foe] ?? 0) / 2);
     return all >= most - 3 || men.length >= most * rules.half && force >= foes * rules.stronger || long > rules.fullPatience && force >= foes;
   }
   if (chase && men.length >= plan.size * rules.least) return true;

@@ -22,7 +22,8 @@ export interface Site { point: Point; yaw: number }
 export type Found = Site | 'searching' | 'none';
 
 /** Candidates looked at in one think, at most, and how many of them may ask for the exact ground test, which is not cheap. */
-const PREFILTERED = 90, GROUND_TESTS = 6;
+const PREFILTERED = 90;
+export const GROUND_TESTS = 6;
 /** The walk grid keeps this far from what blocks: a shut cell that deep inside a box means blocked ground in it. */
 const GRID_ROOM = 2;
 const QUARTER = Math.PI / 2;

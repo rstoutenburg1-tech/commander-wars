@@ -8,7 +8,7 @@ import { tierRefusal } from '../tiers';
 import { act, builders, canPay, finishedKeep, freeBuilders, keepOf, type Think } from './act';
 import { stepMarkets } from './market';
 import { stepRing, stepTowers, type Progress } from './ring';
-import { depositSite, deposits, keepSite, planTown, stepLanes, townSite, woodsSite, type Found } from './sites';
+import { GROUND_TESTS, depositSite, deposits, keepSite, planTown, stepLanes, townSite, woodsSite, type Found } from './sites';
 import { FREE, kingdomAiState, type Price } from './state';
 import { farmsWanted, stepStaff } from './staff';
 import { stepArmy, stepTroops, troopCount } from './troops';
@@ -69,10 +69,10 @@ function buildStep(t: Think, step: Step, anchor: Point, lanesKnown: boolean): Pr
   if (inTown && !lanesKnown) return 'wait';
   // The search for one more mill leaves some of the think's site checks to what comes after it, which goes on meanwhile.
   const most = w.balance.kingdom.ai.sitesPerThink, extra = standing.length > 0 && !!definition.woods;
-  if (extra) t.checks = Math.min(1, t.checks ?? most);
+  if (extra) { t.checks = Math.min(1, t.checks ?? most); t.ground = GROUND_TESTS / 2; }
   const found: Found = definition.unique ? keepSite(t, definition) : definition.deposit ? depositSite(t, definition, anchor)
     : definition.woods ? woodsSite(t, definition, anchor) : townSite(t, definition, anchor);
-  if (extra) t.checks = Math.max(0, most - 1);
+  if (extra) { t.checks = Math.max(0, most - 1); t.ground = GROUND_TESTS / 2; }
   if (found === 'none') return inTown && state.exhausted[id] === 1 ? 'wait' : 'none';
   // A search that has come to nothing before does not hold up the list.
   if (found === 'searching') { if (noRoom || extra) return 'underway'; state.saving = { ...price }; return 'wait'; }
