@@ -3961,12 +3961,13 @@ const defaultBalance = {
         "near": 10,
         "far": 45,
         "reach": 49,
-        "farReach": 90,
+        "farReach": 130,
         "lane": 8,
         "gap": 4,
         "muster": 8,
         "keepAway": 60,
-        "woodsFar": 200
+        "woodsFar": 200,
+        "reserve": ["siegeworkshop"]
       },
       "ring": {
         "radius": 53,
@@ -3994,6 +3995,7 @@ const defaultBalance = {
         { "builders": 3 },
         { "tier": 2, "keep": true },
         { "build": "market", "count": 1, "keep": true },
+        { "build": "siegeworkshop", "count": 1, "keep": true },
         { "build": "market", "count": 3, "surplus": { "wood": 600, "gold": 300 } },
         { "build": "lumbermill", "count": 2 },
         { "builders": 4 },
@@ -4001,7 +4003,6 @@ const defaultBalance = {
         { "build": "archeryrange", "count": 1 },
         { "tier": 3 },
         { "walls": true, "keep": true },
-        { "build": "siegeworkshop", "count": 1, "keep": true },
         { "towers": true, "atTier": 3 },
         { "build": "workshop", "count": 1, "atTier": 3 },
         { "build": "second", "count": 1 },

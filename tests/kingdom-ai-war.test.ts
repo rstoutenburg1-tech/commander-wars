@@ -136,9 +136,8 @@ test('an army that is outmatched goes home, and comes back larger', () => {
   assert.equal(war(w).attacks, 2);
 });
 
-test('a walled town is attacked with Rams, and its Keep falls', () => {
-  const w = scene(5), at = home(w, 0).rally, target = keep(w, FOE)!;
-  alone(w);
+/** A closed ring of timber round this Keep of seat 1; how many pieces it has. */
+function wallIn(w: World, target: Unit): number {
   const corners = Array.from({ length: 8 }, (_, i) => ({ x: target.x + Math.cos((i + 0.5) / 8 * Math.PI * 2) * 34, z: target.z + Math.sin((i + 0.5) / 8 * Math.PI * 2) * 34 }));
   Object.assign(w.players[FOE], { wood: 5000 });
   const worker = spawn(w, FOE, 'builder', beside(target, 20, 0), -1);
@@ -148,6 +147,13 @@ test('a walled town is attacked with Rams, and its Keep falls', () => {
   for (const u of w.units) if (u.build) { delete u.build; u.hp = u.maxHp; }
   const pieces = w.units.filter(u => u.team === FOE && isDefence(u)).length;
   assert.ok(pieces >= 16);
+  return pieces;
+}
+
+test('a walled town is attacked with Rams, and its Keep falls', () => {
+  const w = scene(5), at = home(w, 0).rally, target = keep(w, FOE)!;
+  alone(w);
+  const pieces = wallIn(w, target);
   men(w, 0, 'footman', 14, at); men(w, 0, 'archer', 6, beside(at, 0, 8)); men(w, 0, 'ram', 2, beside(at, 8, 0));
   glimpse(w, beside(target, 40, 0));
   until(w, 150, () => war(w).phase === 'march', 'the march');
@@ -156,6 +162,22 @@ test('a walled town is attacked with Rams, and its Keep falls', () => {
   let left = pieces;
   until(w, 700, () => target.hp <= 0, 'the Keep fallen', () => { left = w.units.filter(u => u.team === FOE && u.hp > 0 && isDefence(u)).length || left; });
   assert.ok(left < pieces && left >= pieces - 8, `${left} of ${pieces} pieces stand: a hole, not the whole wall`);
+});
+
+test('an attack on a walled town waits for a Ram the computer trains itself, and brings it', t => {
+  const w = scene(5), at = home(w, 0).rally, target = keep(w, FOE)!;
+  alone(w);
+  w.players[0].tier = 3;
+  for (const building of ['barracks', 'siegeworkshop']) put(w, building);
+  Object.assign(w.players[0], { gold: 600, wood: 600, ore: 200 });
+  // Farms that feed them all, though nobody eats here: it trains nobody they could not feed.
+  staff(w, put(w, 'farm'));
+  wallIn(w, target);
+  men(w, 0, 'footman', 14, at); men(w, 0, 'archer', 6, beside(at, 0, 8));
+  glimpse(w, beside(target, 40, 0));
+  until(w, 400, () => war(w).phase === 'march', 'the march');
+  t.diagnostic(`marches at ${w.time.toFixed(0)} s with ${army(w).length}`);
+  assert.ok(army(w).filter(u => u.kind === 'ram').length >= 1, 'a Ram goes with it');
 });
 
 test('with no enemy town known somebody goes to look, and knows it then', () => {

@@ -5,7 +5,7 @@ import { isDefence, isGate, isTower, isWall } from '../defences';
 import { wallRefusal } from '../walls';
 import { rateOf, workersOf } from '../workers';
 import { act, attempt, canPay, freeBuilders, lookingForDefence, type Think } from './act';
-import { forwardOf } from './sites';
+import { forwardOf, keptGround } from './sites';
 import type { Ring, RingGate, RingLine } from './state';
 
 /**
@@ -35,8 +35,8 @@ const corners = (w: World, center: Point, radius: number, count: number): Point[
 };
 
 /** Metres of the ring at this radius that stand on buildings, where no wall can go. */
-function fouled(w: World, points: readonly Point[]): number {
-  const solid = w.units.filter(u => u.hp > 0 && isStructureUnit(u.kind) && !isDefence(u) && unitFootprint(u)).map(boxOf);
+function fouled(w: World, points: readonly Point[], kept: readonly GroundBox[]): number {
+  const solid = w.units.filter(u => u.hp > 0 && isStructureUnit(u.kind) && !isDefence(u) && unitFootprint(u)).map(boxOf).concat(kept);
   let bad = 0;
   points.forEach((a, i) => {
     const b = points[(i + 1) % points.length], length = distance(a, b);
@@ -59,7 +59,7 @@ export function planRing(t: Think, center: Point): Ring | undefined {
   if (!state.ringSize || distance(state.ringSize.center, center) > 0) state.ringSize = { center: { x: center.x, z: center.z }, tried: 0, radius, bad: Infinity };
   const size = state.ringSize;
   if (size.bad > 0 && size.tried < radii.length) {
-    const choice = radii[size.tried++], bad = fouled(w, corners(w, center, choice, count));
+    const choice = radii[size.tried++], bad = fouled(w, corners(w, center, choice, count), keptGround(t));
     if (bad < size.bad) { size.bad = bad; size.radius = choice; }
     return undefined;
   }

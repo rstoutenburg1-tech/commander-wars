@@ -8,7 +8,7 @@ import { tierRefusal } from '../tiers';
 import { act, builders, canPay, finishedKeep, freeBuilders, keepOf, type Think } from './act';
 import { stepMarkets } from './market';
 import { stepRing, stepTowers, type Progress } from './ring';
-import { depositSite, deposits, keepSite, stepLanes, townSite, woodsSite, type Found } from './sites';
+import { depositSite, deposits, keepSite, planTown, stepLanes, townSite, woodsSite, type Found } from './sites';
 import { FREE, kingdomAiState, type Price } from './state';
 import { farmsWanted, stepStaff } from './staff';
 import { stepArmy, stepTroops, troopCount } from './troops';
@@ -119,7 +119,9 @@ const costsNoGold = (t: Think, step: Step) => !!step.build && t.w.balance.kingdo
 
 /** The first step of the list whose goal is not met, worked on. */
 function stepList(t: Think, anchor: Point, lanesKnown: boolean) {
-  const { w, p, state } = t, rules = w.balance.kingdom.ai, farms = t.own.some(u => u.kind === buildingDefinition('goldmine')!.kind) ? farmsWanted(t) : 0;
+  const { w, p, state } = t, rules = w.balance.kingdom.ai, has = (id: string) => t.own.some(u => u.kind === buildingDefinition(id)!.kind);
+  // Without a mill no wood comes in for a Farm: the mill first.
+  const farms = has('goldmine') && has('lumbermill') ? farmsWanted(t) : 0;
   // The Farms its people need come before the list, once a mine is begun; step -1. With two of them the Barracks go first: a Farm would
   // take the ground of one that was lost.
   const order: Record<number, Step> & { length: number } = { ...rules.order as readonly Step[], length: rules.order.length, [-1]: { build: 'farm', count: farms, keep: true } };
@@ -251,7 +253,9 @@ function think(w: World, p: Player) {
     stepArmy(t);
     finishSites(t);
     unjam(t);
-    if (!t.ordered) stepList(t, anchor, lanesKnown);
+    // Ground for what comes late is kept before the town fills up.
+    const planned = lanesKnown && !!standing && planTown(t, anchor);
+    if (!t.ordered) stepList(t, anchor, planned);
     repair(t);
   }
 }

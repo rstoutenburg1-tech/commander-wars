@@ -3,9 +3,10 @@ import {
   type GroundBox, type Point, type Unit, type World,
 } from '../../core';
 import { isStructureUnit, unitDefinition } from '../../units';
-import { buildRefusal } from '../build';
-import type { BuildingDefinition } from '../buildings';
+import { buildRefusal, groundRefusal } from '../build';
+import { buildingDefinition, type BuildingDefinition } from '../buildings';
 import { withKnownUnits } from '../knowledge';
+import { isDefence } from '../defences';
 import type { KingdomDeposit, KingdomPlace } from '../layout';
 import { pictureOf } from '../sight';
 import { millGroundMayFit, nearTrees, treeGroups, treesKnown } from '../trees';
@@ -37,12 +38,17 @@ const footprintAt = (w: World, kind: string, at: Point, yaw: number): GroundBox 
   return { x: at.x, z: at.z, halfWidth, halfDepth, yaw };
 };
 const boxOfUnit = (u: Unit): GroundBox => { const f = unitFootprint(u)!; return { x: u.x, z: u.z, halfWidth: f.halfWidth, halfDepth: f.halfDepth, yaw: f.yaw ?? 0 }; };
+/** Ground kept for buildings that do not stand: all but that of `id`. */
+const keptFor = (t: Think, id: string): GroundBox[] => Object.entries(t.state.reserved).flatMap(([other, site]) => {
+  const kind = buildingDefinition(other)!.kind;
+  return other === id || site === 'none' || t.own.some(u => u.kind === kind) ? [] : [footprintAt(t.w, kind, site.point, site.yaw)];
+});
 const startOf = (w: World, seat: number) => w.kingdom!.starts.find(s => s.site === w.map.territories[seat].site)!;
 
 /** Works out one lane a think from the town to a Deposit, the Woods, the Map's middle or the retreat point; true once all are known. */
 export function stepLanes(t: Think, anchor: Point): boolean {
   const { w, state, p } = t;
-  if (!state.anchor || distance(state.anchor, anchor) > 15) { state.anchor = { x: anchor.x, z: anchor.z }; state.lanes = []; }
+  if (!state.anchor || distance(state.anchor, anchor) > 15) { state.anchor = { x: anchor.x, z: anchor.z }; state.lanes = []; state.reserved = {}; }
   const nearest = <T extends KingdomPlace>(places: readonly T[]) => [...places].sort((a, b) => distance(a, anchor) - distance(b, anchor))[0];
   const at = home(w, p.id), targets: [string, Point | undefined][] = [
     ['gold', nearest(w.kingdom!.deposits.filter(d => d.resource === 'gold'))], ['ore', nearest(w.kingdom!.deposits.filter(d => d.resource === 'ore'))],
@@ -68,6 +74,9 @@ function groundFree(t: Think, box: GroundBox): boolean | 'later' {
   return !boxOnBlockedGround(box, w.map);
 }
 
+/** The ground kept in the town, for whoever else wants to build there. */
+export const keptGround = (t: Think): GroundBox[] => keptFor(t, '');
+
 /** Lists of candidates worked out once: they depend on the Map and the place they are taken from only. */
 const lists = new WeakMap<World, Map<string, unknown>>();
 function listed<T>(w: World, key: string, make: () => T): T {
@@ -92,7 +101,7 @@ function onLane(t: Think, box: GroundBox, clear: number, reach: number): boolean
 }
 
 /** The cheap tests of a town site: inside the town, clear of its open places, lanes, gates and other buildings. */
-function townFits(t: Think, box: GroundBox, anchor: Point, tight: boolean): boolean | 'later' {
+function townFits(t: Think, box: GroundBox, anchor: Point, tight: boolean, kept: readonly GroundBox[]): boolean | 'later' {
   const { w, state, p } = t, rules = w.balance.kingdom.ai.town, reach = tight ? rules.farReach : rules.reach;
   if (boxCorners(box).some(c => distance(c, anchor) > reach || Math.abs(c.x) > w.map.size.half - 1 || Math.abs(c.z) > w.map.size.half - 1)) return false;
   const at = home(w, p.id);
@@ -104,8 +113,8 @@ function townFits(t: Think, box: GroundBox, anchor: Point, tight: boolean): bool
     if (Math.max(...away) > state.ring.radius * 0.965 - 2 && (!tight || boxDistance(state.ring.center, box) < state.ring.radius + 3)) return false;
     if (state.ring.gates.some(g => boxDistance(g, box) < 8)) return false;
   }
-  const gap = tight ? rules.gap / 2 : rules.gap;
-  const grown = { ...box, halfWidth: box.halfWidth + gap, halfDepth: box.halfDepth + gap };
+  const grown = { ...box, halfWidth: box.halfWidth + rules.gap, halfDepth: box.halfDepth + rules.gap };
+  if (kept.some(other => distance(other, box) < 45 && boxOverlapsPolygon(grown, boxCorners(other)))) return false;
   for (const u of w.units) {
     if (u.hp <= 0 || !isStructureUnit(u.kind) || !unitFootprint(u) || distance(u, box) > 45) continue;
     if (boxOverlapsPolygon(grown, boxCorners(boxOfUnit(u)))) return false;
@@ -117,8 +126,9 @@ function townFits(t: Think, box: GroundBox, anchor: Point, tight: boolean): bool
  * Tries the candidates from where the search stands; `make` gives a candidate's site, nothing when the cheap tests drop it, or
  * `later` when this think has tested enough.
  */
-function search(t: Think, key: string, building: string, count: number, make: (i: number) => Site | undefined | 'later'): Found {
-  const { w, state, p } = t;
+function search(t: Think, key: string, building: string, count: number, make: (i: number) => Site | undefined | 'later',
+  refused: (site: Site) => unknown = site => buildRefusal(t.w, t.p.id, building, site.point, site.yaw)): Found {
+  const { w, state } = t;
   const kept = state.found[key];
   delete state.found[key];
   if (kept) return kept;
@@ -130,7 +140,7 @@ function search(t: Think, key: string, building: string, count: number, make: (i
     if (site === 'later') break;
     if (!site || state.bad.some(b => distance(b, site.point) < 4 && Math.abs(b.yaw - site.yaw) < 0.1)) continue;
     t.checks--;
-    if (!buildRefusal(w, p.id, building, site.point, site.yaw)) { delete state.cursor[key]; state.found[key] = site; return 'searching'; }
+    if (!refused(site)) { delete state.cursor[key]; state.found[key] = site; return 'searching'; }
   }
   if (i < count) { state.cursor[key] = i; return 'searching'; }
   delete state.cursor[key];
@@ -141,14 +151,19 @@ function search(t: Think, key: string, building: string, count: number, make: (i
 }
 
 /** Every place of a fine grid round the Keep, nearest first, square to the Map: for a town that has no room on the rings. */
-function townGrid(anchor: Point, reach: number): Site[] {
+function townGrid(anchor: Point, reach: number, square: boolean): Site[] {
   const sites: Site[] = [];
   for (let x = -reach; x <= reach; x += 4) for (let z = -reach; z <= reach; z += 4) {
     const point = { x: anchor.x + x, z: anchor.z + z };
-    if (Math.hypot(x, z) <= reach) for (const yaw of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) sites.push({ point, yaw });
+    if (Math.hypot(x, z) <= reach) for (const yaw of square ? [0] : [0, QUARTER]) sites.push({ point, yaw });
   }
   return sites.sort((a, b) => distance(a.point, anchor) - distance(b.point, anchor));
 }
+
+const gridOf = (t: Think, building: BuildingDefinition, anchor: Point, reach: number): Site[] => {
+  const { halfWidth, halfDepth } = unitDefinition(building.kind).footprint!, square = halfWidth === halfDepth;
+  return listed(t.w, `town ${anchor.x} ${anchor.z} ${reach} ${square}`, () => townGrid(anchor, reach, square));
+};
 
 /** Rings of places round the Keep, those on the side the building likes first. */
 function townRings(t: Think, id: string, anchor: Point, tight: boolean): Site[] {
@@ -167,12 +182,48 @@ function townRings(t: Think, id: string, anchor: Point, tight: boolean): Site[] 
 }
 const ringsOf = (t: Think, id: string, anchor: Point, tight: boolean) => listed(t.w, `rings ${id} ${anchor.x} ${anchor.z} ${tight}`, () => townRings(t, id, anchor, tight));
 
-/** A site in the town. Once every candidate has been refused, the next search takes narrower lanes, less room and a fine grid over more ground. */
+/**
+ * Keeps ground inside the ring for the buildings that come late (Balance `town.reserve`, in that order), before Farms and Markets have
+ * taken it: looks for one of them at a think. True once the first of them, which matters most, has its place or there is none.
+ */
+export function planTown(t: Think, anchor: Point): boolean {
+  const { w, p, state } = t, { reserve, reach } = w.balance.kingdom.ai.town, ids: readonly string[] = reserve;
+  // Ground something was built on after all, as a mill by the trees, is given up for another place.
+  const room = w.balance.kingdom.placement.lane, standing = t.own.filter(u => isStructureUnit(u.kind) && !isDefence(u) && unitFootprint(u)).map(boxOfUnit);
+  for (const id in state.reserved) {
+    const site = state.reserved[id], kind = buildingDefinition(id)!.kind;
+    if (site === 'none' || t.own.some(u => u.kind === kind)) continue;
+    const box = footprintAt(w, kind, site.point, site.yaw), wide = { ...box, halfWidth: box.halfWidth + room, halfDepth: box.halfDepth + room };
+    if (standing.some(other => distance(other, box) < 45 && boxOverlapsPolygon(wide, boxCorners(other)))) delete state.reserved[id];
+  }
+  const next = ids.map(buildingDefinition).find(building => building && !state.reserved[building.id] && !t.own.some(u => u.kind === building.kind));
+  if (next) {
+    // The side it likes first, then wherever it fits.
+    const rings = [...ringsOf(t, next.id, anchor, false), ...gridOf(t, next, anchor, reach)], key = `plan ${next.id}`, kept = keptFor(t, next.id);
+    const found = search(t, key, next.id, rings.length, i => {
+      const free = townFits(t, footprintAt(w, next.kind, rings[i].point, rings[i].yaw), anchor, false, kept);
+      return free === 'later' ? free : free ? rings[i] : undefined;
+    }, site => groundRefusal(w, p.id, next, footprintAt(w, next.kind, site.point, site.yaw)));
+    if (found !== 'searching') state.reserved[next.id] = found;
+  }
+  return !ids.length || !!state.reserved[ids[0]] || t.own.some(u => u.kind === buildingDefinition(ids[0])?.kind);
+}
+
+/** A site in the town: the one kept for it, if any. Once every candidate has been refused, the next search takes narrower lanes, less room and a fine grid over more ground. */
 export function townSite(t: Think, building: BuildingDefinition, anchor: Point): Found {
   const rules = t.w.balance.kingdom.ai.town, passes = t.state.exhausted[building.id] ?? 0, tight = passes > 0;
-  const fits = (site: Site) => { const free = townFits(t, footprintAt(t.w, building.kind, site.point, site.yaw), anchor, tight); return free === 'later' ? free : free ? site : undefined; };
+  const own = t.state.reserved[building.id], others = keptFor(t, building.id);
+  if (own && own !== 'none' && !t.own.some(u => u.kind === building.kind)) {
+    const why = t.state.bad.some(b => distance(b, own.point) < 4) ? 'bad' : buildRefusal(t.w, t.p.id, building.id, own.point, own.yaw)?.reason;
+    if (!why) return own;
+    if (why === 'units-in-the-way' || why === 'cost') return 'searching';
+    // Another place is looked for.
+    delete t.state.reserved[building.id];
+    return 'searching';
+  }
+  const fits = (site: Site) => { const free = townFits(t, footprintAt(t.w, building.kind, site.point, site.yaw), anchor, tight, others); return free === 'later' ? free : free ? site : undefined; };
   if (passes > 1) {
-    const grid = listed(t.w, `town ${anchor.x} ${anchor.z}`, () => townGrid(anchor, rules.farReach));
+    const grid = gridOf(t, building, anchor, rules.farReach);
     return search(t, building.id, building.id, grid.length, i => fits(grid[i]));
   }
   const rings = ringsOf(t, building.id, anchor, tight);
@@ -243,7 +294,7 @@ export function woodsSite(t: Think, building: BuildingDefinition, anchor: Point)
     ...!trees || w.map.source !== 'authored' ? woodsFor(t, anchor).flatMap(place => grid('woods', place, Math.ceil((room.woodsReach + Math.max(halfWidth, halfDepth)) / 3), 3, box => { const gap = boxDistance(place, box); return gap > 0 && gap <= room.woodsReach; })) : [],
     ...trees ? groupsFor(t, anchor).flatMap(place => grid('trees', place, 3, 6, () => true)) : [],
   ];
-  const standing = t.own.filter(u => u.hp > 0 && isStructureUnit(u.kind) && unitFootprint(u)).map(boxOfUnit);
+  const standing = t.own.filter(u => u.hp > 0 && isStructureUnit(u.kind) && unitFootprint(u)).map(boxOfUnit).concat(keptGround(t));
   return withKnownUnits(w, p.id, () => search(t, building.id, building.id, candidates.length, i => {
     const { point, yaw } = candidates[i], box = footprintAt(w, building.kind, point, yaw), wide = { ...box, halfWidth: halfWidth + room.lane, halfDepth: halfDepth + room.lane };
     if (standing.some(other => distance(other, box) < 45 && boxOverlapsPolygon(wide, boxCorners(other)))) return undefined;

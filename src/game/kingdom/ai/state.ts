@@ -70,6 +70,8 @@ export interface KingdomAiState {
   exhausted: Record<string, number>;
   /** Sites found at one think and built on at a later one, so that no think both searches and builds. */
   found: Record<string, { point: Point; yaw: number }>;
+  /** Ground kept in the town for buildings that come later, by building; `none` where there was no room. */
+  reserved: Record<string, { point: Point; yaw: number } | 'none'>;
   /** What the step waited for costs: training leaves it alone. */
   saving: Price;
   /** Training leaves it alone even while the army is small. */
@@ -115,7 +117,7 @@ export function kingdomAiState(w: World, seat: number): KingdomAiState {
   const states = w.kingdomAi ??= {};
   return states[seat] ??= {
     // The seats think on different ticks.
-    next: w.time + seat * 0.35, gapUntil: 0, deferred: {}, cursor: {}, exhausted: {}, found: {}, saving: { ...FREE }, lanes: [], sent: {}, looking: {}, jam: {}, bad: [], worstRefused: 0,
+    next: w.time + seat * 0.35, gapUntil: 0, deferred: {}, cursor: {}, exhausted: {}, found: {}, reserved: {}, saving: { ...FREE }, lanes: [], sent: {}, looking: {}, jam: {}, bad: [], worstRefused: 0,
     war: { phase: 'home', since: w.time, limit: Infinity, chosen: 0, attacks: 0, failed: {}, need: {}, next: 0, way: [], leg: 0, legLimit: 0, start: 0, won: 0, standing: 0, weak: 0 },
     partyAt: {}, scouted: {}, known: {}, haulers: {},
   };

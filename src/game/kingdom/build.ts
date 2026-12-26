@@ -182,6 +182,9 @@ function siteRefusal(w: World, seat: number, definition: BuildingDefinition, box
   return null;
 }
 
+/** Why the ground at `box` will not do for a building of this kind, whatever it costs and whatever else it needs, or null. */
+export const groundRefusal = (w: World, seat: number, definition: BuildingDefinition, box: GroundBox): ActionRefusal | null => siteRefusal(w, seat, definition, box);
+
 /** What one answer need not work out twice: the walk grid, and that the ground of the box has been tested. */
 interface Seen { grid?: WalkGrid; clear?: boolean }
 

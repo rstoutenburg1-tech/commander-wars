@@ -24,7 +24,8 @@ function match(map = 'default', ai: readonly number[] = [0, 1, 2, 3], peace = fa
   const settings = defaultSettings();
   settings.mode = 'kingdom'; settings.map = map;
   settings.slots.forEach((slot, seat) => { slot.controller = ai.includes(seat) ? 'ai' : 'human'; });
-  const obstacles = map === 'riverlands' ? loadObstacleFile(map, path.join(FIXTURES, 'Maps', 'riverlands.obstacles.json')).file : undefined;
+  // As the game is played: with what stands about on the Map, where the client's repo is there.
+  const file = path.join(FIXTURES, 'Maps', `${map}.obstacles.json`), obstacles = existsSync(file) ? loadObstacleFile(map, file).file : undefined;
   const w = createWorld(settings, { obstacles });
   if (peace) for (const { attack, raid } of Object.values(w.balance.kingdom.ai.difficulty) as { attack: { first: number }; raid: { from: number } }[]) attack.first = raid.from = Infinity;
   return w;
@@ -84,12 +85,18 @@ function watcher(w: World, ringAt = 16) {
 
 /** The minute by which every ring is closed in peace: measured 25.9 to 30.3 on the default Map and 27.7 to about 37 on Riverlands, since places of work need builders and people eat. */
 const RING_BY = { default: 33, riverlands: 40 };
+/** The minute by which every Tier 3 seat has its Siege Workshop: measured 12.6 to 13.4 on the default Map and 16.3 to 18.4 on Riverlands. */
+const SIEGE_BY = { default: 16, riverlands: 22 };
 const MILESTONES: readonly (readonly [string, number])[] = [['keep', 1.5], ['barracks', 6], ['6 troops', 8], ['tier2', 12], ['tier3', 24]];
 function assertMilestones(seen: ReturnType<typeof watcher>, wanted: (seat: number, what: string) => boolean = () => true) {
   for (let seat = 0; seat < 4; seat++) {
     const at = (what: string) => seen.times[seat].get(what) ?? Infinity;
     for (const [what, limit] of MILESTONES.filter(([what]) => wanted(seat, what))) assert.ok(at(what) <= limit, `seat ${seat}: ${what} at ${at(what).toFixed(1)}, wanted by ${limit}`);
   }
+}
+/** Every seat whose Keep is Tier 3 by now has a Siege Workshop, and had it by this minute. */
+function assertSiege(w: World, seen: ReturnType<typeof watcher>, limit: number) {
+  for (let seat = 0; seat < 4; seat++) if (w.players[seat].tier >= 3) assert.ok((seen.times[seat].get('siege') ?? Infinity) <= limit, `seat ${seat}: Siege Workshop at ${seen.times[seat].get('siege')?.toFixed(1) ?? 'no time'}, wanted by ${limit}`);
 }
 /** On until every ring is closed, or this minute. */
 function untilRings(w: World, seen: ReturnType<typeof watcher>, limit: number) {
@@ -145,7 +152,9 @@ test('on the default Map four computer players build their towns, close their ri
   assert.ok(w.players.every(p => !p.eliminated));
 
   untilRings(w, seen, RING_BY.default);
+  t.diagnostic(`rings and Siege Workshops at ${seen.times.map(at => `${at.get('ring')?.toFixed(1)}/${at.get('siege')?.toFixed(1)}`).join(', ')}`);
   assertRings(seen, RING_BY.default);
+  assertSiege(w, seen, SIEGE_BY.default);
   for (let seat = 0; seat < 4; seat++) {
     if (!w.kingdomAi![seat].ring!.reason) assert.ok(enclosed(w, seat), `seat ${seat}: the ring has a hole`);
   }
@@ -192,7 +201,9 @@ test('on Riverlands four computer players build their towns, and where timber is
   assertMilestones(seen, (seat, what) => what !== 'tier3' && !(seat === 0 && what === 'tier2'));
   assert.ok(refused.seen.worst <= 5, `${refused.seen.worst} refusals in a row (${[...refused.seen.types]})`);
   untilRings(w, seen, RING_BY.riverlands);
+  t.diagnostic(`rings and Siege Workshops at ${seen.times.map(at => `${at.get('ring')?.toFixed(1)}/${at.get('siege')?.toFixed(1)}`).join(', ')}`);
   assertRings(seen, RING_BY.riverlands);
+  assertSiege(w, seen, SIEGE_BY.riverlands);
   t.diagnostic(`rings at ${(w.time / 60).toFixed(0)} min: ${[0, 1, 2, 3].map(seat => closed(w, seat) ? `closed (${w.kingdomAi![seat].ring!.reason ?? 'whole'})` : w.kingdomAi![seat].ring?.waiting).join('; ')}`);
   for (let seat = 0; seat < 4; seat++) if (closed(w, seat) && !w.kingdomAi![seat].ring!.reason) assert.ok(enclosed(w, seat), `seat ${seat}: the ring has a hole`);
   assertCartsRun(w, 3);

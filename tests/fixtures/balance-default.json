@@ -3906,12 +3906,13 @@
         "near": 10,
         "far": 45,
         "reach": 49,
-        "farReach": 90,
+        "farReach": 130,
         "lane": 8,
         "gap": 4,
         "muster": 8,
         "keepAway": 60,
-        "woodsFar": 200
+        "woodsFar": 200,
+        "reserve": []
       },
       "ring": {
         "radius": 53,
@@ -3999,6 +4000,9 @@
           "count": 1
         },
         {
+          "count": 1
+        },
+        {
           "count": 3,
           "surplus": {
             "wood": 600,
@@ -4021,9 +4025,6 @@
           "tier": 3
         },
         {},
-        {
-          "count": 1
-        },
         {
           "atTier": 3
         },
