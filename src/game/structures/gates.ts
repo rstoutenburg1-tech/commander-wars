@@ -67,7 +67,8 @@ export function moveWithGates(w: World, a: Point & Partial<Unit>, destination: P
   if (!blockingGate(w, before, end)) {
     const reached = moveUnit(w, a, end, options);
     // A body already on its destination (inside the 0.05 m rest radius of moveOnGrid) is not stuck, so it does not look for a way round (#175).
-    if (!fit || amount <= 0 || distance(before, destination) < 0.05 || distance(reached, before) >= amount * 0.25) return;
+    // In Kingdom a man too, whose way grazes a slanted wall, would press against it for good.
+    if (!fit && !w.kingdom || amount <= 0 || distance(before, destination) < 0.05 || distance(reached, before) >= amount * 0.25) return;
     // The walk grid knows no body wider than a man's, so a way may lead a Ram between two rocks it does not fit between. In Kingdom, where an army waits for its engines, it squeezes through.
     if (engine) { Object.assign(a, before); moveUnit(w, a, end, { radius: WEDGED_RADIUS }); return; }
     const aim = probe.navigationRoute?.points[0] ?? destination, heading = Math.atan2(aim.x - before.x, aim.z - before.z);
