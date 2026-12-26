@@ -3528,6 +3528,11 @@ const defaultBalance = {
     }
   },
   "kingdom": {
+    "shop": {
+      "priceFactor": 2,
+      "beside": 9,
+      "aiSpare": 400
+    },
     "start": {
       "gold": 400,
       "wood": 300,

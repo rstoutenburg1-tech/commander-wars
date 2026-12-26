@@ -119,6 +119,12 @@ The owner, after playing (2026-12-24): "Farm should have workers to. I want the 
 - Losses without an enemy attacker pay no one.
 - The Cart of a producer that falls keeps a load it already has and takes it to the Keep.
 
+### The merchant
+
+- The hero's card has **Merchant** (`page:merchant`), with pages for weapons, armour and boots, charms and tomes, and selling. "Go to the merchant" walks the hero to a free spot `kingdom.shop.beside` (9 m) from the middle of the zone, toward his own start. The rules of buying and selling are those of items; the reasons are `shopRefusal`.
+- Gear and tomes cost `kingdom.shop.priceFactor` (2) times the classic price, so that the start stock (400 gold) buys none: the cheapest is 440 gold, the best 5,600. Potions keep their price (90, 120), and selling pays the classic value, so that crafting to sell earns no more than in classic. Gear dearer than what is worn in its slot is put on at once.
+- A computer player whose hero is free, with nobody at its town, no army out and `shop.aiSpare` (400) gold beyond what it saves for, buys the dearest gear it can pay for and would wear.
+
 ### A long war
 
 - From `kingdom.longWar.from` (30 minutes) the training of troops takes gradually longer, up to `most` (3) times as long at `full` (45 minutes). This holds for every seat, people too. Builders and all prices stay as they are.

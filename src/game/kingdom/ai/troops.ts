@@ -11,6 +11,7 @@ import { stepDefence, stepTowerMen } from './defend';
 import { foesOf, middleOf, noteFoes, walledIn } from './foes';
 import { armyHero, ATTACK, homeMen } from './groups';
 import { stepParty } from './party';
+import { stepShop } from './shop';
 import { foodToSpare } from './staff';
 import { stepWar } from './war';
 
@@ -96,7 +97,7 @@ export function stepTroops(t: Think) {
   stepWar(t, danger);
   stepParty(t, danger);
   stepTowerMen(t);
-  if (hero && !state.party?.hero && !(danger && !state.resting)) {
+  if (!stepShop(t, danger) && hero && !state.party?.hero && !(danger && !state.resting)) {
     const away = distance(hero, at.heroSpawn);
     if (state.resting) { if (away > rules.hurtFar && hero.order !== 'retreat') act(t, { type: 'order', ids: [hero.id], order: 'retreat' }); }
     else if (!armyHero(t) && away > rules.heroFar && distance(hero.goal, at.heroSpawn) > rules.hurtFar) act(t, { type: 'order', ids: [hero.id], order: 'move', point: at.heroSpawn });
