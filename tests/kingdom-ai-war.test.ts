@@ -180,6 +180,33 @@ test('an attack on a walled town waits for a Ram the computer trains itself, and
   assert.ok(army(w).filter(u => u.kind === 'ram').length >= 1, 'a Ram goes with it');
 });
 
+test('late in the match it does not send half an army against one it does not know to be weaker, but goes at once for a town whose Keep has fallen', () => {
+  const play = (fallen: boolean) => {
+    const w = scene(5), at = home(w, 0).rally, target = keep(w, FOE)!;
+    (w.balance.kingdom.ai.difficulty.normal.attack as { late: number }).late = 5;
+    alone(w);
+    const builder = spawn(w, FOE, 'builder', beside(target, 0, 90), -1);
+    men(w, 0, 'footman', 12, at); men(w, 0, 'archer', 8, beside(at, 0, 6)); men(w, 0, 'ram', 1, beside(at, 8, 0));
+    glimpse(w, beside(target, 30, 0));
+    if (fallen) { target.hp = 0; step(w, 0.05); assert.ok(builder.hp > 0 && w.players[2].notices?.some(line => / has lost their Keep/.test(line)), 'everybody is told'); }
+    for (let i = 0; i < 150 * 20 && war(w).phase !== 'march'; i++) step(w, 0.05);
+    return w;
+  };
+  assert.equal(war(play(false)).phase, 'home', 'it waits for more men');
+  const w = play(true);
+  assert.equal(war(w).phase, 'march'); assert.equal(war(w).target, FOE);
+  assert.ok(army(w).every(u => u.kind !== 'ram'), 'the slow Ram stays');
+});
+
+test('late in the match it goes with all the troops it can have, whatever it knows', () => {
+  const w = scene(5), at = home(w, 0).rally;
+  (w.balance.kingdom.ai.difficulty.normal.attack as { late: number }).late = 5;
+  men(w, 0, 'footman', 47, at);
+  glimpse(w, beside(keep(w, FOE)!, 30, 0));
+  until(w, 150, () => war(w).phase === 'march', 'the march');
+  assert.ok(army(w).length >= 40, `${army(w).length}`);
+});
+
 test('with no enemy town known somebody goes to look, and knows it then', () => {
   const w = scene(200), at = home(w, 0).rally;
   men(w, 0, 'knight', 3, at); men(w, 0, 'footman', 6, beside(at, 0, 6));

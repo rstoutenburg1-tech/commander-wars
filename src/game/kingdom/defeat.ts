@@ -56,6 +56,8 @@ export function stepDefeat(w: World) {
       const start = w.step === 1 && !player.notices?.length;
       player.keepLostAt = start ? 0 : w.time;
       tellSeat(w, player.id, start ? `Build your Keep within ${span(rules.withoutKeep)}.` : `Your Keep has fallen. Build a new one within ${span(rules.withoutKeep)}.`);
+      // Everybody hears of it, so that a beaten seat is finished off and does not linger.
+      if (!start) announceTo(w, w.players.filter(other => other !== player).map(other => other.id), `${TEAMS[player.id].name} has lost their Keep.`);
     }
     const left = rules.withoutKeep - (w.time - player.keepLostAt);
     if (left <= 1e-6) out.push({ player, why: 'no Keep was built in time' });

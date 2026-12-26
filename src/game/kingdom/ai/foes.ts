@@ -1,8 +1,10 @@
 import { boxCorners, distance, unitFootprint, type Point, type Unit, type World } from '../../core';
 import { inMerchantZone } from '../../items';
-import { hasUnitFlag, isArmyUnit, isSiegeEngine, isStructureUnit, isWorkerKind } from '../../units';
+import { hasUnitFlag, isArmyUnit, isSiegeEngine, isStructureUnit, isTroopDefinition, isWorkerKind } from '../../units';
 import { isDefence, isGate, isWall } from '../defences';
 import { pictureOf } from '../sight';
+import { longWarShare } from '../long-war';
+import { troopCap } from '../troops';
 import { keepOf, type Think } from './act';
 
 /** What the computer player knows of its enemies: only what `pictureOf` holds, read once a think. */
@@ -70,10 +72,17 @@ export function behindWall(t: Think, from: Point, to: Point): boolean {
 
 /** Remembers how strong each enemy was when last looked at; what was seen long ago counts for less and less. */
 export function noteFoes(t: Think) {
-  const { w, state } = t, { soldiers } = foesOf(t), fade = w.balance.kingdom.ai.war.forget;
+  const { w, state } = t, { soldiers, buildings, seen } = foesOf(t), fade = w.balance.kingdom.ai.war.forget;
   for (const seat of enemySeats(t)) {
     const now = strength(w, soldiers.filter(u => u.team === seat)), known = state.known[seat];
+    // Late, a few men met on the way say nothing of the army at home; only a look at his Keep does.
+    if (lateWar(t) && now < knownStrength(t, seat) && !buildings.some(u => u.team === seat && hasUnitFlag(u.kind, 'keep') && seen.has(u.id))) continue;
     if (now > 0 && now >= (known ? known.strength * Math.max(0, 1 - (w.time - known.at) / fade) : 0)) state.known[seat] = { strength: now, at: w.time };
+  }
+  // Everybody is told when a Keep falls (defeat.ts): that town has little left.
+  if (lateWar(t)) for (const seat of enemySeats(t)) {
+    const at = w.players[seat].keepLostAt;
+    if (at !== undefined && (state.fell[seat] ?? 0) < at) { state.fell[seat] = at; state.known[seat] = { strength: Math.min(knownStrength(t, seat), w.balance.kingdom.ai.war.fallen), at: w.time }; }
   }
   // Workers lost lately: their followers get an escort.
   const alive = new Map(t.own.filter(u => u.producer !== undefined || u.market !== undefined).map(u => [u.id, u]));
@@ -85,6 +94,9 @@ export function noteFoes(t: Think) {
   for (const u of alive.values()) state.haulers[u.id] = { from: (u.producer ?? u.market)! };
 }
 export const knownStrength = (t: Think, seat: number): number => {
-  const known = t.state.known[seat];
-  return known ? known.strength * Math.max(0, 1 - (t.w.time - known.at) / t.w.balance.kingdom.ai.war.forget) : 0;
+  const known = t.state.known[seat], fresh = known ? Math.max(0, 1 - (t.w.time - known.at) / t.w.balance.kingdom.ai.war.forget) : 0;
+  // Late in the match one not looked at for long is taken to have a good army, by its own, and not nothing; a smaller one the longer the war.
+  return (known ? known.strength * fresh : 0) + (lateWar(t) ? (1 - fresh) * t.w.balance.kingdom.ai.war.assumed * (1 - longWarShare(t.w) / 2) * Math.max(troopCap(t.w), strength(t.w, t.own.filter(u => isTroopDefinition(u.kind)))) : 0);
 };
+/** From here on it attacks with all it can have, and finishes whoever has lost his army. */
+export const lateWar = (t: Think) => t.w.time >= t.w.balance.kingdom.ai.difficulty[t.p.difficulty].attack.late;

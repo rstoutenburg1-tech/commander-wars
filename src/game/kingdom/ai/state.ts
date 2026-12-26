@@ -45,6 +45,8 @@ export interface WarState {
   next: number;
   /** The way to the enemy's town, the leg it is on and when that leg ends at the latest. */
   way: Point[]; leg: number; legLimit: number;
+  /** Until when it may turn aside from this leg for what it meets. */
+  aside?: number;
   /** Strength at the start, the last time anything was won, and the health of what stands round it. */
   start: number; won: number; standing: number;
   /** The seat whose attack on this town has just failed, and how long he is to be gone after. */
@@ -98,6 +100,8 @@ export interface KingdomAiState {
   scouted: Record<number, number>;
   /** How strong each enemy seat was when last seen. */
   known: Record<number, { strength: number; at: number }>;
+  /** When it last heard that a seat's Keep has fallen. */
+  fell: Record<number, number>;
   /** The Carts and Caravans it has, and where one was lost to an enemy last. */
   haulers: Record<number, { from: number }>;
   robbed?: { at: number; from: number };
@@ -119,6 +123,6 @@ export function kingdomAiState(w: World, seat: number): KingdomAiState {
     // The seats think on different ticks.
     next: w.time + seat * 0.35, gapUntil: 0, deferred: {}, cursor: {}, exhausted: {}, found: {}, reserved: {}, saving: { ...FREE }, lanes: [], sent: {}, looking: {}, jam: {}, bad: [], worstRefused: 0,
     war: { phase: 'home', since: w.time, limit: Infinity, chosen: 0, attacks: 0, failed: {}, need: {}, next: 0, way: [], leg: 0, legLimit: 0, start: 0, won: 0, standing: 0, weak: 0 },
-    partyAt: {}, scouted: {}, known: {}, haulers: {},
+    partyAt: {}, scouted: {}, known: {}, fell: {}, haulers: {},
   };
 }

@@ -3666,9 +3666,10 @@
       "buildingCost": 0.25
     },
     "longWar": {
-      "from": 1800,
-      "full": 2700,
-      "most": 3
+      "from": 1500,
+      "full": 2160,
+      "most": 8,
+      "wear": 3
     },
     "defeat": {
       "withoutKeep": 300,
@@ -3706,6 +3707,7 @@
           },
           "attack": {
             "first": 900,
+            "late": 2100,
             "size": 9,
             "growth": 3,
             "guard": 3,
@@ -3735,6 +3737,7 @@
           },
           "attack": {
             "first": 660,
+            "late": 1440,
             "size": 10,
             "growth": 10,
             "guard": 3,
@@ -3764,6 +3767,7 @@
           },
           "attack": {
             "first": 480,
+            "late": 1200,
             "size": 12,
             "growth": 12,
             "guard": 4,
@@ -3796,6 +3800,10 @@
         12,
         30
       ],
+      "rich": {
+        "gold": 800,
+        "riders": 3
+      },
       "trade": {
         "reserve": {
           "wood": 300,
@@ -3823,6 +3831,7 @@
         "army": 6,
         "chaseOdds": 0.5,
         "chaseSeconds": 90,
+        "finishSeconds": 240,
         "towerMen": 4,
         "perTower": 2,
         "towerSpare": 3
@@ -3858,6 +3867,14 @@
         "same": 4,
         "keepTo": 900,
         "patience": 100,
+        "fullPatience": 240,
+        "half": 0.35,
+        "assumed": 0.6,
+        "fallen": 6,
+        "fellSeconds": 420,
+        "asideSeconds": 45,
+        "many": 0.35,
+        "most": 0.75,
         "least": 0.7,
         "fewest": 7,
         "leg": 32,
@@ -3894,6 +3911,7 @@
           "notice": 0.3
         },
         "breach": 20,
+        "lateStorm": 1.5,
         "keepWorth": 3,
         "goOn": 0.45,
         "rank": {
