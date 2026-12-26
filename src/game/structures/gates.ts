@@ -1,8 +1,8 @@
 import { gateGeometry, mapGate, type MapDefinition } from '../maps';
-import { allied, bodyFits, distance, freeGroundNear, localPlayer, moveOnMap, moveOnMapSteered, moveUnit, placeUnit, walkable, notify, spawn, type Gate, type GateMode, type Point, type Unit, type World } from '../core';
+import { WEDGED_RADIUS, allied, bodyFits, distance, freeGroundNear, localPlayer, moveOnMap, moveOnMapSteered, moveUnit, placeUnit, walkable, notify, spawn, type Gate, type GateMode, type Point, type Unit, type World } from '../core';
 import { announceTo, inView } from '../kingdom';
 import { afford, pay } from '../economy';
-import { hasUnitFlag, isTroopDefinition, statsFor, unitDefinition } from '../units';
+import { hasUnitFlag, isSiegeEngine, isTroopDefinition, statsFor, unitDefinition } from '../units';
 import { stepOutOfTower } from '../kingdom';
 export const gatePosition = (site: number, map: MapDefinition): Point => { const gate = mapGate(map, site); return { x: gate.x, z: gate.z }; };
 /** Which side of a Gate's plane a point is on: metres along the way the Gate faces. */
@@ -56,8 +56,9 @@ export function moveWithGates(w: World, a: Point & Partial<Unit>, destination: P
   const before = { x: a.x, z: a.z }, probe = { ...a };
   const radius = a.kind === undefined ? 0 : statsFor(w, a.kind).radius, room = Math.min(radius, structureRoom ?? radius);
   // A Cart, wider than a route's clearance too, takes the same care: it walks alone and would press for good against a corner its route turns at.
-  // Kingdom's workers walk a route as wide as they are: a thin post beside a zero-width line would stop a Cart for good.
-  const worker = w.kingdom && a.kind !== undefined && unitDefinition(a.kind).category === 'worker', body = worker ? radius - 0.01 : undefined;
+  // Kingdom's workers and siege engines walk a route as wide as they are: a thin post beside a zero-width line would stop a Cart or a Ram for good.
+  const engine = !!w.kingdom && a.kind !== undefined && isSiegeEngine(a.kind);
+  const worker = w.kingdom && a.kind !== undefined && unitDefinition(a.kind).category === 'worker', body = worker || engine ? radius - 0.01 : undefined;
   const fit = radius > WIDE_BODY || worker ? (turn: Point) => freeGroundNear(w, turn, radius, before, room) ?? turn : undefined;
   if (steering) moveOnMapSteered(probe, destination, amount, w.map, w.structures, w.units, steering, w.balance.tuning.steering.lateralGain, fit, body);
   else moveOnMap(probe, destination, amount, w.map, w.structures, w.units, fit, body);
@@ -67,6 +68,8 @@ export function moveWithGates(w: World, a: Point & Partial<Unit>, destination: P
     const reached = moveUnit(w, a, end, options);
     // A body already on its destination (inside the 0.05 m rest radius of moveOnGrid) is not stuck, so it does not look for a way round (#175).
     if (!fit || amount <= 0 || distance(before, destination) < 0.05 || distance(reached, before) >= amount * 0.25) return;
+    // The walk grid knows no body wider than a man's, so a way may lead a Ram between two rocks it does not fit between. In Kingdom, where an army waits for its engines, it squeezes through.
+    if (engine) { Object.assign(a, before); moveUnit(w, a, end, { radius: WEDGED_RADIUS }); return; }
     const aim = probe.navigationRoute?.points[0] ?? destination, heading = Math.atan2(aim.x - before.x, aim.z - before.z);
     const ahead = { x: Math.sin(heading) * amount, z: Math.cos(heading) * amount }, across = { x: Math.cos(heading), z: -Math.sin(heading) };
     const fits = (p: Point) => bodyFits(p, radius, w.map, w.structures, w.units, room);
