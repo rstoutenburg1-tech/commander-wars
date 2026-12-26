@@ -1,3 +1,7 @@
+import { skillDescription, type ItemBonuses } from '../balance';
+import { ITEMS, consumablePrice, itemPrice, tomePrice, type ConsumableId, type ItemId } from '../items';
+import { shopTomeDefinitions, type ShopTomeId } from '../abilities';
+import { merchantSpot } from './shop';
 import {
   GRID_KEYS, actionRefusal, distance, unitFootprint, type ActionRefusal, type CardContext, type CardKind, type CardInvocation, type CommandSlot,
   type GameAction, type GridKey, type TradeGood, type Unit, type World,
@@ -160,7 +164,7 @@ const DEFENCES = { id: 'defences', key: 'd' as GridKey, title: 'Defences', descr
 function builderCard(w: World, team: number, ctx: CardContext): CommandSlot[] {
   const builders = selected(w, team, ctx).filter(u => isBuilderKind(u.kind)).map(u => u.id);
   const page = (entry: { id: string; key: GridKey; title: string; description: string }): CommandSlot =>
-    make(entry.key, { type: 'kingdom', id: `page:${entry.id}` }, entry.title, `page:${entry.id}`, { description: entry.description, clientOnly: true });
+    openPage(entry.key, entry.id, entry.title, `page:${entry.id}`, entry.description);
   return [
     { key: 'q', command: { type: 'move' }, label: 'Move', description: 'Click the ground to walk there. He drops his job.' },
     { key: 'w', command: { type: 'stop' }, label: 'Stop', description: 'Halt where he stands. He drops his job.' },
@@ -169,10 +173,86 @@ function builderCard(w: World, team: number, ctx: CardContext): CommandSlot[] {
   ];
 }
 
-/** The building pages of the builder card. Every building is on one of them, once. */
+const PERCENT = (n: number) => `${Math.round(n * 100)}%`;
+const BONUS_TEXT: [keyof ItemBonuses, (n: number) => string][] = [
+  ['melee', n => `+${n} melee damage`], ['ranged', n => `+${n} ranged damage`], ['range', n => `+${n} m range`], ['hp', n => `+${n} health`],
+  ['mitigation', n => `${PERCENT(n)} less damage taken`], ['speed', n => `+${PERCENT(n)} speed`], ['mana', n => `+${n} mana`],
+  ['manaRegen', n => `+${n} mana a second`], ['hpRegen', n => `+${n} health a second`],
+];
+const bonusText = (bonuses: ItemBonuses) => BONUS_TEXT.flatMap(([key, text]) => bonuses[key] ? [text(bonuses[key])] : []).join(', ');
+
+/** The icons of gear: ones the client has for what the gear helps with. */
+const GEAR_ICONS = { melee: 'ability:martial', ranged: 'troop:archer', armor: 'ability:resilience', boots: 'ability:wind', charm: 'resource:mana' } as const;
+
+const SHOP_PAGES: { id: string; key: GridKey; title: string; icon: string; description: string }[] = [
+  { id: 'weapons', key: 'a', title: 'Weapons', icon: GEAR_ICONS.melee, description: 'Swords and bows for your hero.' },
+  { id: 'armour', key: 's', title: 'Armour and boots', icon: GEAR_ICONS.armor, description: 'What keeps your hero alive, and what makes him quicker.' },
+  { id: 'charms', key: 'd', title: 'Charms and tomes', icon: GEAR_ICONS.charm, description: 'Mana charms, and tomes that teach your hero an ability.' },
+  { id: 'sell', key: 'f', title: 'Sell', icon: 'resource:gold', description: 'Sell gear you own.' },
+];
+const WARES: Record<string, ItemId[]> = {
+  weapons: ['sword', 'captainblade', 'kingsblade', 'bow', 'dragonbow'],
+  armour: ['armor', 'runicarmor', 'bulwark', 'boots'],
+  charms: ['amulet', 'archmage'],
+};
+
+const openPage = (key: GridKey, id: string, title: string, icon: string, description: string): CommandSlot =>
+  make(key, { type: 'kingdom', id: `page:${id}` }, title, icon, { description, clientOnly: true });
+
+/** A slot that trades with the merchant: its reason is the rules' own for its action. */
+function tradeSlot(w: World, team: number, key: GridKey, id: string, action: GameAction, label: string, icon: string, extra: Extra): CommandSlot {
+  return make(key, { type: 'kingdom', id, actions: [action] }, label, icon, { ...extra, ...reasonFor(w, team, action) });
+}
+
+function gearSlot(w: World, team: number, key: GridKey, item: ItemId): CommandSlot {
+  const spec = w.balance.items[item], slot = ITEMS[item].slot;
+  return tradeSlot(w, team, key, `buy:${item}`, { type: 'buy', item }, ITEMS[item].name, GEAR_ICONS[slot],
+    { detail: `${itemPrice(w, item)} gold`, description: `${bonusText(spec.bonuses)} for your hero. Put on at once if the ${slot} slot is empty or holds something cheaper.` });
+}
+
+function drinkSlot(w: World, team: number, key: GridKey, item: ConsumableId): CommandSlot {
+  const healing = item === 'healing';
+  return tradeSlot(w, team, key, `consumable:${item}`, { type: 'consumable', item }, healing ? 'Healing draught' : 'Mana draught', healing ? 'support:resupply' : 'resource:mana', {
+    detail: `${consumablePrice(item, w.balance)} gold`,
+    description: `Drunk at once: gives your hero back ${PERCENT(healing ? w.balance.potion.heal : w.balance.tuning.items.manaPotionRestoreFraction)} of his ${healing ? 'health' : 'mana'}.`,
+  });
+}
+
+function tomeSlot(w: World, team: number, key: GridKey, item: ShopTomeId, name: string): CommandSlot {
+  return tradeSlot(w, team, key, `consumable:${item}`, { type: 'consumable', item }, name, `ability:${item}`,
+    { detail: `${tomePrice(w, item)} gold`, description: `Teaches the ability at once, for good, without a skill point. ${skillDescription(item, w.balance)}` });
+}
+
+/** The merchant page of the hero's card and its pages: they can be read anywhere and traded with only at the merchant. */
+function merchantPages(w: World, team: number, ctx: CardContext): CardPage[] {
+  const hero = selected(w, team, ctx).find(u => hasUnitFlag(u.kind, 'hero'))!, p = w.players[team];
+  const go: GameAction = { type: 'order', order: 'move', ids: [hero.id], point: merchantSpot(w, team, hero) };
+  const front: CommandSlot[] = [
+    make('q', { type: 'kingdom', id: 'merchant:go', actions: [go] }, 'Go to the merchant', 'command:move', { description: 'Your hero walks to the merchant. Nobody can be hurt on his ground.' }),
+    drinkSlot(w, team, 'w', 'healing'),
+    drinkSlot(w, team, 'e', 'mana'),
+    ...SHOP_PAGES.map(page => openPage(page.key, page.id, page.title, page.icon, page.description)),
+  ];
+  const tomes = shopTomeDefinitions();
+  return [
+    { id: 'merchant', title: 'Merchant', slots: front },
+    ...SHOP_PAGES.map(({ id, title }) => {
+      const wares = WARES[id]?.map((item, i) => gearSlot(w, team, GRID_KEYS[i], item));
+      const slots = id === 'charms' ? [...wares!, ...tomes.map((tome, i) => tomeSlot(w, team, GRID_KEYS[wares!.length + i], tome.id as ShopTomeId, tome.shopTome.name))]
+        // Twelve cells, the last for Back: there are eleven pieces of gear.
+        : wares ?? (Object.keys(ITEMS) as ItemId[]).filter(item => p.items[item]).map((item, i) =>
+          tradeSlot(w, team, GRID_KEYS[i], `sell:${item}`, { type: 'sell', item }, `Sell ${ITEMS[item].name}`, GEAR_ICONS[ITEMS[item].slot],
+            { detail: `${w.balance.items[item].sell} gold`, description: `${bonusText(w.balance.items[item].bonuses)}. The merchant buys it back.`, ...p.equipment[ITEMS[item].slot] === item && { active: true } }));
+      return { id, title, slots };
+    }),
+  ];
+}
+
+/** The building pages of the builder card (every building is on one of them, once), or the merchant pages of the hero's. */
 export function kingdomPages(w: World, team: number, ctx: CardContext): CardPage[] {
-  if (kingdomCardKind(w, team, ctx) !== 'builder') return [];
-  return withKnownUnits(w, team, () => builderPages(w, team, ctx));
+  const kind = kingdomCardKind(w, team, ctx);
+  if (kind === 'hero') return merchantPages(w, team, ctx);
+  return kind === 'builder' ? withKnownUnits(w, team, () => builderPages(w, team, ctx)) : [];
 }
 function builderPages(w: World, team: number, ctx: CardContext): CardPage[] {
   const builders = selected(w, team, ctx).filter(u => isBuilderKind(u.kind)).map(u => u.id);
@@ -347,9 +427,17 @@ function slotsOf(w: World, team: number, ctx: CardContext, kind: CardKind): Comm
 /** The keys the Escort slot takes, the first that is free: `a` on the troop card, where the hero's card has it from the end. */
 const ESCORT_KEYS = { troops: ['a'], hero: ['x', 'z', 'f', 'd', 's', 'a', 'c'] } as const;
 
-/** The troop and hero cards with the Escort slot. A classic card is returned as it is. */
-export function kingdomEscort(w: World, team: number, ctx: CardContext, kind: 'troops' | 'hero', slots: CommandSlot[]): CommandSlot[] {
-  if (!w.kingdom) return slots;
+/** The keys the Merchant slot takes, the first that is free: not `x`, which is Escort's, and `z` and `c` late, where the client puts its own. */
+const MERCHANT_KEYS = ['f', 'd', 's', 'a', 'z', 'c', 'x'] as const;
+function withMerchant(slots: CommandSlot[]): CommandSlot[] {
+  const key = MERCHANT_KEYS.find(k => !slots.some(slot => slot.key === k));
+  return key ? [...slots, openPage(key, 'merchant', 'Merchant', 'resource:gold', 'Weapons, armour, boots, charms, potions and tomes; sell gear.')] : slots;
+}
+
+/** The troop and hero cards with the Escort slot, the hero's with the Merchant too. A classic card is returned as it is. */
+export function kingdomEscort(w: World, team: number, ctx: CardContext, kind: 'troops' | 'hero', card: CommandSlot[]): CommandSlot[] {
+  if (!w.kingdom) return card;
+  const slots = kind === 'hero' ? withMerchant(card) : card;
   const units = selected(w, team, ctx), troops = units.filter(u => isTroopDefinition(u.kind) && u.garrison === undefined);
   const regiments = [...new Set([...ctx.regiments ?? [], ...troops.map(u => u.regiment)])];
   const key = ESCORT_KEYS[kind].find(k => !slots.some(slot => slot.key === k));

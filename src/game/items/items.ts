@@ -43,9 +43,17 @@ export function merchant(w: World, action: 'buy' | 'sell-sword' | 'sell-armor', 
   if (!hero || !inMerchantZone(hero, w.map)) { announceTo(w, [team], 'Move your commander into the merchant safe zone.'); return false; }
   return action === 'buy' ? buyConsumable(w, 'healing', team) : sellItem(w, action === 'sell-sword' ? 'sword' : 'armor', team);
 }
+/** What a piece of gear or a tome costs: Kingdom (ADR 0016) multiplies the classic price; selling pays the classic value. */
+const priceFactor = (w: World) => w.kingdom ? w.balance.kingdom.shop.priceFactor : 1;
+export const itemPrice = (w: World, id: ItemId) => Math.round(w.balance.items[id].buy * priceFactor(w));
+export const tomePrice = (w: World, id: ShopTomeId) => Math.round(w.balance.shopTomes[id].buy * priceFactor(w));
 export function buyItem(w: World, id: ItemId, team = localPlayer(w)) {
-  const p = w.players[team], spec = w.balance.items[id]; if (w.winner !== null || p.eliminated || !atMerchant(w, team) || p.items[id] || p.gold < spec.buy) return false;
-  p.gold -= spec.buy; w.merchantGold += spec.buy; grantItem(w, team, id); return true;
+  const p = w.players[team], spec = w.balance.items[id]; if (w.winner !== null || p.eliminated || !atMerchant(w, team) || p.items[id] || p.gold < itemPrice(w, id)) return false;
+  p.gold -= itemPrice(w, id); w.merchantGold += itemPrice(w, id); grantItem(w, team, id);
+  // Kingdom: gear dearer than what is worn in its slot is put on at once (grantItem fills an empty slot).
+  const worn = p.equipment[ITEMS[id].slot];
+  if (w.kingdom && worn && worn !== id && w.balance.items[worn].buy < spec.buy) equipItem(w, team, id);
+  return true;
 }
 export function sellItem(w: World, id: ItemId, team = localPlayer(w)) {
   const p = w.players[team], spec = w.balance.items[id]; if (!atMerchant(w, team) || !p.items[id] || w.merchantGold < spec.sell) return false;
@@ -57,7 +65,7 @@ export function buyConsumable(w: World, id: ConsumableId | ShopTomeId, team = lo
   if (!hero || !atMerchant(w, team) || p.eliminated || w.winner !== null) return false;
   const tome = isShopTomeId(id);
   if (id !== 'healing' && id !== 'mana' && !tome) return false;
-  const cost = isShopTomeId(id) ? w.balance.shopTomes[id].buy : consumablePrice(id, w.balance);
+  const cost = isShopTomeId(id) ? tomePrice(w, id) : consumablePrice(id, w.balance);
   if (p.gold < cost || tome && abilityRank(p, id) > 0) return false;
   p.gold -= cost; w.merchantGold += cost;
   if (id === 'healing') hero.hp = Math.min(hero.maxHp, hero.hp + hero.maxHp * w.balance.potion.heal);
