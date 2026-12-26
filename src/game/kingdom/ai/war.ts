@@ -56,7 +56,7 @@ function takeOn(t: Think, seat: number) {
 
 /** The men who may go: the ones nearest their end of training stay as the guard, archers and musketeers first. */
 function levy(t: Think): Unit[] {
-  const { rally } = home(t.w, t.p.id), men = steady(t, homeMen(t)).filter(u => distance(u, rally) <= rulesOf(t).homeWithin), guard = plansOf(t).guard, stays = (u: Unit) => u.range > 5 && !isSiegeEngine(u.kind) ? 0 : isSiegeEngine(u.kind) ? 2 : 1;
+  const { rally } = home(t.w, t.p.id), men = steady(t, homeMen(t)).filter(u => distance(u, rally) <= rulesOf(t).homeWithin), guard = lateWar(t) && enemySeats(t).length < 2 ? 0 : plansOf(t).guard, stays = (u: Unit) => u.range > 5 && !isSiegeEngine(u.kind) ? 0 : isSiegeEngine(u.kind) ? 2 : 1;
   const home_ = [...men].sort((a, b) => stays(a) - stays(b) || b.id - a.id).slice(0, guard);
   return men.filter(u => !home_.includes(u));
 }
@@ -75,11 +75,11 @@ function ready(t: Think): boolean {
   if (lateWar(t)) {
     // Half an army only feeds the enemy's: now it goes with all it can have, or with much more than there is to meet, as when he has just lost his army here.
     const foe = chooseSeat(t, home(w, p.id).rally), long = w.time - Math.max(from, plan.late), force = strength(w, [...men, ...hero ? [hero] : []]);
-    if (foe === undefined ? long <= rules.patience : men.length < plan.size || !hero && long <= rules.fullPatience) return false;
+    if (foe === undefined ? long <= rules.patience : men.length < Math.max(plan.size, long <= rules.fullPatience ? all * rules.whole : 0) || !hero && long <= rules.fullPatience) return false;
     if (foe === undefined || long > 2 * rules.fullPatience) return true;
     if (walledIn(t, foe) && !siegeIn(men) && long <= rules.fullPatience) return false;
     // Even an empty town has its Keep, and a hero may be there; one that has thrown it back wants more each time.
-    const foes = (knownStrength(t, foe) + rules.keepWorth) * (1 + (war.failed[foe] ?? 0) / 2);
+    const foes = knownStrength(t, foe) + rules.keepWorth * (1 + (war.failed[foe] ?? 0));
     return all >= most - 3 || men.length >= most * rules.half && force >= foes * rules.stronger || long > rules.fullPatience && force >= foes;
   }
   if (chase && men.length >= plan.size * rules.least) return true;
@@ -120,10 +120,10 @@ function march(t: Think, men: readonly Unit[], hero: Unit | undefined, at: Point
 }
 /** The most time the whole way may take: that of the slowest, and more for what they meet on it. */
 const marchLimit = (t: Think, men: readonly Unit[]) => seconds(t, men, t.state.war.way.length * rulesOf(t).leg) * rulesOf(t).slack + rulesOf(t).marchSeconds;
-/** Whether every part of the army has come up to this place, but for a straggler or two. */
+/** Whether every part of the army has come up to this place, but for a few stragglers; its engines are always waited for. */
 const together = (t: Think, men: readonly Unit[], to: Point) => Object.values(ATTACK).every(index => {
   const part = men.filter(u => u.regiment === index);
-  return !part.length || routs(t, index) || distance(middleOf(part), to) <= rulesOf(t).together || near(part, to, rulesOf(t).together).length >= part.length * rulesOf(t).most;
+  return !part.length || index !== ATTACK.siege && part.length <= men.length * rulesOf(t).few || routs(t, index) || distance(middleOf(part), to) <= rulesOf(t).together || near(part, to, rulesOf(t).together).length >= part.length * rulesOf(t).most;
 });
 
 /** Home: with what is left, the more quickly the nearer the enemy. `failed`: it was thrown back, and wants to be stronger next time. */

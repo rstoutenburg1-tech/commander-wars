@@ -47,8 +47,8 @@ export function stepDefence(t: Think): boolean {
     const { most, seat } = state.danger;
     if (most >= rules.army && !w.players[seat].eliminated && strength(w, homeMen(t)) >= most * rules.chaseOdds) {
       state.war.chase = { seat, until: w.time + (lateWar(t) ? rules.finishSeconds : rules.chaseSeconds) };
-      // What fell here he has no more at home.
-      if (lateWar(t)) state.known[seat] = { strength: Math.max(0, knownStrength(t, seat) - most), at: w.time };
+      // Much of what came he has no more at home.
+      if (lateWar(t)) state.known[seat] = { strength: Math.max(0, knownStrength(t, seat) - most / 2), at: w.time };
     }
     delete state.danger;
     if (men.length || hero) orderMen(t, men, hero, 'move', at.rally);

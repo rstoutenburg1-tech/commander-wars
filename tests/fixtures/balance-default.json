@@ -3669,7 +3669,7 @@
       "from": 1500,
       "full": 2160,
       "most": 8,
-      "wear": 3
+      "wear": 6
     },
     "strikeBack": {
       "answer": 8,
@@ -3874,12 +3874,14 @@
         "patience": 100,
         "fullPatience": 240,
         "half": 0.35,
-        "assumed": 0.6,
+        "whole": 0.65,
+        "assumed": 0.5,
         "fallen": 6,
         "fellSeconds": 420,
         "asideSeconds": 45,
         "many": 0.35,
         "most": 0.75,
+        "few": 0.1,
         "least": 0.7,
         "fewest": 7,
         "leg": 32,

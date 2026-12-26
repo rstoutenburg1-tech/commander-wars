@@ -1,4 +1,4 @@
-import { isSiegeEngine, isStructureUnit, statsFor } from '../units';
+import { hasUnitFlag, isStructureUnit, isTroopDefinition, statsFor, type Kind } from '../units';
 import { blockingGate } from '../structures';
 import { bodyFits, connectedOnGround, groundQueryKey, projectionModeIsFast, projectWalkable, unitFootprint, walkable } from './navigation';
 import { clamp, distance } from './math';
@@ -15,8 +15,9 @@ import type { Point, Unit, World } from './types';
 const SWEEP_STEP = 0.2;
 /** How far a besieger may stand from the Structure footprint it is hitting. */
 export const SIEGE_ROOM = 0.1;
-/** The radius a siege engine of Kingdom takes where its whole body does not fit: a little less than the clearance every way keeps. */
+/** The radius a siege engine, a horseman or a hero of Kingdom takes where the whole body does not fit: a little less than the clearance every way keeps. */
 export const WEDGED_RADIUS = 0.7;
+export const squeezes = (kind: Kind) => isTroopDefinition(kind) || hasUnitFlag(kind, 'hero');
 /** The most a unit that is already overlapping something glides towards open ground in one tick. */
 const GLIDE_STEP = 0.4;
 /** Body radius of a moving point that is not a unit (a stand-in in a test or a planner): a footman's. */
@@ -134,7 +135,7 @@ export function stationUnit(unit: Unit, at: Point) {
  */
 export function settleUnit(w: World, unit: Unit): boolean {
   if (!hasBody(unit)) return false;
-  const body = statsFor(w, unit.kind).radius, radius = w.kingdom && isSiegeEngine(unit.kind) ? Math.min(body, WEDGED_RADIUS) : body, here = { x: unit.x, z: unit.z };
+  const body = statsFor(w, unit.kind).radius, radius = w.kingdom && squeezes(unit.kind) ? Math.min(body, WEDGED_RADIUS) : body, here = { x: unit.x, z: unit.z };
   if (bodyFits(here, radius, w.map, w.structures, w.units, Math.min(radius, SIEGE_ROOM))) return false;
   const free = freeGroundNear(w, here, radius, here);
   if (!free) return false;

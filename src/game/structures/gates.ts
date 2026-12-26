@@ -1,5 +1,5 @@
 import { gateGeometry, mapGate, type MapDefinition } from '../maps';
-import { WEDGED_RADIUS, allied, bodyFits, distance, freeGroundNear, localPlayer, moveOnMap, moveOnMapSteered, moveUnit, placeUnit, walkable, notify, spawn, type Gate, type GateMode, type Point, type Unit, type World } from '../core';
+import { WEDGED_RADIUS, squeezes, allied, bodyFits, distance, freeGroundNear, localPlayer, moveOnMap, moveOnMapSteered, moveUnit, placeUnit, walkable, notify, spawn, type Gate, type GateMode, type Point, type Unit, type World } from '../core';
 import { announceTo, inView } from '../kingdom';
 import { afford, pay } from '../economy';
 import { hasUnitFlag, isSiegeEngine, isTroopDefinition, statsFor, unitDefinition } from '../units';
@@ -70,7 +70,8 @@ export function moveWithGates(w: World, a: Point & Partial<Unit>, destination: P
     // In Kingdom a man too, whose way grazes a slanted wall, would press against it for good.
     if (!fit && !w.kingdom || amount <= 0 || distance(before, destination) < 0.05 || distance(reached, before) >= amount * 0.25) return;
     // The walk grid knows no body wider than a man's, so a way may lead a Ram between two rocks it does not fit between. In Kingdom, where an army waits for its engines, it squeezes through.
-    if (engine) { Object.assign(a, before); moveUnit(w, a, end, { radius: WEDGED_RADIUS }); return; }
+    const squeeze = () => { Object.assign(a, before); moveUnit(w, a, end, { radius: WEDGED_RADIUS }); };
+    if (engine) return squeeze();
     const aim = probe.navigationRoute?.points[0] ?? destination, heading = Math.atan2(aim.x - before.x, aim.z - before.z);
     const ahead = { x: Math.sin(heading) * amount, z: Math.cos(heading) * amount }, across = { x: Math.cos(heading), z: -Math.sin(heading) };
     const fits = (p: Point) => bodyFits(p, radius, w.map, w.structures, w.units, room);
@@ -80,7 +81,8 @@ export function moveWithGates(w: World, a: Point & Partial<Unit>, destination: P
       if (!fits(p)) break;
       if (fits({ x: p.x + ahead.x, z: p.z + ahead.z })) { if (offset < nearest) { nearest = offset; side = sign; } break; }
     }
-    if (!side) return;
+    // A horseman or a hero in a gap only a man fits.
+    if (!side) { if (w.kingdom && a.kind !== undefined && squeezes(a.kind) && radius > WEDGED_RADIUS) squeeze(); return; }
     const step = Math.min(amount, nearest), candidate = { x: before.x + across.x * step * side, z: before.z + across.z * step * side };
     if (!blockingGate(w, before, candidate)) moveUnit(w, a, candidate, options);
     return;

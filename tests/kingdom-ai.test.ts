@@ -182,7 +182,8 @@ test('on the default Map four computer players build their towns, close their ri
   assert.equal(w.players[0].eliminated, false);
   const before = w.nextId;
   for (const u of troops(w, 0).slice(0, 8)) u.hp = 0;
-  run(w, 90);
+  // By now it is a long war, and training takes several times as long.
+  run(w, 90 * (w.trainingPace ?? 1));
   assert.ok(own(w, 0).some(u => u.id >= before && isTroopDefinition(u.kind)), 'training goes on');
   assert.ok(refused.seen.worst <= 5, `${refused.seen.worst} refusals in a row (${[...refused.seen.types]})`);
 });
