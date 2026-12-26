@@ -222,7 +222,9 @@ function decideRegimentNow(w: World, r: Regiment, slot: number) {
   const controller = w.players.find(p => p.id === r.team)?.controller;
   const aiRegiment = controller === 'ai', human = controller === 'human';
   // A human player's Regiment does not leave its order on its own (ADR 0014 amendment 4); a Retreat's forced `fallback` is the order itself.
-  const scoredFor = (id: BehaviourId) => !human || (!ownDiscretion(id) || id === 'fallback' && standing.movement === 'retreat') && (id !== 'engage' || enemyAtHand(w, r, view));
+  // Kingdom: with tracking off nobody marches a player’s Regiment at an enemy (ADR 0016).
+  const untracked = !!w.kingdom && human && !w.players[r.team].autoTracking;
+  const scoredFor = (id: BehaviourId) => !human || (!ownDiscretion(id) || id === 'fallback' && standing.movement === 'retreat') && (id !== 'engage' || !untracked && enemyAtHand(w, r, view));
   const table: UtilityBalance = { ...utility, behaviours: utility.behaviours.filter(b => isScored(b.id) && (b.id !== 'regroup' || aiRegiment) && scoredFor(b.id) && (!routingNow || b.id === 'rout' || b.id === 'rally')) };
   const names = new Set(table.behaviours.flatMap(b => b.considerations.map(use => use.consideration)));
   const considerations = evaluateConsiderations(w, r, r.peak, view, names);

@@ -127,14 +127,15 @@ const together = (t: Think, men: readonly Unit[], to: Point) => Object.values(AT
 
 /** Home: with what is left, the more quickly the nearer the enemy. `failed`: it was thrown back, and wants to be stronger next time. */
 function goHome(t: Think, failed: boolean) {
-  const { w, state, p } = t, { war } = state, plan = plansOf(t), rules = rulesOf(t), { men, hero, at } = field(t), rally = home(w, p.id).rally;
+  const { w, state, p } = t, { war } = state, plan = plansOf(t), rules = rulesOf(t), { men, hero, at, own } = field(t), rally = home(w, p.id).rally;
   if (war.target !== undefined) {
     if (failed) {
       war.failed[war.target] = (war.failed[war.target] ?? 0) + 1;
       war.need[war.target] = Math.max(war.need[war.target] ?? 0, strength(w, near(foesOf(t).soldiers, at, rules.look).filter(u => u.team === war.target)) * rules.stronger);
     } else { delete war.failed[war.target]; delete war.need[war.target]; }
   }
-  if (men.length || hero) orderMen(t, men, hero, foesOf(t).soldiers.some(u => distance(u, at) < rules.look) ? 'retreat' : 'move', rally);
+  // It runs only from what is stronger than it; past anything less it walks, and fights what stands in its way.
+  if (men.length || hero) orderMen(t, men, hero, strength(w, near(foesOf(t).soldiers, at, rules.look)) > own ? 'retreat' : 'move', rally);
   war.next = w.time + plan.rest;
   enter(t, 'return', men.length ? seconds(t, men, distance(at, rally) * 1.5) + 30 : 0);
 }

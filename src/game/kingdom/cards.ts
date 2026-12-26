@@ -437,9 +437,11 @@ function withMerchant(slots: CommandSlot[]): CommandSlot[] {
 /** The troop and hero cards with the Escort slot, the hero's with the Merchant too. A classic card is returned as it is. */
 export function kingdomEscort(w: World, team: number, ctx: CardContext, kind: 'troops' | 'hero', card: CommandSlot[]): CommandSlot[] {
   if (!w.kingdom) return card;
-  const slots = kind === 'hero' ? withMerchant(card) : card;
   const units = selected(w, team, ctx), troops = units.filter(u => isTroopDefinition(u.kind) && u.garrison === undefined);
   const regiments = [...new Set([...ctx.regiments ?? [], ...troops.map(u => u.regiment)])];
+  // With troops selected and one key left, Escort has it: the merchant stays on the card of the hero alone.
+  const lastKey = !!regiments.length && ESCORT_KEYS.hero.filter(k => !card.some(slot => slot.key === k)).length === 1;
+  const slots = kind === 'hero' && !lastKey ? withMerchant(card) : card;
   const key = ESCORT_KEYS[kind].find(k => !slots.some(slot => slot.key === k));
   // The hero's card has it only while there are troops to send.
   if (!key || kind === 'hero' && !regiments.length) return slots;

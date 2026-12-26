@@ -6,6 +6,7 @@ import {
   actionRefusal, applyAction, buildHud, cardActions, cardKind, cardSlot, commandCard, commandId, createWorld, defaultSettings, GRID_KEYS, home, hudSlot,
   step, type CardContext, type CommandSlot, type GameAction, type Hud, type HudSlot, type Point, type Unit, type World,
 } from '../src/game/core';
+import { abilityDefinitions } from '../src/game/abilities';
 import { kingdomBuildings, kingdomPages, previewAction } from '../src/game/kingdom';
 import { PROTOCOL_VERSION, type ServerMessage } from '../src/network/protocol';
 import { RoomManager, type Room } from '../server/rooms';
@@ -168,6 +169,17 @@ test('troops and the hero have Escort beside what they had', () => {
   // A classic card has no such slot.
   const classic = createWorld(), troops = classic.units.filter(u => u.team === 0 && u.kind === 'footman');
   assert.ok(!commandCard(classic, 0, ctxOf(troops)).some(slot => commandId(slot.command) === 'guard'));
+});
+
+test('a full hero card keeps Escort: with troops selected the merchant gives it the last key', () => {
+  const { w } = base(), at = startOf(w), hero = own(w, 'hero')[0], footman = stand(w, 'footman', at.x + 20, at.z + 25);
+  const all = abilityDefinitions(), normal = all.filter(a => a.hotkey.slot === 'normal').slice(0, 5), ultimate = all.find(a => a.hotkey.slot === 'ultimate')!;
+  w.players[0].abilityOrder = normal.map(a => a.id);
+  w.players[0].skills[ultimate.id as keyof World['players'][number]['skills']] = 1;
+  const together = summary(card(w, ctxOf([hero, footman])));
+  assert.equal(together.length, 12);
+  assert.ok(together.includes('x:guard') && !together.some(s => s.endsWith('page:merchant')), together.join(' '));
+  assert.ok(summary(card(w, ctxOf([hero]))).some(s => s.endsWith('page:merchant')), 'alone he has the merchant');
 });
 
 test('demolish takes a second press', () => {

@@ -12,7 +12,10 @@ export type Order = 'move' | 'advance' | 'hold' | 'attack' | 'follow' | 'retreat
 export interface Unit extends Point {
   id: number; team: number; kind: Kind; hp: number; maxHp: number;
   damage: number; meleeDamage: number; speed: number; range: number; cooldown: number; attackTimer: number;
-  order: Order; goal: Point; target?: number; autoTarget?: number; autoTargetAnchor?: Point; reacquireAfter?: number; facing: number; regiment: number; travel: number; tactical: boolean; garrison?: number;
+  order: Order; goal: Point; target?: number; autoTarget?: number; autoTargetAnchor?: Point; reacquireAfter?: number;
+  /** Kingdom: who last struck him, and when (server side, not sent). */
+  struck?: { by: number; at: number };
+  facing: number; regiment: number; travel: number; tactical: boolean; garrison?: number;
   /** The Kingdom Tower he walks to, to go in on arrival; any other order ends it. Not sent to clients. */
   boarding?: number;
   /** A Kingdom Tower that has turned a man away as full and said so. Not sent to clients. */

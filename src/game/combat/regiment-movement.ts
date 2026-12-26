@@ -97,7 +97,8 @@ export function updateRegimentGoals(w: World, r: Regiment) {
   if (w.kingdom && target && isUnitTarget(target.kind) && r.order?.target === target.id) r.order.lastSeen = { x: target.x, z: target.z };
   // #227: a named troop or hero is chased no further than `attackChaseLimit` from the place of the order; beyond it the Regiment gives it up and goes to that place.
   const place = target && r.order?.movement === 'attack' && r.order.target === target.id && isUnitTarget(target.kind) ? r.order.goal : undefined;
-  const given = !!place && distance(target!, place) > w.balance.utility.attackChaseLimit;
+  // Kingdom: a player's Regiment does not give it up (ADR 0016).
+  const given = !!place && !(w.kingdom && w.players[r.team]?.controller === 'human') && distance(target!, place) > w.balance.utility.attackChaseLimit;
   if (r.movement === 'attack' && target) r.goal = given ? copyPoint(place!) : projectWalkable(target, w.map, w.structures, w.units, target);
   if (lost) chaseLost(w, r, troops);
   else if (!escorting && (!target || given)) r.target = undefined;
