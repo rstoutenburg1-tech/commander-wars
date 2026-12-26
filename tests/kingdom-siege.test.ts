@@ -511,3 +511,18 @@ test('in a long war buildings take more and more damage, walls too; troops do no
   w.time = (from + full) / 2; close(now(), times((1 + wear) / 2));
   w.time = full * 2; close(now(), times(wear));
 });
+
+test('a man whose way grazes the post of his own Gate steps round it and goes through', () => {
+  for (const along of [-2.8, -2.6, 2.6, 2.8]) {
+    const w = field(), yaw = 0.785, c = groundFor(w, RADIUS, yaw), pieces = ring(w, 0, c, yaw);
+    assert.ok(pieces.length); doAction(w, 0, { type: 'build', building: 'gate', point: outside(c, yaw, 1, RADIUS / Math.SQRT2) });
+    finishAll(w);
+    const gate = w.units.find(u => u.kind === 'timbergate')!, turn = gate.footprint!.yaw, across = { x: Math.cos(turn), z: -Math.sin(turn) };
+    const out = Math.sign((gate.x - c.x) * Math.sin(turn) + (gate.z - c.z) * Math.cos(turn)), ahead = { x: Math.sin(turn) * out, z: Math.cos(turn) * out };
+    const [u] = men(w, 0, 'footman', 1, c);
+    u.x = gate.x + across.x * along - ahead.x * 1.4; u.z = gate.z + across.z * along - ahead.z * 1.4;
+    const goal = { x: u.x + ahead.x * 20, z: u.z + ahead.z * 20 };
+    order(w, [u], 'advance', goal);
+    until(w, 30, () => distance(u, goal) < 4, `${along} m from the middle`);
+  }
+});
