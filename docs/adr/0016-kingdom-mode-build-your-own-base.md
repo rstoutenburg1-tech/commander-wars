@@ -66,7 +66,7 @@ Owner, after the first Riverlands playtest: "the lumbermill should be able to be
 
 ### Builders
 
-- A builder is an unarmed Unit that belongs to no Regiment. It builds, repairs, works at mines, quarries, mills and Farms, and can be killed. The Keep trains more, up to 20, for 50 gold and 12 s each; they do not count against the troop cap.
+- A builder is an unarmed Unit that belongs to no Regiment. It builds, repairs, works at mines, quarries, mills and Farms, and can be killed. The Keep trains more, up to 30, for 50 gold and 12 s each; they do not count against the troop cap. (30, because fifty foot soldiers eat 400 a minute and a full Farm leaves 90 when its own workers have eaten: a full army with nine workers at the mines and the mill needs about 25.)
 - **A seat with no builder, living or queued, can always train one:** his gold is then what the seat has, up to the price, and a cancelled one gives back only what was paid. Without workers nothing is made, so the seat could otherwise never recover.
 - Several builders on one building work faster, each adding less than the one before.
 - **The Keep is free when the player has none.** Otherwise a player who has lost Keep and stock could neither rebuild nor be beaten.
@@ -90,6 +90,7 @@ The owner, after playing (2026-12-24): "make it so you have to have peasants/bui
 
 The owner, after playing (2026-12-24): "Farm should have workers to. I want the economy to be very similar to the Scouring". The numbers are the Scouring's (Balance `kingdom.food`).
 
+- A seat starts with 400 gold (300 before builders had to work the mines), 300 wood and 100 ore: the first three builders cost 150.
 - Every seat has food: it starts with 100 and holds at most 200. A Farm makes 60, 90 or 120 a minute with one, two or three builders at work, straight into the stock: no store and no Cart.
 - Living Units eat, a minute: a builder 10; a footman, archer or musketeer 8; a knight 12; a ram or catapult 16. The hero, Carts and Caravans eat nothing.
 - **Farms do not raise the troop cap any more.** The cap is 50 for everybody (`troops.max`); what an army may be is decided by who feeds it.
@@ -162,19 +163,22 @@ It follows a build order from Balance through the same actions as a human: Keep,
 
 As built:
 
-- The list is data (Balance `kingdom.ai.order`), and differs from the order above: Tier 2 comes before the second Lumber Mill, and the Market right after it, because gold is what a town lacks first; then a second Farm, the first of Stables and Gunsmith, the Archery Range and Tier 3, and only then the wall, the Siege Workshop, more Farms, stone Towers at the Gates, the Workshop, the other troop building and a second Market.
+- The list is data (Balance `kingdom.ai.order`), and differs from the order above: Tier 2 comes before the second Lumber Mill, and the Market right after it, because gold is what a town lacks first; then the first of Stables and Gunsmith, the Archery Range and Tier 3, and only then the wall, the Siege Workshop, stone Towers at the Gates, the Workshop, the other troop building and a second Market.
 - The price of the next Tier is kept from training once the army has its set least size, and that of a step marked `keep` also before. While a step waits for gold alone, Farms and mills go on with the timber it does not need.
+- **Workers** (`ai/staff.ts`). It fills its places of work in an order: the first at the mine and at the mill, food for those there are, the second at the mine, then food for an army still to be raised, more wood, ore, and the rest. While the stock of food would not last 90 s without the Farms, these come before everything. A producer gets no more workers than make what its two Carts can carry from there, which for a far mine is one: measured, two Carts bring home 2.2 a second over 85 m, 1.6 over 112 m and 1.1 over 157 m, and one worker makes 1.8. With much timber in stock one worker cuts it.
+- It trains builders for the places it wants filled and not up to the limit. The first pay for themselves at once; the rest leave alone the price of what the list saves for and of the next Tier. One builder always stays free to build, at Tier 2 a second when the places that matter most are filled, and three at Tier 3, for the wall (normal difficulty). A dead worker's place is filled again. Workers run home from five or more soldiers within 40 m, and go back when these are gone.
+- **Food.** It wants as many Farms, each with two workers, as feed all it has and is training and a few more, up to a number by difficulty; they come before the list once a mine is begun, and from the third on after the Barracks, whose ground a Farm would take if they were lost. It trains no soldier its Farms, as they are staffed, could not feed.
 - Its Markets sell the good it has too much of, above a reserve, and else nothing. While timber piles up and gold is short it builds up to three.
 - The ring has Gates on the ways to the mines, Woods and Map centre, built before the wall. Timber only. Where timber comes so slowly that the ring would take longer than `ring.patience`, it waits until the Keep is Tier 3, and the other steps go on.
 - While it has no Lumber Mill it spends nothing that would leave less wood than one costs: without it no wood ever comes in again.
-- A town with no room left may take the ground of a ring not yet begun, which is then planned again. When a Cart finds no way for `jamSeconds`, the building it stands against (else its own, once all its Carts are stuck) is taken down and put elsewhere if there is room.
+- A town with no room left may take the ground of a ring not yet begun, which is then planned again. When a Cart finds no way for `jamSeconds`, or is held again and again at one spot for as long, the building it stands against (else its own, once all its Carts are stuck) is taken down and put elsewhere if there is room.
 - **Defence.** Those at home and the hero meet enemies in sight near anything of theirs, the nearest to something valuable first, up to `defend.reach` from the Keep, and go home afterwards. What is far too strong they await beside the Keep. A few archers or musketeers man the stone Towers.
 - **Attack.** An army of a set size, larger with each attack, gathers outside the Gate and goes in one body from leg to leg; a guard stays. It chooses the enemy by distance, by what it has seen of his strength and town, and by its own failures there. It takes Carts and Caravans it meets on the way. In the town it goes straight for the Keep when it would break it before those in sight broke the army; else it fights a real defence, then breaks buildings, the Keep first when it lies open and last behind walls. Against known walls it waits for a Siege engine. It comes home when it is too weak for what it sees, when nothing is won for a while, or when its own Keep is in danger, and then wants more strength against that enemy. One whose attack on it has just failed is gone after at once. Every state has a time limit.
 - **One party** at a time is out beside the army: the hero or horsemen who look at the other starts while no enemy town is known, raiders on Carts and Caravans from Tier 2 on, or an escort after a Cart or Caravan was lost.
 - **No seat is everybody's enemy.** Of enemies about as far away, each goes for the next one in the round of the seats, when it looks for a town as when it attacks. Before, a tie went to the lowest number, so seats 0 and 1 had two armies each at their Gates in the first attack.
 - It takes only Woods and Deposits that are not nearest to an enemy's start, and no Woods farther than `ai.town.woodsFar`. Before, builders went to look at an enemy's Woods for a second mill, and the ring waited for them.
 - **Searches are spread.** A think looks at no more than a set number of candidates, asks the exact ground test for a few of them and the placement test for two (`sitesPerThink`), and works out one lane or one size of the ring; the search goes on at the next think.
-- Army size, first attack, rest between attacks and raids depend on the difficulty (`kingdom.ai.difficulty`).
+- Army size, Farms, workers, builders kept free, first attack, rest between attacks and raids depend on the difficulty (`kingdom.ai.difficulty`).
 
 ## Client
 

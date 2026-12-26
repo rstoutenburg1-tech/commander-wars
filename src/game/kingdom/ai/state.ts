@@ -81,7 +81,7 @@ export interface KingdomAiState {
   /** The ring's radius while it is looked for, one a think: how many were tried, and the best with the metres of it that stand on buildings. */
   ringSize?: { center: Point; tried: number; radius: number; bad: number };
   /** Since when each Cart has found no way, and sites where a building shut one in: nothing is put there again. */
-  jam: Record<number, number>;
+  jam: Record<number, { since: number; x: number; z: number }>;
   bad: { x: number; z: number; yaw: number }[];
   /** How often a builder has been sent to this unfinished building. */
   sent: Record<number, number>;
@@ -101,6 +101,8 @@ export interface KingdomAiState {
   robbed?: { at: number; from: number };
   /** The hero is hurt and keeps out of everything until he is well. */
   resting?: true;
+  /** When a worker was last moved from one post to another. */
+  movedAt?: number;
   /** The step last worked on, and why it is waiting: for reports and tests. */
   step?: number;
   waiting?: string;

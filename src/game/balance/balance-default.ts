@@ -3529,7 +3529,7 @@ const defaultBalance = {
   },
   "kingdom": {
     "start": {
-      "gold": 300,
+      "gold": 400,
       "wood": 300,
       "ore": 100
     },
@@ -3909,7 +3909,7 @@ const defaultBalance = {
     },
     "troops": {
       "max": 50,
-      "builders": 20,
+      "builders": 30,
       "queue": 10
     },
     "plunder": {
@@ -3931,15 +3931,16 @@ const defaultBalance = {
       "jamSeconds": 30,
       "raid": { "heroFar": 40, "hurtFar": 12, "regimentFar": 80 },
       "difficulty": {
-        "easy": { "delay": 4, "builders": 2, "army": 0.5, "rams": 1, "farms": 2,
+        "easy": { "delay": 4, "builders": 2, "army": 0.5, "rams": 1, "farms": 3, "spare": [1, 1, 2], "workers": { "gold": 2, "wood": 2, "ore": 1 },
           "attack": { "first": 900, "size": 9, "growth": 3, "guard": 3, "rest": 240 }, "raid": { "from": 1020, "every": 600, "size": 3 } },
-        "normal": { "delay": 1, "builders": 3, "army": 0.95, "rams": 1, "farms": 5,
+        "normal": { "delay": 1, "builders": 3, "army": 0.95, "rams": 1, "farms": 7, "spare": [1, 2, 3], "workers": { "gold": 3, "wood": 3, "ore": 2 },
           "attack": { "first": 660, "size": 10, "growth": 10, "guard": 3, "rest": 60 }, "raid": { "from": 780, "every": 300, "size": 3 } },
-        "hard": { "delay": 0, "builders": 4, "army": 1, "rams": 2, "farms": 5,
+        "hard": { "delay": 0, "builders": 4, "army": 1, "rams": 2, "farms": 8, "spare": [1, 2, 4], "workers": { "gold": 3, "wood": 3, "ore": 3 },
           "attack": { "first": 480, "size": 12, "growth": 12, "guard": 4, "rest": 45 }, "raid": { "from": 600, "every": 150, "size": 4 } }
       },
-      "minArmy": [6, 17, 30],
-      "trade": { "reserve": { "wood": 450, "ore": 300 } },
+      "staff": { "first": 3, "muchWood": [250, 700, 900], "queue": 2, "ahead": 30, "farmCrew": 2, "shortSeconds": 90, "moveSeconds": 15, "fear": 40, "army": 5 },
+      "minArmy": [6, 12, 30],
+      "trade": { "reserve": { "wood": 300, "ore": 300 } },
       "defend": {
         "near": 28, "reach": 150, "party": 35, "value": { "keep": 3, "worker": 2, "building": 2, "defence": 1 },
         "keepReach": 60, "keepForce": 4, "keepOdds": 1, "quiet": 8, "odds": 0.5, "stand": 50, "moved": 10, "again": 15,
@@ -3993,18 +3994,14 @@ const defaultBalance = {
         { "builders": 3 },
         { "tier": 2, "keep": true },
         { "build": "market", "count": 1, "keep": true },
-        { "build": "market", "count": 3, "surplus": { "wood": 900, "gold": 300 }, "keep": true },
+        { "build": "market", "count": 3, "surplus": { "wood": 600, "gold": 300 } },
         { "build": "lumbermill", "count": 2 },
         { "builders": 4 },
-        { "build": "farm", "count": 2, "keep": true },
-        { "build": "first", "count": 1, "keep": true },
-        { "build": "archeryrange", "count": 1, "keep": true },
+        { "build": "first", "count": 1 },
+        { "build": "archeryrange", "count": 1 },
         { "tier": 3 },
         { "walls": true, "keep": true },
         { "build": "siegeworkshop", "count": 1, "keep": true },
-        { "build": "farm", "count": 3, "keep": true },
-        { "build": "farm", "count": 4, "atTier": 3, "keep": true },
-        { "build": "farm", "count": 5, "atTier": 3, "keep": true },
         { "towers": true, "atTier": 3 },
         { "build": "workshop", "count": 1, "atTier": 3 },
         { "build": "second", "count": 1 },

@@ -3261,7 +3261,7 @@
   },
   "kingdom": {
     "start": {
-      "gold": 300,
+      "gold": 400,
       "wood": 300,
       "ore": 100
     },
@@ -3653,7 +3653,7 @@
     },
     "troops": {
       "max": 50,
-      "builders": 20,
+      "builders": 30,
       "queue": 10
     },
     "plunder": {
@@ -3688,7 +3688,17 @@
           "builders": 2,
           "army": 0.5,
           "rams": 1,
-          "farms": 2,
+          "farms": 3,
+          "spare": [
+            1,
+            1,
+            2
+          ],
+          "workers": {
+            "gold": 2,
+            "wood": 2,
+            "ore": 1
+          },
           "attack": {
             "first": 900,
             "size": 9,
@@ -3707,7 +3717,17 @@
           "builders": 3,
           "army": 0.95,
           "rams": 1,
-          "farms": 5,
+          "farms": 7,
+          "spare": [
+            1,
+            2,
+            3
+          ],
+          "workers": {
+            "gold": 3,
+            "wood": 3,
+            "ore": 2
+          },
           "attack": {
             "first": 660,
             "size": 10,
@@ -3726,7 +3746,17 @@
           "builders": 4,
           "army": 1,
           "rams": 2,
-          "farms": 5,
+          "farms": 8,
+          "spare": [
+            1,
+            2,
+            4
+          ],
+          "workers": {
+            "gold": 3,
+            "wood": 3,
+            "ore": 3
+          },
           "attack": {
             "first": 480,
             "size": 12,
@@ -3741,14 +3771,29 @@
           }
         }
       },
+      "staff": {
+        "first": 3,
+        "muchWood": [
+          250,
+          700,
+          900
+        ],
+        "queue": 2,
+        "ahead": 30,
+        "farmCrew": 2,
+        "shortSeconds": 90,
+        "moveSeconds": 15,
+        "fear": 40,
+        "army": 5
+      },
       "minArmy": [
         6,
-        17,
+        12,
         30
       ],
       "trade": {
         "reserve": {
-          "wood": 450,
+          "wood": 300,
           "ore": 300
         }
       },
@@ -3956,7 +4001,7 @@
         {
           "count": 3,
           "surplus": {
-            "wood": 900,
+            "wood": 600,
             "gold": 300
           }
         },
@@ -3965,9 +4010,6 @@
         },
         {
           "builders": 4
-        },
-        {
-          "count": 2
         },
         {
           "count": 1
@@ -3981,17 +4023,6 @@
         {},
         {
           "count": 1
-        },
-        {
-          "count": 3
-        },
-        {
-          "count": 4,
-          "atTier": 3
-        },
-        {
-          "count": 5,
-          "atTier": 3
         },
         {
           "atTier": 3

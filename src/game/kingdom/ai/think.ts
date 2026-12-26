@@ -10,6 +10,7 @@ import { stepMarkets } from './market';
 import { stepRing, stepTowers, type Progress } from './ring';
 import { depositSite, deposits, keepSite, stepLanes, townSite, woodsSite, type Found } from './sites';
 import { FREE, kingdomAiState, type Price } from './state';
+import { farmsWanted, stepStaff } from './staff';
 import { stepArmy, stepTroops, troopCount } from './troops';
 
 /**
@@ -31,7 +32,7 @@ function buildStep(t: Think, step: Step, anchor: Point, lanesKnown: boolean): Pr
   const definition: BuildingDefinition | undefined = buildingDefinition(id);
   // A building this game does not have is left out of the list.
   if (!definition) return 'met';
-  const count = id === 'farm' ? Math.min(step.count!, rules.difficulty[p.difficulty].farms) : step.count!;
+  const count = step.count!;
   const standing = t.own.filter(u => u.hp > 0 && u.kind === definition.kind);
   if (standing.length >= count) return standing.filter(isFinished).length >= count ? 'met' : 'underway';
   // A builder is on his way to see the ground: the price is kept for him.
@@ -118,12 +119,18 @@ const costsNoGold = (t: Think, step: Step) => !!step.build && t.w.balance.kingdo
 
 /** The first step of the list whose goal is not met, worked on. */
 function stepList(t: Think, anchor: Point, lanesKnown: boolean) {
-  const { w, p, state } = t, rules = w.balance.kingdom.ai, order = rules.order as readonly Step[];
+  const { w, p, state } = t, rules = w.balance.kingdom.ai, farms = t.own.some(u => u.kind === buildingDefinition('goldmine')!.kind) ? farmsWanted(t) : 0;
+  // The Farms its people need come before the list, once a mine is begun; step -1. With two of them the Barracks go first: a Farm would
+  // take the ground of one that was lost.
+  const order: Record<number, Step> & { length: number } = { ...rules.order as readonly Step[], length: rules.order.length, [-1]: { build: 'farm', count: farms, keep: true } };
   if (w.time < state.gapUntil) return;
   state.saving = { ...FREE };
   delete state.step; delete state.waiting; delete state.keeps;
   let held: { step: number; waiting?: string; saving: Price } | undefined;
-  for (let i = 0; i < order.length; i++) {
+  const farm = buildingDefinition('farm')!.kind, first = t.own.filter(u => u.kind === farm).length < 2 ? 0 : rules.order.findIndex(step => 'build' in step && step.build === 'barracks') + 1;
+  const turns = rules.order.map((_, i) => i);
+  turns.splice(first, 0, -1);
+  for (const i of turns) {
     if ((state.deferred[i] ?? 0) > w.time) continue;
     // While a step waits for gold alone, mills and farms, which cost none, go on with the timber it does not need.
     if (held && !costsNoGold(t, order[i])) continue;
@@ -182,6 +189,8 @@ function finishSites(t: Think) {
   }
 }
 
+/** A Cart this near to where it was first held has not got away. */
+const JAMMED = 4;
 /**
  * A Cart that has found no way for `jamSeconds` is shut in: the building it stands against comes down, else the one it serves, and
  * nothing is put on that spot again. Only when it can be paid for again.
@@ -189,9 +198,10 @@ function finishSites(t: Think) {
 function unjam(t: Think) {
   const { w, p, state } = t;
   const stuck = t.own.filter(u => u.hp > 0 && u.producer !== undefined && u.cartRun?.blocked);
-  for (const key in state.jam) if (!stuck.some(u => u.id === Number(key))) delete state.jam[key];
+  // One that finds a way for a moment and is held at the same spot again is still shut in.
+  for (const key in state.jam) if (!t.own.some(u => u.id === Number(key) && distance(u, state.jam[key]) < JAMMED)) delete state.jam[key];
   for (const cart of stuck) {
-    if (w.time - (state.jam[cart.id] ??= w.time) < w.balance.kingdom.ai.jamSeconds) continue;
+    if (w.time - (state.jam[cart.id] ??= { since: w.time, x: cart.x, z: cart.z }).since < w.balance.kingdom.ai.jamSeconds) continue;
     delete state.jam[cart.id];
     const radius = statsFor(w, cart.kind).radius;
     const against = t.own.find(u => u.hp > 0 && !u.build && isStructureUnit(u.kind) && !hasUnitFlag(u.kind, 'keep') && !isDefence(u) && targetGap(w, cart, u) <= radius + 0.5);
@@ -211,7 +221,7 @@ function unjam(t: Think) {
 /** Builders with nothing else to do repair: the Keep first, then Gates. */
 function repair(t: Think) {
   const { w, p } = t;
-  const free = builders(t).filter(u => u.job === undefined && !u.plan);
+  const free = builders(t).filter(u => u.job === undefined && !u.plan && u.post === undefined);
   if (!free.length) return;
   const rank = (u: Unit) => hasUnitFlag(u.kind, 'keep') ? 0 : isGate(u) ? 1 : 2;
   const damaged = t.own.filter(u => u.hp > 0 && !u.build && isStructureUnit(u.kind) && u.hp < u.maxHp - 1 &&
@@ -231,12 +241,13 @@ function think(w: World, p: Player) {
   stepTroops(t);
   stepMarkets(t);
   followPlans(t);
-  // With a Keep and no builder, a builder comes before everything.
+  // With a Keep and no builder, a builder comes before everything; he costs no more than there is (`trainingPrice`).
   const standing = finishedKeep(t);
   if (!builders(t).length && standing) {
     state.saving = { ...w.balance.kingdom.training.builder.cost };
-    if (!standing.queue?.length && canPay(p, state.saving)) act(t, { type: 'train', building: standing.id, kind: 'builder' });
+    if (!standing.queue?.length) act(t, { type: 'train', building: standing.id, kind: 'builder' });
   } else {
+    stepStaff(t);
     stepArmy(t);
     finishSites(t);
     unjam(t);

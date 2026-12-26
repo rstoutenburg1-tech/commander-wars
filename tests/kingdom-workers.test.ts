@@ -252,15 +252,15 @@ test('the Keep\'s Rally Point on a mine sends new builders to work while it has 
   assert.deepEqual([w.players[0].rally, w.players[0].rallyWork], [undefined, undefined]);
 });
 
-test('twenty builders, who take no room of the troops, at 50 gold and 12 seconds', () => {
-  const { w, keep } = town(19);
+test('thirty builders, who take no room of the troops, at 50 gold and 12 seconds', () => {
+  const { w, keep } = town(29);
   const cap = hudOf(w, keep).troops!;
-  assert.deepEqual([cap.have, hudOf(w, keep).builders!.limit], [0, 20]);
+  assert.deepEqual([cap.have, hudOf(w, keep).builders!.limit], [0, 30]);
   const gold = w.players[0].gold;
   act(w, { type: 'train', building: keep.id, kind: 'builder' });
   assert.equal(w.players[0].gold, gold - 50);
   assert.equal(reason(w, { type: 'train', building: keep.id, kind: 'builder' }), 'cap');
-  near(until(w, 20, () => own(w, 'builder').length === 20), 12, 'seconds');
+  near(until(w, 20, () => own(w, 'builder').length === 30), 12, 'seconds');
 });
 
 test('a seat with a Keep and no builder can always train one, for what it has, and gets back only that', () => {

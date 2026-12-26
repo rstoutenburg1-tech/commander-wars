@@ -203,7 +203,7 @@ test('an enemy\'s or an unseen Unit in the selection gives nothing', () => {
 test('the HUD data: builders, troops, a builder\'s job and a building\'s state', () => {
   const { w, keep, builder } = base(), at = startOf(w);
   let hud = buildHud(w, 0, ctxOf([builder]));
-  assert.deepEqual(hud.builders, { total: 1, idle: 1, limit: 20, idleIds: [builder.id] });
+  assert.deepEqual(hud.builders, { total: 1, idle: 1, limit: 30, idleIds: [builder.id] });
   assert.deepEqual(hud.troops, { have: 0, cap: hud.troopCap });
   assert.equal(hud.selection.unit!.job, undefined);
   const id = w.nextId;

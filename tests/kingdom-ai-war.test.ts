@@ -7,6 +7,7 @@ import { canSee, isDefence, isFinished } from '../src/game/kingdom';
 import { isTroopDefinition, type Kind } from '../src/game/units';
 import { worldSnapshot } from '../src/network/delta';
 import { put } from './fixtures/kingdom-base';
+import { staff } from './fixtures/workers';
 
 // Kingdom mode (ADR 0016): how the computer player defends, attacks, retreats and raids. Small scenes: seat 0 is the computer, the others stand idle.
 
@@ -14,6 +15,11 @@ const FOE = 1;
 /** Regiments an attack is made of. */
 const inArmy = (u: Unit) => u.regiment >= 5 && u.regiment <= 7;
 
+/** These towns have no Farms, and the fighting is not to be decided by hunger (kingdom-food.test.ts has that). */
+function unfed(w: World) {
+  const eats = w.balance.kingdom.food.eats as Record<string, number>;
+  for (const kind of Object.keys(eats)) eats[kind] = 0;
+}
 /** Seat 0 with a Keep and no building list, seat 1 with a Keep; the first attack may come at `first` seconds. */
 function scene(first = Infinity): World {
   const settings = defaultSettings();
@@ -22,6 +28,7 @@ function scene(first = Infinity): World {
   const w = createWorld(settings), ai = w.balance.kingdom.ai as unknown as { order: unknown[]; difficulty: Record<string, { attack: Record<string, number>; raid: Record<string, number> }> };
   w.balance.kingdom.defeat.withoutKeep = Infinity;
   ai.order = [];
+  unfed(w);
   Object.assign(ai.difficulty.normal.attack, { first, size: 10, guard: 3, rest: 20 });
   ai.difficulty.normal.raid.from = Infinity;
   for (const seat of [0, FOE]) { put(w, 'keep', 0, seat); Object.assign(w.players[seat], { gold: 0, wood: 0, ore: 0, tier: 2 }); }
@@ -162,7 +169,7 @@ test('with no enemy town known somebody goes to look, and knows it then', () => 
 test('raiders take a Cart at a mine they know, and run from soldiers', () => {
   const play = (guarded: boolean) => {
     const w = scene(), at = home(w, 0).rally, mine = mineOf(w, FOE);
-    alone(w);
+    alone(w); staff(w, mine);
     w.balance.kingdom.ai.difficulty.normal.raid.from = 5 as never;
     men(w, 0, 'knight', 4, at); men(w, 0, 'footman', 6, beside(at, 0, 6));
     if (guarded) men(w, FOE, 'knight', 8, beside(mine, -12, 14));
@@ -233,6 +240,7 @@ test('four alike computer players each look at another start first, and no seat 
   settings.slots.forEach(slot => { slot.controller = 'ai'; });
   const w = createWorld(settings), ai = w.balance.kingdom.ai as unknown as { order: unknown[]; difficulty: Record<string, { attack: Record<string, number>; raid: Record<string, number> }> };
   ai.order = [];
+  unfed(w);
   Object.assign(ai.difficulty.normal.attack, { first: 5, size: 10 });
   ai.difficulty.normal.raid.from = Infinity;
   for (const seat of [0, 1, 2, 3]) { put(w, 'keep', 0, seat); men(w, seat, 'footman', 14, home(w, seat).rally); Object.assign(w.players[seat], { gold: 0, wood: 0, ore: 0 }); }

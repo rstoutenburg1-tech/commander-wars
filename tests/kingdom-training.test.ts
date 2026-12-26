@@ -71,7 +71,7 @@ const finishNext = (w: World, building: Unit) => { building.training!.done = bui
 
 test('the start stock and the refusals of train, in order', () => {
   const fresh = kingdom();
-  assert.deepEqual(stock(fresh), [300, 300, 100]);
+  assert.deepEqual(stock(fresh), [400, 300, 100]);
   const classic = createWorld();
   refused(classic, { type: 'train', building: 1, kind: 'footman' }, 'not-kingdom');
   refused(classic, { type: 'cancelTrain', building: 1, index: 0 }, 'not-kingdom');
@@ -207,22 +207,22 @@ test('queued troops count against the cap; one finished with no room waits, told
   assert.equal(barracks.roomWait, undefined);
 });
 
-test('the Keep trains builders up to twenty, the queued ones counted, apart from the troop cap', () => {
+test('the Keep trains builders up to thirty, the queued ones counted, apart from the troop cap', () => {
   const { w, keep } = base();
   assert.equal(builders(w).length, 1);
-  for (let i = 0; i < 15; i++) spawn(w, 0, 'builder', { x: keep.x + 20 + i % 5 * 1.5, z: keep.z + 20 + Math.floor(i / 5) * 1.5 }, -1);
+  for (let i = 0; i < 25; i++) spawn(w, 0, 'builder', { x: keep.x + 20 + i % 5 * 1.5, z: keep.z + 20 + Math.floor(i / 5) * 1.5 }, -1);
   refused(w, { type: 'train', building: keep.id, kind: 'builder', count: 5 }, 'cap');
   train(w, keep, 'builder', 4);
   refused(w, { type: 'train', building: keep.id, kind: 'builder' }, 'cap');
   run(w, 49);
-  assert.equal(builders(w).length, 20);
+  assert.equal(builders(w).length, 30);
   assert.ok(builders(w).every(u => u.regiment === -1));
   builders(w)[0].hp = 0;
   train(w, keep, 'builder');
   keep.hp = 0;
   const left = stock(w);
   run(w, 20);
-  assert.equal(builders(w).length, 19);
+  assert.equal(builders(w).length, 29);
   assert.deepEqual(stock(w), left);
 });
 

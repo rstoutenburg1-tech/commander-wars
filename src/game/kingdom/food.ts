@@ -11,7 +11,8 @@ import { shareOf } from './workers';
 
 /** A seat of a Kingdom match has food; of an enemy's a client's picture knows nothing. */
 const hasFood = (w: World, seat: number) => !!w.kingdom && w.players[seat]?.food !== undefined;
-const eats = (w: World, kind: string) => w.balance.kingdom.food.eats[kind as keyof World['balance']['kingdom']['food']['eats']] ?? 0;
+/** What one of this kind eats in a minute. */
+export const eatenBy = (w: World, kind: string): number => w.balance.kingdom.food.eats[kind as keyof World['balance']['kingdom']['food']['eats']] ?? 0;
 
 let farms: Set<string> | undefined;
 /** Whether a building of this kind makes food. */
@@ -25,7 +26,7 @@ function balanceOf(w: World, seat: number): FoodInfo {
   const atWork = new Map<number, number>(), own = w.units.filter(u => u.team === seat && u.hp > 0);
   let eaten = 0;
   for (const u of own) {
-    eaten += eats(w, u.kind);
+    eaten += eatenBy(w, u.kind);
     if (u.post !== undefined && u.working) atWork.set(u.post, (atWork.get(u.post) ?? 0) + 1);
   }
   const made = own.reduce((sum, u) => sum + (makesFood(u.kind) && isFinished(u) ? foodFrom(w, atWork.get(u.id) ?? 0) : 0), 0);

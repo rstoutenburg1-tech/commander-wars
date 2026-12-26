@@ -3,6 +3,7 @@ import { distance, home, type Unit } from '../../core';
 import { isRouting } from '../../combat';
 import { hasUnitFlag, isStructureUnit, isTroopDefinition, type Kind } from '../../units';
 import { isFinished, kingdomBuildings } from '../buildings';
+import { eatenBy } from '../food';
 import { FREE } from './state';
 import { troopCap } from '../troops';
 import { act, canPay, finishedKeep, heroOf, type Think } from './act';
@@ -10,6 +11,7 @@ import { stepDefence, stepTowerMen } from './defend';
 import { foesOf, middleOf, noteFoes, walledIn } from './foes';
 import { armyHero, ATTACK, homeMen } from './groups';
 import { stepParty } from './party';
+import { foodToSpare } from './staff';
 import { stepWar } from './war';
 
 /** The computer player's troops and hero: training beside the list, and what they all do at a think. */
@@ -27,7 +29,7 @@ function counted(t: Think): Map<string, number> {
 export const troopCount = (t: Think) => [...counted(t).values()].reduce((sum, n) => sum + n, 0);
 
 /**
- * Each idle troop building gets one recruit, the kind furthest behind its share of the mix first, while the cap allows it and what the
+ * Each idle troop building gets one recruit, as long as the Farms feed him, the kind furthest behind its share of the mix first, while the cap allows it and what the
  * list is saving for stays covered. Below `minArmy` nothing is held back.
  */
 export function stepArmy(t: Think) {
@@ -52,7 +54,7 @@ export function stepArmy(t: Think) {
   const walled = state.war.target !== undefined && walledIn(t, state.war.target), engines = difficulty.rams + (walled ? 1 : 0);
   // The engines an attack needs are trained even when the army is otherwise full.
   const cap = troopCap(w), most = Math.floor(cap * difficulty.army), weights = [...trainable].reduce((sum, kind) => sum + (mix[kind] ?? 0), 0);
-  let total = troopCount(t);
+  let total = troopCount(t), food = foodToSpare(t);
   // The price of the next Tier is kept too, whatever else the list is busy with: an army would eat its gold as it comes.
   const next = p.tier < 3 && !finishedKeep(t)!.upgrade ? w.balance.kingdom.tiers[String(p.tier + 1) as '2'].cost : FREE;
   const saving = { gold: Math.max(state.saving.gold, next.gold), wood: Math.max(state.saving.wood, next.wood), ore: Math.max(state.saving.ore, next.ore) };
@@ -60,6 +62,8 @@ export function stepArmy(t: Think) {
   const rank = (kind: Kind) => rams.includes(kind) ? (have.get(kind) ?? 0) < engines ? -1 : Infinity : (have.get(kind) ?? 0) / (mix[kind] || 0.5);
   for (const kind of [...sources.keys()].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))) {
     const building = sources.get(kind)!, ram = rams.includes(kind), count = have.get(kind) ?? 0;
+    // None is trained whom the Farms could not feed.
+    if (food < eatenBy(w, kind)) continue;
     if (used.has(building.id) || total >= (ram ? cap : most) || rank(kind) === Infinity) continue;
     // No kind takes much more than its share of the army, so that room is left for the others.
     if (!ram && count > Math.ceil(most * (mix[kind] ?? 0) / Math.max(1, weights))) continue;
@@ -70,7 +74,7 @@ export function stepArmy(t: Think) {
     const keeps = (of: 'gold' | 'wood' | 'ore') => cost[of] + (!cost[of] || ram && walled ? 0 : total >= least ? saving[of] * rules.saveShare : first(of)), kept = { gold: keeps('gold'), wood: keeps('wood'), ore: keeps('ore') };
     if (!canPay(p, kept, t.floor)) continue;
     if (!act(t, { type: 'train', building: building.id, kind, count: 1 })) continue;
-    used.add(building.id); have.set(kind, count + 1); total++;
+    used.add(building.id); have.set(kind, count + 1); total++; food -= eatenBy(w, kind);
   }
 }
 

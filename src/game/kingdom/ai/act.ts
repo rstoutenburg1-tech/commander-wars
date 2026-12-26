@@ -3,6 +3,7 @@ import { actionRefusal, type GameAction, type Player, type Unit, type World } fr
 import { hasUnitFlag, isBuilderKind } from '../../units';
 import { isFinished } from '../buildings';
 import { isDefenceRole } from '../defences';
+import { makesFood } from '../food';
 import type { Foes } from './foes';
 import { FREE, type KingdomAiState, type Price } from './state';
 
@@ -35,11 +36,13 @@ export const finishedKeep = (t: Think) => t.own.find(u => u.hp > 0 && isFinished
 /** His living hero. */
 export const heroOf = (t: Think) => t.own.find(u => u.hp > 0 && hasUnitFlag(u.kind, 'hero'));
 
-/** A builder with nothing to do, or only repairing something that is not the Keep. */
+/** A builder with nothing to do, or only repairing something that is not the Keep; when every builder has a post, those with one, but not on a Farm while there are others. */
 export function freeBuilders(t: Think): Unit[] {
   const units = new Map(t.w.units.map(u => [u.id, u]));
-  return builders(t).filter(u => {
-    if (u.plan) return false;
+  const all = builders(t), posted = all.every(u => u.post !== undefined);
+  const farmer = (u: Unit) => makesFood(units.get(u.post!)?.kind ?? ''), sparable = posted && !all.every(farmer);
+  return all.filter(u => {
+    if (u.plan || u.post !== undefined && (!posted || sparable && farmer(u))) return false;
     const job = u.job === undefined ? undefined : units.get(u.job);
     return !job || job.hp <= 0 || !job.build && (job.hp >= job.maxHp || !hasUnitFlag(job.kind, 'keep'));
   });

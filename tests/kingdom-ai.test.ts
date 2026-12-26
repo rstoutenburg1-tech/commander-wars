@@ -9,7 +9,7 @@ import { observeAiActions } from '../src/game/ai';
 import {
   applyAction, createWorld, defaultSettings, distance, home, placeUnit, step, walkable, type GameAction, type Point, type Unit, type World,
 } from '../src/game/core';
-import { buildRefusal, buildingBox, canSee, isFinished, isGate, isWall, removeBuilding } from '../src/game/kingdom';
+import { buildRefusal, buildingBox, canSee, isFinished, isGate, isWall, removeBuilding, workersOf } from '../src/game/kingdom';
 import { isStructureUnit, isTroopDefinition } from '../src/game/units';
 import { worldSnapshot } from '../src/network/delta';
 
@@ -82,14 +82,18 @@ function watcher(w: World, ringAt = 16) {
   return { times, ringState, ringAt, each, report };
 }
 
-/** The minute by which every ring is closed in peace: measured 21.0 to 21.8 on the default Map and 26.4 to 33.1 on Riverlands. */
-const RING_BY = { default: 24, riverlands: 36 };
+/** The minute by which every ring is closed in peace: measured 25.9 to 30.3 on the default Map and 27.7 to about 37 on Riverlands, since places of work need builders and people eat. */
+const RING_BY = { default: 33, riverlands: 40 };
 const MILESTONES: readonly (readonly [string, number])[] = [['keep', 1.5], ['barracks', 6], ['6 troops', 8], ['tier2', 12], ['tier3', 24]];
 function assertMilestones(seen: ReturnType<typeof watcher>, wanted: (seat: number, what: string) => boolean = () => true) {
   for (let seat = 0; seat < 4; seat++) {
     const at = (what: string) => seen.times[seat].get(what) ?? Infinity;
     for (const [what, limit] of MILESTONES.filter(([what]) => wanted(seat, what))) assert.ok(at(what) <= limit, `seat ${seat}: ${what} at ${at(what).toFixed(1)}, wanted by ${limit}`);
   }
+}
+/** On until every ring is closed, or this minute. */
+function untilRings(w: World, seen: ReturnType<typeof watcher>, limit: number) {
+  while (w.time < limit * 60 && ![0, 1, 2, 3].every(seat => closed(w, seat))) run(w, 60, seen.each);
 }
 /** Every seat's ring was closed by this minute. */
 function assertRings(seen: ReturnType<typeof watcher>, limit: number) {
@@ -116,17 +120,18 @@ function enclosed(w: World, seat: number): boolean {
   return true;
 }
 
-/** Every finished mine, quarry and mill gets a load home within `minutes`. */
+/** Every finished mine, quarry and mill gets a load home within `minutes`, but for one the computer leaves without workers meanwhile (much timber in stock). */
 function assertCartsRun(w: World, minutes: number) {
   const producers = w.units.filter(u => u.hp > 0 && isFinished(u) && ['goldmine', 'quarry', 'lumbermill'].includes(u.kind)).map(u => u.id);
-  const loaded = new Map<number, boolean>(), delivered = new Set<number>();
+  const loaded = new Map<number, boolean>(), delivered = new Set<number>(), idle = new Set<number>();
   run(w, minutes * 60, () => {
+    for (const unit of w.units) if (producers.includes(unit.id) && !workersOf(w, unit).length) idle.add(unit.id);
     for (const cart of w.units) if (cart.producer !== undefined && cart.hp > 0) {
       if (loaded.get(cart.id) && !cart.carrying) delivered.add(cart.producer);
       loaded.set(cart.id, !!cart.carrying);
     }
   });
-  assert.deepEqual(producers.filter(id => !delivered.has(id)), [], 'producers whose Carts brought nothing home');
+  assert.deepEqual(producers.filter(id => !delivered.has(id) && !idle.has(id)), [], 'producers whose Carts brought nothing home');
 }
 
 test('on the default Map four computer players build their towns, close their rings, and build again what they lose', t => {
@@ -139,6 +144,7 @@ test('on the default Map four computer players build their towns, close their ri
   for (let seat = 0; seat < 4; seat++) assert.ok((w.kingdomAi![seat].worstRefused ?? 0) <= 5);
   assert.ok(w.players.every(p => !p.eliminated));
 
+  untilRings(w, seen, RING_BY.default);
   assertRings(seen, RING_BY.default);
   for (let seat = 0; seat < 4; seat++) {
     if (!w.kingdomAi![seat].ring!.reason) assert.ok(enclosed(w, seat), `seat ${seat}: the ring has a hole`);
@@ -175,7 +181,7 @@ test('on the default Map four computer players build their towns, close their ri
 test('on Riverlands four computer players build their towns, and where timber is slow say why the ring waits', { skip: !riverlands && `no Riverlands fixtures in ${FIXTURES}` }, t => {
   const maps = loadAuthoredMaps(path.join(FIXTURES, 'ServerMaps'), () => {});
   t.after(() => maps.unregister());
-  // The woods are far and tight here: the ring of a seat that can pay for one closes about a minute later than on the default Map.
+  // The woods are far and tight here: a ring closes some minutes later than on the default Map.
   const w = match('riverlands', [0, 1, 2, 3], true), seen = watcher(w, 18), refused = refusals();
   t.after(refused.stop);
   run(w, 24 * 60, seen.each);
@@ -185,7 +191,7 @@ test('on Riverlands four computer players build their towns, and where timber is
   // ring late.
   assertMilestones(seen, (seat, what) => what !== 'tier3' && !(seat === 0 && what === 'tier2'));
   assert.ok(refused.seen.worst <= 5, `${refused.seen.worst} refusals in a row (${[...refused.seen.types]})`);
-  while (w.time < RING_BY.riverlands * 60 && ![0, 1, 2, 3].every(seat => closed(w, seat))) run(w, 60, seen.each);
+  untilRings(w, seen, RING_BY.riverlands);
   assertRings(seen, RING_BY.riverlands);
   t.diagnostic(`rings at ${(w.time / 60).toFixed(0)} min: ${[0, 1, 2, 3].map(seat => closed(w, seat) ? `closed (${w.kingdomAi![seat].ring!.reason ?? 'whole'})` : w.kingdomAi![seat].ring?.waiting).join('; ')}`);
   for (let seat = 0; seat < 4; seat++) if (closed(w, seat) && !w.kingdomAi![seat].ring!.reason) assert.ok(enclosed(w, seat), `seat ${seat}: the ring has a hole`);
