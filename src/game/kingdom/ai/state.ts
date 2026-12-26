@@ -45,6 +45,8 @@ export interface WarState {
   next: number;
   /** The way to the enemy's town, the leg it is on and when that leg ends at the latest. */
   way: Point[]; leg: number; legLimit: number;
+  /** The most of the target's strength met on this march and not yet beaten. */
+  met?: number;
   /** Until when it may turn aside from this leg for what it meets. */
   aside?: number;
   /** Strength at the start, the last time anything was won, and the health of what stands round it. */

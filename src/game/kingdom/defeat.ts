@@ -6,13 +6,16 @@ import { announceTo, tellSeat } from './notice';
 
 /**
  * Defeat in Kingdom (ADR 0016). A seat is out at once with no Keep, none being built and no living builder, or after
- * `kingdom.defeat.withoutKeep` seconds without a finished Keep, counted from the start of the match and from each fall.
+ * `kingdom.defeat.withoutKeep` seconds without a finished Keep, counted from the start of the match and from each fall; in a long war
+ * `inLongWar` seconds, so that a beaten seat does not linger.
  */
 
 /** How long the dust of a removed building shows, in seconds. Presentation only. */
 const COLLAPSE = 0.9;
 
 const span = (seconds: number) => seconds % 60 === 0 ? `${seconds / 60} minute${seconds === 60 ? '' : 's'}` : `${seconds} seconds`;
+/** The seconds to finish a Keep in, for a seat without one since `lostAt`. */
+const keepTime = (w: World, lostAt: number) => { const { defeat, longWar } = w.balance.kingdom; return lostAt >= longWar.from ? defeat.inLongWar : defeat.withoutKeep; };
 const finishedKeep = (w: World, seat: number) => w.units.some(u => u.team === seat && u.hp > 0 && isFinished(u) && hasUnitFlag(u.kind, 'keep'));
 
 /** Everything the seat had goes: its ground is free at once, and nobody is paid for any of it. */
@@ -55,13 +58,13 @@ export function stepDefeat(w: World) {
       // The first step of a match: the clock has run since its start. A seat that has already heard something has lost its Keep.
       const start = w.step === 1 && !player.notices?.length;
       player.keepLostAt = start ? 0 : w.time;
-      tellSeat(w, player.id, start ? `Build your Keep within ${span(rules.withoutKeep)}.` : `Your Keep has fallen. Build a new one within ${span(rules.withoutKeep)}.`);
+      tellSeat(w, player.id, start ? `Build your Keep within ${span(rules.withoutKeep)}.` : `Your Keep has fallen. Build a new one within ${span(keepTime(w, w.time))}.`);
       // Everybody hears of it, so that a beaten seat is finished off and does not linger.
       if (!start) announceTo(w, w.players.filter(other => other !== player).map(other => other.id), `${TEAMS[player.id].name} has lost their Keep.`);
     }
-    const left = rules.withoutKeep - (w.time - player.keepLostAt);
+    const time = keepTime(w, player.keepLostAt), left = time - (w.time - player.keepLostAt);
     if (left <= 1e-6) out.push({ player, why: 'no Keep was built in time' });
-    else if (left <= rules.warning + 1e-6 && !player.keepWarned) {
+    else if (left <= rules.warning + 1e-6 && time > rules.warning && !player.keepWarned) {
       player.keepWarned = true;
       tellSeat(w, player.id, `${span(rules.warning)} left to build a Keep.`);
     }
@@ -87,7 +90,7 @@ export function defeatInfo(w: World, seat: number): DefeatInfo {
   const player = w.players[seat];
   if (!w.kingdom || !player || player.eliminated) return {};
   const out: DefeatInfo = {};
-  if (player.keepLostAt !== undefined) out.keepless = { secondsLeft: Math.max(0, Math.ceil(w.balance.kingdom.defeat.withoutKeep - (w.time - player.keepLostAt) - 1e-6)) };
+  if (player.keepLostAt !== undefined) out.keepless = { secondsLeft: Math.max(0, Math.ceil(keepTime(w, player.keepLostAt) - (w.time - player.keepLostAt) - 1e-6)) };
   if ((player.heroWaiting || player.respawn > 0) && !finishedKeep(w, seat)) out.heroWaiting = true;
   return out;
 }

@@ -144,6 +144,8 @@ function assertCartsRun(w: World, minutes: number) {
 test('on the default Map four computer players build their towns, close their rings, and build again what they lose', t => {
   const w = match('default', [0, 1, 2, 3], true), seen = watcher(w), refused = refusals();
   t.after(refused.stop);
+  // How a town is built and mended, however late: not the long war, in which a fallen Keep is the end of it.
+  w.balance.kingdom.longWar.from = Infinity;
   run(w, 24 * 60, seen.each);
   seen.report(t);
   assertMilestones(seen);
@@ -182,8 +184,7 @@ test('on the default Map four computer players build their towns, close their ri
   assert.equal(w.players[0].eliminated, false);
   const before = w.nextId;
   for (const u of troops(w, 0).slice(0, 8)) u.hp = 0;
-  // By now it is a long war, and training takes several times as long.
-  run(w, 90 * (w.trainingPace ?? 1));
+  run(w, 90);
   assert.ok(own(w, 0).some(u => u.id >= before && isTroopDefinition(u.kind)), 'training goes on');
   assert.ok(refused.seen.worst <= 5, `${refused.seen.worst} refusals in a row (${[...refused.seen.types]})`);
 });

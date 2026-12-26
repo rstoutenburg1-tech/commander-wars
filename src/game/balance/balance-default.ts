@@ -3921,10 +3921,11 @@ const defaultBalance = {
       "keepStock": 0.5,
       "buildingCost": 0.25
     },
-    "longWar": { "from": 1500, "full": 2160, "most": 8, "wear": 6 },
+    "longWar": { "from": 1500, "full": 2100, "most": 8, "wear": 10 },
     "strikeBack": { "answer": 8, "answerSeconds": 4, "way": 5 },
     "defeat": {
       "withoutKeep": 300,
+      "inLongWar": 60,
       "warning": 60
     },
     "ai": {
@@ -3959,10 +3960,10 @@ const defaultBalance = {
       },
       "war": {
         "siegeWorth": 0.25, "forget": 420, "body": 45, "perMetres": 50, "perStrength": 0.25, "perBuilding": 0.1, "perFailure": 2.5, "failures": 2, "perTurn": 0.5, "walled": 2, "same": 4, "keepTo": 900,
-        "patience": 100, "fullPatience": 240, "half": 0.35, "whole": 0.65, "assumed": 0.5, "fallen": 6, "fellSeconds": 420, "asideSeconds": 45, "many": 0.35, "most": 0.75, "few": 0.1, "least": 0.7, "fewest": 7, "leg": 32, "legSeconds": 15, "slack": 1.6, "together": 15, "before": 78, "gatherAt": 66, "gatherSeconds": 40,
+        "patience": 100, "fullPatience": 240, "half": 0.35, "whole": 0.65, "assumed": 0.5, "fallen": 6, "fellSeconds": 420, "asideSeconds": 45, "many": 0.35, "most": 0.75, "few": 0.1, "turnBack": 0.4, "least": 0.7, "fewest": 7, "leg": 32, "legSeconds": 15, "slack": 1.6, "together": 15, "before": 78, "gatherAt": 66, "gatherSeconds": 40,
         "planSeconds": 20, "marchSeconds": 120, "fightSeconds": 480, "stuck": 60, "placeSeconds": 25, "arrive": 40, "backWithin": 45, "homeWithin": 90, "heroNear": 90, "heroWell": 0.7,
         "look": 55, "meet": 38, "notice": 0.12, "hunt": 40, "chase": 15, "moved": 10, "again": 15, "town": 125, "retreat": 0.5, "spent": 0.3, "sure": 2, "stronger": 1.4,
-        "inTown": { "hunt": 10, "notice": 0.3 }, "breach": 20, "lateStorm": 1.5, "keepWorth": 3, "goOn": 0.45, "rank": { "keep": 0, "shutKeep": 60, "producer": 10, "troops": 15, "other": 30, "shut": 40, "noWay": 90, "same": 15 }
+        "inTown": { "hunt": 10, "notice": 0.3 }, "breach": 20, "lateStorm": 1.5, "quickStorm": 15, "keepWorth": 3, "goOn": 0.45, "rank": { "keep": 0, "shutKeep": 60, "producer": 10, "troops": 15, "other": 30, "shut": 40, "noWay": 90, "same": 15 }
       },
       "town": {
         "near": 10,

@@ -3667,9 +3667,9 @@
     },
     "longWar": {
       "from": 1500,
-      "full": 2160,
+      "full": 2100,
       "most": 8,
-      "wear": 6
+      "wear": 10
     },
     "strikeBack": {
       "answer": 8,
@@ -3678,6 +3678,7 @@
     },
     "defeat": {
       "withoutKeep": 300,
+      "inLongWar": 60,
       "warning": 60
     },
     "ai": {
@@ -3882,6 +3883,7 @@
         "many": 0.35,
         "most": 0.75,
         "few": 0.1,
+        "turnBack": 0.4,
         "least": 0.7,
         "fewest": 7,
         "leg": 32,
@@ -3919,6 +3921,7 @@
         },
         "breach": 20,
         "lateStorm": 1.5,
+        "quickStorm": 15,
         "keepWorth": 3,
         "goOn": 0.45,
         "rank": {
