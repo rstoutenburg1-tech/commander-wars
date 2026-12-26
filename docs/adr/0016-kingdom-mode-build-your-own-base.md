@@ -163,6 +163,15 @@ The owner, after playing (2026-12-24): "Farm should have workers to. I want the 
 - Unit and projectile ids are given out in turn.
 - Measured on this machine with 4 seats of 152 Units each (608), with other work running: sight 1.4 ms a tick (median; 1.9 ms at the 95th percentile), one seat's message 2.7 ms (4.1), four seats' 9.8 ms (13.4), against 5.4 ms (7.1) for the classic shared encoding of the same World. A solo match needs one view.
 
+### Who fights unasked
+
+Owner, after a playtest: enemies stood near the hero and neither side struck (the hero's tracking switch was off, and computer armies walked home on orders that never fight).
+
+- An Attack-move fights on the way whatever the tracking switch says, then goes on to its goal. It has arrived within 2 m of its spot.
+- Tracking off, a hero or troop that stands, guards or follows strikes only what is within weapon reach, and answers whoever struck it in the last `strikeBack.answerSeconds` (4) if that one is within `strikeBack.answer` (8 m) of its place; it does not chase, and behaviour `engage` does not march its Regiment. Under Hold or Stop it does not leave its spot. Buildings are left alone unless they shoot at it. A player's plain Move and Retreat do not fight.
+- A computer player's men on a Move fight what comes within `strikeBack.way` (5 m), or strikes them from within 8 m, never drawn further from home than that, then go on. On a Retreat they swing at what is in reach as they pass and keep running; an army retreats from the war only when what is near is stronger than it.
+- A player's Attack on a named soldier holds until he is dead or out of sight: the chase limit of ADR 0014 (#227) applies to computer players only.
+
 ### The first AI player
 
 It follows a build order from Balance through the same actions as a human: Keep, mill, mine, farm, Barracks, a wall ring with a Gate toward the Map centre, then the other troop buildings as Tiers allow. It rebuilds what it loses, defends its base, and attacks with a set army, going for Carts it can see first and then the nearest building. It does not plan. The planner of ADR 0013 is written for Structure Sites and is not used in Kingdom yet.

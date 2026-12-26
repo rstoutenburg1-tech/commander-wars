@@ -18,8 +18,8 @@ export function chaseLost(w: World, r: Regiment, troops: readonly Unit[]) {
   if (r.movement !== 'attack') return;
   const order = r.order?.movement === 'attack' && r.order.target === r.target ? r.order : undefined, last = order?.lastSeen;
   if (last) {
-    // #227: seen further than the chase may go from the place of the order, so to that place.
-    if (distance(last, order.goal) > w.balance.utility.attackChaseLimit) { r.goal = copyPoint(order.goal); r.target = undefined; return; }
+    // #227: a computer player's Regiment, having seen him further than the chase may go from the place of the order, goes to that place.
+    if (w.players[r.team]?.controller !== 'human' && distance(last, order.goal) > w.balance.utility.attackChaseLimit) { r.goal = copyPoint(order.goal); r.target = undefined; return; }
     r.goal = projectWalkable(last, w.map, w.structures, w.units, last);
   }
   if (!regimentArrived(troops) || distance(r.anchor, r.goal) > clumpRadius(w, troops) + THERE) return;

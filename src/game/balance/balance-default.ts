@@ -3922,6 +3922,7 @@ const defaultBalance = {
       "buildingCost": 0.25
     },
     "longWar": { "from": 1800, "full": 2700, "most": 3 },
+    "strikeBack": { "answer": 8, "answerSeconds": 4, "way": 5 },
     "defeat": {
       "withoutKeep": 300,
       "warning": 60
