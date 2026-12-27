@@ -180,7 +180,7 @@ export class SnapshotDecoder {
     const mapName = snapshot.settings?.map ?? 'default';
     const definition = MAPS[mapName];
     if (!definition) throw new Error(`Unknown local Map: ${mapName}`);
-    const map = snapshot.kingdom ? kingdomLayout(cloneMap(definition)).map : cloneMap(definition);
+    const map = snapshot.kingdom ? kingdomLayout(cloneMap(definition), balance.kingdom.trade.safeRadius).map : cloneMap(definition);
     const world = { ...snapshot, balance: structuredClone(balance), map, gates: snapshot.gates.map(gate => gate.site < 0 ? { ...gate } : { ...gate, ...clientGeometry(map, gate.site) }) } as World;
     this.world = world; this.seq = seq; this.left = left; return world;
   }

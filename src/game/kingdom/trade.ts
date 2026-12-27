@@ -8,8 +8,8 @@ import { noteRemoved } from './sight';
 /**
  * The Market and its Caravans (ADR 0016). A finished Market has a Caravan that loads goods from the seat's stock, sells them at the
  * merchant and brings the gold home; the farther the Market, the more the merchant pays. `carrying` holds what is aboard both ways:
- * the goods outward, the gold homeward. Caravans walk as Carts do (goods.ts) and stand inside the merchant's zone while they sell,
- * where nothing can be damaged.
+ * the goods outward, the gold homeward. Caravans walk as Carts do (goods.ts) and stand beside the merchant's building while they sell,
+ * in his safe area, where nothing can be damaged.
  */
 
 const TEXT: Record<string, string> = {
@@ -69,17 +69,18 @@ export function tradeInfo(w: World, unit: Unit): TradeInfo {
     caravans: w.units.filter(u => u.hp > 0 && u.market === unit.id).length } };
 }
 
-/** A place just inside the merchant's zone, on the side the Caravan is on: nobody can be damaged there. */
-function atMerchantRim(w: World, caravan: Unit): Destination {
-  const merchant = w.map.merchant, radius = statsFor(w, caravan.kind).radius, edge = merchant.radius - w.balance.kingdom.trade.inset;
+/** A place beside the merchant's building, on the side the Caravan comes from: a ring round it that leaves the hero's place (shop.ts) free. */
+function besideMerchant(w: World, caravan: Unit): Destination {
+  const merchant = w.map.merchant, radius = statsFor(w, caravan.kind).radius, ring = w.balance.kingdom.trade.beside;
   return {
     face: merchant,
-    arrived: p => distance(p, merchant) <= edge,
+    // On the ring, or at the place it was given farther out where that is shut.
+    arrived: p => distance(p, merchant) <= ring + 0.5 || distance(p, merchant) < merchant.radius - radius && distance(p, caravan.goal) < 0.5,
     place: others => {
       const from = Math.atan2(caravan.z - merchant.z, caravan.x - merchant.x);
       let shared: Point | undefined;
-      // A little within the edge, else farther in where the rim is shut; round both ways from the side it comes from.
-      for (const away of [edge - 1, edge - 5, edge - 10]) {
+      // Round both ways from the side it comes from.
+      for (const away of [ring, ring + 2, ring + 4]) {
         const step = (2 * radius + 0.6) / away;
         for (let i = 0; i * step <= Math.PI * 2; i++) {
           const angle = from + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * step;
@@ -145,7 +146,7 @@ function run(w: World, caravan: Unit, market: Unit | undefined, homes: readonly 
     if (caravan.haul === 'loading' && market && w.time < caravan.haulUntil! - 1e-9) return;
     // A Caravan jostled while it sells goes on selling as long as it is in the zone.
     if (!(caravan.haul === 'selling' && distance(caravan, w.map.merchant) < w.map.merchant.radius)) {
-      if (!walkTo(w, caravan, atMerchantRim(w, caravan), workers)) { delete caravan.haulUntil; if (!caravan.cartRun?.blocked) caravan.haul = 'toMerchant'; return; }
+      if (!walkTo(w, caravan, besideMerchant(w, caravan), workers)) { delete caravan.haulUntil; if (!caravan.cartRun?.blocked) caravan.haul = 'toMerchant'; return; }
       if (caravan.haul !== 'selling') { caravan.haul = 'selling'; caravan.haulUntil = w.time + rules.sellSeconds; return; }
     }
     if (w.time < caravan.haulUntil! - 1e-9) return;

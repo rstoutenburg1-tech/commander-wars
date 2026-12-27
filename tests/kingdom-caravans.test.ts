@@ -233,9 +233,8 @@ test('while it sells a Caravan is in the merchant\'s zone, where nothing hurts o
   const { w } = trading(100, 200);
   until(w, 200, () => one(w)?.haul === 'selling');
   const c = one(w), m = w.map.merchant, out = Math.atan2(c.z - m.z, c.x - m.x), hp = c.hp;
-  assert.ok(distance(c, m) <= m.radius - rules(w).inset + 0.01, `${distance(c, m)}`);
-  assert.ok(distance(c, m) > m.radius - 15, 'near the rim');
-  const archer = spawn(w, 1, 'archer', { x: m.x + Math.cos(out) * (m.radius + 4), z: m.z + Math.sin(out) * (m.radius + 4) }, 1);
+  assert.ok(Math.abs(distance(c, m) - rules(w).beside) <= 0.6, `${distance(c, m)}`);
+  const archer = spawn(w, 1, 'musketeer', { x: m.x + Math.cos(out) * (m.radius + 4), z: m.z + Math.sin(out) * (m.radius + 4) }, 1);
   archer.speed = 0;
   const at = { x: c.x, z: c.z };
   run(w, rules(w).sellSeconds - 0.3);

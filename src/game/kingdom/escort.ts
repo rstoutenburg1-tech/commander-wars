@@ -3,6 +3,7 @@ import { allied, commandRegiment, copyPoint, distance, projectWalkable, unitFoot
 import { hasUnitFlag, isHeroKind, isTroopDefinition, isWorkerKind } from '../units';
 import { isFinished } from './buildings';
 import { inView } from './knowledge';
+import { outsideMerchant } from './merchant-ground';
 import { tellSeat } from './notice';
 import { isMarket } from './trade';
 
@@ -105,5 +106,7 @@ export function escortGoal(w: World, r: Regiment, troops: readonly Unit[]): Poin
   const gap = Math.max(rules.gap, radii[at] + rules.room) + (box ? Math.hypot(box.halfWidth, box.halfDepth) : 0) + radii.slice(0, at).reduce((sum, reach) => sum + 2 * reach, 0);
   const away = distance(r.goal, charge);
   if (away <= gap + 1) return copyPoint(r.goal);
+  // While a Caravan trades nobody can hurt it: its escort waits outside the merchant's fence, beside the opening.
+  if (charge.market !== undefined && distance(charge, w.map.merchant) < w.map.merchant.radius) return on(outsideMerchant(w, r.goal, radii[at]));
   return on({ x: charge.x + (r.goal.x - charge.x) * gap / away, z: charge.z + (r.goal.z - charge.z) * gap / away });
 }

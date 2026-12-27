@@ -88,7 +88,7 @@ test('a building is seen when any part of its box is in sight', () => {
 
 test('an enemy who attacks is seen for 2 seconds more', () => {
   const w = bare();
-  const victim = put(w, 0, 'footman', 0, 0), attacker = put(w, 1, 'catapult', 60, 0);
+  const victim = put(w, 0, 'footman', 0, 40), attacker = put(w, 1, 'catapult', 60, 40);
   look(w);
   assert.equal(canSee(w, 0, attacker), false);
   damageUnit(w, victim, attacker, 1);

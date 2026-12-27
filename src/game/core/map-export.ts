@@ -1,4 +1,4 @@
-import { mapAtmosphere, mapWithObstacles, MAPS, terrainGrid, TERRAIN_KINDS, type Atmosphere, type MapDefinition, type ObstacleFile } from '../maps';
+import { classicObstacles, mapAtmosphere, mapWithObstacles, MAPS, terrainGrid, TERRAIN_KINDS, type Atmosphere, type MapDefinition, type ObstacleFile } from '../maps';
 import { NAVIGATION_CELL_SIZE, walkable, walkableOnMap } from './navigation';
 
 /** Coded Maps are exported at version 1 (unchanged bytes). An authored Map's file is version 2 and carries `source: "authored"` (ADR 0012). */
@@ -53,7 +53,8 @@ function walkRows(map: MapDefinition, columns: number, test: (x: number, z: numb
 export function exportMap(name: string, obstacles?: ObstacleFile): MapExport {
   const registered = MAPS[name];
   if (!registered || !Object.hasOwn(MAPS, name)) throw new Error(`Unknown Map: ${name}`);
-  const map = mapWithObstacles(registered, obstacles), startMap = mapWithObstacles(registered, obstacles, () => 1);
+  // The walk grids are those of a classic match: without the fence of Kingdom's trading post.
+  const solid = classicObstacles(obstacles), map = mapWithObstacles(registered, solid), startMap = mapWithObstacles(registered, solid, () => 1);
   const half = map.size.half, terrain = terrainGrid(map);
   const walkColumns = Math.ceil(half * 2 / NAVIGATION_CELL_SIZE);
   const terrainCell = terrain ? terrain.cell : NAVIGATION_CELL_SIZE;

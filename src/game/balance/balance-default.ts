@@ -3774,7 +3774,12 @@ const defaultBalance = {
         "wood": 1,
         "ore": 1.5
       },
-      "inset": 3
+      // Metres. The merchant's safe area; how far from its middle, where his building (8 by 6) stands, a Caravan sells: the hero trades
+      // farther out, at `shop.beside`, with room between them.
+      "safeRadius": 15,
+      "beside": 6.5,
+      // The fence on its rim (docs/trading-post-fence.md): the client builds it by the same numbers.
+      "fence": { "opening": 6, "piece": 3, "thickness": 0.3 }
     },
     "cards": {
       "confirmSeconds": 3
