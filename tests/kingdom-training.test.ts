@@ -465,6 +465,7 @@ test('a knight and a builder take the same time to train at minute 60 as at minu
   const played = (minute: number) => {
     const w = kingdom();
     rich(w); w.players[0].tier = 3;
+    put(w, 'farm');
     const keep = put(w, 'keep'), stables = put(w, 'stables');
     w.time = minute * 60; step(w, 0.05);
     const card = buildHud(w, 0, { ids: new Set([stables.id]) }).card.slots.find(s => s?.label === `Train ${unitDefinition('knight').hud.name}`)!.detail;
