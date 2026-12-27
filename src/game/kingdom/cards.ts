@@ -14,7 +14,6 @@ import { withKnownUnits } from './knowledge';
 import { NEEDS } from './tiers';
 import { tradeInfo } from './trade';
 import { resourceMadeBy } from './goods';
-import { trainingTime } from './long-war';
 import { musterRegimentOf, trainingPrice } from './training';
 import { freePlaces, isIdle, maxWorkers, workersOf } from './workers';
 
@@ -283,7 +282,7 @@ function trainSlot(w: World, team: number, key: GridKey, buildings: Unit[], kind
   const to = byQueue(buildings, 1), price = trainingPrice(w, team, kind);
   const action: GameAction = { type: 'train', building: to.id, kind };
   return make(key, { type: 'kingdom', id: `train:${kind}`, actions: [action] }, `Train ${nameOf(kind)}`, `troop:${kind}`,
-    { detail: `${priceText({ ...price, gold: Math.floor(price.gold) })} · ${trainingTime(w, kind)}s`, description: roleOf(kind).replace(/\{bonus:\w+\}/g, 'extra'), ...reasonFor(w, team, action) });
+    { detail: `${priceText({ ...price, gold: Math.floor(price.gold) })} · ${w.balance.kingdom.training[kind as 'footman'].time}s`, description: roleOf(kind).replace(/\{bonus:\w+\}/g, 'extra'), ...reasonFor(w, team, action) });
 }
 
 function keepCard(w: World, team: number, ctx: CardContext, keeps: Unit[]): CommandSlot[] {

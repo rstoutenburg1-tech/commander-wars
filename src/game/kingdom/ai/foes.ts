@@ -3,7 +3,6 @@ import { inMerchantZone } from '../../items';
 import { hasUnitFlag, isArmyUnit, isSiegeEngine, isStructureUnit, isTroopDefinition, isWorkerKind } from '../../units';
 import { isDefence, isGate, isWall } from '../defences';
 import { pictureOf } from '../sight';
-import { longWarShare } from '../long-war';
 import { troopCap } from '../troops';
 import { keepOf, type Think } from './act';
 
@@ -92,8 +91,8 @@ export function noteFoes(t: Think) {
 }
 export const knownStrength = (t: Think, seat: number): number => {
   const known = t.state.known[seat], fresh = known ? Math.max(0, 1 - (t.w.time - known.at) / t.w.balance.kingdom.ai.war.forget) : 0;
-  // Late in the match one not looked at for long is taken to have a good army, by its own, and not nothing; a smaller one the longer the war.
-  return (known ? known.strength * fresh : 0) + (lateWar(t) ? (1 - fresh) * t.w.balance.kingdom.ai.war.assumed * (1 - longWarShare(t.w) / 2) * Math.max(troopCap(t.w), strength(t.w, t.own.filter(u => isTroopDefinition(u.kind)))) : 0);
+  // Late in the match one not looked at for long is taken to have a good army, by its own, and not nothing.
+  return (known ? known.strength * fresh : 0) + (lateWar(t) ? (1 - fresh) * t.w.balance.kingdom.ai.war.assumed * Math.max(troopCap(t.w), strength(t.w, t.own.filter(u => isTroopDefinition(u.kind)))) : 0);
 };
 /** From here on it attacks with all it can have, and finishes whoever has lost his army. */
 export const lateWar = (t: Think) => t.w.time >= t.w.balance.kingdom.ai.difficulty[t.p.difficulty].attack.late;

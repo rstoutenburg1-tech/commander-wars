@@ -1,6 +1,5 @@
 import type { ActionRefusal, Unit, World } from '../core';
-import { hasUnitFlag, isArmyUnit, isRangedTroopDefinition, isSiegeEngine, isStructureUnit, isTroopDefinition, unitDefinition } from '../units';
-import { buildingWear } from './long-war';
+import { hasUnitFlag, isArmyUnit, isRangedTroopDefinition, isSiegeEngine, isTroopDefinition, unitDefinition } from '../units';
 import { isDefence, type Material } from './defences';
 import { orderTarget } from './knowledge';
 
@@ -8,14 +7,12 @@ import { orderTarget } from './knowledge';
 
 const fightsHandToHand = (kind: string) => hasUnitFlag(kind, 'hero') || isTroopDefinition(kind) && !isRangedTroopDefinition(kind) && !isSiegeEngine(kind);
 
-/** The share of its strength `attacker` has against `victim` because of what the victim is made of, 1 for everything but a Kingdom wall, Gate or Tower, and because of how worn the buildings are in a long war. */
+/** The share of its strength `attacker` has against `victim` because of what the victim is made of, 1 for everything but a Kingdom wall, Gate or Tower. */
 export function materialFactor(w: World, attacker: Pick<Unit, 'kind'>, victim: Pick<Unit, 'kind'>): number {
-  if (!w.kingdom || !isStructureUnit(victim.kind)) return 1;
-  const worn = buildingWear(w);
-  if (!isDefence(victim)) return worn;
+  if (!w.kingdom || !isDefence(victim)) return 1;
   const { material } = unitDefinition(victim.kind);
-  if (!material || isSiegeEngine(attacker.kind)) return worn;
-  return material === 'timber' && fightsHandToHand(attacker.kind) ? w.balance.kingdom.siege.timberMelee * worn : 0;
+  if (!material || isSiegeEngine(attacker.kind)) return 1;
+  return material === 'timber' && fightsHandToHand(attacker.kind) ? w.balance.kingdom.siege.timberMelee : 0;
 }
 export const canHurt = (w: World, attacker: Pick<Unit, 'kind'>, victim: Pick<Unit, 'kind'>) => materialFactor(w, attacker, victim) > 0;
 
