@@ -82,7 +82,7 @@ The owner, after playtests 4 and 5 (2026-12-26): losing the Keep loses the match
 - Everything of a player who is out is removed, buildings and walls too: no ruins block the ground, and nobody is paid for them.
 - **An alliance loses only when every allied Keep has fallen.** An ally whose own Keep stands plays on. When the last Keeps fall in one step nobody has won.
 - Everybody knows where every Keep stands, at the starts, so a match never ends in a hunt.
-- Replaced: a Keep free for a seat without one, five minutes to finish it (one in a long war), and a hero who waited for it. Beaten seats lingered, and what decides a match was not clear.
+- Replaced: a Keep free for a seat without one, five minutes to finish it, and a hero who waited for it. Beaten seats lingered, and what decides a match was not clear.
 
 ### Workers
 
@@ -135,13 +135,11 @@ The owner, after playing (2026-12-24): "Farm should have workers to. I want the 
 - Gear and tomes cost `kingdom.shop.priceFactor` (2) times the classic price, so that the start stock (400 gold) buys none: the cheapest is 440 gold, the best 5,600. Potions keep their price (90, 120), and selling pays the classic value, so that crafting to sell earns no more than in classic. Gear dearer than what is worn in its slot is put on at once.
 - A computer player whose hero is free, with nobody at its town, no army out and `shop.aiSpare` (400) gold beyond what it saves for, buys the dearest gear it can pay for and would wear.
 
-### A long war
+### Late in a match
 
-- From `kingdom.longWar.from` (25 minutes) the training of troops takes gradually longer, up to `most` (8) times as long at `full` (35 minutes), and every building, walls too, takes gradually more damage, up to `wear` (10) times as much. This holds for every seat, people too. Builders and all prices stay as they are.
-- It applies to the work done from then on, also on a queue already running: `done` stays the seconds he has been trained, and `total` grows with what is left, in steps of a tenth of the pace. So the bar never runs back, and the card and the queue show the true time.
-- Every player is told once when it begins.
-- **Why.** A full seat has five troop buildings and refills an army of 47 in two to three minutes, less than the four to six minutes' way between two towns, so a battle won was never worth anything: of ten matches of four computers, five were undecided after 75 minutes, against the 30 to 45 minutes the owner asked for. A choice made for the owner, who may still turn it down: `most` 1 and `wear` 1 switch it off. Rejected: a lower troop cap (it makes every match smaller, also the short ones) and a time limit with a count of points (it ends a match without anybody winning it).
-- **Computer players late in the match** (`attack.late`: Easy 35, Normal 24, Hard 20 minutes; the first attacks are as before) attack with a whole army, or with much more than there is to meet, and not with whoever happens to be there. They take a town not looked at for long to have a good army, not none; go home to fill up after a victory unless they are strong enough for the next town; do not let a few men lead the army off its way; go straight for a Keep that would fall in seconds; send everybody when one enemy is left; and go at once for a seat whose army has just fallen. They still know only what a player could.
+The match itself has no late rules: troops train and buildings take damage at minute 60 as at minute 5, and a match may run long (the owner, 2026-12-26: "It's fine if games run long"). Slower training and extra damage to buildings from minute 25 on are removed, and nothing takes their place.
+
+- Computer players late in the match (`attack.late`: Easy 35, Normal 24, Hard 20 minutes; the first attacks are as before) attack with a whole army, or with much more than there is to meet, and not with whoever happens to be there. They take a town not looked at for long to have a good army, not none; go home to fill up after a victory unless they are strong enough for the next town; do not let a few men lead the army off its way; go straight for a Keep that would fall in seconds; send everybody when one enemy is left; and go at once for a seat whose army has just fallen. They still know only what a player could.
 
 ### Fog of war
 
