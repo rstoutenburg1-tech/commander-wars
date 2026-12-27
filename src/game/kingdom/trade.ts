@@ -23,7 +23,7 @@ const refusal = (reason: string): ActionRefusal => ({ reason, message: TEXT[reas
 const DEFAULT_SELL: TradeGood = 'wood';
 
 let kinds: Set<string> | undefined;
-const isMarket = (unit: Unit) => (kinds ??= new Set(kingdomBuildings().flatMap(building => building.trades ? [building.kind as string] : []))).has(unit.kind);
+export const isMarket = (unit: Unit) => (kinds ??= new Set(kingdomBuildings().flatMap(building => building.trades ? [building.kind as string] : []))).has(unit.kind);
 
 function assess(w: World, seat: number, id: unknown, sell: unknown): Unit | ActionRefusal {
   if (!w.kingdom) return refusal('not-kingdom');

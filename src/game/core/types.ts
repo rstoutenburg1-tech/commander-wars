@@ -250,6 +250,8 @@ export interface Regiment {
    * an enemy was last inside the walls or at the Gate, for `utility.garrisonQuiet`.
    */
   garrisoned?: number[]; garrisonThreatAt?: number;
+  /** Kingdom: the Market whose Caravan this Regiment escorts, the one it has now and those that replace it (kingdom/escort.ts). Server side: not sent to clients. */
+  convoy?: number;
   /** The situation in which the AI player last gave this Regiment its engagement and priority (#192); it gives them again only when that changes. Server side only: not in the snapshot. */
   aiSituation?: string;
 }

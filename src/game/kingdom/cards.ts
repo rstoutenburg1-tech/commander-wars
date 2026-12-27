@@ -12,7 +12,7 @@ import { buildingPrice, buildersFor } from './build';
 import { defenceDefinition, isGate, isTower, isWall, type Material } from './defences';
 import { withKnownUnits } from './knowledge';
 import { NEEDS } from './tiers';
-import { tradeInfo } from './trade';
+import { isMarket, tradeInfo } from './trade';
 import { fleetOf, resourceMadeBy } from './goods';
 import { musterRegimentOf, trainingPrice } from './training';
 import { freePlaces, isIdle, maxWorkers, workersOf } from './workers';
@@ -40,6 +40,8 @@ export interface KingdomCommand {
   /** With a `target`: these builders work on it, or these troops escort it. */
   work?: number[];
   escort?: { ids: number[]; regiments: number[] };
+  /** With a `target`, one of the seat's troops: his Regiment escorts the Caravan of this Market. */
+  convoy?: number;
   /** Acts only on a second press (`CardContext.armed`). */
   confirm?: true;
 }
@@ -53,6 +55,7 @@ export function kingdomPressActions(command: KingdomCommand, invocation: CardInv
   if (command.rally) return point ? command.rally.map(source => ({ type: 'rallyPoint', source, point })) : [];
   if (command.work) return target !== undefined ? [{ type: 'work', ids: command.work, target }] : [];
   if (command.escort) return target !== undefined ? [{ type: 'order', order: 'follow', ...command.escort, target }] : [];
+  if (command.convoy !== undefined) return target !== undefined ? [{ type: 'order', order: 'follow', ids: [target], target: command.convoy }] : [];
   return command.actions ?? [];
 }
 
@@ -321,6 +324,16 @@ function workerSlots(w: World, team: number, producers: Unit[]): CommandSlot[] {
   ];
 }
 
+const CONVOY = 'They go with it on every trip, wait with it at home, and go on with the next one if it is lost.';
+/** The Market's own card: troops are not selected with it, so the client asks for one of them. */
+function convoySlot(w: World, team: number, market: Unit): CommandSlot {
+  const troops = w.units.some(u => u.team === team && u.hp > 0 && isTroopDefinition(u.kind));
+  return make('r', { type: 'kingdom', id: 'escortCaravan', convoy: market.id }, 'Escort this Caravan', 'command:escort', {
+    needsTarget: true, description: `Click one of your troops: his Regiment guards the Caravan. ${CONVOY}`,
+    ...troops ? reasonFor(w, team, { type: 'order', order: 'follow', ids: [], target: market.id }) : refused({ reason: 'no-troops', message: 'You have no troops' }),
+  });
+}
+
 /** One more Cart, for the one of these producers whose store is fullest and that may still have one. */
 function hireSlot(w: World, team: number, producers: Unit[]): CommandSlot {
   const rules = w.balance.kingdom.goods, open = producers.filter(p => fleetOf(w, p) < rules.cartLimit);
@@ -357,6 +370,7 @@ function buildingCard(w: World, team: number, ctx: CardContext, definition: Buil
         description: sell === 'off' ? 'The Caravan loads nothing more.' : `The Caravan takes ${trade.load} ${sell} at a time to the merchant and brings the gold home. A farther Market earns more.`,
         ...buildings.every(b => (tradeInfo(w, b).trade?.sell) === sell) && { active: true }, ...reasonFor(w, team, { type: 'trade', building: first.id, sell }),
       })),
+      convoySlot(w, team, first),
       demolish,
     ];
   }
@@ -456,8 +470,14 @@ export function kingdomEscort(w: World, team: number, ctx: CardContext, kind: 't
   const key = ESCORT_KEYS[kind].find(k => !slots.some(slot => slot.key === k));
   // The hero's card has it only while there are troops to send.
   if (!key || kind === 'hero' && !regiments.length) return slots;
+  // With a Market selected beside the troops there is nothing left to click.
+  const market = units.find(u => isMarket(u) && isFinished(u));
+  if (market && regiments.length) {
+    const action: GameAction = { type: 'order', order: 'follow', ids: troops.map(u => u.id), regiments, target: market.id };
+    return [...slots, make(key, { type: 'kingdom', id: 'escortCaravan', actions: [action] }, 'Escort this Caravan', 'command:escort', { description: `The selected regiments guard this Market's Caravan. ${CONVOY}`, ...reasonFor(w, team, action) })];
+  }
   const ids = units.map(u => u.id), escort = make(key, { type: 'kingdom', id: 'guard', escort: { ids, regiments } }, 'Escort', 'command:escort', {
-    needsTarget: true, description: 'Click a Cart, Caravan, builder or hero of your own or an ally\'s: the selected regiments guard it.',
+    needsTarget: true, description: 'Click a Cart, Caravan, Market, builder or hero of your own or an ally\'s: the selected regiments guard it, for a Market its Caravan.',
     ...regiments.length ? reasonFor(w, team, { type: 'order', order: 'follow', ids, regiments }) : refused({ reason: 'no-troops', message: 'Select troops first' }),
   });
   return [...slots, escort];

@@ -54,7 +54,7 @@ test('card kinds: stable for each selection, hero before troops before builder b
   assert.deepEqual(summary(card(w, ctxOf([keep]))), ['q:upgradeKeep', 'w:train:builder', 'e:rallyPoint', 'v:demolish']);
   assert.deepEqual(summary(card(w, ctxOf([barracks]))), ['q:train:footman', 'e:cancelTrain', 'r:rallyPoint', 'a:regiment', 'v:demolish']);
   assert.deepEqual(summary(card(w, ctxOf([put(w, 'siegeworkshop')]))), ['q:train:ram', 'w:train:catapult', 'e:cancelTrain', 'r:rallyPoint', 'a:regiment', 'v:demolish']);
-  assert.deepEqual(summary(card(w, ctxOf([market]))), ['q:trade:wood', 'w:trade:ore', 'e:trade:off', 'v:demolish']);
+  assert.deepEqual(summary(card(w, ctxOf([market]))), ['q:trade:wood', 'w:trade:ore', 'e:trade:off', 'r:escortCaravan', 'v:demolish']);
   assert.deepEqual(summary(card(w, ctxOf([put(w, 'workshop')]))), ['q:panel:workshop', 'v:demolish']);
   assert.deepEqual(summary(card(w, ctxOf([farm]))), ['q:callWorker', 'w:sendWorker', 'v:demolish']);
   assert.deepEqual(summary(card(w, ctxOf([site]))), ['q:cancelBuild', 'w:callBuilder']);
