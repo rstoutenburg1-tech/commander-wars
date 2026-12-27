@@ -8,7 +8,7 @@ import { cardSlot } from '../src/game/core';
 import { lit } from './fixtures/lit';
 import { staff } from './fixtures/workers';
 
-// Kingdom mode (ADR 0016, #239): a producer starts with one Cart and more are hired, enough of them that its store never stands full.
+// Kingdom mode (ADR 0016, #239): a producer starts with one Cart and up to eight in all are hired, enough for a seat's own Deposits.
 
 const kingdom = () => lit(createWorld({ ...defaultSettings(), mode: 'kingdom' }));
 const run = (w: World, seconds: number, each?: () => void) => { for (let i = 0; i < Math.round(seconds / 0.05); i++) { step(w, 0.05); each?.(); } };
@@ -85,7 +85,7 @@ test('a full store is on the wire for its owner, who is told once, and for no en
   run(w, 1);
   const [cart] = cartsOf(w, mine), hud = () => buildHud(w, 0, ownSelection(w, 0, { ids: [mine.id], regiments: [] })).selection.unit!.producer!;
   const speed = cart.speed;
-  assert.deepEqual([hud().full, hud().carts, hud().cartsMax], [undefined, 1, 32]);
+  assert.deepEqual([hud().full, hud().carts, hud().cartsMax], [undefined, 1, 8]);
   cart.speed = 0;
   run(w, 75);
   assert.equal(mine.store, w.balance.kingdom.goods.limit);
@@ -111,7 +111,7 @@ test('the card of a mine, quarry or mill has Hire a Cart, with its price and how
   const { w, mine } = mining(60);
   run(w, 0.1);
   const slot = () => cardSlot(w, 0, { ids: new Set([mine.id]) }, 'hireCart')!;
-  assert.deepEqual([slot().key, slot().label, slot().detail, slot().reason], ['e', 'Hire a Cart', '50 gold · 1 of 32', undefined]);
+  assert.deepEqual([slot().key, slot().label, slot().detail, slot().reason], ['e', 'Hire a Cart', '50 gold · 1 of 8', undefined]);
   assert.deepEqual((slot().command as { actions?: GameAction[] }).actions, [hire(mine.id)]);
   assert.equal(applyAction(w, 0, hire(mine.id)), true);
   assert.equal(slot().refusal?.reason, 'cost');
@@ -119,14 +119,13 @@ test('the card of a mine, quarry or mill has Hire a Cart, with its price and how
   assert.equal(cardSlot(w, 0, { ids: new Set([farm.id]) }, 'hireCart'), undefined);
 });
 
-test('a fully manned Gold Mine at the longest haul never stands full with the most Carts it may have, and does with one', t => {
-  const play = (all: boolean, minutes: number) => {
+test('eight Carts carry all that a fully manned Gold Mine on an own Deposit makes, one does not; from the start opposite eight are too few', t => {
+  const play = (own: boolean, all: boolean, minutes: number) => {
     const w = kingdom(), keep = keepOf(w);
     const length = (at: Point) => { let sum = 0, from: Point = at; for (const p of route(from, home(w, 0).heroSpawn, w.map, w.structures, w.units, 0.74)) { sum += Math.hypot(p.x - from.x, p.z - from.z); from = p; } return sum; };
-    // The start opposite: no Deposit of the Map is farther from this Keep.
-    const far = w.kingdom!.deposits.filter(d => d.resource === 'gold').sort((a, b) => Math.hypot(b.x - keep.x, b.z - keep.z) - Math.hypot(a.x - keep.x, a.z - keep.z))[0];
-    // Fifteen minutes: more than two rounds of every Cart.
-    const mine = stand(w, 'goldmine', far), { cartLimit, limit } = w.balance.kingdom.goods;
+    // The own one, or that of the start opposite: no Deposit of the Map is farther from this Keep.
+    const [near, ...others] = w.kingdom!.deposits.filter(d => d.resource === 'gold').sort((a, b) => Math.hypot(a.x - keep.x, a.z - keep.z) - Math.hypot(b.x - keep.x, b.z - keep.z));
+    const mine = stand(w, 'goldmine', own ? near : others.at(-1)!), { cartLimit, limit } = w.balance.kingdom.goods;
     w.players[0].gold = 100000;
     if (all) while (fleetOf(w, mine) < cartLimit) assert.equal(applyAction(w, 0, hire(mine.id)), true);
     w.players[0].gold = 0;
@@ -136,11 +135,13 @@ test('a fully manned Gold Mine at the longest haul never stands full with the mo
     run(w, minutes * 60, () => { most = Math.max(most, mine.store!); if (mine.store! >= limit) full++; });
     return { way, most, full: full * 0.05, gold: w.players[0].gold, limit };
   };
-  const many = play(true, 15), one = play(false, 4);
-  t.diagnostic(`${many.way.toFixed(0)} m: with every Cart the store was never over ${many.most.toFixed(0)}, ${many.gold} gold in 15 minutes; with one it stood full for ${one.full.toFixed(0)} s of the first four minutes`);
-  assert.ok(many.way > 600, `${many.way.toFixed(0)} m`);
+  const many = play(true, true, 10), one = play(true, false, 4), far = play(false, true, 15);
+  t.diagnostic(`${many.way.toFixed(0)} m: with eight Carts the store was never over ${many.most.toFixed(0)}, ${many.gold} gold in 10 minutes; with one it stood full for ${one.full.toFixed(0)} s of the first four`);
+  t.diagnostic(`${far.way.toFixed(0)} m: with eight Carts it stood full for ${far.full.toFixed(0)} s of 15 minutes, ${far.gold} gold`);
+  assert.ok(many.way < 120 && far.way > 600, `${many.way.toFixed(0)} and ${far.way.toFixed(0)} m`);
   assert.ok(many.most < many.limit, `${many.most}`);
-  assert.ok(one.full > 120, `${one.full}`);
+  assert.ok(one.full > 60, `${one.full}`);
+  assert.ok(far.full > 300, `${far.full}`);
 });
 
 test('a computer player hires Carts for a store that runs over half full, and none while a lost one is to come or one finds no way', () => {

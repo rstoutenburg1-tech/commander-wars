@@ -3900,13 +3900,12 @@ const defaultBalance = {
       "loadSeconds": 2,
       "unloadSeconds": 2,
       // Those a producer starts with; the most it may have, the hired ones too; the gold for one more.
-      // A fully manned producer must never stop at a full store, wherever it stands. The fastest makes 3.6 a second, a load of 50 every
-      // 50 / 3.6 = 13.9 s. The longest way from a Deposit or Woods to a Keep, which stands only at the starts, is 675 m on the default
-      // Map (671 m on Riverlands), across the whole Map to the start opposite. A round of a Cart at 3.4 m/s is then
-      // 2 x 675 / 3.4 + 2 + 2 = 401 s, and 401 / 13.9 = 28.9, so 29 Carts carry all of it; three more (10%) for ways round walls and waits.
-      // From a seat's own Deposits (80 to 151 m) 4 to 7 are enough, from a neighbour's (540 to 640 m) 24 to 28.
+      // Eight are the owner's limit (2026-12-27). A round of a Cart at 3.4 m/s over a way of d metres is 2 x d / 3.4 + 2 + 2 s, and eight
+      // bring 8 x 50 in it. So a fully manned mine or mill (3.6 a second) is carried from up to 182 m and a quarry (2.4) from up to 276 m;
+      // farther out the store fills and work stops now and then. A seat's own Deposits and Woods (78 to 111 m on both Maps) are well within.
+      // A neighbour's are 539 to 676 m off: there eight Carts carry 1.0 to 1.2 a second, 28 to 35% of the 3.6 and 42 to 50% of the 2.4.
       "carts": 1,
-      "cartLimit": 32,
+      "cartLimit": 8,
       "cartPrice": 50,
       "cartStagger": 3,
       "replaceSeconds": 30,
