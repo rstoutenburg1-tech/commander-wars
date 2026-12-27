@@ -1,7 +1,7 @@
 import { TEAMS, distance, enemies, type PendingProjectileHit, type Point, type Unit, type World } from '../core';
 import { hasUnitFlag, isStructureUnit, isTroopDefinition, statsFor, unitDefinition } from '../units';
 import { sideOfGate } from '../structures';
-import { isTower, targetGap } from '../kingdom';
+import { isTower, stationHeight, targetGap } from '../kingdom';
 import { damageUnit, ordinaryAttackModifier } from './combat';
 
 /**
@@ -94,7 +94,7 @@ export function launchSiegeShot(w: World, engine: Unit, target: Unit, strength: 
   const projectileId = w.nextProjectileId++;
   w.projectileHits.push({ projectileId, attacker: structuredClone(engine), target: target.id, remaining: flightTime, damage: strength, area: { ...impact, radius: spec.area } });
   w.effects.push({ x: engine.x, z: engine.z, to: impact, color: TEAMS[engine.team]?.color ?? '#ffc872', life: flightTime, duration: flightTime, flightTime, projectileId, radius: 0.5,
-    kind: 'stone', source: engine.id, target: target.id, height: spec.launchHeight, toHeight: target.garrison !== undefined ? 6.5 : 0, arc, area: spec.area });
+    kind: 'stone', source: engine.id, target: target.id, height: spec.launchHeight, toHeight: stationHeight(w, target), arc, area: spec.area });
 }
 
 /** The extra a shot does to a gate that has a tower (and to the men in it), from the shooter's artillery numbers. */
@@ -102,8 +102,8 @@ function towerFactor(w: World, attacker: Unit, victim: Unit) {
   const spec = artillerySpec(w, attacker.kind);
   if (!spec) return 1;
   const gate = hasUnitFlag(victim.kind, 'gate') ? w.gates.find(g => g.id === victim.id) : victim.garrison !== undefined ? w.gates.find(g => g.id === victim.garrison) : undefined;
-  // A Kingdom Tower, or a man in one (ADR 0016).
-  const tower = w.kingdom && (isTower(victim) || victim.garrison !== undefined && w.units.some(u => u.id === victim.garrison && isTower(u)));
+  // A Kingdom Tower, or a man on one or on a gatehouse (ADR 0016).
+  const tower = w.kingdom && (isTower(victim) || victim.garrison !== undefined);
   return gate?.tower || tower ? spec.towerMultiplier : 1;
 }
 

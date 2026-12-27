@@ -9,7 +9,8 @@ import {
 import { hasUnitFlag, isBuilderKind, isStructureUnit, isTroopDefinition, isWorkerKind, unitDefinition, type Kind } from '../units';
 import { buildingDefinition, isFinished, kingdomBuildings, type BuildingDefinition } from './buildings';
 import { buildingPrice, buildersFor } from './build';
-import { defenceDefinition, isGate, isTower, isWall, type Material } from './defences';
+import { defenceDefinition, isGate, isTower, isWall, takesMen, type Material } from './defences';
+import { canGarrison } from '../structures';
 import { withKnownUnits } from './knowledge';
 import { NEEDS } from './tiers';
 import { tradeInfo } from './trade';
@@ -40,6 +41,8 @@ export interface KingdomCommand {
   /** With a `target`: these builders work on it, or these troops escort it. */
   work?: number[];
   escort?: { ids: number[]; regiments: number[] };
+  /** With a `target`: these archers and musketeers man it. */
+  man?: number[];
   /** Acts only on a second press (`CardContext.armed`). */
   confirm?: true;
 }
@@ -53,6 +56,7 @@ export function kingdomPressActions(command: KingdomCommand, invocation: CardInv
   if (command.rally) return point ? command.rally.map(source => ({ type: 'rallyPoint', source, point })) : [];
   if (command.work) return target !== undefined ? [{ type: 'work', ids: command.work, target }] : [];
   if (command.escort) return target !== undefined ? [{ type: 'order', order: 'follow', ...command.escort, target }] : [];
+  if (command.man) return target !== undefined ? command.man.map(unit => ({ type: 'garrison', unit, tower: target })) : [];
   return command.actions ?? [];
 }
 
@@ -388,22 +392,25 @@ const MODES = [
   ['e', 'auto', 'auto', 'Auto', 'Opens for your troops, workers, hero and allies as they come to it, and shuts behind them.'],
 ] as const;
 
+/** Those on these Towers or gatehouses come down. */
+function letOutSlot(w: World, team: number, key: GridKey, buildings: Unit[]): CommandSlot {
+  const ids = new Set(buildings.map(b => b.id)), men = w.units.filter(u => u.team === team && u.hp > 0 && u.garrison !== undefined && ids.has(u.garrison)), name = isGate(buildings[0]) ? 'gatehouse' : 'Tower';
+  return make(key, { type: 'kingdom', id: 'letOut', actions: men.map(u => ({ type: 'dismount', unit: u.id })) }, 'Let the men out', 'command:dismount',
+    { detail: `${men.length} inside`, description: `Those on the ${name} come down on its inner side.`, ...men.length ? {} : refused({ reason: 'empty', message: `Nobody is on this ${name}` }) });
+}
+
 function gateCard(w: World, team: number, ctx: CardContext, gates: Unit[]): CommandSlot[] {
   const records = gates.flatMap(gate => w.gates.find(g => g.id === gate.id) ?? []);
   return [
     ...MODES.map(([key, action, mode, label, description]) => make(key, { type: 'kingdom', id: `gate:${action}`, actions: gates.map(g => ({ type: 'gate', action, gate: g.id })) }, label, `command:gate:${action}`,
       { description, ...records.every(g => g.mode === mode) && { active: true }, ...reasonFor(w, team, { type: 'gate', action, gate: gates[0].id }) })),
+    letOutSlot(w, team, 'r', gates),
     demolishSlot(w, team, ctx, gates),
   ];
 }
 
 function towerCard(w: World, team: number, ctx: CardContext, towers: Unit[]): CommandSlot[] {
-  const ids = new Set(towers.map(t => t.id)), men = w.units.filter(u => u.team === team && u.hp > 0 && u.garrison !== undefined && ids.has(u.garrison));
-  return [
-    make('q', { type: 'kingdom', id: 'letOut', actions: men.map(u => ({ type: 'dismount', unit: u.id })) }, 'Let the men out', 'command:dismount',
-      { detail: `${men.length} inside`, description: 'Those in the Tower come down on its inner side.', ...men.length ? {} : refused({ reason: 'empty', message: 'Nobody is in this Tower' }) }),
-    demolishSlot(w, team, ctx, towers),
-  ];
+  return [letOutSlot(w, team, 'q', towers), demolishSlot(w, team, ctx, towers)];
 }
 
 /** The card of every Kingdom selection but troops and the hero (`kingdomEscort`). */
@@ -433,7 +440,20 @@ function withMerchant(slots: CommandSlot[]): CommandSlot[] {
   return key ? [...slots, openPage(key, 'merchant', 'Merchant', 'resource:gold', 'Weapons, armour, boots, charms, potions and tomes; sell gear.')] : slots;
 }
 
-/** The troop and hero cards with the Escort slot, the hero's with the Merchant too. A classic card is returned as it is. */
+/** The keys the Man the Tower slot takes, the first that is free. */
+const MAN_KEYS = ['s', 'd', 'f', 'a', 'z', 'c', 'x'] as const;
+/** The card with Man the Tower on it while archers or musketeers on the ground are selected and a key is free. */
+function withMan(w: World, team: number, units: readonly Unit[], slots: CommandSlot[]): CommandSlot[] {
+  const men = units.filter(u => canGarrison(u) && u.garrison === undefined).map(u => u.id), key = MAN_KEYS.find(k => !slots.some(slot => slot.key === k));
+  if (!men.length || !key) return slots;
+  const places = w.units.some(u => u.team === team && u.hp > 0 && !u.build && takesMen(u));
+  return [...slots, make(key, { type: 'kingdom', id: 'man', man: men }, 'Man the Tower', 'command:garrison', {
+    needsTarget: true, description: `Click a Tower or gatehouse of your own: the selected archers and musketeers go up, at most ${w.balance.kingdom.towers.capacity} on each.`,
+    ...places ? {} : refused({ reason: 'no-tower', message: 'You have no finished Tower or gatehouse' }),
+  })];
+}
+
+/** The troop and hero cards with the Escort slot and, for shooters, Man the Tower; the hero's with the Merchant too. A classic card is returned as it is. */
 export function kingdomEscort(w: World, team: number, ctx: CardContext, kind: 'troops' | 'hero', card: CommandSlot[]): CommandSlot[] {
   if (!w.kingdom) return card;
   const units = selected(w, team, ctx), troops = units.filter(u => isTroopDefinition(u.kind) && u.garrison === undefined);
@@ -443,10 +463,10 @@ export function kingdomEscort(w: World, team: number, ctx: CardContext, kind: 't
   const slots = kind === 'hero' && !lastKey ? withMerchant(card) : card;
   const key = ESCORT_KEYS[kind].find(k => !slots.some(slot => slot.key === k));
   // The hero's card has it only while there are troops to send.
-  if (!key || kind === 'hero' && !regiments.length) return slots;
+  if (!key || kind === 'hero' && !regiments.length) return withMan(w, team, units, slots);
   const ids = units.map(u => u.id), escort = make(key, { type: 'kingdom', id: 'guard', escort: { ids, regiments } }, 'Escort', 'command:escort', {
     needsTarget: true, description: 'Click a Cart, Caravan, builder or hero of your own or an ally\'s: the selected regiments guard it.',
     ...regiments.length ? reasonFor(w, team, { type: 'order', order: 'follow', ids, regiments }) : refused({ reason: 'no-troops', message: 'Select troops first' }),
   });
-  return [...slots, escort];
+  return withMan(w, team, units, [...slots, escort]);
 }

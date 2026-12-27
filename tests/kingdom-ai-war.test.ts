@@ -287,6 +287,16 @@ test('archers man the stone Tower, and the Market sells what there is too much o
   assert.equal(market.trade?.sell, 'off');
 });
 
+test('archers man the gatehouses as they man the Towers', () => {
+  const w = scene(), at = home(w, 0).rally, tower = spawn(w, 0, 'stonetower', beside(at, 30, 0), -1), gate = spawn(w, 0, 'timbergate', beside(at, 0, 34), -1);
+  tower.footprint = { halfWidth: 2.5, halfDepth: 2.5, yaw: 0 };
+  gate.footprint = { halfWidth: 4, halfDepth: 0.75, yaw: Math.PI }; gate.facing = Math.PI; gate.opening = 3;
+  w.gates.push({ id: gate.id, site: -1, owner: 0, mode: 'auto', open: false, tower: false, towerRemaining: 0, garrison: [], x: gate.x, z: gate.z, facing: Math.PI, openingHalf: 3, lineHalf: 4, passageHalf: 3 });
+  men(w, 0, 'archer', 8, at);
+  const on = (building: Unit) => w.units.filter(u => u.garrison === building.id).length;
+  until(w, 120, () => on(tower) === 2 && on(gate) === 2, 'two men on each');
+});
+
 test('four alike computer players each look at another start first, and no seat is everybody\'s enemy by its number', () => {
   const settings = defaultSettings();
   settings.mode = 'kingdom';

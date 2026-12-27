@@ -4,7 +4,7 @@ import { isTroopDefinition, refreshStats, hasUnitFlag, isRangedTroopDefinition, 
 import { inMerchantZone, equipmentBonuses } from '../items';
 import { blockingGate, gateInTheWay, moveWithGates, shutGateBetween, leaveTower, captureTerritory } from '../structures';
 import { skillDefinition, dispatchSkillHooks, type AuraTickResult } from '../abilities';
-import { announceTo, blowStopped, breachTarget, buildingBox, canGetAt, canHurt, cartAttacked, cornerPassed, firingPlace, inTheirReach, inView, isDefence, isKingdom, materialFactor, plunder, revealAttacker, sameGround, shotStopped, sideGround, stepHeroReturn, targetGap, tellSeat, throughOwnGate, walkAs, type SideGround } from '../kingdom';
+import { announceTo, blowStopped, breachTarget, buildingBox, canGetAt, canHurt, cartAttacked, cornerPassed, firingPlace, inTheirReach, inView, isDefence, isKingdom, materialFactor, plunder, revealAttacker, sameGround, shotStopped, sideGround, stationHeight, stepHeroReturn, targetGap, tellSeat, throughOwnGate, walkAs, type SideGround } from '../kingdom';
 import { isUnitTarget, releaseDeadTarget } from './regiment-movement';
 import { launchSiegeShot, ramBlockers, resolveSiegeImpact, siegeMayStrike, siegeTargetable } from './siege';
 import { PROJECTILE_IMPACT_DURATION, projectileTiming } from './projectiles';
@@ -74,7 +74,8 @@ export function kill(w: World, victim: Unit, attacker: Unit) {
   if (p && attacker.team !== victim.team) { if (!isKingdom(w)) p.gold += w.balance.stats[definition.statsKey].cost * w.balance.rules.killBounty; p.xp += w.balance.stats[definition.statsKey].xp; }
   const regiment = w.regiments.find(r => r.team === victim.team && r.index === victim.regiment);
   if (regiment && isTroopDefinition(victim.kind)) changeCohesion(w, regiment, 'casualty', { by: -w.balance.cohesion.casualtyLoss });
-  if (definition.flags.tower) for (const u of w.units) if (u.garrison === victim.id) leaveTower(w, u);
+  // Those on a Tower or a Kingdom gatehouse come out alive.
+  if (definition.flags.tower || w.kingdom && definition.flags.gate) for (const u of w.units) if (u.garrison === victim.id) leaveTower(w, u);
   if (definition.flags.gate) {
     const gate = w.gates.find(g => g.id === victim.id);
     if (gate) { gate.open = true; gate.tower = false; gate.towerRemaining = 0; for (const id of [...gate.garrison]) { const u = w.units.find(u => u.id === id); if (u) leaveTower(w, u); } }
@@ -320,7 +321,7 @@ export function stepCombat(w: World, dt: number) {
     const effect = w.effects.find(candidate => candidate.projectileId === hit.projectileId);
     const source = hit.attacker, target = unitById.get(hit.target);
     const point = target?.hp && target.hp > 0 ? target : effect?.to ?? { x: 0, z: 0 };
-    const height = target?.hp && target.hp > 0 ? target.garrison !== undefined ? 6.5 : 0 : effect?.toHeight ?? 0;
+    const height = target?.hp && target.hp > 0 ? stationHeight(w, target) : effect?.toHeight ?? 0;
     if (source && target?.hp && target.hp > 0) damageUnit(w, target, source, hit.damage);
     w.effects.push({ x: point.x, z: point.z, height, life: PROJECTILE_IMPACT_DURATION, duration: PROJECTILE_IMPACT_DURATION,
       radius: 0.65, color: effect?.color ?? TEAMS[source?.team ?? 0]?.color ?? '#ffc872', kind: 'impact',
@@ -1010,10 +1011,10 @@ export function stepCombat(w: World, dt: number) {
           const { commitment: _commitment, ...shooter } = u;
           w.projectileHits.push({ projectileId, attacker: structuredClone(shooter), target: enemy.id, remaining: flightTime, damage });
           w.effects.push({ x: u.x, z: u.z, to: { x: enemy.x, z: enemy.z }, color: TEAMS[u.team]?.color ?? '#ffc872', life: duration, duration, flightTime, projectileId, radius: 0.3, kind, source: u.id, target: enemy.id,
-            height: u.garrison !== undefined ? 6.5 : 0, toHeight: enemy.garrison !== undefined ? 6.5 : 0 });
+            height: stationHeight(w, u), toHeight: stationHeight(w, enemy) });
         }
         if (kind === 'melee') w.effects.push({ x: u.x, z: u.z, to: { x: enemy.x, z: enemy.z }, color: TEAMS[u.team]?.color ?? '#ffc872', life: 0.3, duration: 0.3, radius: 0.3, kind, source: u.id, target: enemy.id,
-          height: u.garrison !== undefined ? 6.5 : 0, toHeight: enemy.garrison !== undefined ? 6.5 : 0 });
+          height: stationHeight(w, u), toHeight: stationHeight(w, enemy) });
       }
       // A swinging melee unit shuffles into the slot it was given, so a line stands as a line.
       // The hero only comes well within reach; he does not shuffle on.

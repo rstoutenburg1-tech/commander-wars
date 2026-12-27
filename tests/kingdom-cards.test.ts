@@ -61,7 +61,7 @@ test('card kinds: stable for each selection, hero before troops before builder b
   assert.deepEqual(summary(card(w, ctxOf([wall]))), ['q:demolish', 'w:replace:gate', 'e:replace:tower']);
   assert.deepEqual(summary(card(w, ctxOf([tower]))), ['q:letOut', 'v:demolish']);
   w.gates.push({ id: gate.id, site: -1, owner: 0, mode: 'auto', open: false, tower: false, towerRemaining: 0, garrison: [], x: gate.x, z: gate.z, facing: 0, openingHalf: 3, lineHalf: 4, passageHalf: 3 });
-  assert.deepEqual(summary(card(w, ctxOf([gate]))), ['q:gate:lock', 'w:gate:holdOpen', 'e:gate:auto', 'v:demolish']);
+  assert.deepEqual(summary(card(w, ctxOf([gate]))), ['q:gate:lock', 'w:gate:holdOpen', 'e:gate:auto', 'r:letOut', 'v:demolish']);
   assert.equal(slotOf(w, ctxOf([gate]), 'gate:auto').active, true);
   // Every slot has what the client draws.
   for (const units of [[keep], [farm], [barracks], [market], [builder], [site], [wall], [gate], [tower]]) for (const slot of everySlot(w, ctxOf(units))) {
@@ -167,6 +167,31 @@ test('troops and the hero have Escort beside what they had', () => {
   // A classic card has no such slot.
   const classic = createWorld(), troops = classic.units.filter(u => u.team === 0 && u.kind === 'footman');
   assert.ok(!commandCard(classic, 0, ctxOf(troops)).some(slot => commandId(slot.command) === 'guard'));
+});
+
+test('Man the Tower is on the card while archers or musketeers are selected, and sends them to a Tower or a gatehouse', () => {
+  const { w } = base(), at = startOf(w), hero = own(w, 'hero')[0], archers = [0, 1].map(i => stand(w, 'archer', at.x + 20 + i * 2, at.z + 25)), footman = stand(w, 'footman', at.x + 26, at.z + 25);
+  const all = [...archers, footman];
+  assert.equal(slotOf(w, ctxOf(all), 'man').reason, 'You have no finished Tower or gatehouse');
+  applyAction(w, 0, { type: 'build', building: 'gate', point: { x: at.x + 30, z: at.z - 40 } });
+  const gate = own(w, 'timbergate')[0];
+  assert.ok(slotOf(w, ctxOf(all), 'man').reason, 'not while it is built');
+  delete gate.build; gate.hp = gate.maxHp;
+  const tower = stand(w, 'timbertower', at.x + 60, at.z + 40); tower.footprint = { halfWidth: 2.5, halfDepth: 2.5, yaw: 0 };
+  assert.ok(summary(card(w, ctxOf(all))).includes('s:man'));
+  const slot = slotOf(w, ctxOf(all), 'man');
+  assert.ok(!slot.reason && slot.needsTarget && slot.label === 'Man the Tower' && hudSlot(w, 0, slot).icon === 'command:garrison');
+  assert.ok(!cardSlot(w, 0, ctxOf([footman]), 'man'), 'no footmen');
+  assert.ok(cardSlot(w, 0, ctxOf([hero, ...archers]), 'man'), 'beside the hero too');
+  for (const building of [gate, tower]) {
+    const actions = cardActions(w, 0, ctxOf(all), 'man', { target: building.id });
+    assert.deepEqual(actions, archers.map(u => ({ type: 'garrison', unit: u.id, tower: building.id })));
+    for (const action of actions) { assert.equal(actionRefusal(w, 0, action), null); assert.equal(applyAction(w, 0, action), true); }
+  }
+  // On the gatehouse he is no man to send, and its card lets him out.
+  Object.assign(archers[0], { garrison: gate.id });
+  assert.deepEqual(cardActions(w, 0, ctxOf(all), 'man', { target: tower.id }).length, 1);
+  assert.deepEqual(cardActions(w, 0, ctxOf([gate]), 'letOut'), [{ type: 'dismount', unit: archers[0].id }]);
 });
 
 test('a full hero card keeps Escort: with troops selected the merchant gives it the last key', () => {

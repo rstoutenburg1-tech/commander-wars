@@ -162,8 +162,8 @@ export function leaveTower(w: World, u: Unit) {
   if (u.garrison === undefined) return;
   const g = w.gates.find(g => g.id === u.garrison);
   if (g) g.garrison = g.garrison.filter(id => id !== u.id);
-  if (g && u.hp > 0) placeUnit(w, u, { x: g.x + Math.sin(g.facing) * 3, z: g.z + Math.cos(g.facing) * 3 });
-  else if (!g && w.kingdom && u.hp > 0) stepOutOfTower(w, u);
+  if (w.kingdom) { if (u.hp > 0) stepOutOfTower(w, u); }
+  else if (g && u.hp > 0) placeUnit(w, u, { x: g.x + Math.sin(g.facing) * 3, z: g.z + Math.cos(g.facing) * 3 });
   u.garrison = undefined; u.order = 'hold'; u.goal = { x: u.x, z: u.z }; u.target = undefined; u.autoTarget = undefined; u.autoTargetAnchor = undefined; u.reacquireAfter = undefined; u.tactical = true;
 }
 export function garrisonUnit(w: World, site: number, id: number, team = localPlayer(w)) {
