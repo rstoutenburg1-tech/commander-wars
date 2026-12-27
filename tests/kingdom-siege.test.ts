@@ -30,7 +30,6 @@ function stand(w: World, team: number, kind: Kind, at: Point, yaw = 0): Unit {
 function field(keep = false): World {
   const w = lit(createWorld({ ...defaultSettings(), mode: 'kingdom' }));
   for (const p of w.players) { p.gold = p.wood = p.ore = 1e6; p.tier = 3; }
-  for (const s of w.kingdom!.starts) stand(w, s.site, 'base', s);
   if (!keep) for (const u of w.units) if (u.kind === 'hero') { u.hp = 0; w.players[u.team].respawn = 0; }
   return w;
 }

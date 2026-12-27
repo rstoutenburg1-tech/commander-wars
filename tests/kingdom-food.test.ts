@@ -28,8 +28,6 @@ function town() {
   const fresh = kingdom(), eats = fresh.balance.kingdom.food.eats, w = lit(fresh); rich(w);
   w.balance.kingdom.food.eats = { ...eats };
   const keep = put(w, 'keep'), builder = w.units.find(u => u.team === 0 && u.kind === 'builder')!;
-  // The others have their Keeps, so that the match goes on.
-  for (const seat of [1, 2, 3]) stand(w, 'base', startOf(w, seat).x, startOf(w, seat).z, seat);
   return { w, keep, builder };
 }
 /** Men of one kind who stand by the Keep. */
@@ -173,9 +171,8 @@ test('the HUD and the Farm\'s panel and card show food; the wire carries it to n
   assert.deepEqual(classic.players, before);
 });
 
-test('one builder and the starting stock lead to a Keep, a Farm, a mine and five builders without anybody going hungry', t => {
+test('one builder and the starting stock lead to a Farm, a mine and five builders without anybody going hungry', t => {
   const w = kingdom(); w.aiEnabled = false;
-  for (const seat of [1, 2, 3]) stand(w, 'base', startOf(w, seat).x, startOf(w, seat).z, seat);
   const own = (kind: string) => w.units.filter(u => u.team === 0 && u.kind === kind && u.hp > 0), start = w.time;
   const times: string[] = [], mark = (what: string) => times.push(`${what} ${Math.round(w.time - start)} s`);
   const build = (building: string, ids: number[]): Unit => {
@@ -187,8 +184,7 @@ test('one builder and the starting stock lead to a Keep, a Farm, a mine and five
   let least = Infinity;
   const watch = () => { least = Math.min(least, w.players[0].food!); };
   const wait = (limit: number, done: () => boolean) => { const from = w.time; while (!done()) { assert.ok(w.time - from < limit); step(w, 0.05); watch(); } };
-  const first = own('builder')[0], keep = build('keep', [first.id]);
-  wait(90, () => isFinished(keep)); mark('keep');
+  const first = own('builder')[0], keep = own('base')[0];
   act(w, { type: 'train', building: keep.id, kind: 'builder', count: 4 });
   const farm = build('farm', [first.id]);
   wait(60, () => isFinished(farm)); mark('farm');

@@ -57,10 +57,10 @@ function openGround(): Point {
   throw new Error('no open ground');
 }
 const from = (dx: number, dz = 0) => ({ x: openGround().x + dx, z: openGround().z + dz });
-/** Every seat has a builder far off, so that nobody is out of the match. */
+/** Every seat has its Keep and a builder far off, so that nobody is out of the match. */
 function bare(): World {
   const w = kingdom();
-  w.units = w.units.filter(u => u.kind === 'builder');
+  w.units = w.units.filter(u => u.kind === 'builder' || u.kind === 'base');
   return w;
 }
 /** Somewhere nobody of seat 0 near the open ground can see. */
@@ -276,7 +276,7 @@ test('two Worlds that differ only in hidden things refuse the same, for every bu
   const make = (hidden: boolean) => {
     const w = kingdom(), start = w.kingdom!.starts[0];
     Object.assign(w.players[0], { gold: 1e5, wood: 1e5, ore: 1e5, tier: 3 });
-    const keep = put(w, 0, 'base', start), barracks = put(w, 0, 'barracks', { x: start.x + (start.x < 0 ? 24 : -24), z: start.z });
+    const keep = w.units.find(u => u.team === 0 && u.kind === 'base')!, barracks = put(w, 0, 'barracks', { x: start.x + (start.x < 0 ? 24 : -24), z: start.z });
     look(w);
     let added = 0;
     if (hidden) {
@@ -327,9 +327,8 @@ test('an enemy mill nobody has seen does not show by the trees it felled', () =>
     const settings = { ...defaultSettings(), mode: 'kingdom' as const };
     settings.slots.forEach((slot, i) => { slot.alliance = i; slot.controller = 'human'; });
     const w = createWorld(settings, { obstacles: { version: 1, map: 'default', obstacles } });
-    w.units = w.units.filter(u => u.kind === 'builder');
+    w.units = w.units.filter(u => u.kind === 'builder' || u.kind === 'base');
     Object.assign(w.players[0], { gold: 1e5, wood: 1e5, ore: 1e5, tier: 3 });
-    put(w, 0, 'base', w.kingdom!.starts[0]);
     if (mill) put(w, 1, 'lumbermill', foe);
     look(w);
     return w;
@@ -356,24 +355,11 @@ test('an enemy mill nobody has seen does not show by the trees it felled', () =>
   assert.equal(named(), 0);
 });
 
-test('the first Keep can be placed at the start, at once', () => {
-  const w = kingdom(), start = w.kingdom!.starts[0];
-  let spot: Point | undefined;
-  for (let ring = 0; ring < 30 && !spot; ring += 2) for (let i = 0; i < 24 && !spot; i++) {
-    const at = { x: start.x + ring * Math.cos(i / 24 * Math.PI * 2), z: start.z + ring * Math.sin(i / 24 * Math.PI * 2) };
-    if (!buildRefusal(w, 0, 'keep', at, 0)) spot = at;
-  }
-  assert.ok(spot, 'a Keep near the start');
-  act(w, { type: 'build', building: 'keep', point: spot!, yaw: 0 });
-  assert.ok(w.units.some(u => u.team === 0 && u.kind === 'base' && u.build));
-});
-
 test('troops advance through the dark into walls they have never seen, see them, and break in', () => {
   const w = bare(), at = from(75);
   Object.assign(w.players[1], { gold: 1e6, wood: 1e6, ore: 1e6, tier: 3 });
   const balance = w.balance;
   lit(w);
-  put(w, 1, 'base', { x: w.kingdom!.starts[1].x, z: w.kingdom!.starts[1].z });
   const corners = [[-9, -9], [9, -9], [9, 9], [-9, 9]].map(([x, z]) => ({ x: at.x + x, z: at.z + z }));
   const before = w.nextId;
   corners.forEach((a, i) => act(w, { type: 'buildWall', from: a, to: corners[(i + 1) % 4] }, 1));
@@ -398,7 +384,6 @@ function caravanWorld() {
   const w = kingdom(), balance = w.balance, start = w.kingdom!.starts[0];
   Object.assign(w.players[0], { gold: 1e5, wood: 1e5, ore: 1e5, tier: 3 });
   lit(w);
-  put(w, 0, 'base', start);
   const inward = Math.atan2(-start.z, -start.x);
   const corners = Array.from({ length: 4 }, (_, i) => ({ x: start.x + Math.cos(inward + Math.PI / 4 + i * Math.PI / 2) * 40, z: start.z + Math.sin(inward + Math.PI / 4 + i * Math.PI / 2) * 40 }));
   corners.forEach((a, i) => act(w, { type: 'buildWall', from: a, to: corners[(i + 1) % 4] }));

@@ -132,7 +132,7 @@ function buildingSlot(w: World, team: number, key: GridKey, definition: Building
   const price = buildingPrice(w, team, definition), cost = { ...price, wood: Math.floor(price.wood) };
   const needs = buildingNeeds(definition), footprint = unitDefinition(definition.kind).footprint!;
   const place: Placement = { building: definition.id, halfWidth: footprint.halfWidth, halfDepth: footprint.halfDepth, ...definition.deposit && { snap: 'deposit' as const, resource: definition.deposit } };
-  const description = [roleOf(definition.kind), needs.length ? `Needs ${needs.join(', ')}.` : 'Free while you have no Keep.', definition.limit ? `At most ${definition.limit}.` : ''].filter(Boolean).join(' ');
+  const description = [roleOf(definition.kind), `Needs ${needs.join(', ')}.`, definition.limit ? `At most ${definition.limit}.` : ''].filter(Boolean).join(' ');
   return make(key, { type: 'kingdom', id: `build:${definition.id}`, build: { building: definition.id, ids: builders } }, nameOf(definition.kind), `building:${definition.id}`,
     { detail: priceText(cost), description, place, ...refused(anywhereRefusal(w, team, definition.id)) });
 }
@@ -156,7 +156,7 @@ function defenceSlot(w: World, team: number, key: GridKey, role: 'wall' | 'gate'
 }
 
 const PAGES: { id: string; key: GridKey; title: string; description: string; buildings: string[] }[] = [
-  { id: 'economy', key: 'a', title: 'Economy', description: 'The Keep, food, goods and trade.', buildings: ['keep', 'farm', 'lumbermill', 'goldmine', 'quarry', 'market'] },
+  { id: 'economy', key: 'a', title: 'Economy', description: 'Food, goods and trade.', buildings: ['farm', 'lumbermill', 'goldmine', 'quarry', 'market'] },
   { id: 'military', key: 's', title: 'Military', description: 'Buildings that train troops, and the Workshop.', buildings: ['barracks', 'archeryrange', 'gunsmith', 'stables', 'siegeworkshop', 'workshop'] },
 ];
 const DEFENCES = { id: 'defences', key: 'd' as GridKey, title: 'Defences', description: 'Walls, Gates and Towers.' };

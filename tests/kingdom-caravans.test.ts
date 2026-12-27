@@ -14,10 +14,9 @@ import { staff } from './fixtures/workers';
 
 // Kingdom mode (ADR 0016): the Market and its Caravans.
 
-/** A Kingdom World in which no seat is out for want of a Keep. */
 function kingdom() {
   const w = createWorld({ ...defaultSettings(), mode: 'kingdom' });
-  w.balance = structuredClone(w.balance); w.balance.kingdom.defeat.withoutKeep = Infinity;
+  w.balance = structuredClone(w.balance);
   return w;
 }
 const unitOf = (w: World, team: number, kind: string) => w.units.find(u => u.team === team && u.kind === kind)!;
@@ -45,6 +44,8 @@ function stand(w: World, team: number, kind: Kind, at: Point, yaw = 0): Unit {
 function look(w: World) { w.step = (w.step ?? 0) + 1; stepSight(w); }
 /** A finished building placed by the player's own action at open ground near a point, with stock and Tier for set-up only. */
 function put(w: World, building: string, near: Point, seat = 0, from = 0): Unit {
+  // Every seat starts with its Keep.
+  if (building === 'keep') return unitOf(w, seat, 'base');
   const stock = { ...w.players[seat] }, balance = w.balance;
   // The ground is chosen as if the seat had looked at it.
   lit(w); look(w);
@@ -295,18 +296,6 @@ test('a Market that is destroyed while the Caravan walks home: the gold goes to 
     assert.ok(near(w, c, target), `second ${second}`);
     assert.equal(w.units.includes(c) && c.hp > 0, false);
   }
-});
-
-test('with no Keep and no Market it waits with its gold, and goes on when there is a Keep', () => {
-  const { w, market, keep } = trading(120, 80);
-  until(w, 300, () => one(w)?.haul === 'returning' && one(w).carrying?.resource === 'gold');
-  const c = one(w), price = c.carrying!.amount;
-  market.hp = 0; keep.hp = 0;
-  run(w, 60);
-  assert.equal(c.haul, 'waiting'); assert.deepEqual(c.carrying, { resource: 'gold', amount: price });
-  put(w, 'keep', start(w), 0, 30);
-  until(w, 300, () => w.players[0].gold > 0);
-  assert.equal(w.players[0].gold, price);
 });
 
 /** A ring of five walls with a Gate in it, round a Market. */

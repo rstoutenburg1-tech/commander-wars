@@ -8,7 +8,6 @@ import { buildingDefinition, type BuildingDefinition } from '../buildings';
 import { withKnownUnits } from '../knowledge';
 import { isDefence } from '../defences';
 import type { KingdomDeposit, KingdomPlace } from '../layout';
-import { pictureOf } from '../sight';
 import { millGroundMayFit, nearTrees, treeGroups, treesKnown } from '../trees';
 import type { Think } from './act';
 
@@ -44,7 +43,6 @@ const keptFor = (t: Think, id: string): GroundBox[] => Object.entries(t.state.re
   const kind = buildingDefinition(other)!.kind;
   return other === id || site === 'none' || t.own.some(u => u.kind === kind) ? [] : [footprintAt(t.w, kind, site.point, site.yaw)];
 });
-const startOf = (w: World, seat: number) => w.kingdom!.starts.find(s => s.site === w.map.territories[seat].site)!;
 
 /** Works out one lane a think from the town to a Deposit, the Woods, the Map's middle or the retreat point; true once all are known. */
 export function stepLanes(t: Think, anchor: Point): boolean {
@@ -303,22 +301,4 @@ export function woodsSite(t: Think, building: BuildingDefinition, anchor: Point)
     const free = trees ? woodedGroundFree(t, box) : groundFree(t, box);
     return free === 'later' ? free : free ? candidates[i] : undefined;
   }));
-}
-
-/** A new Keep: at the start, or else as far from the enemies the seat knows of as `keepAway` asks. */
-export function keepSite(t: Think, building: BuildingDefinition): Found {
-  const { w, p } = t, start = startOf(w, p.id), away = w.balance.kingdom.ai.town.keepAway;
-  const foes = pictureOf(w, p.id).units.filter(u => w.players[u.team]?.alliance !== p.alliance && u.team < w.players.length);
-  const clear = (q: Point) => foes.reduce((least, u) => Math.min(least, distance(u, q)), Infinity);
-  const forward = forwardOf(w, start), anchors: Point[] = [start];
-  for (const d of [50, 90, 130]) for (let k = 0; k < 8; k++) anchors.push(polar(start, forward + k / 8 * Math.PI * 2, d));
-  // The quiet places first, in their order; then the others, the farthest from any enemy first.
-  const ordered = [...anchors.filter(q => clear(q) >= away), ...anchors.filter(q => clear(q) < away).sort((a, b) => clear(b) - clear(a))];
-  const spots = 25;
-  return search(t, building.id, building.id, ordered.length * spots, i => {
-    const at = ordered[Math.floor(i / spots)], k = i % spots;
-    const point = k ? polar(at, forward + (k - 1) / 8 * Math.PI * 2, 6 * Math.ceil(k / 8)) : { x: at.x, z: at.z };
-    const free = groundFree(t, footprintAt(w, building.kind, point, 0));
-    return free === 'later' ? free : free ? { point, yaw: 0 } : undefined;
-  });
 }

@@ -37,9 +37,9 @@ const own = (w: World, kind: string) => w.units.filter(u => u.team === 0 && u.ki
 /** Seat 0 with a finished Keep, plenty to pay with, and its builder; nothing else of anyone's but builders far off. */
 function set(builders = 1) {
   const w = kingdom(), start = w.kingdom!.starts[0];
-  w.units = w.units.filter(u => u.kind === 'builder');
+  w.units = w.units.filter(u => u.kind === 'builder' || u.kind === 'base');
   Object.assign(w.players[0], { gold: 9000, wood: 9000, ore: 9000, tier: 3 });
-  const keep = put(w, 0, 'base', start);
+  const keep = own(w, 'base')[0];
   const men = own(w, 'builder');
   while (men.length < builders) men.push(put(w, 0, 'builder', { x: men[0].x + 2 * men.length, z: men[0].z }));
   look(w);
@@ -173,7 +173,7 @@ test('a plan ends with another order, with its builder, or when it is cancelled,
     run(s.w, 2);
     end(s);
     assert.ok(!s.builder.plan || s.builder.hp <= 0, name);
-    s.w.units = s.w.units.filter(u => u.team === 0 || u.kind === 'builder');
+    s.w.units = s.w.units.filter(u => u.team === 0 || u.kind === 'builder' || u.kind === 'base');
     run(s.w, 100);
     assert.equal(own(s.w, 'farm').length, 0, name);
     assert.equal(stock(s.w)[1] >= before[1] - (name === 'work' ? before[1] : 0), true, name);

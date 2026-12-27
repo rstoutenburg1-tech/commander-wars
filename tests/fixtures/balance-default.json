@@ -3676,11 +3676,6 @@
       "answerSeconds": 4,
       "way": 5
     },
-    "defeat": {
-      "withoutKeep": 300,
-      "inLongWar": 60,
-      "warning": 60
-    },
     "ai": {
       "thinkScale": 1,
       "stepGap": 3,
@@ -3877,8 +3872,6 @@
         "half": 0.35,
         "whole": 0.65,
         "assumed": 0.5,
-        "fallen": 6,
-        "fellSeconds": 420,
         "asideSeconds": 45,
         "many": 0.35,
         "most": 0.75,
@@ -3896,7 +3889,6 @@
         "marchSeconds": 120,
         "fightSeconds": 480,
         "stuck": 60,
-        "placeSeconds": 25,
         "arrive": 40,
         "backWithin": 45,
         "homeWithin": 90,
@@ -3924,7 +3916,6 @@
         "keepWorth": 3,
         "goOn": 0.45,
         "rank": {
-          "keep": 0,
           "shutKeep": 60,
           "producer": 10,
           "troops": 15,
@@ -3942,7 +3933,6 @@
         "lane": 8,
         "gap": 4,
         "muster": 8,
-        "keepAway": 60,
         "woodsFar": 200,
         "reserve": []
       },
@@ -3998,9 +3988,6 @@
         }
       ],
       "order": [
-        {
-          "count": 1
-        },
         {
           "count": 1
         },

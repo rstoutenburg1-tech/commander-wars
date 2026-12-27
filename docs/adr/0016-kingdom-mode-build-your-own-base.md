@@ -9,7 +9,8 @@ Owner's request: "I want to create a new scheme where the game is closer to a Ci
 1. **Placement** is free on open, fairly level ground. Walls are drawn as lines. Gold Mines and Quarries stand on a Deposit, Lumber Mills near forest.
 2. **Carts and trade, both.** Carts carry everything a mine, quarry or mill makes to the Keep, and the player is paid when a cart arrives. A Market adds longer trade runs.
 3. **Troops are queued by hand** in each troop building and paid for when ordered.
-4. **A player is out** when they have no Keep and no way to rebuild one. The hero comes back at the Keep, so with no Keep a dead hero stays dead.
+4. **A player is out** the moment their Keep falls (changed by the owner after playtest 5, 2026-12-26; before, a Keep could be rebuilt). An alliance loses when every allied Keep has fallen. The hero comes back at the Keep.
+   **Every seat starts with a finished level one Keep**, a hero and a builder (same decision; before, the player built the Keep too).
 5. **Real time, 30 to 45 minutes.**
 6. **Fog of war from the first version.**
 7. **The first playable version** has a simple AI player: a set build order, carts, attacks.
@@ -36,7 +37,7 @@ Owner's request: "I want to create a new scheme where the game is closer to a Ci
 
 | Building | Needs | Does |
 |---|---|---|
-| Keep | none standing | Takes in goods, trains builders, returns the hero. One per player. Upgrades to Tier 2 (needs a Barracks) and 3 (needs two buildings that need Tier 2) |
+| Keep | never built | Every seat starts with one, and is out when it falls. Takes in goods, trains builders, returns the hero. One per player. Upgrades to Tier 2 (needs a Barracks) and 3 (needs two buildings that need Tier 2) |
 | Farm | Keep | Makes food, with workers |
 | Lumber Mill | 5 trees within 12 m (see Lumber Mill and trees) | Makes wood, with workers. While a seat has none (standing, going up or planned), the wood of one is what it has, up to the price |
 | Gold Mine, Quarry | a Deposit | Makes gold, ore, with workers |
@@ -70,10 +71,18 @@ Owner, after the first Riverlands playtest: "the lumbermill should be able to be
 - A builder is an unarmed Unit that belongs to no Regiment. It builds, repairs, works at mines, quarries, mills and Farms, and can be killed. The Keep trains more, up to 30, for 50 gold and 12 s each; they do not count against the troop cap. (30, because fifty foot soldiers eat 400 a minute and a full Farm leaves 90 when its own workers have eaten: a full army with nine workers at the mines and the mill needs about 25.)
 - **A seat with no builder, living or queued, can always train one:** his gold is then what the seat has, up to the price, and a cancelled one gives back only what was paid. Without workers nothing is made, so the seat could otherwise never recover.
 - Several builders on one building work faster, each adding less than the one before.
-- **The Keep is free when the player has none.** Otherwise a player who has lost Keep and stock could neither rebuild nor be beaten.
-- A player with no finished Keep, none being built and no living builder is out at once. A player with no finished Keep for 5 minutes is out too, builder or not, so a match never ends in a hunt for a hidden builder. The 5 minutes count from the start of the match and from each fall of the Keep.
+
+### Start and defeat
+
+The owner, after playtests 4 and 5 (2026-12-26): losing the Keep loses the match, and every seat starts with a level one Keep.
+
+- A seat starts with a finished Keep of Tier 1 on its start, the hero in front of it, one builder beside him, and the start stock (400 gold, 300 wood, 100 ore, 100 food), which the Keep does not come out of.
+- **One Keep to a seat.** Another can never be built: the order is refused `have-keep`, and the builder's card has no Keep on it. A Keep cannot be demolished.
+- **A seat is out in the step its Keep falls**, whatever builders, troops and stock it has: no time to rebuild and no countdown. It is told so, and every other player is told that it is out.
 - Everything of a player who is out is removed, buildings and walls too: no ruins block the ground, and nobody is paid for them.
-- With no finished Keep a fallen hero's count stops at zero, and he returns when a Keep is finished.
+- **An alliance loses only when every allied Keep has fallen.** An ally whose own Keep stands plays on. When the last Keeps fall in one step nobody has won.
+- Everybody knows where every Keep stands, at the starts, so a match never ends in a hunt.
+- Replaced: a Keep free for a seat without one, five minutes to finish it (one in a long war), and a hero who waited for it. Beaten seats lingered, and what decides a match was not clear.
 
 ### Workers
 
@@ -130,9 +139,9 @@ The owner, after playing (2026-12-24): "Farm should have workers to. I want the 
 
 - From `kingdom.longWar.from` (25 minutes) the training of troops takes gradually longer, up to `most` (8) times as long at `full` (35 minutes), and every building, walls too, takes gradually more damage, up to `wear` (10) times as much. This holds for every seat, people too. Builders and all prices stay as they are.
 - It applies to the work done from then on, also on a queue already running: `done` stays the seconds he has been trained, and `total` grows with what is left, in steps of a tenth of the pace. So the bar never runs back, and the card and the queue show the true time.
-- Every player is told once when it begins. When a Keep falls every other player is told whose, and in a long war its owner has 1 minute (`defeat.inLongWar`) to finish a new one, not 5, so that a beaten seat does not linger.
+- Every player is told once when it begins.
 - **Why.** A full seat has five troop buildings and refills an army of 47 in two to three minutes, less than the four to six minutes' way between two towns, so a battle won was never worth anything: of ten matches of four computers, five were undecided after 75 minutes, against the 30 to 45 minutes the owner asked for. A choice made for the owner, who may still turn it down: `most` 1 and `wear` 1 switch it off. Rejected: a lower troop cap (it makes every match smaller, also the short ones) and a time limit with a count of points (it ends a match without anybody winning it).
-- **Computer players late in the match** (`attack.late`: Easy 35, Normal 24, Hard 20 minutes; the first attacks are as before) attack with a whole army, or with much more than there is to meet, and not with whoever happens to be there. They take a town not looked at for long to have a good army, not none; go home to fill up after a victory unless they are strong enough for the next town; do not let a few men lead the army off its way; go straight for a Keep that would fall in seconds; send everybody when one enemy is left; and go at once for a seat whose army or Keep has just fallen. They still know only what a player could.
+- **Computer players late in the match** (`attack.late`: Easy 35, Normal 24, Hard 20 minutes; the first attacks are as before) attack with a whole army, or with much more than there is to meet, and not with whoever happens to be there. They take a town not looked at for long to have a good army, not none; go home to fill up after a victory unless they are strong enough for the next town; do not let a few men lead the army off its way; go straight for a Keep that would fall in seconds; send everybody when one enemy is left; and go at once for a seat whose army has just fallen. They still know only what a player could.
 
 ### Fog of war
 
@@ -175,7 +184,7 @@ Owner, after a playtest: enemies stood near the hero and neither side struck (th
 
 ### The first AI player
 
-It follows a build order from Balance through the same actions as a human: Keep, mill, mine, farm, Barracks, a wall ring with a Gate toward the Map centre, then the other troop buildings as Tiers allow. It rebuilds what it loses, defends its base, and attacks with a set army, going for Carts it can see first and then the nearest building. It does not plan. The planner of ADR 0013 is written for Structure Sites and is not used in Kingdom yet.
+It follows a build order from Balance through the same actions as a human: mill, mine, farm, Barracks, a wall ring with a Gate toward the Map centre, then the other troop buildings as Tiers allow. It rebuilds what it loses, defends its base, and attacks with a set army, going for Carts it can see first and then the nearest building. It does not plan. The planner of ADR 0013 is written for Structure Sites and is not used in Kingdom yet.
 
 As built:
 
@@ -190,7 +199,7 @@ As built:
 - **Ground is kept.** Once the Keep stands and the ways are known it chooses a place inside the ring for the buildings of Balance `ai.town.reserve`, now the Siege Workshop alone, and Farms, Markets and mills keep off it; when something stands there after all, another place is chosen. Ground kept for all the troop buildings left too little for Farms on Riverlands. Before, seven Farms and the Markets had filled the ring by the time of Tier 3, no seat ever got a Siege Workshop, and no walled town fell. What finds no room inside goes outside the ring, up to `ai.town.farReach` from the Keep. A Farm that stands on the line of the wall by then leaves an opening in it, so that a ring that counts as closed often is not; keeping Farms off that line made whole rings on the default Map, but a later Tier 3 and smaller armies.
 - A town with no room left may take the ground of a ring not yet begun, which is then planned again. When a Cart finds no way for `jamSeconds`, or is held again and again at one spot for as long, the building it stands against (else its own, once all its Carts are stuck) is taken down and put elsewhere if there is room.
 - **Defence.** Those at home and the hero meet enemies in sight near anything of theirs, the nearest to something valuable first, up to `defend.reach` from the Keep, and go home afterwards. What is far too strong they await beside the Keep. A few archers or musketeers man the stone Towers.
-- **Attack.** An army of a set size, larger with each attack, gathers outside the Gate and goes in one body from leg to leg; a guard stays. It chooses the enemy by distance, by what it has seen of his strength and town, and by its own failures there. It takes Carts and Caravans it meets on the way. In the town it goes straight for the Keep when it would break it before those in sight broke the army; else it fights a real defence, then breaks buildings, the Keep first when it lies open and last behind walls. Against known walls it waits for a Siege engine. It comes home when it is too weak for what it sees, when nothing is won for a while, or when its own Keep is in danger, and then wants more strength against that enemy. One whose attack on it has just failed is gone after at once. Every state has a time limit.
+- **Attack.** An army of a set size, larger with each attack, gathers outside the Gate and goes in one body from leg to leg; a guard stays. It chooses the enemy by distance, by what it has seen of his strength and town, and by its own failures there. It takes Carts and Caravans it meets on the way. In the town it goes straight for the Keep when it would break it before those in sight broke the army; else it fights a real defence, and then goes for the Keep all the same, past the other buildings, because the seat falls with it; not having seen it yet, it marches to the start, where it stands. Only a Keep behind walls, with no Siege engine there to open them, comes after the buildings that lie open. Against known walls it waits for a Siege engine. It comes home when it is too weak for what it sees, when nothing is won for a while, or when its own Keep is in danger, and then wants more strength against that enemy. One whose attack on it has just failed is gone after at once. Every state has a time limit.
 - **One party** at a time is out beside the army: the hero or horsemen who look at the other starts while no enemy town is known, raiders on Carts and Caravans from Tier 2 on, or an escort after a Cart or Caravan was lost.
 - **No seat is everybody's enemy.** Of enemies about as far away, each goes for the next one in the round of the seats, when it looks for a town as when it attacks. Before, a tie went to the lowest number, so seats 0 and 1 had two armies each at their Gates in the first attack.
 - It takes only Woods and Deposits that are not nearest to an enemy's start, and no Woods farther than `ai.town.woodsFar`. Before, builders went to look at an enemy's Woods for a second mill, and the ring waited for them.

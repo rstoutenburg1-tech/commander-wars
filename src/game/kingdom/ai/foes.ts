@@ -53,8 +53,10 @@ export const enemySeats = (t: Think) => t.w.players.filter(p => p.controller !==
 export const roundTo = (t: Think, seat: number) => (seat - t.p.id + t.w.players.length) % t.w.players.length;
 /** What is known of a seat's town, walls apart. */
 export const townOf = (t: Think, seat: number) => foesOf(t).buildings.filter(u => u.team === seat && !isDefence(u));
-/** The middle of a seat's town as it knows it: its Keep, else where it started. */
-export const centreOf = (t: Think, seat: number): Point => foesOf(t).buildings.find(u => u.team === seat && hasUnitFlag(u.kind, 'keep')) ?? startOf(t.w, seat);
+/** The middle of a seat's town, where its Keep stands: at its start, as everybody knows. */
+export const centreOf = (t: Think, seat: number): Point => startOf(t.w, seat);
+/** Its Keep, once seen. */
+export const keepOfSeat = (t: Think, seat: number) => foesOf(t).buildings.find(u => u.team === seat && hasUnitFlag(u.kind, 'keep'));
 export const walledIn = (t: Think, seat: number) => foesOf(t).buildings.some(u => u.team === seat && (isWall(u) || isGate(u)));
 
 /** Whether the straight way between two points goes through a known enemy wall or Gate. */
@@ -78,11 +80,6 @@ export function noteFoes(t: Think) {
     // Late, a few men met on the way say nothing of the army at home; only a look at his Keep does.
     if (lateWar(t) && now < knownStrength(t, seat) && !buildings.some(u => u.team === seat && hasUnitFlag(u.kind, 'keep') && seen.has(u.id))) continue;
     if (now > 0 && now >= (known ? known.strength * Math.max(0, 1 - (w.time - known.at) / fade) : 0)) state.known[seat] = { strength: now, at: w.time };
-  }
-  // Everybody is told when a Keep falls (defeat.ts): that town has little left.
-  if (lateWar(t)) for (const seat of enemySeats(t)) {
-    const at = w.players[seat].keepLostAt;
-    if (at !== undefined && (state.fell[seat] ?? 0) < at) { state.fell[seat] = at; state.known[seat] = { strength: Math.min(knownStrength(t, seat), w.balance.kingdom.ai.war.fallen), at: w.time }; }
   }
   // Workers lost lately: their followers get an escort.
   const alive = new Map(t.own.filter(u => u.producer !== undefined || u.market !== undefined).map(u => [u.id, u]));

@@ -23,10 +23,6 @@ async function match(map = 'riverlands') {
   settings.slots.forEach(slot => { slot.controller = 'human'; });
   const w = lit(createWorld(settings, { obstacles: loadObstacleFile(map, path.join(FIXTURES, 'Maps', `${map}.obstacles.json`)).file }));
   for (const player of w.players) player.gold = player.wood = player.ore = 9999;
-  for (let seat = 0; seat < 4; seat++) {
-    const start = w.kingdom!.starts.find(s => s.site === w.map.territories[seat].site)!;
-    spawn(w, seat, 'base', { x: start.x, z: start.z }, -1);
-  }
   return w;
 }
 const mills = (w: World) => w.units.filter(u => u.kind === 'lumbermill' && u.hp > 0);

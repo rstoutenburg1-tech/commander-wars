@@ -15,7 +15,7 @@ function scene(): World {
   const settings = { ...defaultSettings(), mode: 'kingdom' as const };
   settings.slots.forEach((slot, i) => { slot.alliance = i; slot.controller = i === FOE ? 'ai' : 'human'; });
   const w = lit(createWorld(settings));
-  w.units = w.units.filter(u => u.kind === 'builder');
+  w.units = w.units.filter(u => u.kind === 'builder' || u.kind === 'base');
   return w;
 }
 let cached: Point | undefined;

@@ -1,5 +1,5 @@
 import { resourceIncome } from '../economy';
-import { defeatInfo, foodInfo, goodsInfo, tradeInfo, trainingInfo, troopCap, kingdomPages, kingdomUnitInfo, seatInfo, type DefeatInfo, type FoodInfo, type GoodsInfo, type KingdomUnitInfo, type LinePlacement, type Placement, type SeatInfo, type TradeInfo, type TrainingInfo } from '../kingdom';
+import { foodInfo, goodsInfo, tradeInfo, trainingInfo, troopCap, kingdomPages, kingdomUnitInfo, seatInfo, type FoodInfo, type GoodsInfo, type KingdomUnitInfo, type LinePlacement, type Placement, type SeatInfo, type TradeInfo, type TrainingInfo } from '../kingdom';
 import { STRUCTURES, structureName } from '../structures';
 import { hasUnitFlag, maxMana, unitDefinition, type Kind } from '../units';
 import { allied } from './match';
@@ -51,7 +51,7 @@ export interface HudSelection {
   structure?: { id: number; structure: string; name: string; level: number; hp?: number; maxHp?: number };
   gate?: { site: number; name: string; mode: GateMode; open: boolean; tower: boolean; hp: number; maxHp: number };
 }
-export interface Hud extends DefeatInfo, Partial<SeatInfo> {
+export interface Hud extends Partial<SeatInfo> {
   /** `pages` (Kingdom, the builder card): further slot sets, each opened by the slot `page:<id>`. */
   card: { kind: CardKind; slots: HudSlot[]; pages?: { id: string; title: string; slots: HudSlot[] }[] };
   selection: HudSelection;
@@ -157,6 +157,6 @@ export function buildHud(w: World, team: number, ctx: CardContext): Hud {
     resources: { income: { gold: round(income.gold), wood: round(income.wood), ore: round(income.ore) } },
     result: w.winner === null ? 'ongoing' : w.winner >= 0 && allied(w, w.winner, team) ? 'victory' : 'defeat',
     ...rallyPoints.length ? { rallyPoints } : {},
-    ...w.kingdom ? { troopCap: troopCap(w), ...foodInfo(w, team), ...seatInfo(w, team), ...defeatInfo(w, team) } : {},
+    ...w.kingdom ? { troopCap: troopCap(w), ...foodInfo(w, team), ...seatInfo(w, team) } : {},
   };
 }

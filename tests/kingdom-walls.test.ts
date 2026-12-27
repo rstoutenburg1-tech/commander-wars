@@ -54,7 +54,6 @@ const corners = (c: Point, radius: number) => [0.31, 1.67, 2.83, 4.02, 5.33].map
 function base() {
   const w = kingdom(); rich(w);
   const keepAt = { x: -w.kingdom!.starts[0].x, z: w.kingdom!.starts[0].z };
-  stand(w, 0, 'base', w.kingdom!.starts[0]);
   return { w, keepAt };
 }
 /** A ring of five lines; returns its corners. Ends are given a little off, to be snapped. */
@@ -208,8 +207,6 @@ test('every refusal of a line, a Gate, a Tower and demolishing', () => {
   assert.equal(reason(createWorld(), line(a, b)), 'not-kingdom');
   assert.equal(reason(createWorld(), { type: 'demolish', id: 1 }), 'not-kingdom');
   for (const world of [createWorld()]) assert.equal(applyAction(world, 0, line(a, b) as GameAction), false);
-  assert.equal(reason(w, line(a, b)), 'needs-keep');
-  stand(w, 0, 'base', at);
   w.players[0].tier = 1; rich(w); w.players[0].tier = 1;
   assert.equal(reason(w, line(a, b, 'stone')), 'needs-tier');
   assert.equal(reason(w, { type: 'build', building: 'tower', point: a, material: 'stone' }), 'needs-tier');

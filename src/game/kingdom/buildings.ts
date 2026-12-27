@@ -10,7 +10,7 @@ import type { KingdomDeposit } from './layout';
 export interface BuildingDefinition {
   id: string;
   kind: Kind;
-  /** One to a seat, standing or under construction, and free while the seat has none: the Keep. */
+  /** One to a seat, which it starts with, and never built: the Keep. */
   unique?: true;
   /** The most of them a seat may have, standing or under construction. */
   limit?: number;
