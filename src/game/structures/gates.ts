@@ -38,7 +38,7 @@ function closedGateAcross(w: World, a: Point, b: Point, ignore: number | number[
 export const blockingGate = (w: World, a: Point, b: Point, ignore?: number | number[]) => closedGateAcross(w, a, b, ignore, openingReach);
 /** A closed, living gate between a and b for sight, targeting and fire: the whole gate line, wall included. */
 export const shutGateBetween = (w: World, a: Point, b: Point) => closedGateAcross(w, a, b, undefined, lineReach);
-export const gateInTheWay = (w: World, a: Point, b: Point, ignore?: number | number[]) => w.kingdom ? undefined : closedGateAcross(w, a, b, ignore, lineReach); // Kingdom: shots go over walls and Gates, and blows are stopped by `blowStopped` (ADR 0016)
+export const gateInTheWay = (w: World, a: Point, b: Point, ignore?: number | number[]) => w.kingdom ? undefined : closedGateAcross(w, a, b, ignore, lineReach); // Kingdom: blows and shots are stopped by `blowStopped` and `shotStopped` (ADR 0016)
 /**
  * One walking step of `amount` towards `destination`: the route is planned on a stand-in so navigation never writes the unit's position, then the step goes through
  * `moveUnit`, which stops it at walls and closed Gates. A step the closed Gate stops slides sideways along it, as before.
@@ -162,8 +162,8 @@ export function leaveTower(w: World, u: Unit) {
   if (u.garrison === undefined) return;
   const g = w.gates.find(g => g.id === u.garrison);
   if (g) g.garrison = g.garrison.filter(id => id !== u.id);
-  if (g && u.hp > 0) placeUnit(w, u, { x: g.x + Math.sin(g.facing) * 3, z: g.z + Math.cos(g.facing) * 3 });
-  else if (!g && w.kingdom && u.hp > 0) stepOutOfTower(w, u);
+  if (w.kingdom) { if (u.hp > 0) stepOutOfTower(w, u); }
+  else if (g && u.hp > 0) placeUnit(w, u, { x: g.x + Math.sin(g.facing) * 3, z: g.z + Math.cos(g.facing) * 3 });
   u.garrison = undefined; u.order = 'hold'; u.goal = { x: u.x, z: u.z }; u.target = undefined; u.autoTarget = undefined; u.autoTargetAnchor = undefined; u.reacquireAfter = undefined; u.tactical = true;
 }
 export function garrisonUnit(w: World, site: number, id: number, team = localPlayer(w)) {

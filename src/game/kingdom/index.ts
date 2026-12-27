@@ -20,6 +20,7 @@ export * from './trade';
 export * from './troops';
 export * from './material';
 export * from './side-ground';
+export * from './firing-place';
 export * from './breach';
 export * from './training';
 export * from './tiers';

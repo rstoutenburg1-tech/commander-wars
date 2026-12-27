@@ -1,5 +1,5 @@
 import { allied, boxCells, boxCorners, boxDistance, distance, gridShutting, nearestOnBox, openCellNear, walkGrid, walkOn, NAVIGATION_CELL_SIZE, type Gate, type GroundBox, type Point, type Unit, type WalkGrid, type World } from '../core';
-import { isStructureUnit, isWorkerKind } from '../units';
+import { isRangedTroopDefinition, isStructureUnit, isWorkerKind } from '../units';
 import { sideOfGate } from '../structures';
 import { buildingBox, targetGap } from './body';
 import { isDefence } from './defences';
@@ -11,7 +11,8 @@ import { isDefence } from './defences';
  */
 export interface Piece { unit: Unit; box: GroundBox; gate?: Gate; defence: boolean }
 interface Split { walkable: Uint8Array; component: Int32Array; pockets: Map<number, number[]>; gates: { piece: Piece; cells: number[]; regions: (number | undefined)[] }[] }
-interface Ground { grid: WalkGrid; pieces: Piece[]; head: Int32Array; next: number[]; owner: number[]; split?: Split; sides: Map<number, SideGround> }
+/** `walls` marks the cells of wall pieces, Gates and Towers; undefined where there are none. */
+interface Ground { grid: WalkGrid; pieces: Piece[]; head: Int32Array; next: number[]; owner: number[]; walls?: Uint8Array; split?: Split; sides: Map<number, SideGround> }
 export interface SideGround {
   grid: WalkGrid; ground: Ground;
   key: string; step: number | undefined; time: number;
@@ -29,14 +30,16 @@ function groundOf(w: World): Ground {
   const grid = walkGrid(w.map, w.structures, w.units), known = grounds.get(w);
   if (known?.grid === grid) return known;
   const pieces: Piece[] = [], head = new Int32Array(grid.columns * grid.rows), next = [0], owner = [0];
+  let walls: Uint8Array | undefined;
   for (const unit of w.units) {
     if (unit.hp <= 0 || !isStructureUnit(unit.kind)) continue;
     const box = buildingBox(w, unit);
     if (!box) continue;
-    const index = pieces.push({ unit, box, gate: w.gates.find(g => g.id === unit.id), defence: isDefence(unit) }) - 1;
-    boxCells(grid, box, cell => { next.push(head[cell]); owner.push(index); head[cell] = next.length - 1; });
+    const defence = isDefence(unit), index = pieces.push({ unit, box, gate: w.gates.find(g => g.id === unit.id), defence }) - 1;
+    const marks = defence ? walls ??= new Uint8Array(head.length) : undefined;
+    boxCells(grid, box, cell => { next.push(head[cell]); owner.push(index); head[cell] = next.length - 1; if (marks) marks[cell] = 1; });
   }
-  const made: Ground = { grid, pieces, head, next, owner, sides: new Map() };
+  const made: Ground = { grid, pieces, head, next, owner, walls, sides: new Map() };
   grounds.set(w, made);
   return made;
 }
@@ -120,10 +123,10 @@ export function sideGround(w: World, team: number): SideGround {
 }
 
 /** The parameters at which the segment a-b enters and leaves the box, or undefined when it misses it. */
-function crosses(a: Point, b: Point, box: GroundBox): boolean {
+function crosses(a: Point, b: Point, box: GroundBox, ends = SKIN): boolean {
   const sin = Math.sin(box.yaw), cos = Math.cos(box.yaw), across = (p: Point) => (p.x - box.x) * cos - (p.z - box.z) * sin, along = (p: Point) => (p.x - box.x) * sin + (p.z - box.z) * cos;
   let from = 0, to = 1;
-  for (const [start, end, half] of [[across(a), across(b), box.halfWidth - SKIN], [along(a), along(b), box.halfDepth - SKIN]]) {
+  for (const [start, end, half] of [[across(a), across(b), box.halfWidth - ends], [along(a), along(b), box.halfDepth - SKIN]]) {
     const run = end - start;
     if (Math.abs(run) < 1e-9) { if (Math.abs(start) > half) return false; continue; }
     const s = (-half - start) / run, t = (half - start) / run;
@@ -134,15 +137,17 @@ function crosses(a: Point, b: Point, box: GroundBox): boolean {
 }
 /** A line that only grazes a face does not go through it. */
 const SKIN = 0.02;
+/** Two pieces of a line meet at their ends: for a shot they reach a little into each other, or one aimed exactly at the joint would slip through. */
+const NO_CRACK = -0.02;
 /** True when the segment goes through this building; for a finished Gate, through a post, or through its opening while that is shut (`gateShut`). */
-function goesThrough(a: Point, b: Point, { unit, box, gate }: Piece, gateShut: boolean) {
-  if (!gate || !unit.opening || unit.build) return crosses(a, b, box);
+function goesThrough(a: Point, b: Point, { unit, box, gate }: Piece, gateShut: boolean, ends = SKIN) {
+  if (!gate || !unit.opening || unit.build) return crosses(a, b, box, ends);
   if (gateShut) {
     const from = sideOfGate(gate, a), to = sideOfGate(gate, b);
     if (from >= 0 !== to >= 0) { const t = from / (from - to), at = { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t }; if (distance(at, unit) <= box.halfWidth) return true; }
   }
   const half = (box.halfWidth - unit.opening) / 2, out = unit.opening + half;
-  return [-1, 1].some(side => crosses(a, b, { ...box, halfWidth: half, x: box.x + side * out * Math.cos(box.yaw), z: box.z - side * out * Math.sin(box.yaw) }));
+  return [-1, 1].some(side => crosses(a, b, { ...box, halfWidth: half, x: box.x + side * out * Math.cos(box.yaw), z: box.z - side * out * Math.sin(box.yaw) }, ends));
 }
 /** The buildings whose cells the segment passes over. */
 function along(ground: Ground, a: Point, b: Point): Set<Piece> {
@@ -197,34 +202,60 @@ export function regionsBeside(side: SideGround, building: Unit): ReadonlySet<num
 /** Metres along a building at which a blow is tried when its nearest point is behind the end of a neighbour. */
 const ALONG = [0, 0.8, 1.6] as const;
 /** True when a wall, Tower or shut Gate stands between a man and what he would strike: no blow goes through it (ADR 0016). */
-export function blowStopped(w: World, from: Point, target: Unit): boolean {
+export function blowStopped(w: World, from: Point, target: Unit, ends = SKIN): boolean {
   if (!w.kingdom) return false;
-  const ground = groundOf(w), box = buildingBox(w, target);
-  const stopped = (to: Point) => {
-    for (const piece of along(ground, from, to)) if (piece.defence && piece.unit !== target && piece.unit.hp > 0 && goesThrough(from, to, piece, !piece.gate?.open)) return true;
-    return false;
-  };
+  const ground = groundOf(w);
+  if (!ground.walls) return false;
+  const box = buildingBox(w, target), stopped = (to: Point) => lineStopped(ground, from, to, target, ends);
   if (!box) return stopped(target);
   const near = nearestOnBox(from, box), away = distance(near, box) || 1;
   return ALONG.every(step => stopped(step === 0 ? near : nearestOnBox({ x: near.x + (box.x - near.x) / away * Math.min(step, away) + (from.x - near.x), z: near.z + (box.z - near.z) / away * Math.min(step, away) + (from.z - near.z) }, box)));
 }
 
+/** Whether a wall, Tower or shut Gate other than `target` stands on the line. It costs a look at each cell the line passes; only cells of defences are looked into. */
+function lineStopped(ground: Ground, a: Point, b: Point, target: Unit, ends: number): boolean {
+  const { grid, walls } = ground, count = Math.max(1, Math.ceil(distance(a, b) / 0.4)), dx = (b.x - a.x) / count, dz = (b.z - a.z) / count;
+  let last = -1, tried: Piece | undefined;
+  for (let i = 0; i <= count; i++) {
+    const cell = cellOf(grid, { x: a.x + dx * i, z: a.z + dz * i });
+    if (cell === last || !walls![last = cell]) continue;
+    for (let link = ground.head[cell]; link; link = ground.next[link]) {
+      const piece = ground.pieces[ground.owner[link]];
+      if (piece === tried || !piece.defence || piece.unit === target || piece.unit.hp <= 0) continue;
+      if (goesThrough(a, b, piece, !piece.gate?.open, ends)) return true;
+      tried = piece;
+    }
+  }
+  return false;
+}
 /**
- * Whether `unit` can get at `target`: walk up to it, or strike or shoot it from ground he can reach. Shots go over walls, blows do not. `range` is his reach to
- * the target's edge.
+ * True when an archer or musketeer has no line of fire (ADR 0016): a wall piece, a Tower or a shut Gate stands between him, standing at `from`, and what he would
+ * shoot. A man on a Tower shoots over them all and is shot at over them all. The Keep's bowmen stand on its roof and a catapult throws in an arc: no wall stops either.
+ */
+export function shotStopped(w: World, shooter: Unit, target: Unit, from: Point = shooter): boolean {
+  return !!w.kingdom && shooter.garrison === undefined && target.garrison === undefined && isRangedTroopDefinition(shooter.kind) && blowStopped(w, from, target, NO_CRACK);
+}
+/** A team that is nobody's ally: every Gate that is not held open is shut to it. */
+const NOBODY = 1000;
+/** Whether the only way from a to b leads through a Gate that opens for this side: he would let the enemy in by going out. */
+export const throughOwnGate = (w: World, team: number, a: Point, b: Point) => !!w.kingdom && w.gates.length > 0 && !sameGround(w, NOBODY, a, b) && sameGround(w, team, a, b);
+
+/**
+ * Whether `unit` can get at `target`: walk up to it, or strike or shoot it from ground he can reach. Neither blows nor shots go through walls (`blowStopped`,
+ * `shotStopped`). `range` is his reach to the target's edge.
  */
 export function canGetAt(w: World, unit: Unit, target: Unit, range: number, melee: boolean): boolean {
   const side = sideGround(w, unit.team), region = regionAt(side, unit), box = buildingBox(w, target);
   if (box ? regionsBeside(side, target).has(region) : target.garrison === undefined && regionAt(side, target) === region) return true;
   const gap = targetGap(w, unit, target);
-  if (gap <= range) return !melee || !blowStopped(w, unit, target);
+  if (gap <= range) return !(melee ? blowStopped(w, unit, target) : shotStopped(w, unit, target));
   if (melee || unit.speed <= 0 || unit.garrison !== undefined) return false;
   const to = box ? nearestOnBox(unit, box) : target, length = distance(unit, to), share = Math.min(1, (gap - range + 0.2) / (length || 1));
   const at = { x: unit.x + (to.x - unit.x) * share, z: unit.z + (to.z - unit.z) * share };
-  return side.grid.component[cellOf(side.grid, at)] === region;
+  return side.grid.component[cellOf(side.grid, at)] === region && !shotStopped(w, unit, target, at);
 }
-/** Whether any of these troops has something to fight in this enemy, from where it stands: it can be walked to, or is in a shooter's range. */
-export const inTheirReach = (w: World, troops: readonly Unit[], enemy: Unit, shoots: (u: Unit) => boolean) => !w.kingdom || troops.length > 0 && sameGround(w, troops[0].team, troops[0], enemy) || troops.some(u => shoots(u) && targetGap(w, u, enemy) <= u.range);
+/** Whether any of these troops has something to fight in this enemy, from where it stands: it can be walked to, or is in a shooter's range and line of fire. */
+export const inTheirReach = (w: World, troops: readonly Unit[], enemy: Unit, shoots: (u: Unit) => boolean) => !w.kingdom || troops.length > 0 && sameGround(w, troops[0].team, troops[0], enemy) || troops.some(u => shoots(u) && targetGap(w, u, enemy) <= u.range && !shotStopped(w, u, enemy));
 
 /** Metres ahead a man looks for the corner of a building in his way, and the room he leaves it beside his own width. */
 const CORNER_AHEAD = 2.5, CORNER_ROOM = 0.15;

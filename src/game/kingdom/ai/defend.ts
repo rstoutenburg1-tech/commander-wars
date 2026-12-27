@@ -1,7 +1,7 @@
 import { boxDistance, distance, home, unitFootprint, type Point, type Unit } from '../../core';
 import { hasUnitFlag, isRangedTroopDefinition, isSiegeEngine, isStructureUnit, isWorkerKind } from '../../units';
 import { isFinished } from '../buildings';
-import { isDefence, isTower, isWall } from '../defences';
+import { isDefence, isWall, takesMen } from '../defences';
 import { act, keepOf, type Think } from './act';
 import { foesOf, knownStrength, lateWar, near, strength } from './foes';
 import { armyHero, armyMen, freeHero, homeMen, orderMen, steady } from './groups';
@@ -63,17 +63,17 @@ export function stepDefence(t: Think): boolean {
   return true;
 }
 
-/** Archers and musketeers for the stone Towers: each walks to his Tower and goes up when he is near. One man a think. */
+/** Archers and musketeers for the Towers and gatehouses: each walks to his and goes up when he is near. One man a think. */
 export function stepTowerMen(t: Think) {
   const { w, state } = t, rules = w.balance.kingdom.ai.defend;
-  const towers = t.own.filter(u => u.hp > 0 && isTower(u) && isFinished(u));
+  const towers = t.own.filter(u => u.hp > 0 && takesMen(u) && isFinished(u));
   if (!towers.length || state.danger) return;
   const inside = (tower: Unit) => t.own.filter(u => u.hp > 0 && u.garrison === tower.id).length, up = t.own.filter(u => u.hp > 0 && u.garrison !== undefined).length;
   if (up >= rules.towerMen) return;
   const shooters = homeMen(t).filter(u => isRangedTroopDefinition(u.kind));
   // Some stay on the ground.
   if (shooters.length <= rules.towerSpare) return;
-  // The emptiest Tower first, then the one toward the Map's middle.
+  // The emptiest first, then the one toward the Map's middle.
   const tower = towers.filter(u => inside(u) < rules.perTower).sort((a, b) => inside(a) - inside(b) || distance(a, w.map.arena) - distance(b, w.map.arena) || a.id - b.id)[0];
   if (!tower) return;
   const man = [...shooters].sort((a, b) => distance(a, tower) - distance(b, tower) || a.id - b.id)[0], reach = w.balance.tuning.gates.garrisonDistance;
