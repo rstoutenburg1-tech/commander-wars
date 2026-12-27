@@ -460,7 +460,8 @@ test('a ten-minute four-seat match: no seat is sent anything it neither sees nor
     const script: Record<number, () => void> = {
       30: () => march(1), 100: () => march(0),
       140: () => { for (let seat = 0; seat < 4; seat++) applyAction(w, seat, { type: 'train', building: barracks[seat].id, kind: 'footman', count: 5 }); applyAction(w, 1, { type: 'demolish', id: farms[2].id }); },
-      200: () => march(2), 290: () => march(0),
+      // 110 s out: at 3.5 m/s the armies of opposite seats are 340 m on their way, and meet, only after 97.
+      200: () => march(2), 310: () => march(0),
       300: () => { for (let seat = 0; seat < 4; seat++) { const s = w.kingdom!.starts[seat]; applyAction(w, seat, { type: 'buildWall', from: { x: s.x - 14, z: s.z + 30 }, to: { x: s.x + 14, z: s.z + 30 } }); } },
       330: () => march(3), 420: () => march(0),
       450: () => say(m.sockets[3], { type: 'leave' }),

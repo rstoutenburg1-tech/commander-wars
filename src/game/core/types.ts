@@ -31,7 +31,8 @@ export interface Unit extends Point {
     /** The place to swing from reserved for him (where it lies from the enemy), the waypoints of his walk to it, and that he `wait`s, having nowhere to go. */
     place?: Point; failed?: Point; path?: Point[]; pathBest?: number; wait?: boolean };
   navigationStuck?: { goal: Point; ticks: number };
-  navigationRoute?: { target: Point; points: Point[]; signature: string };
+  /** `wide`: made for the whole width of his body, once he was caught at a corner of a way without width; `nearest`: the least metres he has had left to a turn of it (both Kingdom). */
+  navigationRoute?: { target: Point; points: Point[]; signature: string; wide?: true; nearest?: { goal: Point; gap: number } };
   /** The soldier's own spot, from the Regiment's goal (ADR 0015): dealt when an order is given, moved to where he stands when he arrives or steps aside. Absent on a detached soldier. */
   spot?: Point;
   /** This Unit's own footprint, in place of its definition's. `yaw` is radians as `facing` is (0 looks along +z), halfWidth across that heading and halfDepth along it; it is not tied to `facing`. */

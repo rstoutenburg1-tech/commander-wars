@@ -20,6 +20,8 @@ const regimentOf = (world: World) => world.regiments.find(entry => entry.team ==
 
 /** 35 footmen against 20 footmen and a hero; blows struck and enemy losses over 30 s after contact, the mean of `SETUPS` runs. */
 const SETUPS = 4;
+/** An Attack on a footman kills as many as an Advance over many set-ups (0.95 to 1.05 of it), but one mean of four strays by a fifth either way. */
+const FOOTMAN_SETUPS = 12;
 function fight(start: Start, mode: Mode, run: number) {
   const { world, sides } = engagementWorld(start, 'footman', 35, 50);
   jitter(sides, run);
@@ -51,11 +53,11 @@ function fight(start: Start, mode: Mode, run: number) {
 }
 
 const runs = new Map<string, ReturnType<typeof fight>>();
-const result = (start: Start, mode: Mode) => {
-  const key = `${start}:${mode}`;
+const result = (start: Start, mode: Mode, setups: number) => {
+  const key = `${start}:${mode}:${setups}`;
   let run = runs.get(key);
   if (!run) {
-    const all = Array.from({ length: SETUPS }, (_, i) => fight(start, mode, i)), mean = (of: 'blows' | 'losses') => all.reduce((sum, one) => sum + one[of], 0) / SETUPS;
+    const all = Array.from({ length: setups }, (_, i) => fight(start, mode, i)), mean = (of: 'blows' | 'losses') => all.reduce((sum, one) => sum + one[of], 0) / setups;
     runs.set(key, run = { blows: mean('blows'), losses: mean('losses') });
   }
   return run;
@@ -63,7 +65,7 @@ const result = (start: Start, mode: Mode) => {
 
 for (const start of STARTS) for (const [mode, name] of [['footman', 'a footman'], ['heroBehind', 'a hero behind its men'], ['heroLeaves', 'a hero that walks away']] as const) {
   test(`${start}: an Attack on ${name} strikes and kills at least 80% as much as an Advance`, () => {
-    const advance = result(start, 'advance'), attack = result(start, mode);
+    const setups = mode === 'footman' ? FOOTMAN_SETUPS : SETUPS, advance = result(start, 'advance', setups), attack = result(start, mode, setups);
     assert.ok(attack.blows >= advance.blows * 0.8, `blows ${attack.blows} against ${advance.blows} under an Advance`);
     assert.ok(attack.losses >= advance.losses * 0.8, `enemy losses ${attack.losses} against ${advance.losses} under an Advance`);
   });

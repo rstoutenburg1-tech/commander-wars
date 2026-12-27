@@ -468,6 +468,9 @@ export function stepCombat(w: World, dt: number) {
     const named = explicit && explicit.id === chase?.id ? explicit : undefined;
     // Kingdom: who takes only some of the enemies near him. With tracking off, whoever stands, holds or guards; and a computer player's men on their way home.
     const limited = !!w.kingdom && (retiring ? controller === 'ai' : !(w.players[u.team].autoTracking || definition.flags.boss || definition.flags.keep || aside || marching));
+    // Where such a man on his way home was led from is kept when he loses his enemy, until he is back there: taking the same one again further off would lead him away step by step.
+    const homeward = limited && retiring;
+    if (homeward && u.autoTargetAnchor && u.autoTarget === undefined && distance(u, u.goal) <= distance(u.autoTargetAnchor, u.goal)) u.autoTargetAnchor = undefined;
     const mayTake = (t: Unit) => {
       if (!limited) return true;
       const rules = w.balance.kingdom.strikeBack, gap = gapTo(t), struck = u.struck?.by === t.id && w.time - u.struck.at <= rules.answerSeconds;
@@ -475,16 +478,16 @@ export function stepCombat(w: World, dt: number) {
       if (isStructureUnit(t.kind) && !struck) return false;
       // One who flees swings at what is beside him as he passes, and runs on while he cannot.
       if (u.order === 'retreat') return gap <= attackRange && (u.attackTimer === 0 || u.cooldown - u.attackTimer < meleeHitDelay(u.kind));
+      // On the way home: what is beside the way, never dragged back further from home than that, not even by one who stays in reach.
+      if (retiring) return gap <= Math.max(attackRange, struck ? rules.answer : rules.way) && distance(t, u.goal) <= distance(u.autoTargetAnchor ?? u, u.goal) + rules.way;
       if (gap <= attackRange) return true;
-      // On the way home: what is beside the way, never dragged back further from home than that.
-      if (retiring) return gap <= (struck ? rules.answer : rules.way) && distance(t, u.goal) <= distance(u.autoTargetAnchor ?? u, u.goal) + rules.way;
       // Standing: whoever struck him, if close to his place. He does not chase.
       return struck && u.order !== 'hold' && distance(t, u.goal) <= rules.answer;
     };
     const tracked = unitById.get(u.autoTarget ?? -1);
     if (!explicit && tracked && tracked !== breach && targetValid(tracked) && !withinLeash(tracked)) {
       u.autoTarget = undefined;
-      u.autoTargetAnchor = undefined;
+      if (!homeward) u.autoTargetAnchor = undefined;
       u.reacquireAfter = w.time + w.balance.tuning.combat.returnCooldown;
     }
     if (u.reacquireAfter !== undefined && w.time >= u.reacquireAfter) u.reacquireAfter = undefined;
@@ -528,10 +531,10 @@ export function stepCombat(w: World, dt: number) {
       });
       if (reconsider) held!.at = w.time;
       // On the way home the place the fighting began is kept from enemy to enemy, or one after another would lead him off.
-      if (enemy && enemy.id !== u.autoTarget && !(limited && retiring && u.autoTarget !== undefined && u.autoTargetAnchor)) u.autoTargetAnchor = copyPoint(movingAnchor);
+      if (enemy && enemy.id !== u.autoTarget && !(homeward && u.autoTargetAnchor)) u.autoTargetAnchor = copyPoint(movingAnchor);
       u.autoTarget = enemy?.id;
       if (enemy) u.reacquireAfter = undefined;
-      else u.autoTargetAnchor = undefined;
+      else if (!homeward) u.autoTargetAnchor = undefined;
     }
     enemy ??= named;
     // Soldiers, heroes and workers come before it, other buildings after it.
@@ -814,6 +817,13 @@ export function stepCombat(w: World, dt: number) {
       const round = roundBox(box, radius + slotTune.gap + slotTune.ringSpacing * 1.5), here = round.nearest(u);
       let along = (round.nearest(goal) - here + round.length) % round.length;
       if (along > round.length / 2) along -= round.length;
+      // The short way round, unless something solid (a wall built close beside it) shuts it before the place and the other way is open: else he would turn back at it for good.
+      const shut = (whole: number) => {
+        for (let gone = ROUND_STEP; gone < Math.abs(whole); gone += ROUND_STEP) if (!bodyFits(round.at(here + Math.sign(whole) * gone), radius, w.map, w.structures, w.units)) return true;
+        return false;
+      };
+      const other = along - Math.sign(along) * round.length;
+      if (Math.abs(along) > ROUND_STEP && shut(along) && !shut(other)) along = other;
       if (Math.abs(along) > ROUND_STEP) {
         const via = round.at(here + Math.sign(along) * ROUND_STEP);
         if (openWay(u, via, radius)) { keep(via); continue; }
@@ -895,7 +905,7 @@ export function stepCombat(w: World, dt: number) {
     const steering = separationVector(w, u, steeringHash, passing);
     const heading = beforeDistance > 1e-6 ? { x: (target.x - u.x) / beforeDistance, z: (target.z - u.z) / beforeDistance } : undefined;
     if (heading && onWay && !isHero) { const side = passFriends(w, u, heading, standing, near); steering.x += heading.z * side; steering.z -= heading.x * side; }
-    const round = w.kingdom && r && !isSiegeEngine(u.kind) && u.navigationRoute?.points.length ? cornerPassed(w, u, u.navigationRoute.points[0], statsFor(w, u.kind).radius) : undefined, off = round ? distance(u, round) : 0;
+    const round = w.kingdom && r && !isSiegeEngine(u.kind) && u.navigationRoute?.points.length && !u.navigationRoute.wide ? cornerPassed(w, u, u.navigationRoute.points[0], statsFor(w, u.kind).radius) : undefined, off = round ? distance(u, round) : 0;
     if (round && off > 0.05) moveUnit(w, u, { x: u.x + (round.x - u.x) * Math.min(1, amount / off), z: u.z + (round.z - u.z) * Math.min(1, amount / off) }, unitRadius === undefined ? undefined : { structureRoom: unitRadius });
     // A corner he cannot get round straight on, as a Gate's post, he passes the ordinary way.
     if (!round || off <= 0.05 || distance(u, before) < amount * 0.25) moveWithGates(w, u, movementGoal, amount, steering, unitRadius);
@@ -1020,14 +1030,17 @@ export function stepCombat(w: World, dt: number) {
     if (!intent || distance(u, intent.goal) <= w.balance.tuning.regiments.movingDestinationThreshold) { u.navigationStuck = undefined; continue; }
     const state = u.navigationStuck;
     const current = distance(u, intent.goal);
-    const progressed = intent.beforeDistance - current > steering.stuckProgressEpsilon;
+    // In Kingdom a man on a way must get nearer than he has been: caught at a corner he may step back and forth for good.
+    const way = w.kingdom && onTheWay.has(u.id) ? u.navigationRoute : undefined, held = way?.nearest && distance(way.nearest.goal, intent.goal) <= 0.01 ? way.nearest.gap : Infinity;
+    const nearest = Math.min(intent.beforeDistance, held), progressed = nearest - current > steering.stuckProgressEpsilon;
+    if (way) way.nearest = { goal: copyPoint(intent.goal), gap: progressed ? current : nearest };
     if (progressed) { u.navigationStuck = undefined; continue; }
     // A chased enemy keeps moving, so "the same goal" is within a few metres of the old one (#140: a soldier chasing a moving target never reached the reroute count and stood still).
     const sameGoal = !!state && distance(state.goal, intent.goal) <= 3;
     const ticks = sameGoal ? state.ticks + 1 : 1;
     if (ticks >= steering.stuckTicksBeforeReroute) {
-      // One who walks with others on a shared way and gets no further looks for a way of his own.
-      if (onTheWay.has(u.id) && !isSiegeEngine(u.kind) && !hasUnitFlag(u.kind, 'cart')) { walkAs(w, u); ownWay(w, u); walkAs(w); } else clearRoute(u);
+      // One who walks with others on a shared way and gets no further looks for a way of his own; in Kingdom, where a way may pass the corner of a building nearer than he can, one as wide as he is.
+      if (onTheWay.has(u.id) && !isSiegeEngine(u.kind) && !hasUnitFlag(u.kind, 'cart')) { walkAs(w, u); ownWay(w, u, undefined, !!w.kingdom && !isWorkerKind(u.kind)); walkAs(w); } else clearRoute(u);
       u.navigationStuck = undefined;
     } else u.navigationStuck = { goal: copyPoint(intent.goal), ticks };
   }

@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { BALANCES } from '../src/game/balance';
 import { cloneMap, MAPS, mapGate, terrainGrid, terrainHeightAt, terrainKindAt, validateMap, type MapDefinition, type TerrainKind } from '../src/game/maps';
-import { createWorld, routeOnMap, walkableOnMap, type Point } from '../src/game/core';
+import { createWorld, defaultSettings, routeOnMap, spawn, walkableOnMap, type Point } from '../src/game/core';
 import { STRUCTURES } from '../src/game/structures';
-import { unitDefinition } from '../src/game/units';
+import { refreshStats, unitDefinition, type Kind } from '../src/game/units';
 
 const SCALE = 2.5;
 const map = MAPS.default;
@@ -146,14 +146,14 @@ test('every base must cross the river by a ford or bridge to reach the arena or 
   }
 });
 
-test('Balance restates sizes in metres: weapon ranges and infantry speeds stay, knights gallop, Keep and gate are life size', () => {
+test('Balance restates sizes in metres: weapon ranges stay, foot troops and the hero walk at one speed, knights ride faster, Keep and gate are life size', () => {
   const { stats } = BALANCES.default;
   assert.deepEqual({ hero: stats.hero.range, footman: stats.footman.range, archer: stats.archer.range, musketeer: stats.musketeer.range, knight: stats.knight.range, boss: stats.boss.range },
     { hero: 7, footman: 1.8, archer: 9, musketeer: 13, knight: 2.2, boss: 3.4 });
-  assert.deepEqual({ hero: stats.hero.speed, footman: stats.footman.speed, archer: stats.archer.speed, musketeer: stats.musketeer.speed, boss: stats.boss.speed }, { hero: 4.5, footman: 2.4, archer: 3.3, musketeer: 2.7, boss: 2 });
+  // The owner, 2026-12-26 (#234), for Classic and Kingdom: one speed for everybody on foot, the hero without gear too, and knights 5 m/s. Nothing else changed its speed.
+  const speeds = Object.fromEntries(Object.entries(stats).filter(([, s]) => s.speed > 0).map(([kind, s]) => [kind, s.speed]));
+  assert.deepEqual(speeds, { hero: 3.5, footman: 3.5, archer: 3.5, musketeer: 3.5, knight: 5, boss: 2, ram: 1.5, catapult: 1.3, builder: 2.6, cart: 3.4, caravan: 2.72 });
   assert.deepEqual({ hero: stats.hero.radius, footman: stats.footman.radius, boss: stats.boss.radius }, { hero: 1, footman: 0.6, boss: 2.5 });
-  assert.ok(stats.knight.speed >= 6 && stats.knight.speed <= 7, `knight ${stats.knight.speed} m/s`);
-  assert.ok(stats.footman.speed >= 1.5 && stats.footman.speed <= 3);
   assert.ok(stats.base.radius >= 10 && stats.base.radius <= 12, `Keep radius ${stats.base.radius}`);
   assert.ok(stats.gate.radius >= 4.5 && stats.gate.radius <= 5.5, `gate radius ${stats.gate.radius}`);
   // The Keep reaches as far beyond its edge as before (15 from a centre with radius 4).
@@ -162,6 +162,17 @@ test('Balance restates sizes in metres: weapon ranges and infantry speeds stay, 
   const keep = unitDefinition('base').footprint!;
   assert.equal(+(keep.halfWidth - stats.base.radius).toFixed(6), 1);
   assert.equal(+(keep.halfDepth - stats.base.radius).toFixed(6), 1.6);
+});
+
+test('in Classic and in Kingdom everybody on foot walks at 3.5 m/s and a knight rides at 5, and boots add to the hero on top', () => {
+  for (const mode of ['classic', 'kingdom'] as const) {
+    const w = createWorld({ ...defaultSettings(), mode }), speed = (kind: Kind) => spawn(w, 0, kind, { x: 60, z: 60 }).speed;
+    assert.deepEqual((['footman', 'archer', 'musketeer', 'knight'] as const).map(speed), [3.5, 3.5, 3.5, 5], mode);
+    const hero = w.units.find(u => u.team === 0 && u.kind === 'hero')!;
+    assert.equal(hero.speed, 3.5, mode);
+    w.players[0].items.boots = true; w.players[0].equipment.boots = 'boots'; refreshStats(w, 0);
+    assert.equal(hero.speed, 3.5 * (1 + w.balance.items.boots.bonuses!.speed!), mode);
+  }
 });
 
 test('Structure footprints are life size: 2.5 times the original', () => {

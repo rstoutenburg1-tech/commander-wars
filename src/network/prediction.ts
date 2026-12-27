@@ -8,6 +8,14 @@ const SNAP_DISTANCE = 4;
 const CORRECTION_TIME = 0.12;
 
 /**
+ * A World to run ahead of `authoritative`: its own copy of everything a step changes. The Map and the Balance, most of a World's size, are shared: nothing ever writes to them (#229).
+ */
+export function predictionCopy(authoritative: World): World {
+  const { map, balance, ...state } = authoritative;
+  return { ...structuredClone(state), map, balance };
+}
+
+/**
  * Presentation-only prediction of the local player's own units.
  *
  * The simulation is deterministic, so the client runs a private copy of the
@@ -29,7 +37,7 @@ export class MovementPredictor {
   /** Restart from a fresh authoritative world plus unconfirmed actions, run `leadSeconds` ahead. */
   rebase(authoritative: World, seat: number, pending: readonly GameAction[], leadSeconds: number) {
     const shown = this.world ? this.poses() : undefined;
-    const next = structuredClone(authoritative);
+    const next = predictionCopy(authoritative);
     next.localPlayer = seat; next.networked = true;
     for (const action of pending) applyAction(next, seat, action);
     const tick = next.balance.rules.tick;
