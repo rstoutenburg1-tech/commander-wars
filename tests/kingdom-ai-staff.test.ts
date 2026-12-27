@@ -6,16 +6,16 @@ import { loadAuthoredMaps } from '../server/maps';
 import { loadObstacleFile } from '../server/obstacles';
 import { createWorld, defaultSettings, home, spawn, step, type World } from '../src/game/core';
 import { hungerOf } from '../src/game/kingdom';
-import { builders, type Think } from '../src/game/kingdom/ai/act';
-import { staffPlan } from '../src/game/kingdom/ai/staff';
-import { FREE, kingdomAiState } from '../src/game/kingdom/ai/state';
+import { builders, type Think } from '../src/game/kingdom';
+import { staffPlan } from '../src/game/kingdom';
+import { FREE, kingdomAiState } from '../src/game/kingdom';
 import { put, stand } from './fixtures/kingdom-base';
 import { lit } from './fixtures/lit';
 
 // Kingdom mode (ADR 0016): the computer player's workers and food.
 
 /** The authored Map and its obstacles live in the Unreal client's repo; without them the Riverlands match is skipped. */
-const FIXTURES = process.env.CW_CLIENT_FIXTURES ?? 'C:/Users/rstou/git/commander-wars-unreal/Fixtures';
+const FIXTURES = process.env.CW_CLIENT_FIXTURES ?? path.resolve('..', 'commander-wars-unreal', 'Fixtures');
 const riverlands = existsSync(path.join(FIXTURES, 'ServerMaps', 'riverlands.map.json'));
 const SEATS = [0, 1, 2, 3];
 

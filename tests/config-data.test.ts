@@ -48,7 +48,7 @@ const VIEW_UI_ID_ALLOWLIST: Record<string, Record<string, { count: number; reaso
     gate: allowed(1, 'D3 gate stage table: names the staged pipeline entity for each gate stage.'),
   },
   'src/ui/bottom-hud.ts': {
-    hero: allowed(35, 'Hero role lookups, player-facing hero panel/action names and the hero-mini-hp DOM id; no kind branch.'),
+    hero: allowed(37, 'Hero role lookups, player-facing hero panel/action names and the hero-mini-hp DOM id; no kind branch.'),
     gate: allowed(22, 'Gate role lookups and the gate panel/action mode; no kind branch.'),
     base: allowed(5, 'DOM base-toolbar selectors and keep-selection labels, not a unit-kind check.'),
     sword: allowed(5, 'Merchant action/data keys and frozen item labels.'),

@@ -12,7 +12,7 @@ import { lit } from './fixtures/lit';
 // A Lumber Mill stands near any trees and fells those it stands on (ADR 0016).
 
 /** The authored Map and the obstacle files live in the Unreal client's repo; without them these are skipped. */
-const FIXTURES = process.env.CW_CLIENT_FIXTURES ?? 'C:/Users/rstou/git/commander-wars-unreal/Fixtures';
+const FIXTURES = process.env.CW_CLIENT_FIXTURES ?? path.resolve('..', 'commander-wars-unreal', 'Fixtures');
 const skip = !existsSync(path.join(FIXTURES, 'ServerMaps', 'riverlands.map.json'));
 const maps = skip ? Promise.resolve() : loadAuthoredMaps(path.join(FIXTURES, 'ServerMaps'));
 

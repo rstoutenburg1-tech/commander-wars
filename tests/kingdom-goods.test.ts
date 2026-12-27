@@ -5,7 +5,7 @@ import test from 'node:test';
 import { damageUnit } from '../src/game/combat';
 import { applyAction, boxDistance, bodyFits, buildHud, createWorld, defaultSettings, connectedOnGround, cardSlot, distance, ownSelection, placeUnit, spawn, step, type GameAction, type Point, type Unit, type World, route } from '../src/game/core';
 import type { Obstacle } from '../src/game/maps';
-import { beside } from '../src/game/kingdom/goods';
+import { beside } from '../src/game/kingdom';
 import { buildingBox, buildRefusal, freePlaces, isFinished, previewAction, kingdomBuildings, resourceMadeBy, troopCap } from '../src/game/kingdom';
 import { stepGates } from '../src/game/structures';
 import { statsFor, unitDefinition, type Kind } from '../src/game/units';

@@ -16,7 +16,7 @@ import { worldSnapshot } from '../src/network/delta';
 // Kingdom mode (ADR 0016): the computer player's town and army.
 
 /** The authored Map and its obstacles live in the Unreal client's repo; without them the Riverlands match is skipped. */
-const FIXTURES = process.env.CW_CLIENT_FIXTURES ?? 'C:/Users/rstou/git/commander-wars-unreal/Fixtures';
+const FIXTURES = process.env.CW_CLIENT_FIXTURES ?? path.resolve('..', 'commander-wars-unreal', 'Fixtures');
 const riverlands = existsSync(path.join(FIXTURES, 'ServerMaps', 'riverlands.map.json'));
 
 /** `peace`: nobody attacks, scouts or raids: what is looked at is the towns (kingdom-ai-war.test.ts has the fighting). */
