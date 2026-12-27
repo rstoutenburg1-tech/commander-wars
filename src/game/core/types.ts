@@ -69,6 +69,12 @@ export interface Unit extends Point {
   staffing?: { since?: number; told?: true; cutOff?: true };
   /** When a producer makes the Carts it lacks; set from the step it is first found finished. */
   cartsDue?: number[];
+  /** How many Carts a producer is to have: the first and those hired. A lost one is replaced. */
+  fleet?: number;
+  /** A producer's store is at its limit: work has stopped. For its owner and his allies. */
+  storeFull?: true;
+  /** Its owner has been told so; forgotten once the store is under half full. Server side: not sent to clients. */
+  fullTold?: true;
   /** A Cart's producer, by id. */
   producer?: number;
   /** A Cart's load: what a seat is paid when it is unloaded. Still on the Unit when it is killed. */

@@ -10,7 +10,7 @@ import { stepMarkets } from './market';
 import { stepRing, stepTowers, type Progress } from './ring';
 import { GROUND_TESTS, depositSite, deposits, planTown, stepLanes, townSite, woodsSite, type Found } from './sites';
 import { FREE, kingdomAiState, type Price } from './state';
-import { farmsWanted, stepStaff } from './staff';
+import { farmsWanted, stepCarts, stepStaff } from './staff';
 import { stepArmy, stepTroops, troopCount } from './troops';
 
 /**
@@ -247,6 +247,7 @@ function think(w: World, p: Player) {
     state.saving = { ...w.balance.kingdom.training.builder.cost };
     if (!standing.queue?.length) act(t, { type: 'train', building: standing.id, kind: 'builder' });
   } else {
+    stepCarts(t);
     stepStaff(t);
     stepArmy(t);
     finishSites(t);

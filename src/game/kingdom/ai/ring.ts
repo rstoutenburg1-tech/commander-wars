@@ -4,6 +4,7 @@ import { buildingDefinition } from '../buildings';
 import { isDefence, isGate, isTower, isWall } from '../defences';
 import { wallRefusal } from '../walls';
 import { rateOf, workersOf } from '../workers';
+import { fleetOf } from '../goods';
 import { act, attempt, canPay, freeBuilders, lookingForDefence, type Think } from './act';
 import { forwardOf, keptGround } from './sites';
 import type { Ring, RingGate, RingLine } from './state';
@@ -252,7 +253,7 @@ function woodRate(t: Think, center: Point) {
   return t.own.filter(u => u.kind === mill && !u.build).reduce((sum, u) => {
     // From edge to edge: about the half widths of Keep and mill less than between their middles.
     const way = Math.max(0, distance(u, center) - 20), trip = 2 * way / speed + goods.loadSeconds + goods.unloadSeconds;
-    return sum + Math.min(rateOf(w, u, workersOf(w, u).length), goods.carts * goods.load / trip);
+    return sum + Math.min(rateOf(w, u, workersOf(w, u).length), fleetOf(w, u) * goods.load / trip);
   }, 0);
 }
 

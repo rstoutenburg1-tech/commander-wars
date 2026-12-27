@@ -192,7 +192,7 @@ test('the loaded Cart of a fallen mine still takes its load to the Keep, and pay
   assert.equal(w.players[1].gold, taker + store);
   for (let i = 0; i < 4000 && w.units.includes(cart); i++) step(w, 0.05);
   assert.ok(!w.units.includes(cart));
-  assert.equal(w.players[0].gold, gold + 40);
+  assert.equal(w.players[0].gold, gold + 50);
   assert.equal(w.players[1].gold, taker + store);
 });
 
