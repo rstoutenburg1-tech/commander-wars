@@ -96,7 +96,7 @@ test('six footmen need about 40 seconds for a full piece of timber, and a cleave
   const near = men(w, 0, 'footman', 1, { x: c.x, z: c.z - 1.9 })[0];
   assert.ok(blowStopped(w, hero, near));
   assert.equal(cast(w, 1, 'cleave'), true);
-  const full = hero.meleeDamage * (w.balance.tuning.abilities.cleaveDamageBase + w.balance.tuning.abilities.cleaveDamagePerRank);
+  const full = 80;
   assert.ok(Math.abs(other.maxHp - other.hp - full * 0.2) < 1e-6, 'timber');
   assert.equal(stone.hp, stone.maxHp);
   assert.equal(near.hp, near.maxHp, 'not through the wall');

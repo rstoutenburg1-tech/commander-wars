@@ -5,6 +5,11 @@ import { dispatchSkillHooks, grantLevelPoints, type StatRefreshResult } from '..
 import { equipmentBonuses } from '../items';
 export const xpRequired = (level: number, balance: Balance) => level * balance.rules.hero.xpPerLevel;
 export const maxMana = (player: World['players'][number], balance: Balance) => balance.rules.hero.mana + equipmentBonuses(player, balance).mana;
+/** The health and damage a hero starts from, before level, gear and training. A Kingdom hero is weaker (Balance `kingdom.hero`, ADR 0016); his other stats are `stats.hero` in both modes. */
+export function heroBase(w: Pick<World, 'balance' | 'kingdom'>) {
+  const { stats, tuning, kingdom } = w.balance;
+  return w.kingdom ? kingdom.hero : { hp: stats.hero.hp, damage: stats.hero.damage, meleeDamageMultiplier: tuning.hero.meleeDamageMultiplier };
+}
 function statRefreshValues(w: World, p: World['players'][number], u: World['units'][number], isHero: boolean, isTroop: boolean): Required<StatRefreshResult> {
   const modifiers: Required<StatRefreshResult> = { hpMultiplier: 1, damageMultiplier: 1, meleeDamageMultiplier: 1, cooldownDivisor: 1, hpRegenBonus: 0 };
   dispatchSkillHooks('statRefresh', (_id, hook) => {
@@ -20,11 +25,11 @@ function statRefreshValues(w: World, p: World['players'][number], u: World['unit
 }
 export function refreshStats(w: World, team: number) {
   const p = w.players[team]; if (!p) return;
-  const gear = equipmentBonuses(p, w.balance);
+  const gear = equipmentBonuses(p, w.balance), start = heroBase(w);
   for (const u of w.units) {
     const definition = unitDefinition(u.kind);
     if (u.team !== team || definition.flags.gate) continue;
-    const s = w.balance.stats[definition.statsKey];
+    const s = w.balance.stats[definition.statsKey], { hp, damage } = definition.flags.hero ? start : s;
     // Keep tiers open technology; combat experience grows the hero. Army
     // upgrades stay small enough for composition and positioning to counter them.
     // A Kingdom building's health is its Balance number: it gains nothing from the Tier (the Keep does).
@@ -35,10 +40,10 @@ export function refreshStats(w: World, team: number) {
     const modifiers = statRefreshValues(w, p, u, definition.flags.hero === true, troop);
     // A Kingdom wall piece has its length's share of the health of a full one.
     const length = definition.flags.wall && u.footprint ? Math.min(1, 2 * u.footprint.halfWidth / w.balance.kingdom.walls.pieceLength) : 1;
-    u.maxHp = s.hp * length * factor * modifiers.hpMultiplier + (definition.flags.hero ? gear.hp + p.training.vitality * w.balance.tuning.hero.vitalityHpPerRank : 0);
+    u.maxHp = hp * length * factor * modifiers.hpMultiplier + (definition.flags.hero ? gear.hp + p.training.vitality * w.balance.tuning.hero.vitalityHpPerRank : 0);
     u.hp = u.maxHp * ratio;
-    u.damage = (s.damage * factor + (definition.flags.hero ? gear.ranged + p.training.warfare * w.balance.tuning.hero.warfareRangedDamagePerRank : 0)) * modifiers.damageMultiplier;
-    u.meleeDamage = definition.flags.hero ? (s.damage * factor * w.balance.tuning.hero.meleeDamageMultiplier + gear.melee + p.training.warfare * w.balance.tuning.hero.warfareMeleeDamagePerRank) * modifiers.meleeDamageMultiplier : u.damage;
+    u.damage = (damage * factor + (definition.flags.hero ? gear.ranged + p.training.warfare * w.balance.tuning.hero.warfareRangedDamagePerRank : 0)) * modifiers.damageMultiplier;
+    u.meleeDamage = definition.flags.hero ? (damage * factor * start.meleeDamageMultiplier + gear.melee + p.training.warfare * w.balance.tuning.hero.warfareMeleeDamagePerRank) * modifiers.meleeDamageMultiplier : u.damage;
     u.range = s.range + (definition.flags.hero ? gear.range : 0); u.speed = s.speed * (definition.flags.hero ? 1 + gear.speed : 1);
     u.cooldown = s.cooldown / modifiers.cooldownDivisor;
   }

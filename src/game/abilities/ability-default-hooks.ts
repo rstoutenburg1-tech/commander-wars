@@ -1,5 +1,5 @@
-import { blowStopped, buildingBox, materialFactor, targetGap } from '../kingdom';
-import { changeCohesion, distance, allied, enemies } from '../core';
+import { blowStopped, materialFactor, targetGap } from '../kingdom';
+import { changeCohesion, distance, allied, enemies, type World } from '../core';
 import { abilityRank } from './progression';
 import { hasUnitFlag, isTroopDefinition } from '../units';
 import { activeAura } from './aura';
@@ -13,8 +13,22 @@ registerAbilityHook('onCast', 'rally', ({ world, team, player, hero, rank }) => 
 registerAbilityHook('onCast', 'wind', ({ world, hero, rank }) => {
   hero.hp = Math.min(hero.maxHp, hero.hp + hero.maxHp * (world.balance.tuning.abilities.windHealBase + (rank - 1) * world.balance.tuning.abilities.windHealPerRank));
 });
+/** Kingdom: a fixed number for each rank, by the damage a hero starts with; it does not grow with him (ADR 0016). */
+export function sweepDamage(world: World, rank: number) {
+  const { hero, sweep: { share, sharePerRank } } = world.balance.kingdom;
+  return hero.damage * hero.meleeDamageMultiplier * (share + (rank - 1) * sharePerRank);
+}
+registerAbilityHook('castRadius', 'cleave', world => world.kingdom ? world.balance.tuning.combat.meleeReach : undefined);
 registerAbilityHook('onCast', 'cleave', ({ world, team, hero, rank, damageUnit }) => {
-  for (const unit of world.units) if (enemies(world, team, unit.team) && (!hasUnitFlag(unit.kind, 'keep') || unit.build) && (buildingBox(world, unit) ? targetGap(world, hero, unit) : distance(unit, hero)) < world.balance.abilities.cleave.radius && !(world.kingdom && (materialFactor(world, hero, unit) === 0 || blowStopped(world, hero, unit)))) damageUnit(world, unit, hero, materialFactor(world, hero, unit) * hero.meleeDamage * (world.balance.tuning.abilities.cleaveDamageBase + rank * world.balance.tuning.abilities.cleaveDamagePerRank));
+  if (world.kingdom) {
+    // Whoever his own blows reach from where he stands, all round him, by the same measure.
+    for (const unit of world.units) if (unit.hp > 0 && enemies(world, team, unit.team) && (!hasUnitFlag(unit.kind, 'keep') || unit.build) && targetGap(world, hero, unit) <= world.balance.tuning.combat.meleeReach) {
+      const factor = materialFactor(world, hero, unit);
+      if (factor > 0 && !blowStopped(world, hero, unit)) damageUnit(world, unit, hero, factor * sweepDamage(world, rank));
+    }
+    return;
+  }
+  for (const unit of world.units) if (enemies(world, team, unit.team) && (!hasUnitFlag(unit.kind, 'keep') || unit.build) && distance(unit, hero) < world.balance.abilities.cleave.radius) damageUnit(world, unit, hero, hero.meleeDamage * (world.balance.tuning.abilities.cleaveDamageBase + rank * world.balance.tuning.abilities.cleaveDamagePerRank));
 });
 registerAbilityHook('onCast', 'warcry', ({ world, player }) => { player.auraTimers.warcry = world.time + world.balance.abilities.warcry.duration; });
 registerAbilityHook('onCast', 'standfast', ({ world, player }) => { player.auraTimers.standfast = world.time + world.balance.abilities.standfast.duration; });

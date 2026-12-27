@@ -3528,6 +3528,15 @@ const defaultBalance = {
     }
   },
   "kingdom": {
+    "hero": {
+      "hp": 240,
+      "damage": 40,
+      "meleeDamageMultiplier": 2.5
+    },
+    "sweep": {
+      "share": 0.8,
+      "sharePerRank": 0.1
+    },
     "shop": {
       "priceFactor": 2,
       "beside": 9,

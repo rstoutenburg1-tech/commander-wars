@@ -8,7 +8,7 @@ import {
   applyAction, command, createWorld, defaultSettings, spawn, step, type MatchSettings, type Point, type Unit, type World,
 } from '../src/game/core';
 import { buildRefusal, canSee, pictureOf, seesPoint, stepSight, type Left } from '../src/game/kingdom';
-import { statsFor, unitDefinition, unitDefinitions, type Kind } from '../src/game/units';
+import { refreshStats, statsFor, unitDefinition, unitDefinitions, type Kind } from '../src/game/units';
 import { quantize, SnapshotDecoder, SnapshotEncoder, worldSnapshot } from '../src/network/delta';
 import { SnapshotPlayback } from '../src/network/playback';
 import { PROTOCOL_VERSION, type ServerMessage } from '../src/network/protocol';
@@ -443,6 +443,8 @@ test('a ten-minute four-seat match: no seat is sent anything it neither sees nor
       assert.equal(applyAction(w, seat, { type: 'train', building: barracks[seat].id, kind: 'footman', count: 5 }), true);
       for (let i = 0; i < 14; i++) spawn(w, seat, 'footman', { x: start.x + (i % 7) * 2 - 6, z: start.z + Math.floor(i / 7) * 2 + 4 }, 0);
     }
+    // Heroes grown sturdy: they walk ahead and see the enemy towns that the orders below are about, and a new one falls before he does (#244).
+    for (let seat = 0; seat < 4; seat++) { w.players[seat].training.vitality = 5; refreshStats(w, seat); }
     for (const farm of farms) farm.hp = 60;
     // Outposts toward the middle of the Map, each with the next seat's men close by, so that there is fighting from the start.
     for (let seat = 0; seat < 4; seat++) {

@@ -248,8 +248,8 @@ test('a ram and a catapult damage a building, and a cleave reaches its edge but 
   const w = kingdom(), barracks = stand(w, 1, 'barracks', MIDDLE), keep = stand(w, 1, 'base', { x: 60, z: 25 });
   const hero = unitOf(w, 0, 'hero'), player = w.players[0];
   player.skills.cleave = 1; player.mana = 1000;
-  for (const [building, z, hit] of [[barracks, 45, true], [keep, 40, false]] as const) {
-    placeUnit(w, hero, { x: 60, z }); player.cooldowns.cleave = 0;
+  for (const [building, side, hit] of [[barracks, -1, true], [keep, 1, false]] as const) {
+    placeUnit(w, hero, { x: 60, z: building.z + side * (buildingBox(w, building)!.halfDepth + 2) }); player.cooldowns.cleave = 0;
     const before = building.hp;
     assert.equal(applyAction(w, 0, { type: 'ability', ability: 'cleave' }), true);
     assert.equal(building.hp < before, hit, building.kind);
