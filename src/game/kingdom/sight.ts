@@ -156,7 +156,7 @@ function asSeen(u: Unit): Unit {
     facing: u.facing, regiment: u.regiment, travel: u.travel, tactical: false };
   if (u.footprint) seen.footprint = { ...u.footprint };
   if (u.opening !== undefined) seen.opening = u.opening;
-  if (u.build) seen.build = { done: u.build.done, need: u.build.need, paid: { gold: 0, wood: 0, ore: 0 } };
+  if (u.build) seen.build = { done: u.build.done, need: u.build.need, ...u.build.clearing && { clearing: u.build.clearing }, paid: { gold: 0, wood: 0, ore: 0 } };
   if (u.deposit !== undefined) seen.deposit = u.deposit;
   if (u.working) seen.working = true;
   if (u.carrying) seen.carrying = { ...u.carrying };

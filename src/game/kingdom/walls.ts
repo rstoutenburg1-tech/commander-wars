@@ -1,7 +1,7 @@
 import { boxDistance, boxOnBlockedGround, clearRoute, distance, hasBody, home, placeBeside, spawn, type ActionRefusal, type GroundBox, type Point, type Unit, type World } from '../core';
 import { refreshStats, statsFor } from '../units';
 import { buildersFor, inTheWay, kingdomRefusal, lookersFor } from './build';
-import { groundInTheWay } from './trees';
+import { bareMap, siteWork, treesToFell } from './trees';
 import { beginPlan } from './plan';
 import { defenceDefinition, round3, roundPoint, type Material } from './defences';
 import { along, defenceNeeds, enemiesIn, joints, offMap, offset, onPlace, facingIn, snapLine, uneven, wallClashes } from './defence-site';
@@ -17,19 +17,19 @@ const SLICE = 0.5;
 interface WallPlan { unseen: boolean; from: Point; to: Point; material: Material; pieces: GroundBox[]; length: number; price: { gold: number; wood: number; ore: number } }
 
 /**
- * Where the line meets blocked ground: only its ends may. An end that runs on into solid rock, cliff or deep water is cut off half a metre
+ * Where the line meets blocked ground, trees not counted, which are felled: only its ends may. An end that runs on into solid rock, cliff or deep water is cut off half a metre
  * or so inside it, so that no piece is built where nobody can work on it. Returns the stretch kept, or the point that is in the way.
  */
 function ground(w: World, from: Point, axis: Point, yaw: number, length: number): { start: number; end: number } | Point {
-  const count = Math.max(1, Math.ceil(length / SLICE)), step = length / count, halfDepth = w.balance.kingdom.walls.thickness / 2;
+  const count = Math.max(1, Math.ceil(length / SLICE)), step = length / count, halfDepth = w.balance.kingdom.walls.thickness / 2, bare = bareMap(w);
   const slice = (i: number): GroundBox => ({ ...offset(from, axis, (i + 0.5) * step), halfWidth: step / 2, halfDepth, yaw });
-  const blocked = Array.from({ length: count }, (_, i) => boxOnBlockedGround(slice(i), w.map));
+  const blocked = Array.from({ length: count }, (_, i) => boxOnBlockedGround(slice(i), bare));
   const first = blocked.indexOf(false), last = blocked.lastIndexOf(false);
   if (first < 0) return slice(Math.floor(count / 2));
   const middle = blocked.indexOf(true, first);
   if (middle >= 0 && middle < last) return slice(middle);
   /** Blocked right across: nothing gets round the end of a wall that reaches here. */
-  const solid = (i: number) => { const box = slice(i); return [-1, -0.5, 0, 0.5, 1].every(side => boxOnBlockedGround({ x: box.x + Math.sin(yaw) * side * halfDepth, z: box.z + Math.cos(yaw) * side * halfDepth, halfWidth: step / 2, halfDepth: 0.01, yaw }, w.map)); };
+  const solid = (i: number) => { const box = slice(i); return [-1, -0.5, 0, 0.5, 1].every(side => boxOnBlockedGround({ x: box.x + Math.sin(yaw) * side * halfDepth, z: box.z + Math.cos(yaw) * side * halfDepth, halfWidth: step / 2, halfDepth: 0.01, yaw }, bare)); };
   let start = 0, end = length;
   for (let i = first - 1; i >= 0; i--) if (solid(i)) { start = Math.max(0, (i - 1) * step); break; }
   for (let i = last + 1; i < count; i++) if (solid(i)) { end = Math.min(length, (i + 2) * step); break; }
@@ -51,10 +51,7 @@ function assess(w: World, seat: number, rawFrom: unknown, rawTo: unknown, rawMat
   const halfDepth = rules.thickness / 2;
   if (offMap(w, { ...offset(from, axis, whole / 2), halfWidth: whole / 2, halfDepth, yaw })) return kingdomRefusal('off-map');
   const kept = ground(w, from, axis, yaw, whole);
-  if (!('start' in kept)) {
-    const at = roundPoint(kept);
-    return inTheWay(groundInTheWay(w, { ...at, halfWidth: 0.5, halfDepth: 0.5, yaw: 0 }).what, at);
-  }
+  if (!('start' in kept)) return inTheWay('rock', roundPoint(kept));
   const length = kept.end - kept.start, count = Math.max(1, Math.ceil(length / rules.pieceLength - 1e-6)), each = length / count;
   const { price } = rules[material], player = w.players[seat];
   const cost = { gold: price.gold * length, wood: price.wood * length, ore: price.ore * length };
@@ -114,11 +111,12 @@ export function buildWall(w: World, seat: number, from: unknown, to: unknown, ma
   }
   const definition = defenceDefinition('wall', found.material)!;
   player.gold -= price.gold; player.wood -= price.wood; player.ore -= price.ore;
-  const built: Unit[] = pieces.map(box => {
+  const trees = treesToFell(w, seat, pieces);
+  const built: Unit[] = pieces.map((box, i) => {
     const piece = spawn(w, seat, definition.kind, { x: box.x, z: box.z }, -1);
     piece.footprint = { halfWidth: box.halfWidth, halfDepth: box.halfDepth, yaw: box.yaw };
     piece.facing = box.yaw;
-    piece.build = { done: 0, need: balance.walls[found.material].work, paid: { gold: price.gold / pieces.length, wood: price.wood / pieces.length, ore: price.ore / pieces.length } };
+    piece.build = { done: 0, ...siteWork(w, balance.walls[found.material].work, trees[i]), paid: { gold: price.gold / pieces.length, wood: price.wood / pieces.length, ore: price.ore / pieces.length } };
     return piece;
   });
   // A piece's health goes by its length, which refreshStats reads from its footprint.

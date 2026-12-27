@@ -1,14 +1,15 @@
 import {
-  boxDistance, boxOnBlockedGround, boxOverlapsPolygon, groundOpen, unitFootprint,
-  type GroundBox, type ObstacleRules, type Point, type Unit, type World,
+  boxDistance, boxOverlapsPolygon, distance, groundOpen, unitFootprint,
+  type BuildSite, type GroundBox, type ObstacleRules, type Point, type Unit, type World,
 } from '../core';
 import { terrainHeightAt, type MapDefinition } from '../maps';
-import { buildingDefinition, type BuildingDefinition } from './buildings';
+import { isStructureUnit } from '../units';
+import type { BuildingDefinition } from './buildings';
 import { knownUnits } from './knowledge';
 
 /**
- * The trees of a Kingdom match (ADR 0016): the obstacles the obstacle file calls trees. A Lumber Mill stands near them and fells
- * the ones it stands on. What is felled is never stored: it follows from the mills that stand. All of this is server side.
+ * The trees of a Kingdom match (ADR 0016): the obstacles the obstacle file calls trees. Whatever is built fells the ones it stands
+ * on, and a Lumber Mill stands near others. What is felled is never stored: it follows from the buildings that stand. All of this is server side.
  */
 
 export interface Tree { index: number; x: number; z: number; r: number; polygon: Point[] }
@@ -48,40 +49,66 @@ export function treesAround(w: World, at: Point, reach: number): Tree[] {
 }
 
 const grow = (box: GroundBox, by: number): GroundBox => ({ ...box, halfWidth: box.halfWidth + by, halfDepth: box.halfDepth + by });
-/** A mill on this box fells the tree: it touches the box grown by the margin. */
+/** A building, wall piece, Gate or Tower on this box fells the tree: it touches the box grown by the margin. */
 export function fells(w: World, box: GroundBox, tree: Tree) {
   const grown = grow(box, w.balance.kingdom.placement.margin);
   return boxDistance(tree, grown) <= tree.r * 1.03 && boxOverlapsPolygon(grown, tree.polygon);
 }
 
-const millsStanding = (units: readonly Unit[]) => units.filter(u => u.hp > 0 && buildingDefinition(u.kind)?.woods && unitFootprint(u));
-const boxOfMill = (u: Unit): GroundBox => { const f = unitFootprint(u)!; return { x: u.x, z: u.z, halfWidth: f.halfWidth, halfDepth: f.halfDepth, yaw: f.yaw ?? 0 }; };
-/** Changes whenever a mill is placed or gone. */
-export const millSignature = (w: World) => millsStanding(w.units).map(u => u.id).join(',');
-/** The entries (of `obstacleRules`) of the trees felled by the mills standing among `units`: all there are, or those a seat knows of. */
-export function felledTrees(w: World, units: readonly Unit[] = w.units): Set<number> {
+const standing = (units: readonly Unit[]) => units.filter(u => u.hp > 0 && isStructureUnit(u.kind) && unitFootprint(u));
+const boxOfUnit = (u: Unit): GroundBox => { const f = unitFootprint(u)!; return { x: u.x, z: u.z, halfWidth: f.halfWidth, halfDepth: f.halfDepth, yaw: f.yaw ?? 0 }; };
+const diagonal = (box: GroundBox) => Math.hypot(box.halfWidth, box.halfDepth);
+/** Changes whenever a building is placed, cut back or gone. */
+export const fellingSignature = (w: World) => standing(w.units).map(u => `${u.id}:${unitFootprint(u)!.halfWidth}`).join(',');
+const felledBy = (w: World, box: GroundBox) => treesAround(w, box, diagonal(box) + w.balance.kingdom.placement.margin + 2).filter(tree => fells(w, box, tree));
+/**
+ * The entries (of `obstacleRules`) of the trees felled by the buildings standing among `units`: all there are, or those a seat knows of.
+ * `near`: only trees within `reach` of a point are asked about, so buildings far from it are passed over.
+ */
+export function felledTrees(w: World, units: readonly Unit[] = w.units, near?: { at: Point; reach: number }): Set<number> {
   const out = new Set<number>();
-  for (const mill of millsStanding(units)) {
-    const box = boxOfMill(mill);
-    for (const tree of treesAround(w, box, Math.hypot(box.halfWidth, box.halfDepth) + w.balance.kingdom.placement.margin + 2)) if (fells(w, box, tree)) out.add(tree.index);
+  if (!treesKnown(w)) return out;
+  for (const building of standing(units)) {
+    const box = boxOfUnit(building);
+    if (near && distance(box, near.at) > near.reach + diagonal(box) + 4) continue;
+    for (const tree of felledBy(w, box)) out.add(tree.index);
   }
   return out;
 }
 
 /**
+ * The trees that go when `seat` builds on these boxes, for each box in turn, a tree once: those that no building the seat knows of has
+ * felled already. The preview shows them, and the builder clears them before he builds.
+ */
+export function treesToFell(w: World, seat: number, boxes: readonly GroundBox[]): Tree[][] {
+  if (!treesKnown(w) || !boxes.length) return boxes.map(() => []);
+  const found = boxes.map(box => felledBy(w, box));
+  if (!found.some(list => list.length)) return found;
+  const reach = Math.max(...boxes.map(box => distance(box, boxes[0]) + diagonal(box))) + 4, gone = felledTrees(w, knownUnits(w, seat), { at: boxes[0], reach });
+  return found.map(list => list.filter(tree => !gone.has(tree.index) && !!gone.add(tree.index)));
+}
+/** A building site's work, and with trees on its ground the seconds of it that go into clearing them first. */
+export function siteWork(w: World, work: number, trees: readonly Tree[]): { need: number; clearing?: number } {
+  const clearing = trees.length * w.balance.kingdom.placement.treeSeconds;
+  return clearing ? { need: work + clearing, clearing } : { need: work };
+}
+/** The share of a building site that is not built yet, which is paid back; clearing the ground costs nothing. */
+export const shareLeft = ({ done, need, clearing = 0 }: BuildSite) => Math.max(0, 1 - Math.max(0, done - clearing) / (need - clearing));
+
+/**
  * The trees that count for a mill of `seat` on this box, nearest first: within reach of it, and felled neither by it nor by a standing
- * mill the seat knows of. One it has never seen does not show by the trees that are gone (fog of war).
+ * building the seat knows of. One it has never seen does not show by the trees that are gone (fog of war).
  */
 export function countingTrees(w: World, seat: number, box: GroundBox): { x: number; z: number }[] {
-  const reach = w.balance.kingdom.placement.treesReach, felled = felledTrees(w, knownUnits(w, seat));
-  return treesAround(w, box, reach + Math.hypot(box.halfWidth, box.halfDepth))
+  const reach = w.balance.kingdom.placement.treesReach, far = reach + diagonal(box), felled = felledTrees(w, knownUnits(w, seat), { at: box, reach: far * 1.5 });
+  return treesAround(w, box, far)
     .map(tree => ({ tree, gap: boxDistance(tree, box) }))
     .filter(({ tree, gap }) => gap <= reach && !felled.has(tree.index) && !fells(w, box, tree))
     .sort((a, b) => a.gap - b.gap || a.tree.index - b.tree.index)
     .map(({ tree }) => ({ x: tree.x, z: tree.z }));
 }
 
-/** The Map with no tree in its blocked ground: what a mill, which fells what it stands on, is tested against. */
+/** The Map with no tree in its blocked ground: what is built, which fells what it stands on, is tested against it. */
 interface Bare { map: MapDefinition; blocked: Int8Array; heights: Float32Array; size: number }
 const bare = new WeakMap<object, Bare>();
 function bareOf(w: World): Bare {
@@ -100,10 +127,10 @@ function bareOf(w: World): Bare {
 export const bareMap = (w: World): MapDefinition => treesKnown(w) ? bareOf(w).map : w.map;
 
 /**
- * A quick look, on a 1 m raster, at the ground of a mill that must not be blocked (the box grown by the margin) or uneven (the box).
+ * A quick look, on a 1 m raster, at the ground of a building that must not be blocked (the box grown by the margin) or uneven (the box).
  * False only when it surely does not fit; the placement tests have the last word.
  */
-export function millGroundMayFit(w: World, box: GroundBox): boolean {
+export function groundMayFit(w: World, box: GroundBox): boolean {
   const rules = w.balance.kingdom.placement, ground = bareOf(w), half = Math.ceil(w.map.size.half);
   const grown = grow(box, rules.margin), sin = Math.sin(grown.yaw), cos = Math.cos(grown.yaw);
   const reach = Math.ceil(Math.hypot(grown.halfWidth, grown.halfDepth));
@@ -121,14 +148,6 @@ export function millGroundMayFit(w: World, box: GroundBox): boolean {
     if (high - low > rules.unevenLimit + 0.1) return false;
   }
   return true;
-}
-
-/** Why the ground under the box grown by the margin is blocked, when `boxOnBlockedGround` says it is: trees, or anything else. */
-export function groundInTheWay(w: World, grown: GroundBox): { what: 'trees' | 'rock'; at?: Point } {
-  if (!treesKnown(w) || boxOnBlockedGround(grown, bareMap(w))) return { what: 'rock' };
-  const reach = Math.hypot(grown.halfWidth, grown.halfDepth) + 2;
-  const hit = treesAround(w, grown, reach).filter(t => boxOverlapsPolygon(grown, t.polygon)).sort((a, b) => boxDistance(a, grown) - boxDistance(b, grown))[0];
-  return { what: 'trees', ...hit && { at: { x: hit.x, z: hit.z } } };
 }
 
 /** The middles of the groups of trees enough to feed a mill, on a coarse grid; worked out once for a match. */

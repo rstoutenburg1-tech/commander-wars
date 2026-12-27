@@ -90,9 +90,9 @@ test('felled trees are walkable while the mill stands and solid again after, and
   assert.ok(!sent.includes('obstacleRules') && !sent.includes('"tree"'));
 });
 
-test('far from trees a mill is refused, and a barracks on trees says trees', { skip }, async () => {
+test('far from trees a mill is refused, and a barracks may stand on trees', { skip }, async () => {
   const w = await match(), all = trees(w);
-  let bare: Point | undefined, wooded: { x: number; z: number } | undefined;
+  let bare: Point | undefined;
   const start = w.kingdom!.starts[0];
   for (let x = -100; x <= 100 && !bare; x += 5) for (let z = -100; z <= 100 && !bare; z += 5) {
     const p = { x: start.x + x, z: start.z + z };
@@ -102,11 +102,10 @@ test('far from trees a mill is refused, and a barracks on trees says trees', { s
   const far = buildRefusal(w, 0, 'lumbermill', bare);
   assert.equal(far?.reason, 'needs-woods');
   assert.equal(far?.message, 'Place it near trees');
-  for (const tree of treesAround(w, start, 120)) {
-    const found = buildRefusal(w, 0, 'barracks', tree);
-    if (found?.message === 'Trees are in the way') { wooded = tree; assert.equal(found.reason, 'blocked'); assert.ok(found.at); break; }
-  }
-  assert.ok(wooded);
+  assert.ok(treesAround(w, start, 120).some(tree => {
+    const seen = previewAction(w, 0, { type: 'build', building: 'barracks', point: { x: tree.x, z: tree.z } });
+    return seen.ok && seen.felled?.some(t => distance(t, tree) < 0.01);
+  }));
 });
 
 // The default Map is coded: its trees stand off the played ground, so its mills stand by the Woods points, where there is less room.

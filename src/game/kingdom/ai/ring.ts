@@ -2,6 +2,7 @@ import { boxDistance, boxOnBlockedGround, connectedOnGround, distance, home, uni
 import { isStructureUnit } from '../../units';
 import { buildingDefinition } from '../buildings';
 import { isDefence, isGate, isTower, isWall } from '../defences';
+import { bareMap } from '../trees';
 import { wallRefusal } from '../walls';
 import { rateOf, workersOf } from '../workers';
 import { act, attempt, canPay, freeBuilders, lookingForDefence, type Think } from './act';
@@ -9,7 +10,7 @@ import { forwardOf, keptGround } from './sites';
 import type { Ring, RingGate, RingLine } from './state';
 
 /**
- * The computer player's ring of wall: straight lines round the Keep and the town, ending in rock or water where that is near, with a
+ * The computer player's ring of wall: straight lines round the Keep and the town, through woods and ending in rock or water where that is near, with a
  * Gate wherever a way to the mines, the mill or the Map's middle crosses it. The Gates are built first, so that Carts never find
  * their way shut, then the walls, one line at a time as they can be paid for. What falls is built again.
  */
@@ -23,7 +24,7 @@ const HALF_GATE = 4;
 const boxOf = (u: Unit): GroundBox => { const f = unitFootprint(u)!; return { x: u.x, z: u.z, halfWidth: f.halfWidth, halfDepth: f.halfDepth, yaw: f.yaw ?? 0 }; };
 const lerp = (a: Point, b: Point, s: number): Point => { const l = distance(a, b) || 1; return { x: a.x + (b.x - a.x) * s / l, z: a.z + (b.z - a.z) * s / l }; };
 const blockedAt = (w: World, p: Point) => Math.abs(p.x) > w.map.size.half - 1 || Math.abs(p.z) > w.map.size.half - 1 ||
-  boxOnBlockedGround({ x: p.x, z: p.z, halfWidth: 0.25, halfDepth: 0.25, yaw: 0 }, w.map);
+  boxOnBlockedGround({ x: p.x, z: p.z, halfWidth: 0.25, halfDepth: 0.25, yaw: 0 }, bareMap(w));
 const material = (w: World) => w.balance.kingdom.walls.timber.price;
 
 const corners = (w: World, center: Point, radius: number, count: number): Point[] => {
@@ -95,7 +96,7 @@ function ringAt(t: Think, center: Point, radius: number, best: number): Ring {
     // A Gate that would stand in rock is moved along the line.
     const yaw = Math.atan2(-(b.z - a.z), b.x - a.x), halfDepth = w.balance.kingdom.walls.thickness / 2;
     const clear = [0, 4, -4, 8, -8].map(step => along + step).find(s => s >= HALF_GATE && s <= length - HALF_GATE &&
-      !boxOnBlockedGround({ ...lerp(a, b, s), halfWidth: HALF_GATE, halfDepth, yaw }, w.map));
+      !boxOnBlockedGround({ ...lerp(a, b, s), halfWidth: HALF_GATE, halfDepth, yaw }, bareMap(w)));
     if (clear === undefined) continue;
     gatesOn[found.edge].push(clear);
     ring.gates.push({ ...lerp(a, b, clear), yaw });

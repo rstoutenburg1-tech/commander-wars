@@ -3,6 +3,7 @@ import { terrainHeightAt } from '../maps';
 import { hasUnitFlag, isBuilderKind, isStructureUnit, statsFor } from '../units';
 import { inTheWay, kingdomRefusal } from './build';
 import { knownUnits } from './knowledge';
+import { bareMap } from './trees';
 import { isDefence, isGate, isTower, isWall, round3, type Material } from './defences';
 
 /** What every defence is checked for, and the line geometry walls, Gates and Towers share. All pure reads. */
@@ -67,12 +68,13 @@ export function onPlace(w: World, box: GroundBox): ActionRefusal | undefined {
   const covered = w.kingdom!.deposits.find(place => boxDistance(place, box) === 0);
   return covered && inTheWay('deposit', covered);
 }
-/** Height is tested on the open ground of the box only: an end that runs into a cliff does not make it uneven. */
+/** Height is tested on the open ground of the box only, trees or not: an end that runs into a cliff does not make it uneven. */
 export function uneven(w: World, box: GroundBox) {
   if (!w.map.terrain?.heights) return false;
+  const ground = bareMap(w);
   let low = Infinity, high = -Infinity;
   for (const at of boxSamples(box, 1)) {
-    if (boxOnBlockedGround({ ...at, halfWidth: 0.01, halfDepth: 0.01, yaw: 0 }, w.map)) continue;
+    if (boxOnBlockedGround({ ...at, halfWidth: 0.01, halfDepth: 0.01, yaw: 0 }, ground)) continue;
     const height = terrainHeightAt(w.map, at.x, at.z); low = Math.min(low, height); high = Math.max(high, height);
   }
   return high - low > w.balance.kingdom.walls.unevenLimit;

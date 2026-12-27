@@ -14,6 +14,7 @@ import { canGarrison } from '../structures';
 import { withKnownUnits } from './knowledge';
 import { NEEDS } from './tiers';
 import { tradeInfo } from './trade';
+import { shareLeft } from './trees';
 import { resourceMadeBy } from './goods';
 import { musterRegimentOf, trainingPrice } from './training';
 import { freePlaces, isIdle, maxWorkers, workersOf } from './workers';
@@ -362,7 +363,7 @@ function buildingCard(w: World, team: number, ctx: CardContext, definition: Buil
 function siteCard(w: World, team: number, sites: Unit[]): CommandSlot[] {
   const paid = { gold: 0, wood: 0, ore: 0 };
   for (const site of sites) {
-    const left = Math.max(0, 1 - site.build!.done / site.build!.need);
+    const left = shareLeft(site.build!);
     paid.gold += site.build!.paid.gold * left; paid.wood += site.build!.paid.wood * left; paid.ore += site.build!.paid.ore * left;
   }
   const site = sites[0], free = buildersFor(w, team, undefined, u => distance(u, site)).map(u => u.id);

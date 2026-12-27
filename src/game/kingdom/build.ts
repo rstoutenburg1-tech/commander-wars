@@ -13,7 +13,7 @@ import { groundInSight, knownUnits } from './knowledge';
 import { beginPlan, cancelPlan } from './plan';
 import { removeBuilding } from './demolish';
 import { jobOf, sendTo } from './work';
-import { bareMap, fells, groundInTheWay, millGroundMayFit, nearTrees, treesAround, treesKnown } from './trees';
+import { bareMap, groundMayFit, nearTrees, shareLeft, siteWork, treesAround, treesKnown, treesToFell, type Tree } from './trees';
 import type { Shape } from './preview';
 
 /** Placing and cancelling Kingdom buildings (ADR 0016). `buildRefusal` only reads the World. */
@@ -43,7 +43,7 @@ const TEXT: Record<string, string> = {
   unfinished: 'Cancel a building that is not finished',
 };
 const refusal = (reason: string, message = TEXT[reason]): ActionRefusal => ({ reason, message });
-const IN_THE_WAY = { building: 'A building is in the way', trees: 'Trees are in the way', rock: TEXT.blocked, merchant: 'Too close to the merchant', deposit: 'A Deposit is in the way' };
+const IN_THE_WAY = { building: 'A building is in the way', rock: TEXT.blocked, merchant: 'Too close to the merchant', deposit: 'A Deposit is in the way' };
 /** The `blocked` refusal that says what is in the way, and where. */
 export const inTheWay = (what: keyof typeof IN_THE_WAY, at?: Point): ActionRefusal => kingdomRefusal('blocked', IN_THE_WAY[what], at && { x: Math.round(at.x * 1000) / 1000, z: Math.round(at.z * 1000) / 1000 });
 /** A refusal of a Kingdom building action; `at` is where the trouble is. */
@@ -160,9 +160,8 @@ function siteRefusal(w: World, seat: number, definition: BuildingDefinition, box
   const lane = { ...box, halfWidth: box.halfWidth + rules.lane, halfDepth: box.halfDepth + rules.lane };
   const other = known.find(u => u.hp > 0 && unitFootprint(u) && boxOverlapsPolygon(isDefence(u) ? grown : lane, boxCorners(boxOf(u))));
   if (other) return inTheWay('building', other);
-  // A mill fells the trees it stands on.
-  const felling = !!definition.woods && treesKnown(w), ground = felling ? bareMap(w) : w.map;
-  if (!seen.clear && boxOnBlockedGround(grown, ground)) { const found = groundInTheWay(w, grown); return inTheWay(found.what, found.at); }
+  // The trees it stands on are felled.
+  if (!seen.clear && boxOnBlockedGround(grown, bareMap(w))) return inTheWay('rock');
   if (w.map.terrain?.heights) {
     let low = Infinity, high = -Infinity;
     for (const at of boxSamples(box, 1)) { const height = terrainHeightAt(w.map, at.x, at.z); low = Math.min(low, height); high = Math.max(high, height); }
@@ -174,10 +173,14 @@ function siteRefusal(w: World, seat: number, definition: BuildingDefinition, box
   // The whole grid of what the seat knows is worked out only when the ground close by does not tell.
   const grid = () => seen.grid ??= walkGrid(w.map, w.structures, known);
   if (closesIn(w, box, targets, known, grid)) return refusal('closes-in');
-  if (felling && !footprintReachable(box, treesAround(w, box, Math.hypot(box.halfWidth, box.halfDepth) + 2).filter(tree => fells(w, box, tree)), ground, grid()))
-    return refusal('closes-in', 'Nobody could get to it there');
-  return null;
+  const felled = treesToFell(w, seat, [box])[0];
+  // A mill among trees may stand in a clearing nobody gets to, whether it fells any or not.
+  return felled.length || definition.woods && treesKnown(w) ? outOfReach(w, box, felled, grid) : null;
 }
+
+/** Why a building among trees that go, `felled`, would be one that nobody could get to, or null. */
+export const outOfReach = (w: World, box: GroundBox, felled: readonly Tree[], grid: () => WalkGrid): ActionRefusal | null =>
+  !footprintReachable(box, felled, bareMap(w), grid()) ? refusal('closes-in', 'Nobody could get to it there') : null;
 
 /** Why the ground at `box` will not do for a building of this kind, whatever it costs and whatever else it needs, or null. */
 export const groundRefusal = (w: World, seat: number, definition: BuildingDefinition, box: GroundBox): ActionRefusal | null => siteRefusal(w, seat, definition, box);
@@ -224,7 +227,7 @@ function millPose(w: World, seat: number, definition: BuildingDefinition, asked:
       const box = { ...asked, ...at, yaw: asked.yaw + turn * TURN };
       const wider = (by: number) => ({ ...box, halfWidth: box.halfWidth + by, halfDepth: box.halfDepth + by });
       if (boxDistance(merchant, box) < merchant.radius + MERCHANT_ROOM || w.kingdom!.deposits.some(place => boxDistance(place, box) === 0)) continue;
-      if (others.some(o => boxOverlapsPolygon(wider(o.room), o.corners)) || !millGroundMayFit(w, box) || foes.some(u => boxDistance(u, box) < statsFor(w, u.kind).radius)) continue;
+      if (others.some(o => boxOverlapsPolygon(wider(o.room), o.corners)) || !groundMayFit(w, box) || foes.some(u => boxDistance(u, box) < statsFor(w, u.kind).radius)) continue;
       // The raster looks a metre apart; the true test of the ground is asked before a try is spent.
       if (boxOnBlockedGround(wider(rules.margin), bareMap(w))) continue;
       if (!siteRefusal(w, seat, definition, box, undefined, seen)) return box;
@@ -257,11 +260,12 @@ export function startBuild(w: World, seat: number, buildingId: string, point: Po
     return true;
   }
   player.gold -= price.gold; player.wood -= price.wood; player.ore -= price.ore;
+  const [trees] = treesToFell(w, seat, [box]);
   const inside = w.units.filter(u => hasBody(u) && boxDistance(u, box) < statsFor(w, u.kind).radius);
   const building = spawn(w, seat, definition.kind, { x: box.x, z: box.z }, -1);
   building.footprint = { halfWidth: box.halfWidth, halfDepth: box.halfDepth, yaw: box.yaw };
   building.facing = box.yaw;
-  building.build = { done: 0, need: balance.buildings[definition.id as keyof typeof balance.buildings].work, paid: price };
+  building.build = { done: 0, ...siteWork(w, balance.buildings[definition.id as keyof typeof balance.buildings].work, trees), paid: price };
   if (deposit) building.deposit = deposit.id;
   if (definition.regiment !== undefined) building.musterRegiment = definition.regiment;
   building.hp = building.maxHp * balance.unfinishedHealth;
@@ -282,7 +286,7 @@ export function cancelBuild(w: World, seat: number, id: number): boolean {
   if (!w.kingdom) return false;
   const building = w.units.find(u => u.id === id && u.team === seat && u.hp > 0 && u.build);
   if (!building) return cancelPlan(w, seat, id);
-  const { done, need, paid } = building.build!, player = w.players[seat], left = Math.max(0, 1 - done / need);
+  const { paid } = building.build!, player = w.players[seat], left = shareLeft(building.build!);
   player.gold += paid.gold * left; player.wood += paid.wood * left; player.ore += paid.ore * left;
   removeBuilding(w, building);
   return true;
