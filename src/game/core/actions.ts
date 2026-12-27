@@ -10,7 +10,7 @@ import { enemies } from './match';
 import { clamp } from './math';
 import { rallyPointRefusal, setRallyPoint, type ActionRefusal } from './rally';
 import { gameSpeedRefusal, setGameSpeed } from './speed';
-import { besideRemembered, buildingRegimentRefusal, buildRefusal, buildWall, cancelBuild, cancelRefusal, cancelTrain, cancelTrainRefusal, demolish, demolishRefusal, escortRefusal, standDown, garrisonTower, orderEscort, orderTarget, orderWork, pressRefusal, selectionLimit, setBuildingRegiment, setTrade, siegeRefusal, startBuild, tierRefusal, tradeRefusal, shopRefusal, train, trainRefusal, wallRefusal, workRefusal } from '../kingdom';
+import { besideRemembered, buildingRegimentRefusal, buildRefusal, buildWall, cancelBuild, cancelRefusal, cancelTrain, cancelTrainRefusal, demolish, demolishRefusal, escortRefusal, standDown, garrisonTower, hireCart, hireCartRefusal, orderEscort, orderTarget, orderWork, pressRefusal, selectionLimit, setBuildingRegiment, setTrade, siegeRefusal, startBuild, tierRefusal, tradeRefusal, shopRefusal, train, trainRefusal, wallRefusal, workRefusal } from '../kingdom';
 export type GameAction =
   /** `facing` and `width` are from the time of formations (ADR 0015): an old client may send them, they are ignored. */
   | { type: 'order'; ids: number[]; regiments?: number[]; order: Order; point?: Point; target?: number; facing?: number; width?: number }
@@ -63,7 +63,9 @@ export type GameAction =
   /** Kingdom: the Regiment (0 based) the recruits of the troop building `id` join. */
   | { type: 'buildingRegiment'; id: number; index: number }
   /** Kingdom: what the own Market whose Unit id is `building` sells from its next loading on. */
-  | { type: 'trade'; building: number; sell: TradeGood };
+  | { type: 'trade'; building: number; sell: TradeGood }
+  /** Kingdom: one more Cart for the own mine, quarry or mill whose Unit id is `building`, paid now. */
+  | { type: 'hireCart'; building: number };
 
 /**
  * The machine-readable reason a `rallyPoint`, `gameSpeed`, `build` or `work` action is refused (or a `cancelBuild` in a classic
@@ -82,6 +84,7 @@ export function actionRefusal(w: World, seat: number, input: unknown): ActionRef
   if (a.type === 'train') return trainRefusal(w, seat, a.building, a.kind, a.count);
   if (a.type === 'cancelTrain') return cancelTrainRefusal(w, seat, a.building, a.index);
   if (a.type === 'trade') return tradeRefusal(w, seat, a.building, a.sell);
+  if (a.type === 'hireCart') return hireCartRefusal(w, seat, a.building);
   if (a.type === 'buy' || a.type === 'sell' || a.type === 'consumable') return shopRefusal(w, seat, input);
   if (a.type === 'buildingRegiment') return buildingRegimentRefusal(w, seat, a.id, a.index);
   // A classic Keep upgrade has no coded reason.
@@ -252,6 +255,7 @@ function dispatchAction(w: World, seat: number, input: unknown, ai: boolean): bo
     case 'cancelTrain': return cancelTrain(w, seat, a.building, a.index);
     case 'buildingRegiment': return setBuildingRegiment(w, seat, a.id, a.index);
     case 'trade': return setTrade(w, seat, a.building, a.sell);
+    case 'hireCart': return hireCart(w, seat, a.building);
     default: return false;
   }
 }

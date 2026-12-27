@@ -13,7 +13,8 @@ import { SnapshotDecoder, SnapshotEncoder, worldSnapshot } from '../src/network/
 
 // Kingdom mode (ADR 0016): producers make goods, Carts carry them to the Keep, and the troop cap.
 
-const kingdom = () => lit(createWorld({ ...defaultSettings(), mode: 'kingdom' }));
+/** Every producer starts with two Carts here, so that they meet; a match starts with one (kingdom-carts.test.ts). */
+const kingdom = () => { const w = lit(createWorld({ ...defaultSettings(), mode: 'kingdom' })); w.balance.kingdom.goods.carts = 2; return w; };
 const unitOf = (w: World, team: number, kind: string) => w.units.find(u => u.team === team && u.kind === kind)!;
 const rich = (w: World) => { for (const p of w.players) { p.gold = p.wood = p.ore = 10000; p.tier = 2; } };
 const run = (w: World, seconds: number, each?: () => void) => { for (let i = 0; i < Math.round(seconds / 0.05); i++) { step(w, 0.05); each?.(); } };
@@ -118,7 +119,7 @@ test('a finished producer makes its store and two Carts; the stock changes only 
       for (const [id] of gone) assert.ok(boxDistance(w.units.find(u => u.id === id)!, buildingBox(w, keep)!) <= w.balance.kingdom.goods.reach);
       unloads += gone.length; gold = p.gold;
     } else assert.equal(gone.length, 0, 'a load left a Cart and nothing was paid');
-    loaded.clear(); for (const c of carts(w)) if (c.carrying) { assert.deepEqual(c.carrying, { resource: 'gold', amount: 40 }); loaded.set(c.id, 40); }
+    loaded.clear(); for (const c of carts(w)) if (c.carrying) { assert.deepEqual(c.carrying, { resource: 'gold', amount: 50 }); loaded.set(c.id, 50); }
   });
   assert.ok(unloads >= 2);
   assert.deepEqual([p.wood, p.ore], [wood, ore]);
@@ -142,7 +143,7 @@ test('each producer makes its own resource; unfinished and destroyed ones make n
   for (const place of [mill, quarry]) for (const cart of cartsOf(w, place)) cart.speed = 0;
   run(w, 200);
   assert.equal(mill.store, 200); assert.equal(quarry.store, 200);
-  assert.deepEqual(cartsOf(w, mill).map(c => c.carrying), [{ resource: 'wood', amount: 40 }, { resource: 'wood', amount: 40 }]);
+  assert.deepEqual(cartsOf(w, mill).map(c => c.carrying), [{ resource: 'wood', amount: 50 }, { resource: 'wood', amount: 50 }]);
   assert.deepEqual(cartsOf(w, quarry).map(c => c.carrying?.resource), ['ore', 'ore']);
   mill.hp = 0; run(w, 1);
   assert.equal(w.units.includes(mill), false);
@@ -166,7 +167,7 @@ test('a killed Cart is replaced after the delay, free, and its load is still on 
   until(w, 60, () => carts(w).some(c => c.carrying));
   const cart = carts(w).find(c => c.carrying)!, hero = unitOf(w, 1, 'hero'), stock = { ...w.players[0] }, xp = w.players[1].xp;
   damageUnit(w, cart, hero, 1000);
-  assert.deepEqual(cart.carrying, { resource: 'gold', amount: 40 });
+  assert.deepEqual(cart.carrying, { resource: 'gold', amount: 50 });
   assert.equal(w.players[1].xp, xp + 10);
   run(w, 29);
   assert.equal(cartsOf(w, mine).length, 1);
@@ -198,7 +199,7 @@ test('a destroyed producer: empty Carts are removed at once with nothing for any
   for (const c of loaded) assert.equal(w.units.includes(c), true);
   assert.deepEqual(w.players.map(p => p.xp), xp); assert.deepEqual(w.events, events);
   until(w, 90, () => carts(w).length === 0);
-  assert.equal(w.players[0].gold, gold + 40 * loaded.length);
+  assert.equal(w.players[0].gold, gold + 50 * loaded.length);
   run(w, 40);
   assert.equal(carts(w).length, 0);
 });
@@ -213,7 +214,7 @@ test('a building put on the way is walked round, and a Cart shut in waits, says 
   stand(w, 0, 'barracks', { x: cart.x + (ahead.x - cart.x) / length * 16, z: cart.z + (ahead.z - cart.z) / length * 16 }, 0.6);
   const watch = watcher(w), wood = w.players[0].wood;
   run(w, 120, watch.check);
-  assert.ok(w.players[0].wood >= wood + 40);
+  assert.ok(w.players[0].wood >= wood + 50);
   assert.ok(!(w.players[0].notices ?? []).some(n => /no way/.test(n)));
   // Now the Keep is walled in: four long footprints round it.
   const wall = (dx: number, dz: number, yaw: number) => { const u = stand(w, 0, 'farm', { x: keep.x + dx, z: keep.z + dz }, yaw); u.footprint = { halfWidth: 24, halfDepth: 2, yaw }; return u; };
@@ -298,8 +299,8 @@ test('the HUD says what a selected producer and Cart hold', () => {
   const { w, mine } = mining();
   until(w, 60, () => carts(w).some(c => c.carrying));
   const hud = (id: number) => buildHud(w, 0, ownSelection(w, 0, { ids: [id], regiments: [] })).selection.unit!;
-  assert.deepEqual(hud(mine.id).producer, { resource: 'gold', store: Math.floor(mine.store!), limit: 200, rate: 3.6, carts: cartsOf(w, mine).length, workers: 3, workersMax: 3 });
-  assert.deepEqual(hud(carts(w).find(c => c.carrying)!.id).carrying, { resource: 'gold', amount: 40 });
+  assert.deepEqual(hud(mine.id).producer, { resource: 'gold', store: Math.floor(mine.store!), limit: 200, rate: 3.6, carts: cartsOf(w, mine).length, cartsMax: 32, workers: 3, workersMax: 3 });
+  assert.deepEqual(hud(carts(w).find(c => c.carrying)!.id).carrying, { resource: 'gold', amount: 50 });
 });
 
 /** Every seat gets a Keep and six producers with all their workers: a mine and a quarry on its Deposits, a mill at its Woods and three more round the Keep. */

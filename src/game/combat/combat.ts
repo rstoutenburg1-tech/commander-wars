@@ -968,7 +968,8 @@ export function stepCombat(w: World, dt: number) {
       u.facing = turnToward(u.facing, walked ? Math.atan2(u.x - before.x, u.z - before.z) : Math.atan2(target.x - before.x, target.z - before.z), turnLimit);
     }
     u.travel = Math.min(w.balance.tuning.combat.maxTravelDistance, u.travel + Math.min(distance(u, before), amount));
-    if (!definition.flags.hero && !definition.flags.caravan && distance(u, w.map.merchant) < w.map.merchant.radius + statsFor(w, u.kind).radius && distance(u, movementGoal) < 1.5) {
+    // In Kingdom a fence stands on the rim, and nobody is walked out through it.
+    if (!w.kingdom && !definition.flags.hero && !definition.flags.caravan && distance(u, w.map.merchant) < w.map.merchant.radius + statsFor(w, u.kind).radius && distance(u, movementGoal) < 1.5) {
       // The merchant's circle is shut to troops that stop in it: one that has arrived there is walked out to the rim, a step at a time. A soldier still on its way is let through, because lanes cross the circle where rock hems it in (a push back to the rim would be a hop of metres, #118).
       const rim = w.map.merchant.radius + statsFor(w, u.kind).radius, angle = Math.atan2(u.z - w.map.merchant.z, u.x - w.map.merchant.x);
       const out = { x: w.map.merchant.x + Math.cos(angle) * rim, z: w.map.merchant.z + Math.sin(angle) * rim }, gap = distance(u, out);

@@ -419,6 +419,8 @@ test('a sensible opening, through actions only, reaches a first army and the hig
       const to = w.units.filter(m => m.team === 0 && m.hp > 0 && isFinished(m) && resourceMadeBy(m.kind) && freePlaces(w, m)).sort((a, b) => freePlaces(w, b) - freePlaces(w, a) || a.id - b.id)[0];
       if (to) act({ type: 'work', ids: [u.id], target: to.id });
     }
+    // And a Cart is hired where a store is over half full (#239).
+    for (const m of w.units) if (m.team === 0 && m.store !== undefined && !m.cartsDue?.length && m.store * 2 > w.balance.kingdom.goods.limit) act({ type: 'hireCart', building: m.id });
     for (const item of [...watching]) if (item.done()) { note(item.name); at[item.name] = w.time / 60; watching.splice(watching.indexOf(item), 1); }
     for (let wait = plan[next]?.try(); wait; wait = plan[next]?.also ? plan[next].try() : undefined) { watching.push({ name: plan[next].name, done: wait }); next++; }
   });
