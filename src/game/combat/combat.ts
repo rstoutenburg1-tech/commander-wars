@@ -4,7 +4,7 @@ import { isTroopDefinition, refreshStats, hasUnitFlag, isRangedTroopDefinition, 
 import { inMerchantZone, equipmentBonuses } from '../items';
 import { blockingGate, gateInTheWay, moveWithGates, shutGateBetween, leaveTower, captureTerritory } from '../structures';
 import { skillDefinition, dispatchSkillHooks, type AuraTickResult } from '../abilities';
-import { announceTo, blowStopped, breachTarget, buildingBox, canGetAt, canHurt, cartAttacked, cornerPassed, inTheirReach, inView, isDefence, isKingdom, materialFactor, plunder, revealAttacker, sameGround, sideGround, stepHeroReturn, targetGap, tellSeat, walkAs, type SideGround } from '../kingdom';
+import { announceTo, blowStopped, breachTarget, buildingBox, canGetAt, canHurt, cartAttacked, cornerPassed, firingPlace, inTheirReach, inView, isDefence, isKingdom, materialFactor, plunder, revealAttacker, sameGround, shotStopped, sideGround, stepHeroReturn, targetGap, tellSeat, throughOwnGate, walkAs, type SideGround } from '../kingdom';
 import { isUnitTarget, releaseDeadTarget } from './regiment-movement';
 import { launchSiegeShot, ramBlockers, resolveSiegeImpact, siegeMayStrike, siegeTargetable } from './siege';
 import { PROJECTILE_IMPACT_DURATION, projectileTiming } from './projectiles';
@@ -365,7 +365,8 @@ export function stepCombat(w: World, dt: number) {
         // Kingdom: an enemy behind a wall whom he can neither walk to nor shoot is no fight.
         if (w.kingdom && gap <= ENGAGEMENT_RANGE && !inTheirReach(w, [troop], other, u => isRangedTroopDefinition(u.kind))) return;
         if (gap <= ENGAGEMENT_RANGE) near = true;
-        if (gap <= reach + 0.5) contact = true;
+        // Nor is one a shooter has no line of fire to in his reach.
+        if (!contact && gap <= reach + 0.5 && !shotStopped(w, troop, other)) contact = true;
       });
       if (near && contact) break;
     }
@@ -418,9 +419,11 @@ export function stepCombat(w: World, dt: number) {
     const fighting = isEngaged(r, w.time) && !siege;
     // An engaged regiment fights on its own: no leash, and enemies are looked for out to the fight's range (#140).
     const anchorOf = (t: Unit) => t.id === u.autoTarget ? u.autoTargetAnchor ?? movingAnchor : movingAnchor;
-    const withinLeash = (t: Unit) => fighting || !r || targetGap(w, u, t) <= attackRange ||
+    const withinLeash = (t: Unit) => fighting || !r || (shoots ? gapTo(t) : targetGap(w, u, t)) <= attackRange ||
       (buildingBox(w, t) ? targetGap(w, anchorOf(t), t) : distance(t, anchorOf(t))) <= w.balance.doctrine[r.engagement].leash;
     const ranged = isRangedTroopDefinition(u.kind) || definition.flags.artillery === true;
+    // Kingdom: a shooter on the ground needs a line of fire (`shotStopped`).
+    const shoots = !!w.kingdom && u.garrison === undefined && isRangedTroopDefinition(u.kind);
     const targetValid = (t: Unit) => t.hp > 0 && enemies(w, u.team, t.team) && !inMerchantZone(t, w.map) && !(groundMelee && t.garrison !== undefined) && (!definition.flags.boss || !isStructureUnit(t.kind) && distance(t, w.map.boss) <= w.map.boss.radius) && (!siege || siegeTargetable(w, u, t)) && (!w.kingdom || inView(w, u.team, t) && canHurt(w, u, t) && canGetAt(w, u, t, attackRange, groundMelee));
     if (definition.flags.boss) {
       clampBoss(w, u);
@@ -439,15 +442,22 @@ export function stepCombat(w: World, dt: number) {
       const unit = chase && unitById.get(chase.id);
       if (!unit || unit.hp <= 0 || !isUnitTarget(unit.kind) || !inView(w, u.team, unit)) chase = undefined;
     }
-    // A blow that a wall stands in the way of is out of reach.
-    const gapTo = (t: Unit) => { const gap = targetGap(w, u, t); return w.kingdom && groundMelee && gap <= attackRange && blowStopped(w, u, t) ? attackRange + BEHIND_WALL : gap; };
+    // A blow or a shot that a wall stands in the way of is out of reach. A shooter asks about the same enemy several times in turn.
+    let asked: Unit | undefined, answer = 0;
+    const gapTo = (t: Unit) => {
+      if (shoots && asked === t) return answer;
+      const gap = targetGap(w, u, t), stopped = !!w.kingdom && gap <= attackRange && (groundMelee ? blowStopped(w, u, t) : shoots && shotStopped(w, u, t));
+      asked = t;
+      return answer = stopped ? attackRange + BEHIND_WALL : gap;
+    };
     const limit = w.balance.utility.attackChaseLimit;
     // Kingdom: a player's Attack holds until the enemy is dead or out of sight, however far he walks. A computer player's keeps the limit.
     const controller = w.players[u.team]?.controller, unbounded = !!w.kingdom && controller === 'human';
     const beyond = (t: Unit) => !unbounded && !!chase && distance(t, chase.place) > limit && gapTo(t) > attackRange &&
       (t.id === chase.id || distance(r && !u.tactical ? r.anchor : u, chase.place) <= limit);
     // Kingdom: men who fight hand to hand do not go out through their own shut Gate after an enemy of their own accord, and so open it for him.
-    const outdoors = (t: Unit) => { if (!w.kingdom || !groundMelee || !w.gates.length || gapTo(t) <= attackRange) return false; const gate = shutGateBetween(w, u, t); return !!gate && allied(w, u.team, gate.team); };
+    // Nor do shooters for a line of fire, whether the Gate is on the straight line or not.
+    const outdoors = (t: Unit) => { if (!w.kingdom || !groundMelee && !shoots || !w.gates.length || gapTo(t) <= attackRange) return false; if (shoots) return throughOwnGate(w, u.team, u, t); const gate = shutGateBetween(w, u, t); return !!gate && allied(w, u.team, gate.team); };
     let explicit = !inMerchantZone(u, w.map) && explicitTarget && targetValid(explicitTarget) && !beyond(explicitTarget) ? explicitTarget : undefined;
     const awareness = u.garrison !== undefined ? u.range + w.balance.gates.rangeBonus + w.balance.tuning.combat.garrisonAwarenessBonus : definition.flags.keep ? u.range : definition.flags.boss ? w.balance.tuning.combat.bossAwareness : u.order === 'hold' ? u.range + w.balance.tuning.combat.holdAwarenessBonus : r ? w.balance.doctrine[r.engagement].aggro : w.balance.tuning.combat.defaultAwareness;
     // Defensive doctrine must still notice enemies already within firing range.
@@ -499,7 +509,8 @@ export function stepCombat(w: World, dt: number) {
       const priority = definition.flags.hero ? w.players[u.team].heroPriority : r?.priority ?? 'closest';
       const crowded = (t: Unit) => groundMelee && !isHero && (claims.get(t.id) ?? 0) - (claimed.get(u.id) === t.id ? 1 : 0) > placesToSwing(slotTarget(w, t), statsFor(w, u.kind).radius, slotTune);
       // A soldier keeps the enemy it chose (the Scouring rule): a crowd round a troop or hero is no reason to think again, only one round a Gate or Structure is.
-      const retained = tracked && targetValid(tracked) && mayTake(tracked) && !passive(tracked) && !beyond(tracked) && !outdoors(tracked) && !((hasUnitFlag(tracked.kind, 'gate') || isStructureUnit(tracked.kind)) && crowded(tracked) && targetGap(w, u, tracked) > attackRange) && !(hasUnitFlag(tracked.kind, 'gate') && w.gates.find(g => g.id === tracked.id)?.open) && !gateInTheWay(w, u, tracked, [u.garrison ?? -1, tracked.garrison ?? -1, hasUnitFlag(tracked.kind, 'gate') ? tracked.id : -1]) && (buildingBox(w, tracked) ? targetGap(w, u, tracked) : distance(u, tracked)) <= aggro * w.balance.tuning.combat.targetRetentionMultiplier && withinLeash(tracked) ? tracked : undefined;
+      // A shooter who has lost his line of fire looks for another enemy, and goes round for this one when there is none.
+      const retained = tracked && !(shoots && gapTo(tracked) > attackRange && targetGap(w, u, tracked) <= attackRange) && targetValid(tracked) && mayTake(tracked) && !passive(tracked) && !beyond(tracked) && !outdoors(tracked) && !((hasUnitFlag(tracked.kind, 'gate') || isStructureUnit(tracked.kind)) && crowded(tracked) && targetGap(w, u, tracked) > attackRange) && !(hasUnitFlag(tracked.kind, 'gate') && w.gates.find(g => g.id === tracked.id)?.open) && !gateInTheWay(w, u, tracked, [u.garrison ?? -1, tracked.garrison ?? -1, hasUnitFlag(tracked.kind, 'gate') ? tracked.id : -1]) && (buildingBox(w, tracked) ? targetGap(w, u, tracked) : distance(u, tracked)) <= aggro * w.balance.tuning.combat.targetRetentionMultiplier && withinLeash(tracked) ? tracked : undefined;
       enemy = retained;
       let best = Infinity, bestRank = Infinity;
       // In a Kingdom match builders and Carts are taken only when no soldier or hero is to be had, and buildings only when none of those is.
@@ -513,8 +524,9 @@ export function stepCombat(w: World, dt: number) {
         // An axis gap beyond the range already proves the distance is out of range.
         const box = buildingBox(w, t), reach = aggro + (box ? Math.hypot(box.halfWidth, box.halfDepth) : statsFor(w, t.kind).radius);
         if (Math.abs(u.x - t.x) > reach || Math.abs(u.z - t.z) > reach) return;
-        const d = box ? boxDistance(u, box) : distance(u, t) - statsFor(w, t.kind).radius;
+        let d = box ? boxDistance(u, box) : distance(u, t) - statsFor(w, t.kind).radius;
         if (d > aggro || !targetValid(t) || !mayTake(t) || passive(t) || beyond(t)) return;
+        if (shoots) d = gapTo(t);
         // Not back to the enemy just left, and no leaving a troop or hero in reach for one that is not.
         if (held && !heldSecond && d > attackRange && (t.id === held.left || heldGap <= attackRange && isUnitTarget(retained!.kind))) return;
         if (u.reacquireAfter !== undefined && d > attackRange) return;
@@ -880,14 +892,16 @@ export function stepCombat(w: World, dt: number) {
     walkAs(w, u);
     // At a building he makes for the nearest of its edge, not for a middle he can never stand in.
     const box = enemy ? buildingBox(w, enemy) : undefined, edge = box && nearestOnBox(u, box);
-    const goal = definition.flags.boss ? enemy ?? w.map.boss : enemy && u.order !== 'hold' && !onWay ? edge ?? enemy : u.goal;
+    const shoots = !!w.kingdom && !!enemy && u.order !== 'hold' && !onWay && isRangedTroopDefinition(u.kind);
+    const goal = definition.flags.boss ? enemy ?? w.map.boss : enemy && u.order !== 'hold' && !onWay ? shoots && edge && firingPlace(w, u, enemy, attackRange) || (edge ?? enemy) : u.goal;
     // One who stands with nothing to fight looks the way his Regiment went; one who walks faces the way he really walks (#174), which is set after the step below; a fighter faces his enemy.
     const inPlace = !enemy && r && distance(u, goal) < w.balance.tuning.regiments.movingDestinationThreshold || distance(u, goal) <= AT_REST;
     const marching = !nudge && (!enemy || onWay) && !inPlace;
     if (!nudge && !marching) u.facing = turnToward(u.facing, inPlace ? r?.facing ?? u.facing : Math.atan2(goal.x - u.x, goal.z - u.z), turnLimit);
     const speed = u.speed * (rally?.movement ?? 1) * (u.order === 'retreat' ? w.balance.tuning.combat.retreatSpeedMultiplier : 1);
     // Stop at the target's hitbox plus weapon reach, even on a large movement tick.
-    let amount = ranged && enemy && u.order !== 'hold' ? Math.min(speed * dt, Math.max(0, d - attackRange)) : speed * dt;
+    // One who has no line of fire yet is still on his way round a wall.
+    let amount = ranged && enemy && u.order !== 'hold' && !(shoots && d - attackRange < speed * dt && shotStopped(w, u, enemy)) ? Math.min(speed * dt, Math.max(0, d - attackRange)) : speed * dt;
     // Ease off over the last metre or two of a walk to a point or a slot, so a unit does not stop dead at full speed.
     // The easing counts down to the point it is really going to (#175): the boss with no enemy walks to its place on the map, not to its goal field.
     const arriving = p.via ? Infinity : slotGoal ? distance(u, slotGoal) : enemy ? Infinity : distance(u, goal);
@@ -971,7 +985,8 @@ export function stepCombat(w: World, dt: number) {
       holding.add(u.id);
       const box = buildingBox(w, enemy), struck = box ? nearestOnBox(u, box) : enemy;
       u.facing = turnToward(u.facing, Math.atan2(struck.x - u.x, struck.z - u.z), turnLimit);
-      if (u.attackTimer === 0 && (!isSiegeEngine(u.kind) || siegeMayStrike(w, u, enemy))) {
+      // Between the choice and the shot the enemy may have stepped behind a wall.
+      if (u.attackTimer === 0 && (!isSiegeEngine(u.kind) || siegeMayStrike(w, u, enemy)) && !shotStopped(w, u, enemy)) {
         // A knight under the Charge doctrine strikes with the charge bonus after a run, but not at a footman who faces him.
         const charge = definition.flags.cavalry && r?.engagement === 'charge' && u.travel > w.balance.tuning.combat.chargeTravelMinimum && !bracedAgainst(w, enemy, u);
         const warcry = activeAura(w, u, 'attackDamage');

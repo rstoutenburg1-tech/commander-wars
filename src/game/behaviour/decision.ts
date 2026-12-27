@@ -2,7 +2,7 @@ import { STANCE_ORDERS, type BehaviourId, type StanceOrder, type UtilityBalance 
 import { distance, projectWalkable, rejoinRegiment, setEffectiveOrder, type Regiment, type Unit, type World } from '../core';
 import { isEngaged, isRouting, rallyReading, rallyRegiment, regimentArrived, startRout } from '../combat';
 import { isRangedTroopDefinition, isTroopDefinition } from '../units';
-import { inTheirReach } from '../kingdom';
+import { inTheirReach, throughOwnGate } from '../kingdom';
 import { garrisonUnit, leaveTower } from '../structures';
 import { decide, type BehaviourScore, type Decision } from './scorer';
 import { invalidateDecisionPass, baseIntruders, beatenEnemyNear, garrisonTroops, isBeaten, regroupPoint, evaluateConsiderations, defendAim, fallBackPoint, nearestEnemy, pursuitAim, hasTroops, regimentView, stepBackPoint } from './considerations';
@@ -52,8 +52,14 @@ const isScored = (id: BehaviourId) => id !== 'charge';
 
 /** The Behaviours a human player's Regiment never takes by its own choice (ADR 0014 amendment 4; `regroup` is for AI players since #218). */
 const ownDiscretion = (id: BehaviourId) => id === 'fallback' || id === 'stepback' || id === 'pursue' || id === 'defend' || id === 'garrison';
-/** What `engage` marches at: a troop, not a hero, and not a beaten one (that is pursued, not engaged). */
-const engageTarget = (w: World, view: ReturnType<typeof regimentView>) => (e: Unit) => isTroopDefinition(e.kind) && !isBeaten(w, e) && inTheirReach(w, view.troops, e, u => isRangedTroopDefinition(u.kind));
+/**
+ * What `engage` marches at: a troop, not a hero, and not a beaten one (that is pursued, not engaged). In Kingdom a Regiment of shooters alone does not march out
+ * through its own Gate for a line of fire at an enemy before the wall.
+ */
+const engageTarget = (w: World, view: ReturnType<typeof regimentView>) => {
+  const shooters = !!w.kingdom && view.troops.length > 0 && view.troops.every(u => isRangedTroopDefinition(u.kind));
+  return (e: Unit) => isTroopDefinition(e.kind) && !isBeaten(w, e) && inTheirReach(w, view.troops, e, u => isRangedTroopDefinition(u.kind)) && !(shooters && throughOwnGate(w, view.troops[0].team, view.troops[0], e));
+};
 /** A human player's Regiment engages only what its soldiers would reach for: the nearest enemy within the doctrine's aggro plus the acquire margin of one of its troops (amendment 4). */
 function enemyAtHand(w: World, r: Regiment, view: ReturnType<typeof regimentView>) {
   const found = nearestEnemy(view, engageTarget(w, view));

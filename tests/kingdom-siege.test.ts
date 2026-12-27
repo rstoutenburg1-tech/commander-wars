@@ -146,7 +146,7 @@ test('no melee blow goes through a wall, a shut Gate or a Tower', () => {
   }
 });
 
-test('archers shoot over a wall and a shut Gate, both ways, and swordsmen do not stand against it for them', () => {
+test('archers do not shoot over a wall or a shut Gate, either way', () => {
   for (const barrier of ['wall', 'gate']) {
     const w = field(), c = groundFor(w, RADIUS, 0);
     if (barrier === 'wall') doAction(w, 0, { type: 'buildWall', from: { x: c.x - 15, z: c.z }, to: { x: c.x + 15, z: c.z }, material: 'stone' });
@@ -156,7 +156,7 @@ test('archers shoot over a wall and a shut Gate, both ways, and swordsmen do not
     const inner = men(w, 0, 'archer', 1, { x: c.x + 4, z: c.z + 3 })[0], outer = men(w, 1, 'archer', 1, { x: c.x + 4, z: c.z - 3 })[0];
     inner.speed = outer.speed = 0;
     run(w, 4);
-    assert.ok(inner.hp < inner.maxHp && outer.hp < outer.maxHp, barrier);
+    assert.ok(inner.hp === inner.maxHp && outer.hp === outer.maxHp, barrier);
   }
 });
 

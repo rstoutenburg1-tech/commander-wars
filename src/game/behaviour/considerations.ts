@@ -1,4 +1,4 @@
-import { targetGap, inView } from '../kingdom';
+import { inView, shotStopped, targetGap } from '../kingdom';
 import { allied, bodyFits, connectedOnGround, distance, enemies, home, projectWalkable, type Point, type Regiment, type Unit, type World } from '../core';
 import { hitSide, inRoutingRegiment, isHome, isRouting, rallyReading, regimentArrived, regimentTroops } from '../combat';
 import { canGarrison, teamGates } from '../structures';
@@ -386,7 +386,7 @@ function weaponReach(w: World, u: Unit): number {
   const melee = hasUnitFlag(u.kind, 'hero') || hasUnitFlag(u.kind, 'ram') || u.range < w.balance.tuning.combat.meleeReach;
   return melee ? w.balance.tuning.combat.meleeReach : u.range;
 }
-const canHit = (w: World, from: Unit, to: Unit) => distance(from, to) - statsFor(w, to.kind).radius <= weaponReach(w, from);
+const canHit = (w: World, from: Unit, to: Unit) => distance(from, to) - statsFor(w, to.kind).radius <= weaponReach(w, from) && !shotStopped(w, from, to);
 
 /**
  * Under fire without reply: the share of the Regiment's troops that an enemy shooter (ranged troop or artillery) can hit while
@@ -419,7 +419,7 @@ export function replyReady(w: World, _r: Regiment, view: RegimentView): number {
     const reach = weaponReach(w, u), ux = u.x, uz = u.z;
     for (let i = 0; i < foes.length; i++) {
       const room = reach + radii[i];
-      if (Math.abs(ux - ex[i]) <= room && Math.abs(uz - ez[i]) <= room && distance(u, foes[i]) - radii[i] <= reach) { ready++; break; } // canHit(w, u, e)
+      if (Math.abs(ux - ex[i]) <= room && Math.abs(uz - ez[i]) <= room && distance(u, foes[i]) - radii[i] <= reach && !shotStopped(w, u, foes[i])) { ready++; break; } // canHit(w, u, e)
     }
   }
   return ready / ranged.length;

@@ -64,7 +64,7 @@ Owner, after the first Riverlands playtest: "the lumbermill should be able to be
 - Rams and catapults share a building: both are Siege engines, and either alone would leave it idle for most of a match.
 - **A siege engine goes wherever a man goes.** The walk grid is planned for a man's width, so a way can lead between two rocks or posts nearer together than a Ram is wide. In Kingdom its ways keep its own width where they can, and where they cannot it squeezes through at a man's width; so do a horseman and a hero, and a man whose way grazes a slanted wall or a Gate's post steps round it. Before, a Ram stood wedged in its own town for good, and the army it belonged to waited for it at every leg of the way.
 - **Walls** are drawn as a line and become pieces of up to 8 m, each a Unit with its own health, so an attacker makes a hole and does not remove the wall. A Gate is placed on a wall line and replaces the pieces under it: it takes a wall only when that runs under or right beside the pressed point (`walls.snap`), its middle moves at most `gates.slide` (3 m) along the wall from there, and pressed at the end of a wall it carries it on. Gates keep Lock, Hold open and Auto.
-- **What breaks a wall.** Any melee soldier, and the hero, can cut down timber, slowly; arrows and shot do nothing to it. Stone takes damage only from Siege engines. No blow goes through a wall, shots go over it. Troops on an Advance or Attack that are shut out break one piece, on the cheapest way in, and go through the hole; with no way in they wait outside and the player is told. A Move never breaks anything. The owner's idea that a wall with armed troops on it cannot be broken without siege tools (2026-12-14) comes with troops on walls, after the first version. Troops can stand in Towers from the start; sent from farther than `gates.garrisonDistance`, a man leaves his Regiment's walk, goes to the Tower and in on arrival, and waits beside it when it is full then (the seat is told once). Any other order ends the walk.
+- **What breaks a wall.** Any melee soldier, and the hero, can cut down timber, slowly; arrows and shot do nothing to it. Stone takes damage only from Siege engines. No blow and no shot goes through a wall ("Line of fire" below). Troops on an Advance or Attack that are shut out break one piece, on the cheapest way in, and go through the hole; with no way in they wait outside and the player is told. A Move never breaks anything. The owner's idea that a wall with armed troops on it cannot be broken without siege tools (2026-12-14) comes with troops on walls, after the first version. Troops can stand in Towers from the start; sent from farther than `gates.garrisonDistance`, a man leaves his Regiment's walk, goes to the Tower and in on arrival, and waits beside it when it is full then (the seat is told once). Any other order ends the walk.
 
 ### Builders
 
@@ -170,6 +170,19 @@ The match itself has no late rules: troops train and buildings take damage at mi
 - "That would close off part of the Map" is judged without unseen buildings, so a seat can close a pocket together with a wall it does not know.
 - Unit and projectile ids are given out in turn.
 - Measured on this machine with 4 seats of 152 Units each (608), with other work running: sight 1.4 ms a tick (median; 1.9 ms at the 95th percentile), one seat's message 2.7 ms (4.1), four seats' 9.8 ms (13.4), against 5.4 ms (7.1) for the classic shared encoding of the same World. A solo match needs one view.
+
+### Line of fire
+
+Owner, after playtest 5 (2026-12-26): "Archers and musketeers do not shoot through walls unless they stand on top." Before, shots went over every wall.
+
+- An archer or musketeer on the ground has no line of fire to an enemy when the straight line between them crosses a wall piece, a Tower or a shut Gate, his own or anybody's, finished or not. He does not shoot. An open Gate lets shots through between its posts, and so does a breach.
+- A man on a Tower shoots over all of them, and can be shot at over all of them from the ground.
+- The Keep's bowmen stand on its roof, and a catapult throws in an arc: no wall stops either. Classic base walls and Gates are as they were.
+- Ordinary buildings, trees and hills stop no shot.
+- An enemy without a line of fire counts as out of reach. A shooter first takes another enemy he has a line to; with none he walks to one, round the end of the wall, through the breach or an open Gate. At a building he goes to the nearest place beside it from which he has one (`firing-place.ts`). Shut out altogether, his group goes for the way in like any other ("What breaks a wall"), and shooters alone wait outside and the player is told.
+- Shooters do not go out through their own shut Gate for a line of fire unless ordered: going out would let the enemy in. Those who defend a wall belong on it.
+- A Regiment of shooters does not count an enemy behind a wall as one it can answer (`replyReady`), and is not Engaged by him.
+- The line is tried when the shot is loosed. An arrow already in the air hits.
 
 ### Who fights unasked
 
