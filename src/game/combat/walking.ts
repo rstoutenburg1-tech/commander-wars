@@ -155,9 +155,10 @@ export function findWays(w: World, walkers: readonly { u: Unit; r: Regiment | un
     for (const u of men) shareWay(w, u, signature, found, end, half, length + (u.goal.x - end.x) * heading.x + (u.goal.z - end.z) * heading.z);
   }
 }
-/** A man's own way to his goal. */
-export function ownWay(w: World, u: Unit, signature = navigationSignature(w.map, w.structures, w.units)) {
-  u.navigationRoute = { target: copyPoint(u.goal), points: route(u, u.goal, w.map, w.structures, w.units).map(copyPoint), signature };
+/** A man's own way to his goal; `wide`: one his whole body fits along, not a line without width. */
+export function ownWay(w: World, u: Unit, signature = navigationSignature(w.map, w.structures, w.units), wide = false) {
+  const points = route(u, u.goal, w.map, w.structures, w.units, wide ? statsFor(w, u.kind).radius - 0.01 : undefined).map(copyPoint);
+  u.navigationRoute = { target: copyPoint(u.goal), points, signature, ...wide && { wide } };
 }
 function shareWay(w: World, u: Unit, signature: string, passages: readonly Passage[], end: Point, half: number, bound: number) {
   const points: Point[] = [], tangents: Point[] = [];
@@ -186,8 +187,8 @@ function shareWay(w: World, u: Unit, signature: string, passages: readonly Passa
 export function nextPoint(w: World, u: Unit): Point {
   const points = u.navigationRoute?.points;
   if (!points?.length) return u.goal;
-  // A Kingdom worker's turns are dropped only by the step itself, which knows how wide he is.
-  if (w.kingdom && isWorkerKind(u.kind)) return points[0];
+  // The turns of a Kingdom worker, or of a man on a way as wide as he is, are dropped only by the step itself, which knows how wide he is.
+  if (w.kingdom && (isWorkerKind(u.kind) || u.navigationRoute!.wide)) return points[0];
   while (points.length > 1) {
     const [at, on] = points, dx = on.x - at.x, dz = on.z - at.z, length = Math.hypot(dx, dz);
     const past = ((u.x - at.x) * dx + (u.z - at.z) * dz) / (length || 1);

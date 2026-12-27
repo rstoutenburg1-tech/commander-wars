@@ -58,7 +58,7 @@ export function moveWithGates(w: World, a: Point & Partial<Unit>, destination: P
   // A Cart, wider than a route's clearance too, takes the same care: it walks alone and would press for good against a corner its route turns at.
   // Kingdom's workers and siege engines walk a route as wide as they are: a thin post beside a zero-width line would stop a Cart or a Ram for good.
   const engine = !!w.kingdom && a.kind !== undefined && isSiegeEngine(a.kind);
-  const worker = w.kingdom && a.kind !== undefined && unitDefinition(a.kind).category === 'worker', body = worker || engine ? radius - 0.01 : undefined;
+  const worker = w.kingdom && a.kind !== undefined && unitDefinition(a.kind).category === 'worker', body = worker || engine || a.navigationRoute?.wide ? radius - 0.01 : undefined;
   const fit = radius > WIDE_BODY || worker ? (turn: Point) => freeGroundNear(w, turn, radius, before, room) ?? turn : undefined;
   if (steering) moveOnMapSteered(probe, destination, amount, w.map, w.structures, w.units, steering, w.balance.tuning.steering.lateralGain, fit, body);
   else moveOnMap(probe, destination, amount, w.map, w.structures, w.units, fit, body);

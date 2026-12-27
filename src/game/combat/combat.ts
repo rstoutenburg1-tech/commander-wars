@@ -814,6 +814,13 @@ export function stepCombat(w: World, dt: number) {
       const round = roundBox(box, radius + slotTune.gap + slotTune.ringSpacing * 1.5), here = round.nearest(u);
       let along = (round.nearest(goal) - here + round.length) % round.length;
       if (along > round.length / 2) along -= round.length;
+      // The short way round, unless something solid (a wall built close beside it) shuts it before the place and the other way is open: else he would turn back at it for good.
+      const shut = (whole: number) => {
+        for (let gone = ROUND_STEP; gone < Math.abs(whole); gone += ROUND_STEP) if (!bodyFits(round.at(here + Math.sign(whole) * gone), radius, w.map, w.structures, w.units)) return true;
+        return false;
+      };
+      const other = along - Math.sign(along) * round.length;
+      if (Math.abs(along) > ROUND_STEP && shut(along) && !shut(other)) along = other;
       if (Math.abs(along) > ROUND_STEP) {
         const via = round.at(here + Math.sign(along) * ROUND_STEP);
         if (openWay(u, via, radius)) { keep(via); continue; }
@@ -895,7 +902,7 @@ export function stepCombat(w: World, dt: number) {
     const steering = separationVector(w, u, steeringHash, passing);
     const heading = beforeDistance > 1e-6 ? { x: (target.x - u.x) / beforeDistance, z: (target.z - u.z) / beforeDistance } : undefined;
     if (heading && onWay && !isHero) { const side = passFriends(w, u, heading, standing, near); steering.x += heading.z * side; steering.z -= heading.x * side; }
-    const round = w.kingdom && r && !isSiegeEngine(u.kind) && u.navigationRoute?.points.length ? cornerPassed(w, u, u.navigationRoute.points[0], statsFor(w, u.kind).radius) : undefined, off = round ? distance(u, round) : 0;
+    const round = w.kingdom && r && !isSiegeEngine(u.kind) && u.navigationRoute?.points.length && !u.navigationRoute.wide ? cornerPassed(w, u, u.navigationRoute.points[0], statsFor(w, u.kind).radius) : undefined, off = round ? distance(u, round) : 0;
     if (round && off > 0.05) moveUnit(w, u, { x: u.x + (round.x - u.x) * Math.min(1, amount / off), z: u.z + (round.z - u.z) * Math.min(1, amount / off) }, unitRadius === undefined ? undefined : { structureRoom: unitRadius });
     // A corner he cannot get round straight on, as a Gate's post, he passes the ordinary way.
     if (!round || off <= 0.05 || distance(u, before) < amount * 0.25) moveWithGates(w, u, movementGoal, amount, steering, unitRadius);
@@ -1020,14 +1027,17 @@ export function stepCombat(w: World, dt: number) {
     if (!intent || distance(u, intent.goal) <= w.balance.tuning.regiments.movingDestinationThreshold) { u.navigationStuck = undefined; continue; }
     const state = u.navigationStuck;
     const current = distance(u, intent.goal);
-    const progressed = intent.beforeDistance - current > steering.stuckProgressEpsilon;
+    // In Kingdom a man on a way must get nearer than he has been: caught at a corner he may step back and forth for good.
+    const way = w.kingdom && onTheWay.has(u.id) ? u.navigationRoute : undefined, held = way?.nearest && distance(way.nearest.goal, intent.goal) <= 0.01 ? way.nearest.gap : Infinity;
+    const nearest = Math.min(intent.beforeDistance, held), progressed = nearest - current > steering.stuckProgressEpsilon;
+    if (way) way.nearest = { goal: copyPoint(intent.goal), gap: progressed ? current : nearest };
     if (progressed) { u.navigationStuck = undefined; continue; }
     // A chased enemy keeps moving, so "the same goal" is within a few metres of the old one (#140: a soldier chasing a moving target never reached the reroute count and stood still).
     const sameGoal = !!state && distance(state.goal, intent.goal) <= 3;
     const ticks = sameGoal ? state.ticks + 1 : 1;
     if (ticks >= steering.stuckTicksBeforeReroute) {
-      // One who walks with others on a shared way and gets no further looks for a way of his own.
-      if (onTheWay.has(u.id) && !isSiegeEngine(u.kind) && !hasUnitFlag(u.kind, 'cart')) { walkAs(w, u); ownWay(w, u); walkAs(w); } else clearRoute(u);
+      // One who walks with others on a shared way and gets no further looks for a way of his own; in Kingdom, where a way may pass the corner of a building nearer than he can, one as wide as he is.
+      if (onTheWay.has(u.id) && !isSiegeEngine(u.kind) && !hasUnitFlag(u.kind, 'cart')) { walkAs(w, u); ownWay(w, u, undefined, !!w.kingdom && !isWorkerKind(u.kind)); walkAs(w); } else clearRoute(u);
       u.navigationStuck = undefined;
     } else u.navigationStuck = { goal: copyPoint(intent.goal), ticks };
   }
