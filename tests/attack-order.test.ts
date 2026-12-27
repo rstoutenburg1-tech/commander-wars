@@ -11,7 +11,7 @@ const DT = 0.05, SEAT = 0;
 /** Slack on the 25 m for a block of bodies: the centre of a settled block and the overshoot of a running one. */
 const TOLERANCE = 3;
 
-type Mode = 'advance' | 'footman' | 'heroBehind' | 'heroLeaves';
+type Mode = 'advance' | 'advanceHeroLeaves' | 'footman' | 'heroBehind' | 'heroLeaves';
 const STARTS: Start[] = ['broad', 'deep', 'loose'];
 
 const soldiers = (side: readonly Unit[]) => side.filter(unit => unit.hp > 0);
@@ -40,7 +40,7 @@ function fight(start: Start, mode: Mode, run: number) {
     const mine = soldiers(sides[0]);
     if (contact === undefined && mine.some(unit => inReach(world, unit))) {
       contact = world.time;
-      if (mode === 'heroLeaves') Object.assign(hero, { order: 'move', goal: { x: 10, z: 60 } });
+      if (mode === 'heroLeaves' || mode === 'advanceHeroLeaves') Object.assign(hero, { order: 'move', goal: { x: 10, z: 60 } });
     }
     for (const unit of mine) {
       if (contact !== undefined && unit.attackTimer > (timers.get(unit.id) ?? 0) + 1e-6) blows++;
@@ -63,9 +63,11 @@ const result = (start: Start, mode: Mode, setups: number) => {
   return run;
 };
 
-for (const start of STARTS) for (const [mode, name] of [['footman', 'a footman'], ['heroBehind', 'a hero behind its men'], ['heroLeaves', 'a hero that walks away']] as const) {
-  test(`${start}: an Attack on ${name} strikes and kills at least 80% as much as an Advance`, () => {
-    const setups = mode === 'footman' ? FOOTMAN_SETUPS : SETUPS, advance = result(start, 'advance', setups), attack = result(start, mode, setups);
+// Each Attack is measured against an Advance in the same fight: a hero who walks away under the one walks away under the other (#228).
+for (const start of STARTS) for (const [mode, name, measure] of [['footman', 'a footman', 'advance'], ['heroBehind', 'a hero behind its men', 'advance'], ['heroLeaves', 'a hero that walks away', 'advanceHeroLeaves']] as const) {
+  test(`${start}: an Attack on ${name} strikes and kills at least 80% as much as an Advance`, t => {
+    const setups = mode === 'footman' ? FOOTMAN_SETUPS : SETUPS, advance = result(start, measure, setups), attack = result(start, mode, setups);
+    t.diagnostic(`Attack ${attack.blows} blows, ${attack.losses} losses; Advance ${advance.blows} blows, ${advance.losses} losses`);
     assert.ok(attack.blows >= advance.blows * 0.8, `blows ${attack.blows} against ${advance.blows} under an Advance`);
     assert.ok(attack.losses >= advance.losses * 0.8, `enemy losses ${attack.losses} against ${advance.losses} under an Advance`);
   });
