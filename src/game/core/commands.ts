@@ -11,7 +11,7 @@ import { rememberedUnit } from '../kingdom';
 
 /** What a unit was doing ends with a new order: its enemies, its commitment and its way. */
 function forgetOldOrder(u: Unit) {
-  delete u.aim; delete u.breach; delete u.boarding;
+  delete u.aim; delete u.breach; delete u.boarding; delete u.lastSeen;
   u.autoTarget = undefined; u.commitment = undefined; u.autoTargetAnchor = undefined; u.reacquireAfter = undefined; u.navigationStuck = undefined; clearRoute(u);
 }
 /** The orders that send troops to a point; two in a row to the same point leave everybody the spot he has. */

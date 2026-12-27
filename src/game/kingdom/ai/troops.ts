@@ -36,7 +36,9 @@ export const troopCount = (t: Think) => [...counted(t).values()].reduce((sum, n)
 export function stepArmy(t: Think) {
   const { w, p, state } = t, rules = w.balance.kingdom.ai, difficulty = rules.difficulty[p.difficulty];
   if (!finishedKeep(t)) return;
-  const profile = rules.profiles[p.id % rules.profiles.length], mix = profile.mix as Record<string, number>;
+  const profile = rules.profiles[p.id % rules.profiles.length], rich = p.tier === 3 && p.gold >= rules.rich.gold;
+  // The troops are capped, so gold that piles up goes into better ones.
+  const mix = Object.fromEntries(Object.entries(profile.mix as Record<string, number>).map(([kind, share]) => [kind, rich && hasUnitFlag(kind as Kind, 'cavalry') ? share * rules.rich.riders : share]));
   const sources = new Map<Kind, Unit>();
   const trainable = new Set<Kind>();
   for (const building of t.own) {

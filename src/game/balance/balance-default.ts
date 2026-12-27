@@ -3921,10 +3921,11 @@ const defaultBalance = {
       "keepStock": 0.5,
       "buildingCost": 0.25
     },
-    "longWar": { "from": 1800, "full": 2700, "most": 3 },
+    "longWar": { "from": 1500, "full": 2100, "most": 8, "wear": 10 },
     "strikeBack": { "answer": 8, "answerSeconds": 4, "way": 5 },
     "defeat": {
       "withoutKeep": 300,
+      "inLongWar": 60,
       "warning": 60
     },
     "ai": {
@@ -3938,19 +3939,20 @@ const defaultBalance = {
       "raid": { "heroFar": 40, "hurtFar": 12, "regimentFar": 80 },
       "difficulty": {
         "easy": { "delay": 4, "builders": 2, "army": 0.5, "rams": 1, "farms": 3, "spare": [1, 1, 2], "workers": { "gold": 2, "wood": 2, "ore": 1 },
-          "attack": { "first": 900, "size": 9, "growth": 3, "guard": 3, "rest": 240 }, "raid": { "from": 1020, "every": 600, "size": 3 } },
+          "attack": { "first": 900, "late": 2100, "size": 9, "growth": 3, "guard": 3, "rest": 240 }, "raid": { "from": 1020, "every": 600, "size": 3 } },
         "normal": { "delay": 1, "builders": 3, "army": 0.95, "rams": 1, "farms": 7, "spare": [1, 2, 3], "workers": { "gold": 3, "wood": 3, "ore": 2 },
-          "attack": { "first": 660, "size": 10, "growth": 10, "guard": 3, "rest": 60 }, "raid": { "from": 780, "every": 300, "size": 3 } },
+          "attack": { "first": 660, "late": 1440, "size": 10, "growth": 10, "guard": 3, "rest": 60 }, "raid": { "from": 780, "every": 300, "size": 3 } },
         "hard": { "delay": 0, "builders": 4, "army": 1, "rams": 2, "farms": 8, "spare": [1, 2, 4], "workers": { "gold": 3, "wood": 3, "ore": 3 },
-          "attack": { "first": 480, "size": 12, "growth": 12, "guard": 4, "rest": 45 }, "raid": { "from": 600, "every": 150, "size": 4 } }
+          "attack": { "first": 480, "late": 1200, "size": 12, "growth": 12, "guard": 4, "rest": 45 }, "raid": { "from": 600, "every": 150, "size": 4 } }
       },
       "staff": { "first": 3, "muchWood": [250, 700, 900], "queue": 2, "ahead": 30, "farmCrew": 2, "shortSeconds": 90, "moveSeconds": 15, "fear": 40, "army": 5 },
       "minArmy": [6, 12, 30],
+      "rich": { "gold": 800, "riders": 3 },
       "trade": { "reserve": { "wood": 300, "ore": 300 } },
       "defend": {
         "near": 28, "reach": 150, "party": 35, "value": { "keep": 3, "worker": 2, "building": 2, "defence": 1 },
         "keepReach": 60, "keepForce": 4, "keepOdds": 1, "quiet": 8, "odds": 0.5, "stand": 50, "moved": 10, "again": 15,
-        "army": 6, "chaseOdds": 0.5, "chaseSeconds": 90, "towerMen": 4, "perTower": 2, "towerSpare": 3
+        "army": 6, "chaseOdds": 0.5, "chaseSeconds": 90, "finishSeconds": 240, "towerMen": 4, "perTower": 2, "towerSpare": 3
       },
       "party": {
         "scoutLead": 240, "scouts": 2, "lookFrom": 48, "seenFrom": 25, "stay": 30, "again": 60, "escort": 3, "escortFor": 180, "escortSeconds": 180,
@@ -3958,10 +3960,10 @@ const defaultBalance = {
       },
       "war": {
         "siegeWorth": 0.25, "forget": 420, "body": 45, "perMetres": 50, "perStrength": 0.25, "perBuilding": 0.1, "perFailure": 2.5, "failures": 2, "perTurn": 0.5, "walled": 2, "same": 4, "keepTo": 900,
-        "patience": 100, "least": 0.7, "fewest": 7, "leg": 32, "legSeconds": 15, "slack": 1.6, "together": 15, "before": 78, "gatherAt": 66, "gatherSeconds": 40,
+        "patience": 100, "fullPatience": 240, "half": 0.35, "whole": 0.65, "assumed": 0.5, "fallen": 6, "fellSeconds": 420, "asideSeconds": 45, "many": 0.35, "most": 0.75, "few": 0.1, "least": 0.7, "fewest": 7, "leg": 32, "legSeconds": 15, "slack": 1.6, "together": 15, "before": 78, "gatherAt": 66, "gatherSeconds": 40,
         "planSeconds": 20, "marchSeconds": 120, "fightSeconds": 480, "stuck": 60, "placeSeconds": 25, "arrive": 40, "backWithin": 45, "homeWithin": 90, "heroNear": 90, "heroWell": 0.7,
         "look": 55, "meet": 38, "notice": 0.12, "hunt": 40, "chase": 15, "moved": 10, "again": 15, "town": 125, "retreat": 0.5, "spent": 0.3, "sure": 2, "stronger": 1.4,
-        "inTown": { "hunt": 10, "notice": 0.3 }, "breach": 20, "keepWorth": 3, "goOn": 0.45, "rank": { "keep": 0, "shutKeep": 60, "producer": 10, "troops": 15, "other": 30, "shut": 40, "noWay": 90, "same": 15 }
+        "inTown": { "hunt": 10, "notice": 0.3 }, "breach": 20, "lateStorm": 1.5, "quickStorm": 15, "keepWorth": 3, "goOn": 0.45, "rank": { "keep": 0, "shutKeep": 60, "producer": 10, "troops": 15, "other": 30, "shut": 40, "noWay": 90, "same": 15 }
       },
       "town": {
         "near": 10,

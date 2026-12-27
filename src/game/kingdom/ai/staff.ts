@@ -54,6 +54,8 @@ function fillingOrder(t: Think, places: readonly Place[]): { order: Place[]; urg
   const much = p.wood >= rules.muchWood[p.tier - 1], need = eaten(t);
   if ((p.food ?? 0) * 60 < need * rules.shortSeconds) feed(need);
   const wood = (upTo: number) => { const mill = least('wood', 1); if (!much) goods('wood', upTo); else if (mill && !order.some(place => place.makes === 'wood')) add(mill); };
+  // Hungry with too few Farms and no timber for another: timber first, or nothing gets better.
+  if ((p.food ?? 0) * 60 < need * rules.shortSeconds && made() < need && p.wood < w.balance.kingdom.buildings.farm.cost.wood) wood(1);
   goods('gold', 1); wood(1);
   feed(need);
   goods('gold', 2);

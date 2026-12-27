@@ -144,6 +144,8 @@ function assertCartsRun(w: World, minutes: number) {
 test('on the default Map four computer players build their towns, close their rings, and build again what they lose', t => {
   const w = match('default', [0, 1, 2, 3], true), seen = watcher(w), refused = refusals();
   t.after(refused.stop);
+  // How a town is built and mended, however late: not the long war, in which a fallen Keep is the end of it.
+  w.balance.kingdom.longWar.from = Infinity;
   run(w, 24 * 60, seen.each);
   seen.report(t);
   assertMilestones(seen);

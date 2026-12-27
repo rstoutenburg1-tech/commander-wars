@@ -1,4 +1,4 @@
-import { isStructureUnit, statsFor } from '../units';
+import { hasUnitFlag, isStructureUnit, isTroopDefinition, statsFor, type Kind } from '../units';
 import { blockingGate } from '../structures';
 import { bodyFits, connectedOnGround, groundQueryKey, projectionModeIsFast, projectWalkable, unitFootprint, walkable } from './navigation';
 import { clamp, distance } from './math';
@@ -15,6 +15,9 @@ import type { Point, Unit, World } from './types';
 const SWEEP_STEP = 0.2;
 /** How far a besieger may stand from the Structure footprint it is hitting. */
 export const SIEGE_ROOM = 0.1;
+/** The radius a siege engine, a horseman or a hero of Kingdom takes where the whole body does not fit: a little less than the clearance every way keeps. */
+export const WEDGED_RADIUS = 0.7;
+export const squeezes = (kind: Kind) => isTroopDefinition(kind) || hasUnitFlag(kind, 'hero');
 /** The most a unit that is already overlapping something glides towards open ground in one tick. */
 const GLIDE_STEP = 0.4;
 /** Body radius of a moving point that is not a unit (a stand-in in a test or a planner): a footman's. */
@@ -25,6 +28,8 @@ const SCALES = [1, 0.75, 0.5, 0.25] as const;
 export interface MoveOptions {
   /** How far the body keeps from Structure and Gate footprints (default: its radius; a besieger passes SIEGE_ROOM). Walls, Terrain and obstacles always get the full radius. */
   structureRoom?: number;
+  /** The body to move with instead of its own (a wedged siege engine). */
+  radius?: number;
 }
 
 /** True for a unit that has a ground position of its own and a body that blocks: not a building, not garrisoned in a tower. */
@@ -40,7 +45,7 @@ export function moveUnit(w: World, unit: Point & { kind?: string }, to: Point, o
   const half = w.map.size.half - 1, target = { x: clamp(to.x, -half, half), z: clamp(to.z, -half, half) };
   const from = { x: unit.x, z: unit.z };
   if (distance(from, target) < 1e-9) return from;
-  const radius = unit.kind === undefined ? DEFAULT_RADIUS : statsFor(w, unit.kind).radius;
+  const radius = options.radius ?? (unit.kind === undefined ? DEFAULT_RADIUS : statsFor(w, unit.kind).radius);
   let room = options.structureRoom ?? radius;
   // A unit already pressed against a footprint (a besieger, a crowd against a building) keeps the room it has.
   if (options.structureRoom === undefined && !bodyFits(from, radius, w.map, w.structures, w.units, room)) room = Math.min(radius, SIEGE_ROOM);
@@ -130,7 +135,7 @@ export function stationUnit(unit: Unit, at: Point) {
  */
 export function settleUnit(w: World, unit: Unit): boolean {
   if (!hasBody(unit)) return false;
-  const radius = statsFor(w, unit.kind).radius, here = { x: unit.x, z: unit.z };
+  const body = statsFor(w, unit.kind).radius, radius = w.kingdom && squeezes(unit.kind) ? Math.min(body, WEDGED_RADIUS) : body, here = { x: unit.x, z: unit.z };
   if (bodyFits(here, radius, w.map, w.structures, w.units, Math.min(radius, SIEGE_ROOM))) return false;
   const free = freeGroundNear(w, here, radius, here);
   if (!free) return false;

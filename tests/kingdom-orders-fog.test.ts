@@ -257,6 +257,19 @@ test('a building remembered but gone is marched at, and found gone only when its
   until(there.w, 90, () => there.farm.hp < hp);
 });
 
+test('a hero sent at a building out of sight goes there, not to where his last enemy was seen', () => {
+  const w = bare(), hero = put(w, 0, 'hero', from(0)), farm = put(w, 1, 'farm', from(62, 0)), scout = put(w, 0, 'footman', from(40, 8), 1), enemy = put(w, 1, 'footman', from(-14, 0));
+  look(w);
+  act(w, { type: 'order', ids: [hero.id], order: 'attack', point: from(-14), target: enemy.id });
+  step(w, 0.05);
+  hide(w, scout, darkSpot(w, 1)); w.units.splice(w.units.indexOf(scout), 1); hide(w, enemy, darkSpot(w, 2));
+  look(w);
+  assert.equal(canSee(w, 0, farm), false);
+  act(w, { type: 'order', ids: [hero.id], order: 'attack', point: farm, target: farm.id });
+  step(w, 0.05);
+  assert.ok(distance(hero.goal, farm) < 22, `${distance(hero.goal, farm).toFixed(1)} m from it`);
+});
+
 // Refusals.
 
 test('two Worlds that differ only in hidden things refuse the same, for every building, wall line and Rally Point', t => {

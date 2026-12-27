@@ -895,9 +895,10 @@ export function stepCombat(w: World, dt: number) {
     const steering = separationVector(w, u, steeringHash, passing);
     const heading = beforeDistance > 1e-6 ? { x: (target.x - u.x) / beforeDistance, z: (target.z - u.z) / beforeDistance } : undefined;
     if (heading && onWay && !isHero) { const side = passFriends(w, u, heading, standing, near); steering.x += heading.z * side; steering.z -= heading.x * side; }
-    const round = w.kingdom && r && u.navigationRoute?.points.length ? cornerPassed(w, u, u.navigationRoute.points[0], statsFor(w, u.kind).radius) : undefined, off = round ? distance(u, round) : 0;
+    const round = w.kingdom && r && !isSiegeEngine(u.kind) && u.navigationRoute?.points.length ? cornerPassed(w, u, u.navigationRoute.points[0], statsFor(w, u.kind).radius) : undefined, off = round ? distance(u, round) : 0;
     if (round && off > 0.05) moveUnit(w, u, { x: u.x + (round.x - u.x) * Math.min(1, amount / off), z: u.z + (round.z - u.z) * Math.min(1, amount / off) }, unitRadius === undefined ? undefined : { structureRoom: unitRadius });
-    else moveWithGates(w, u, movementGoal, amount, steering, unitRadius);
+    // A corner he cannot get round straight on, as a Gate's post, he passes the ordinary way.
+    if (!round || off <= 0.05 || distance(u, before) < amount * 0.25) moveWithGates(w, u, movementGoal, amount, steering, unitRadius);
     if (heading && !isHero && amount > 0 && !p.waiting) walking.push({ u, heading, left: onWay ? distance(u, movementGoal) + (target === movementGoal ? 0 : distance(target, movementGoal)) : beforeDistance, end: movementGoal });
     // A fighter does not walk into another unit: a step that would overlap a neighbour is not taken, so a crowd in a fight queues instead of piling up (marching troops flow through one another and separation sorts them out).
     // Since #150 it also holds at any distance for a soldier chasing a routing enemy, and for a routing soldier against enemies: a pursuit or a rout at full speed

@@ -3,7 +3,7 @@ import { hasUnitFlag, isRangedTroopDefinition, isSiegeEngine, isStructureUnit, i
 import { isFinished } from '../buildings';
 import { isDefence, isTower, isWall } from '../defences';
 import { act, keepOf, type Think } from './act';
-import { foesOf, near, strength } from './foes';
+import { foesOf, knownStrength, lateWar, near, strength } from './foes';
 import { armyHero, armyMen, freeHero, homeMen, orderMen, steady } from './groups';
 
 /** The computer player's defence: those at home go and meet what comes near anything of its own, no farther than a set way from the Keep, and man its Towers. */
@@ -45,7 +45,11 @@ export function stepDefence(t: Think): boolean {
     if (!state.danger || w.time - state.danger.at < rules.quiet) return !!state.danger;
     // Nobody is left to fight: home again, or after him, when it was an army and those at home are the stronger now.
     const { most, seat } = state.danger;
-    if (most >= rules.army && !w.players[seat].eliminated && strength(w, homeMen(t)) >= most * rules.chaseOdds) state.war.chase = { seat, until: w.time + rules.chaseSeconds };
+    if (most >= rules.army && !w.players[seat].eliminated && strength(w, homeMen(t)) >= most * rules.chaseOdds) {
+      state.war.chase = { seat, until: w.time + (lateWar(t) ? rules.finishSeconds : rules.chaseSeconds) };
+      // Much of what came he has no more at home.
+      if (lateWar(t)) state.known[seat] = { strength: Math.max(0, knownStrength(t, seat) - most / 2), at: w.time };
+    }
     delete state.danger;
     if (men.length || hero) orderMen(t, men, hero, 'move', at.rally);
     return false;

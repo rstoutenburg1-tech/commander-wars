@@ -485,3 +485,44 @@ test('what the way-in searches cost: four ringed bases, 200 soldiers, half of th
   t.diagnostic(`median / 99th / worst step in ms: no walls ${text(plain)}, walls ${text(walled)}`);
   assert.ok(walled[0] < 25, 'inside the tick');
 });
+
+test('a Ram and a catapult get through a hole a man gets through, though it is narrower than they are', () => {
+  const yaw = 0.4;
+  for (const engine of ['footman', 'ram', 'catapult'] as const) {
+    const w = field(), c = groundFor(w, RADIUS, yaw), points = corners(c, RADIUS, yaw), [from, to] = points;
+    ring(w, 0, c, yaw, undefined, 0);
+    // The open side is walled but for 2.6 m in its middle.
+    const along = (metres: number) => { const t = 0.5 + metres / distance(from, to); return { x: from.x + (to.x - from.x) * t, z: from.z + (to.z - from.z) * t }; };
+    doAction(w, 0, { type: 'buildWall', from, to: along(-1.3) }); doAction(w, 0, { type: 'buildWall', from: along(1.3), to });
+    finishAll(w);
+    const [u] = men(w, 0, engine, 1, c), goal = outside(c, yaw, 0, 34);
+    order(w, [u], 'move', goal);
+    until(w, 90, () => distance(u, goal) < 4, engine);
+  }
+});
+
+test('in a long war buildings take more and more damage, walls too; troops do not, and arrows still do nothing to timber', () => {
+  const w = field(), { from, full, wear } = w.balance.kingdom.longWar, c = groundFor(w, RADIUS, 0), [wall] = ring(w, 0, c, 0), keep = w.units.find(u => u.team === 0 && u.kind === 'base')!;
+  const [footman] = men(w, 1, 'footman', 1, { x: c.x + 40, z: c.z }), [archer] = men(w, 1, 'archer', 1, { x: c.x + 44, z: c.z }), [ram] = men(w, 1, 'ram', 1, { x: c.x + 48, z: c.z });
+  const now = () => [ordinaryAttackModifier(w, footman, wall, true), ordinaryAttackModifier(w, ram, wall, true), ordinaryAttackModifier(w, footman, keep, true), ordinaryAttackModifier(w, archer, keep), ordinaryAttackModifier(w, archer, wall), ordinaryAttackModifier(w, footman, archer, true)];
+  const before = now(), times = (n: number) => before.map((value, i) => i < 4 ? value * n : value), close = (a: number[], b: number[]) => a.forEach((value, i) => assert.ok(Math.abs(value - b[i]) < 1e-9, `${a} for ${b}`));
+  assert.ok(wear > 1); assert.equal(before[4], 0);
+  w.time = from; close(now(), before);
+  w.time = (from + full) / 2; close(now(), times((1 + wear) / 2));
+  w.time = full * 2; close(now(), times(wear));
+});
+
+test('a man whose way grazes the post of his own Gate steps round it and goes through', () => {
+  for (const along of [-2.8, -2.6, 2.6, 2.8]) {
+    const w = field(), yaw = 0.785, c = groundFor(w, RADIUS, yaw), pieces = ring(w, 0, c, yaw);
+    assert.ok(pieces.length); doAction(w, 0, { type: 'build', building: 'gate', point: outside(c, yaw, 1, RADIUS / Math.SQRT2) });
+    finishAll(w);
+    const gate = w.units.find(u => u.kind === 'timbergate')!, turn = gate.footprint!.yaw, across = { x: Math.cos(turn), z: -Math.sin(turn) };
+    const out = Math.sign((gate.x - c.x) * Math.sin(turn) + (gate.z - c.z) * Math.cos(turn)), ahead = { x: Math.sin(turn) * out, z: Math.cos(turn) * out };
+    const [u] = men(w, 0, 'footman', 1, c);
+    u.x = gate.x + across.x * along - ahead.x * 1.4; u.z = gate.z + across.z * along - ahead.z * 1.4;
+    const goal = { x: u.x + ahead.x * 20, z: u.z + ahead.z * 20 };
+    order(w, [u], 'advance', goal);
+    until(w, 30, () => distance(u, goal) < 4, `${along} m from the middle`);
+  }
+});

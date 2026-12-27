@@ -98,6 +98,15 @@ test('gold and wood are staffed first, and when food runs out the Farm before th
   assert.equal(at(w, 'lumbermill').length + at(w, 'goldmine').length + at(w, 'farm').length, 2, 'one stays free');
 });
 
+test('hungry with no Farm and no timber for one, a last worker cuts wood and does not dig gold', () => {
+  const w = yard(2);
+  own(w, 0, 'farm')[0].hp = 0;
+  stand(w, 'footman', home(w, 0).rally.x, home(w, 0).rally.z);
+  w.players[0].food = 0;
+  run(w, 5);
+  assert.deepEqual([at(w, 'goldmine').length, at(w, 'lumbermill').length], [0, 1]);
+});
+
 test('a dead worker is replaced: the free builder takes his place, and with gold another is trained', () => {
   const w = yard(3);
   run(w, 5);
