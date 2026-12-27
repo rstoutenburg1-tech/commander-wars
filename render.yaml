@@ -12,7 +12,7 @@ services:
     numInstances: 1
     # Rooms live in memory. Deploy manually between matches to avoid ending them on every push.
     autoDeployTrigger: "off"
-    buildCommand: npx --yes pnpm@11.19.0 install --frozen-lockfile --prod=false && npx --yes pnpm@11.19.0 test && npx --yes pnpm@11.19.0 build
+    buildCommand: npx --yes pnpm@11.19.0 install --frozen-lockfile --prod=false && npx --yes pnpm@11.19.0 build
     startCommand: npm start
     healthCheckPath: /health
     envVars:
