@@ -37,6 +37,8 @@ function spot(w: World, building: string, near: Point, seat = 0, from = 0): Poin
 const unitsAfter = (w: World, id: number) => w.units.filter(u => u.id >= id);
 /** Places a building through the player's action and finishes it at once, whatever it needs or costs. For set-up only. */
 function put(w: World, building: string, seat = 0, from = 0): Unit {
+  // Every seat starts with its Keep.
+  if (building === 'keep') return w.units.find(u => u.team === seat && u.hp > 0 && u.kind === 'base')!;
   const p = w.players[seat], stock = { gold: p.gold, wood: p.wood, ore: p.ore, tier: p.tier }, id = w.nextId;
   Object.assign(p, { gold: 10000, wood: 10000, ore: 10000, tier: 3 });
   assert.equal(applyAction(w, seat, { type: 'build', building, point: spot(w, building, nearFor(w, building, seat), seat, from), yaw: 0 }), true, building);
@@ -222,7 +224,7 @@ test('the Keep trains builders up to thirty, the queued ones counted, apart from
   keep.hp = 0;
   const left = stock(w);
   run(w, 20);
-  assert.equal(builders(w).length, 29);
+  assert.equal(builders(w).length, 0, 'the seat is out with its Keep, and nobody comes out of it');
   assert.deepEqual(stock(w), left);
 });
 
@@ -317,10 +319,9 @@ test('a recruit does not pull a fighting Regiment away, and waits with a routing
   assert.equal(late.waiting, undefined);
 });
 
-test('Keep Tiers: what each needs, the upgrade, and Tier 1 again when the Keep falls', () => {
+test('Keep Tiers: what each needs, and the upgrade', () => {
   const up: GameAction = { type: 'upgradeKeep' };
-  const w = kingdom(); rich(w);
-  refused(w, up, 'needs-keep');
+  const w = kingdom(); rich(w); w.players[0].tier = 1;
   const keep = put(w, 'keep');
   w.players[0].gold = 0;
   refused(w, up, 'needs-barracks');
@@ -349,34 +350,6 @@ test('Keep Tiers: what each needs, the upgrade, and Tier 1 again when the Keep f
   run(w, 91);
   assert.equal(w.players[0].tier, 3);
   refused(w, up, 'max-tier');
-
-  // The Keep falls: Tier 1, and health keeps its share, so nobody dies and nobody gains.
-  const siege = w.units.find(u => u.kind === 'siegeworkshop')!, stables = w.units.find(u => u.kind === 'stables')!;
-  const hero = w.units.find(u => u.team === 0 && u.kind === 'hero')!;
-  const men = [spawn(w, 0, 'footman', home(w, 0).rally, 0), spawn(w, 0, 'knight', { x: home(w, 0).rally.x + 3, z: home(w, 0).rally.z }, 3)];
-  men[0].hp = 1; men[1].hp = men[1].maxHp / 2;
-  w.players[0].level = 10; w.players[0].xp = 0; refreshStats(w, 0);
-  const before = [...men, hero].map(u => ({ hp: u.hp, share: u.hp / u.maxHp }));
-  train(w, siege, 'catapult');
-  keep.hp = 0;
-  step(w, 0.05);
-  assert.equal(w.players[0].tier, 1);
-  [...men, hero].forEach((u, i) => { assert.ok(u.hp > 0 && u.hp <= before[i].hp + 1); assert.ok(Math.abs(u.hp / u.maxHp - before[i].share) < 0.01); });
-  assert.equal(w.players[0].level, 10);
-  assert.ok(isFinished(siege) && isFinished(stables), 'buildings stay');
-  refused(w, { type: 'train', building: siege.id, kind: 'ram' }, 'needs-tier');
-  refused(w, { type: 'train', building: stables.id, kind: 'knight' }, 'needs-tier');
-  assert.equal(buildRefusal(w, 0, 'market', start(w), 0)?.reason, 'needs-keep');
-  // What was queued before stays: it was ordered while the Tier stood.
-  assert.deepEqual(siege.queue, ['catapult']);
-  // A new Keep starts at Tier 1, and an upgrade in progress is lost with it.
-  const second = put(w, 'keep', 0, 30);
-  rich(w);
-  assert.equal(w.players[0].tier, 1);
-  assert.equal(buildRefusal(w, 0, 'market', start(w), 0)?.reason, 'needs-tier');
-  doAction(w, up);
-  second.hp = 0; run(w, 100);
-  assert.equal(w.players[0].tier, 1);
 });
 
 test('the Workshop gives the seat\'s Tier: one craft and one supply action from start to end', () => {
@@ -430,11 +403,9 @@ test('a sensible opening, through actions only, reaches a first army and the hig
     if (!act({ type: 'train', building: source.id, kind, count })) return undefined;
     return () => troops(w, 0, kind).length + builders(w).length * Number(kind === 'builder') >= want;
   } });
-  // The other seats build nothing: without this their five minutes would end the match (kingdom-plunder.test.ts).
-  w.balance.kingdom.defeat.withoutKeep = Infinity;
   const tier = (to: number): Task => ({ name: `tier ${to}`, try: () => act({ type: 'upgradeKeep' }) ? () => p.tier >= to : undefined });
   const plan: Task[] = [
-    build('keep'), order('3 builders', 'keep', 'builder', 2), build('lumbermill'), build('goldmine'), order('5 builders', 'keep', 'builder', 2), build('farm'), build('barracks'),
+    order('3 builders', 'keep', 'builder', 2), build('lumbermill'), build('goldmine'), order('5 builders', 'keep', 'builder', 2), build('farm'), build('barracks'),
     order('footmen 3', 'barracks', 'footman', 3), order('footmen 6', 'barracks', 'footman', 3), build('quarry'), order('7 builders', 'keep', 'builder', 2), tier(2), build('archeryrange'),
     build('farm 2', 'farm'), order('archers', 'archeryrange', 'archer', 5), build('gunsmith'), build('stables'), tier(3),
     build('farm 3', 'farm'), order('musketeers', 'gunsmith', 'musketeer', 5), order('knights', 'stables', 'knight', 4), build('siegeworkshop'), order('catapults', 'siegeworkshop', 'catapult', 2),

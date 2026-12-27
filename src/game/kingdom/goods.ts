@@ -145,19 +145,13 @@ function haul(w: World, cart: Unit, producer: Unit | undefined, keep: Unit | und
     return;
   }
   if (cart.haul === 'loading' && producer && w.time < cart.haulUntil! - 1e-9) return;
-  if (keep) {
-    if (!reach(w, cart, keep, workers)) { delete cart.haulUntil; if (!cart.cartRun?.blocked) cart.haul = 'toKeep'; return; }
-    if (cart.haul !== 'unloading') { cart.haul = 'unloading'; cart.haulUntil = w.time + rules.unloadSeconds; return; }
-    if (w.time < cart.haulUntil! - 1e-9) return;
-    w.players[cart.team][load.resource] += load.amount;
-    delete cart.carrying; delete cart.haulUntil;
-    if (producer) cart.haul = 'returning'; else { cart.hp = 0; noteRemoved(w, cart); }
-    return;
-  }
-  // No Keep: it waits, loaded, beside its producer, or where it is when that is gone too.
-  delete cart.haulUntil;
-  if (!producer) { cart.haul = 'waiting'; if (cart.order !== 'hold') stand(cart); return; }
-  cart.haul = reach(w, cart, producer, workers) || cart.cartRun?.blocked ? 'waiting' : 'returning';
+  if (!keep) return;
+  if (!reach(w, cart, keep, workers)) { delete cart.haulUntil; if (!cart.cartRun?.blocked) cart.haul = 'toKeep'; return; }
+  if (cart.haul !== 'unloading') { cart.haul = 'unloading'; cart.haulUntil = w.time + rules.unloadSeconds; return; }
+  if (w.time < cart.haulUntil! - 1e-9) return;
+  w.players[cart.team][load.resource] += load.amount;
+  delete cart.carrying; delete cart.haulUntil;
+  if (producer) cart.haul = 'returning'; else { cart.hp = 0; noteRemoved(w, cart); }
 }
 
 export function stepGoods(w: World, dt: number) {

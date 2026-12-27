@@ -41,12 +41,6 @@ const MIDDLE = { x: 60, z: 60 };
 
 test('every building can be placed once what it needs stands, and each reason is told in the meantime', () => {
   const w = kingdom(); rich(w); w.players[0].tier = 1;
-  const at = { x: start(w).x, z: start(w).z };
-  assert.equal(reason(w, 'barracks', at), 'needs-keep');
-  const keep = place(w, 'keep', spot(w, 'keep', at));
-  assert.equal(reason(w, 'keep', MIDDLE), 'have-keep', 'one under construction counts');
-  assert.equal(reason(w, 'barracks', MIDDLE), 'needs-keep', 'it must be finished');
-  finish(keep);
   assert.equal(reason(w, 'archeryrange', MIDDLE), 'needs-lumbermill');
   assert.equal(reason(w, 'gunsmith', MIDDLE), 'needs-quarry');
   assert.equal(reason(w, 'stables', MIDDLE), 'needs-farm');
@@ -72,15 +66,14 @@ test('every building can be placed once what it needs stands, and each reason is
 
 test('the reasons for the request itself: mode, shape, builder, cost and Map edge', () => {
   const w = kingdom(), at = start(w);
-  assert.equal(buildRefusal(createWorld(), 0, 'keep', at, 0)?.reason, 'not-kingdom');
-  for (const [building, point, yaw] of [[7, at, 0], ['keep', null, 0], ['keep', { x: 1 }, 0], ['keep', { x: NaN, z: 0 }, 0], ['keep', at, Infinity], ['keep', at, 'north']] as const) {
+  assert.equal(buildRefusal(createWorld(), 0, 'farm', at, 0)?.reason, 'not-kingdom');
+  for (const [building, point, yaw] of [[7, at, 0], ['farm', null, 0], ['farm', { x: 1 }, 0], ['farm', { x: NaN, z: 0 }, 0], ['farm', at, Infinity], ['farm', at, 'north']] as const) {
     assert.equal(buildRefusal(w, 0, building, point, yaw)?.reason, 'invalid', `${building} ${JSON.stringify(point)} ${yaw}`);
   }
   assert.equal(reason(w, 'castle', at), 'unknown-building');
   assert.equal(buildingDefinition('constructor'), undefined);
-  assert.equal(reason(w, 'keep', { x: 400, z: 0 }), 'off-map');
-  assert.equal(reason(w, 'keep', { x: 312, z: 0 }), 'off-map', 'no corner may stick out');
-  finish(place(w, 'keep', spot(w, 'keep', at)));
+  assert.equal(reason(w, 'farm', { x: 400, z: 0 }), 'off-map');
+  assert.equal(reason(w, 'farm', { x: 312, z: 0 }), 'off-map', 'no corner may stick out');
   w.players[0].wood = 0;
   assert.equal(reason(w, 'farm', MIDDLE), 'cost');
   const builder = unitOf(w, 0, 'builder');
@@ -92,7 +85,6 @@ test('the reasons for the request itself: mode, shape, builder, cost and Map edg
 test('blocked ground, buildings, uneven ground and enemies refuse a site', () => {
   const rock: Obstacle = { id: 'post', shape: 'box', x: MIDDLE.x + 7.5, z: MIDDLE.z, hx: 0.1, hz: 0.1, yaw: 0 };
   const w = kingdom({ version: 1, map: 'default', obstacles: [rock] }); rich(w);
-  finish(place(w, 'keep', spot(w, 'keep', start(w))));
   // Flat ground first, so that only what stands there counts.
   const flat = w.map.terrain!;
   w.map.terrain = { ...flat, heights: undefined };
@@ -123,7 +115,6 @@ test('a building that would cut a builder off from the rest of the Map is refuse
   const wall = (id: string, x: number, z: number, hx: number, hz: number): Obstacle => ({ id, shape: 'box', x, z, hx, hz, yaw: 0 });
   const obstacles = [wall('west', 20, 60, 1, 30), wall('north', 40, 90, 21, 1), wall('south', 40, 30, 21, 1), wall('east-n', 60, 79.625, 1, 11.375), wall('east-s', 60, 40.375, 1, 11.375)];
   const w = kingdom({ version: 1, map: 'default', obstacles }); rich(w);
-  finish(place(w, 'keep', spot(w, 'keep', start(w))));
   const door = { x: 60, z: 60 };
   assert.equal(reason(w, 'farm', door), null, 'nobody inside');
   const builder = unitOf(w, 0, 'builder');
@@ -134,11 +125,7 @@ test('a building that would cut a builder off from the rest of the Map is refuse
 });
 
 test('an unfinished site is paid for, stands at a tenth of its health and blocks its turned footprint until it is gone', () => {
-  const w = kingdom(), at = spot(w, 'keep', start(w)), player = w.players[0];
-  const keep = place(w, 'keep', at);
-  assert.deepEqual([player.gold, player.wood, player.ore], [400, 300, 100], 'a seat with no Keep pays nothing for one');
-  assert.deepEqual(keep.build, { done: 0, need: 60, paid: { gold: 0, wood: 0, ore: 0 } });
-  finish(keep);
+  const w = kingdom(), player = w.players[0];
   const yaw = Math.PI / 5, there = spot(w, 'barracks', MIDDLE, 0, yaw);
   const inCorner = (b: Unit) => ({ x: b.x + 8.5 * Math.cos(yaw) + 9 * Math.sin(yaw), z: b.z - 8.5 * Math.sin(yaw) + 9 * Math.cos(yaw) });
   const barracks = place(w, 'barracks', there, yaw);
@@ -155,7 +142,6 @@ test('an unfinished site is paid for, stands at a tenth of its health and blocks
 
 test('cancel pays back the unbuilt share, to the owner only, and never for a finished building', () => {
   const w = kingdom(), player = w.players[0];
-  finish(place(w, 'keep', spot(w, 'keep', start(w))));
   const barracks = place(w, 'barracks', spot(w, 'barracks', MIDDLE));
   barracks.build!.done = barracks.build!.need / 4;
   for (const id of [barracks.id + 100, 1.5, NaN]) assert.equal(applyAction(w, 0, { type: 'cancelBuild', id }), false);
@@ -169,7 +155,6 @@ test('cancel pays back the unbuilt share, to the owner only, and never for a fin
 test('the seat\'s and its allies\' bodies inside a new site are put on free ground', () => {
   const settings = defaultSettings(); settings.mode = 'kingdom'; settings.slots[1].alliance = settings.slots[0].alliance;
   const w = lit(createWorld(settings)); rich(w);
-  finish(place(w, 'keep', spot(w, 'keep', start(w))));
   const at = spot(w, 'barracks', MIDDLE);
   const bodies = [unitOf(w, 0, 'hero'), unitOf(w, 0, 'builder'), spawn(w, 0, 'footman', at), spawn(w, 0, 'footman', { x: at.x + 9.6, z: at.z }), spawn(w, 1, 'footman', { x: at.x - 4, z: at.z + 4 })];
   placeUnit(w, bodies[0], { x: at.x + 2, z: at.z + 2 }); placeUnit(w, bodies[1], { x: at.x - 6, z: at.z - 6 });
@@ -186,7 +171,6 @@ test('the seat\'s and its allies\' bodies inside a new site are put on free grou
 
 test('a mine snaps onto a free Deposit of its kind, and every Deposit of the default Map takes one', () => {
   const w = kingdom(); rich(w);
-  for (const team of [0, 1, 2, 3]) finish(place(w, 'keep', spot(w, 'keep', start(w, team), team), 0, team));
   const gold = w.kingdom!.deposits.find(d => d.resource === 'gold')!;
   assert.equal(reason(w, 'goldmine', { x: gold.x + 13, z: gold.z }), 'needs-deposit');
   assert.equal(reason(w, 'quarry', gold), 'needs-deposit', 'the wrong kind');
@@ -213,7 +197,7 @@ test('the listed builders, else the nearest free one, get the job; a move or hol
   const w = kingdom(); rich(w);
   const first = unitOf(w, 0, 'builder');
   const second = spawn(w, 0, 'builder', { x: first.x + 30, z: first.z - 30 }, -1);
-  const keep = place(w, 'keep', spot(w, 'keep', start(w)));
+  const keep = place(w, 'barracks', spot(w, 'barracks', start(w)));
   const [near, far] = [first, second].sort((a, b) => Math.hypot(a.x - keep.x, a.z - keep.z) - Math.hypot(b.x - keep.x, b.z - keep.z));
   assert.deepEqual([near.job, far.job], [keep.id, undefined]);
   finish(keep);
@@ -233,20 +217,18 @@ test('the listed builders, else the nearest free one, get the job; a move or hol
   assert.deepEqual([first.job, second.job], [listed.id, listed.id]);
 });
 
-test('an unfinished Keep shoots nobody and is not home; a finished one does both', () => {
-  const w = kingdom();
-  const keep = place(w, 'keep', spot(w, 'keep', start(w)));
-  assert.deepEqual([home(w, 0).base.x, home(w, 0).base.z], [start(w).x, start(w).z]);
-  const enemy = unitOf(w, 1, 'hero');
-  placeUnit(w, enemy, { x: keep.x + 18, z: keep.z }); enemy.goal = { x: enemy.x, z: enemy.z };
-  for (const u of w.units) if (u.team === 0 && u !== keep) u.hp = 0;
-  const shot = () => w.effects.some(effect => effect.source === keep.id);
-  for (let i = 0; i < 100; i++) { step(w, 0.05); assert.equal(shot(), false); }
-  finish(keep);
-  let fired = false;
-  for (let i = 0; i < 100 && !fired; i++) { step(w, 0.05); fired = shot(); }
-  assert.ok(fired);
-  assert.deepEqual([home(w, 0).base.x, home(w, 0).base.z], [keep.x, keep.z]);
+test('a second Keep is refused with a reason, wherever and whoever asks, and nothing is paid', () => {
+  for (const tier of [1, 3]) {
+    const w = kingdom(); rich(w); w.players[0].tier = tier;
+    for (const at of [MIDDLE, start(w), { x: 400, z: 0 }]) {
+      const build = { type: 'build', building: 'keep', point: { x: at.x, z: at.z } } as const, count = w.units.length, gold = w.players[0].gold;
+      assert.deepEqual(actionRefusal(w, 0, build), { reason: 'have-keep', message: 'You already have a Keep' });
+      assert.equal(applyAction(w, 0, build), false);
+      assert.deepEqual([w.units.length, w.players[0].gold], [count, gold]);
+    }
+    const ai = w.players.find(p => p.controller === 'ai')!.id;
+    assert.equal(applyAiAction(w, ai, { type: 'build', building: 'keep', point: MIDDLE }), false);
+  }
 });
 
 test('a decoded World has the site, its Deposit, its footprint and the job as the server has them', () => {
@@ -266,8 +248,8 @@ test('a decoded World has the site, its Deposit, its footprint and the job as th
     assert.equal(client.units.length, w.units.length);
     return client;
   };
-  const keep = place(w, 'keep', spot(w, 'keep', start(w)));
-  send(); finish(keep);
+  const farm = place(w, 'farm', spot(w, 'farm', start(w)));
+  send(); finish(farm);
   const gold = w.kingdom!.deposits.find(d => d.resource === 'gold')!;
   const mine = place(w, 'goldmine', gold);
   const client = send();
@@ -282,10 +264,11 @@ test('a decoded World has the site, its Deposit, its footprint and the job as th
 
 test('the server gets a coded reason, an AI player builds the same way and a classic match refuses both', () => {
   const w = kingdom();
-  assert.equal(actionRefusal(w, 0, { type: 'build', building: 'farm', point: MIDDLE })?.reason, 'needs-keep');
+  w.players[0].wood = 0;
+  assert.equal(actionRefusal(w, 0, { type: 'build', building: 'farm', point: MIDDLE })?.reason, 'cost');
   assert.equal(applyAction(w, 0, { type: 'build', building: 'farm', point: MIDDLE }), false);
   const ai = w.players.find(p => p.controller === 'ai')!.id;
-  assert.equal(applyAiAction(w, ai, { type: 'build', building: 'keep', point: spot(w, 'keep', start(w, ai), ai) }), true);
+  assert.equal(applyAiAction(w, ai, { type: 'build', building: 'farm', point: spot(w, 'farm', start(w, ai), ai) }), true);
   const site = w.units.at(-1)!;
   assert.equal(applyAiAction(w, ai, { type: 'cancelBuild', id: site.id }), true);
 
@@ -300,7 +283,6 @@ test('the server gets a coded reason, an AI player builds the same way and a cla
 
 test('whether a building closes ground in: looking close by first gives the answer of the whole walk grid', () => {
   const w = kingdom(); rich(w);
-  raise(w, 'keep', start(w));
   for (const id of ['barracks', 'farm', 'farm', 'farm']) raise(w, id, start(w));
   const { starts, deposits, woods } = w.kingdom!, targets = [...starts, ...deposits, ...woods];
   let seed = 7, cut = 0;

@@ -5,7 +5,7 @@ import { isDefence, isTower } from '../defences';
 import { troopCap } from '../troops';
 import { finishedKeep, type Think } from './act';
 import { keepInDanger } from './defend';
-import { behindWall, bodyOf, centreOf, enemySeats, foesOf, knownStrength, lateWar, middleOf, near, roundTo, startOf, strength, townOf, walledIn } from './foes';
+import { behindWall, bodyOf, centreOf, enemySeats, foesOf, keepOfSeat, knownStrength, lateWar, middleOf, near, roundTo, strength, townOf, walledIn } from './foes';
 import { buildingWear } from '../long-war';
 import { armyHero, armyMen, bringHome, freeHero, handOver, homeMen, intoArmy, orderMen, routs, steady, ATTACK } from './groups';
 import type { WarPhase } from './state';
@@ -173,14 +173,15 @@ function takeNear(t: Think, men: readonly Unit[], hero: Unit | undefined, at: Po
   return true;
 }
 
-/** The building to break next: what is near and open first, producers before the rest, the Keep as soon as it is open, else last. */
+/** The building to break next: the Keep, with which the seat falls. Only shut off by walls with no engine to break them does what is near and open come first, producers before the rest. */
 function nextBuilding(t: Think, at: Point, men: readonly Unit[]): Unit | undefined {
-  const { war } = t.state, rules = rulesOf(t), engines = siegeIn(men), centre = centreOf(t, war.target!);
+  const { war } = t.state, rules = rulesOf(t), engines = siegeIn(men), centre = centreOf(t, war.target!), keep = keepOfSeat(t, war.target!);
+  if (keep && (engines || !behindWall(t, at, keep))) return keep;
   let best: Unit | undefined, least = Infinity;
   for (const u of foesOf(t).buildings) {
     if (isDefence(u) || (u.team === war.target ? distance(u, centre) > rules.town && distance(u, at) > rules.meet : distance(u, at) > rules.meet)) continue;
     const kind = kingdomBuildings().find(b => b.kind === u.kind), shut = behindWall(t, at, u);
-    const rank = hasUnitFlag(u.kind, 'keep') ? shut ? rules.rank.shutKeep : rules.rank.keep : kind?.makes ? rules.rank.producer : kind?.trains ? rules.rank.troops : rules.rank.other;
+    const rank = hasUnitFlag(u.kind, 'keep') ? rules.rank.shutKeep : kind?.makes ? rules.rank.producer : kind?.trains ? rules.rank.troops : rules.rank.other;
     const score = distance(u, at) + rank + (shut ? engines ? rules.rank.shut : rules.rank.noWay : 0) - (u.id === war.aim?.id ? rules.rank.same : 0);
     if (score < least) { least = score; best = u; }
   }
@@ -198,11 +199,11 @@ function beaten(t: Think, at: Point, own: number, men: readonly Unit[]): boolean
 }
 
 /**
- * The enemy's Keep when the army can break it before those in sight there have broken the army: without it nobody trains any more, so
+ * The enemy's Keep when the army can break it before those in sight there have broken the army: with it the whole seat falls, so
  * that is worth more than any fight for the town. Half the army's blows are counted, because it melts meanwhile; more of them late.
  */
 function keepToStorm(t: Think, men: readonly Unit[], hero: Unit | undefined, at: Point): Unit | undefined {
-  const { w, state } = t, rules = rulesOf(t), foes = foesOf(t), keep = foes.buildings.find(u => u.team === state.war.target && hasUnitFlag(u.kind, 'keep'));
+  const { w, state } = t, rules = rulesOf(t), foes = foesOf(t), keep = keepOfSeat(t, state.war.target!);
   if (!keep) return undefined;
   const walls = behindWall(t, at, keep), army = [...near(steady(t, men), at, rules.body), ...hero && distance(hero, at) <= rules.body ? [hero] : []];
   if (!army.length || walls && !siegeIn(army)) return undefined;
@@ -226,24 +227,11 @@ function stepFight(t: Think) {
   war.standing = standing;
   if (w.time > war.limit || w.time - war.won > rules.stuck) return goHome(t, true);
   if (!enemySeats(t).includes(target)) return onward(t, men, at, own);
-  // Late his Keep is what matters: not seen yet, it is looked for where he started, and they fight on the way there.
-  const begun = startOf(w, target);
-  if (lateWar(t) && men.length >= rules.fewest && distance(at, begun) > rules.together && !foesOf(t).buildings.some(u => u.team === target && hasUnitFlag(u.kind, 'keep'))) { aim(t, men, hero, 'advance', begun); return; }
+  // His Keep is what matters: not seen yet, they go to where it stands, and fight on the way there.
+  if (!keepOfSeat(t, target)) { aim(t, men, hero, 'advance', centreOf(t, target)); return; }
   if (takeNear(t, men, hero, at, own)) return;
   const building = nextBuilding(t, at, men);
-  if (building) { aim(t, men, hero, 'attack', building, building.id); return; }
-  // Nothing known stands any more, and he is not out: his start is looked at, then the mines and woods, those near it first. He may have
-  // built his Keep anew at any of them.
-  const start = startOf(w, target), places: Point[] = [start, ...[...w.kingdom!.deposits, ...w.kingdom!.woods].sort((a, b) => distance(a, start) - distance(b, start) || a.x - b.x || a.z - b.z)];
-  const next = places[war.leg];
-  if (!next) return onward(t, men, at, own);
-  if (distance(at, next) <= rules.together || w.time > war.legLimit) {
-    const after = places[++war.leg];
-    war.legLimit = w.time + rules.placeSeconds + (after ? seconds(t, men, distance(at, after)) * rules.slack : 0);
-    war.won = war.legLimit; delete war.aim;
-    return;
-  }
-  aim(t, men, hero, 'advance', next);
+  if (building) aim(t, men, hero, 'attack', building, building.id);
 }
 
 /** The town is broken: on to the next while the army is strong, to a start where no town is known yet if need be; else home. */
@@ -278,8 +266,7 @@ export function stepWar(t: Think, danger: boolean) {
     if (out.length) { enter(t, 'march', marchLimit(t, out)); const { men, hero, at: here } = field(t); march(t, men, hero, here); return; }
     // The first leg ends outside the ring: there they gather.
     while (war.way.length > 1 && distance(war.way[0], at.base) < rules.gatherAt) war.way.shift();
-    // To a town that has just lost its Keep they go without the slow engines, unless it has walls.
-    const quick = t.w.time - (t.state.fell[war.target!] ?? -Infinity) <= rulesOf(t).fellSeconds && !walledIn(t, war.target!), men = levy(t).filter(u => !quick || !isSiegeEngine(u.kind));
+    const men = levy(t);
     // A Regiment of the last army that still runs takes nobody in.
     if (Object.values(ATTACK).some(index => routs(t, index))) { if (w.time > war.limit) enter(t, 'home'); return; }
     if (men.length < rules.fewest) return enter(t, 'home');
@@ -323,7 +310,7 @@ export function stepWar(t: Think, danger: boolean) {
     const last = war.leg >= war.way.length - 1;
     const arrived = storm || last && together(t, men, war.way[war.leg]) || w.time > war.limit || foesOf(t).buildings.some(u => u.team === war.target && !isDefence(u) && distance(u, here) <= rules.arrive);
     if (arrived || last && w.time > war.legLimit) {
-      war.won = w.time; war.standing = 0; war.leg = 0; war.legLimit = w.time + rules.placeSeconds;
+      war.won = w.time; war.standing = 0;
       enter(t, 'fight', rules.fightSeconds);
       return stepFight(t);
     }

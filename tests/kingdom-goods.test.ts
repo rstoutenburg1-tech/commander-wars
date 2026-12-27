@@ -59,6 +59,8 @@ function open(w: World, team: number, kind: Kind, near: Point, from = 0): Unit {
 }
 /** A building placed through the player's own action, then finished at once: for set-up only. */
 function put(w: World, building: string, near: Point, seat = 0, from = 0): Unit {
+  // Every seat starts with its Keep.
+  if (building === 'keep') return unitOf(w, seat, 'base');
   const id = w.nextId;
   assert.equal(applyAction(w, seat, { type: 'build', building, point: spot(w, building, near, seat, from), yaw: 0 }), true, building);
   const unit = w.units.find(u => u.id === id)!;
@@ -136,8 +138,8 @@ test('each producer makes its own resource; unfinished and destroyed ones make n
   assert.equal(site.store, undefined); assert.equal(cartsOf(w, site).length, 0); assert.equal(isFinished(site), false);
   // Three workers: the full rates of 3.6 and 2.4 a second.
   assert.ok(Math.abs(mill.store! - 36) < 0.2 && Math.abs(quarry.store! - 24) < 0.2, `${mill.store} ${quarry.store}`);
-  // With no Keep nothing is delivered: each Cart takes a load, and the store then fills and stops.
-  for (const u of w.units) if (u.kind === 'base') u.hp = 0;
+  // With its Carts shut out nothing is delivered: each holds a load, and the store then fills and stops.
+  for (const place of [mill, quarry]) for (const cart of cartsOf(w, place)) cart.speed = 0;
   run(w, 200);
   assert.equal(mill.store, 200); assert.equal(quarry.store, 200);
   assert.deepEqual(cartsOf(w, mill).map(c => c.carrying), [{ resource: 'wood', amount: 40 }, { resource: 'wood', amount: 40 }]);
@@ -184,18 +186,6 @@ test('the owner is told a Cart is attacked, once in twenty seconds', () => {
   assert.equal(told(), 1);
   run(w, 1.1); damageUnit(w, a, hero, 1);
   assert.equal(told(), 2);
-});
-
-test('with no Keep the loaded Carts wait beside the producer, and set off when there is one elsewhere', () => {
-  const { w, mine, keep } = mining();
-  until(w, 60, () => carts(w).filter(c => c.haul === 'toKeep').length === 2);
-  keep.hp = 0;
-  const gold = w.players[0].gold;
-  run(w, 90);
-  for (const c of cartsOf(w, mine)) { assert.equal(c.haul, 'waiting'); assert.ok(c.carrying); assert.ok(boxDistance(c, buildingBox(w, mine)!) <= w.balance.kingdom.goods.reach); }
-  assert.equal(w.players[0].gold, gold);
-  put(w, 'keep', start(w), 0, 40);
-  until(w, 90, () => w.players[0].gold === gold + 80);
 });
 
 test('a destroyed producer: empty Carts are removed at once with nothing for anyone, loaded ones deliver first', () => {
@@ -285,7 +275,7 @@ test('troops take a Cart before a building, a soldier before a Cart, and an enem
   assert.equal(archer.autoTarget, footman.id);
 });
 
-test('the troop cap is fifty, with or without a Keep and Farms, and one order may name everybody', () => {
+test('the troop cap is fifty, with or without Farms, and one order may name everybody', () => {
   const w = kingdom(); rich(w);
   assert.equal(troopCap(w), 50);
   const keep = put(w, 'keep', start(w)), farm = put(w, 'farm', start(w));
@@ -374,7 +364,7 @@ test('48 Carts add little to a step', t => {
 /** One builder and the stock a seat starts with, and four more trained as the gold allows: the income of a sensible opening, minute by minute. */
 test('a sensible opening earns this much in ten minutes', t => {
   const w = kingdom(), p = w.players[0], builder = unitOf(w, 0, 'builder');
-  const plan: [string, Point][] = [['keep', start(w)], ['lumbermill', woodsOf(w, 0)], ['goldmine', depositOf(w, 0, 'gold')], ['farm', start(w)], ['quarry', depositOf(w, 0, 'ore')]];
+  const plan: [string, Point][] = [['lumbermill', woodsOf(w, 0)], ['goldmine', depositOf(w, 0, 'gold')], ['farm', start(w)], ['quarry', depositOf(w, 0, 'ore')]];
   const got = { gold: 0, wood: 0, ore: 0 }, last = { gold: p.gold, wood: p.wood, ore: p.ore }, done: string[] = [], rows: string[] = [];
   let next = 0, site: Unit | undefined, minute = 1, ordered = 0;
   run(w, 600, () => {
@@ -418,7 +408,9 @@ function postedTown(seed: number) {
     obstacles.push({ id: `post-${obstacles.length}`, shape: 'circle', x: at.x, z: at.z, r: 0.25 + random() * 0.25 });
   }
   const w = lit(createWorld({ ...defaultSettings(), mode: 'kingdom' }, { obstacles: { version: 1, map: 'default', obstacles } })); rich(w);
-  const keep = stand(w, 0, 'base', keepAt), mine = stand(w, 0, 'goldmine', mineAt);
+  const keep = unitOf(w, 0, 'base'), mine = stand(w, 0, 'goldmine', mineAt);
+  // The builder of the start would stand between the posts before the Keep, and so shut the way.
+  w.units = w.units.filter(u => !(u.team === 0 && u.kind === 'builder'));
   staff(w, mine);
   return { w, keep, mine };
 }

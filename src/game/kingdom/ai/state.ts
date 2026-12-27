@@ -100,8 +100,6 @@ export interface KingdomAiState {
   scouted: Record<number, number>;
   /** How strong each enemy seat was when last seen. */
   known: Record<number, { strength: number; at: number }>;
-  /** When it last heard that a seat's Keep has fallen. */
-  fell: Record<number, number>;
   /** The Carts and Caravans it has, and where one was lost to an enemy last. */
   haulers: Record<number, { from: number }>;
   robbed?: { at: number; from: number };
@@ -123,6 +121,6 @@ export function kingdomAiState(w: World, seat: number): KingdomAiState {
     // The seats think on different ticks.
     next: w.time + seat * 0.35, gapUntil: 0, deferred: {}, cursor: {}, exhausted: {}, found: {}, reserved: {}, saving: { ...FREE }, lanes: [], sent: {}, looking: {}, jam: {}, bad: [], worstRefused: 0,
     war: { phase: 'home', since: w.time, limit: Infinity, chosen: 0, attacks: 0, failed: {}, need: {}, next: 0, way: [], leg: 0, legLimit: 0, start: 0, won: 0, standing: 0, weak: 0 },
-    partyAt: {}, scouted: {}, known: {}, fell: {}, haulers: {},
+    partyAt: {}, scouted: {}, known: {}, haulers: {},
   };
 }

@@ -36,7 +36,7 @@ export function step(w: World, dt: number) {
     endNavigationTick(structuresAtStart);
     endNavigationTick(w.structures);
   }
-  // Kingdom: after the fighting, so that a fallen Keep takes its Tier with it at once; then recruits step out.
+  // Kingdom: after the fighting, so that a seat is out in the step its Keep falls.
   if (kingdom) { stepTiers(w, dt); stepTraining(w, dt); stepDefeat(w); }
   progressHero(w, dt);
   stepObjectives(w, dt);

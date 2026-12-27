@@ -195,10 +195,6 @@ export interface Player {
   caravanHome?: true;
   /** Kingdom: all this seat has plundered, and all that has been plundered from it. Absent means nothing yet. */
   plundered?: Record<Resource, number>; lostGoods?: Record<Resource, number>;
-  /** Kingdom: the time since which this seat has had no finished Keep, and that it was warned (kingdom/defeat.ts). */
-  keepLostAt?: number; keepWarned?: true;
-  /** Kingdom: the hero's count is over and he waits for a finished Keep. */
-  heroWaiting?: true;
   /** The planner's state (#199); only an AI player under the planner Balance switch has one. */
   planner?: AiPlannerState;
 }

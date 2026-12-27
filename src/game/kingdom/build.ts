@@ -64,12 +64,11 @@ export function lookersFor(w: World, seat: number, ids: readonly number[] | unde
 }
 
 /**
- * What a building costs `seat` now. A seat with no Keep pays nothing for one (ADR 0016): it could otherwise neither rebuild nor be beaten.
+ * What a building costs `seat` now.
  * With no Lumber Mill, standing, being built or planned, no wood comes in, so the wood of one is what the seat has, up to the price.
  */
 export function buildingPrice(w: World, seat: number, definition: BuildingDefinition): { gold: number; wood: number; ore: number } {
   const cost = w.balance.kingdom.buildings[definition.id as keyof World['balance']['kingdom']['buildings']].cost, own = living(w, seat);
-  if (definition.unique && !own.some(u => hasUnitFlag(u.kind, 'keep'))) return { gold: 0, wood: 0, ore: 0 };
   const lost = definition.makes === 'wood' && !own.some(u => u.kind === definition.kind || u.plan && !u.plan.from && u.plan.building === definition.id);
   return { gold: cost.gold, wood: lost ? Math.min(cost.wood, Math.max(0, w.players[seat].wood)) : cost.wood, ore: cost.ore };
 }
@@ -109,13 +108,11 @@ function assess(w: World, seat: number, id: unknown, rawPoint: unknown, rawYaw: 
   if (!definition) return refusal('unknown-building');
   const player = w.players[seat], balance = w.balance.kingdom, rules = balance.placement;
   if (!living(w, seat).some(u => isBuilderKind(u.kind))) return refusal('no-builder');
-  if (definition.unique) {
-    if (living(w, seat).some(u => u.kind === definition.kind)) return refusal('have-keep');
-  } else {
-    if (!living(w, seat).some(u => hasUnitFlag(u.kind, 'keep') && isFinished(u))) return refusal('needs-keep');
-    const needed = definition.needs ? buildingDefinition(definition.needs)! : undefined;
-    if (needed && !stands(w, seat, needed.kind)) return refusal(`needs-${needed.id}`, `Needs a finished ${unitDefinition(needed.kind).hud.name}`);
-  }
+  // Every seat starts with its one Keep and is out when it falls.
+  if (definition.unique) return refusal('have-keep');
+  if (!living(w, seat).some(u => hasUnitFlag(u.kind, 'keep') && isFinished(u))) return refusal('needs-keep');
+  const needed = definition.needs ? buildingDefinition(definition.needs)! : undefined;
+  if (needed && !stands(w, seat, needed.kind)) return refusal(`needs-${needed.id}`, `Needs a finished ${unitDefinition(needed.kind).hud.name}`);
   if (definition.limit && living(w, seat).filter(u => u.kind === definition.kind).length >= definition.limit)
     return refusal('limit', `You may have at most ${definition.limit} ${unitDefinition(definition.kind).hud.name}s`);
   if (definition.tier && player.tier < definition.tier) return refusal('needs-tier', `Needs a Tier ${definition.tier} Keep`);

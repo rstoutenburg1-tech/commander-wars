@@ -91,8 +91,9 @@ export class LeakCheck {
     walk(rest, 'message', '');
     walk(hud, 'message.hud', 'hud');
     for (const entry of left ?? []) if (!before.has(entry.id)) leaks.push(`message.left: ${entry.id} was never held`);
-    // Places: nothing the seat holds lies where a hidden enemy stands.
-    const hidden = w.units.filter(u => u.hp > 0 && !own(u.team) && !visible.has(u.id) && !holds.has(u.id));
+    // Places: nothing the seat holds lies where a hidden enemy stands. That a Keep stands at its seat's start is told to everybody.
+    const atStart = (u: Unit) => u.kind === 'base' && w.kingdom!.starts.some(s => s.x === u.x && s.z === u.z);
+    const hidden = w.units.filter(u => u.hp > 0 && !atStart(u) && !own(u.team) && !visible.has(u.id) && !holds.has(u.id));
     const places = new Map(hidden.map(u => [`${u.x.toFixed(2)},${u.z.toFixed(2)}`, u]));
     const seek = (value: any, path: string) => {
       if (!value || typeof value !== 'object') return;
@@ -120,7 +121,7 @@ export class LeakCheck {
       const at = `client.players[${i}]`;
       for (const key of ['gold', 'wood', 'ore', 'xp', 'mana', 'bankedXP', 'aiTimer', 'respawn', 'siegeUntil'] as const) if (p[key]) leaks.push(`${at}.${key}: ${p[key]}`);
       for (const key of ['notices', 'rally', 'rallyWork', 'food', 'foodTold', 'keepUpgrade', 'craft', 'planner'] as const) if (p[key] !== undefined) leaks.push(`${at}.${key}`);
-      for (const key of ['plundered', 'lostGoods', 'keepLostAt', 'keepWarned', 'heroWaiting', 'cartWarnedAt'] as const) if (p[key] !== undefined) leaks.push(`${at}.${key}`);
+      for (const key of ['plundered', 'lostGoods', 'cartWarnedAt'] as const) if (p[key] !== undefined) leaks.push(`${at}.${key}`);
       if (Object.values(p.cooldowns).some(Boolean) || Object.values(p.auraTimers).some(Boolean)) leaks.push(`${at}.cooldowns`);
       if (Object.keys(p.production.counts).length || Object.keys(p.items).length) leaks.push(`${at}.production or items`);
       const keep = client.units.some(u => u.team === i && u.kind === 'base');

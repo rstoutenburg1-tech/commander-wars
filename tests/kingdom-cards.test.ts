@@ -77,21 +77,19 @@ test('the builder card: orders and three pages that hold every building once', (
   const pages = pagesOf(fresh, ctx);
   assert.deepEqual(pages.map(page => page.id), ['economy', 'military', 'defences']);
   const ids = pages.flatMap(page => page.slots.map(slot => commandId(slot.command)));
-  const wanted = [...kingdomBuildings().map(b => `build:${b.id}`), ...['wall', 'gate', 'tower'].flatMap(role => [`build:${role}:timber`, `build:${role}:stone`])];
-  assert.deepEqual([...ids].sort(), wanted.sort(), 'each once');
+  const wanted = [...kingdomBuildings().filter(b => !b.unique).map(b => `build:${b.id}`), ...['wall', 'gate', 'tower'].flatMap(role => [`build:${role}:timber`, `build:${role}:stone`])];
+  assert.deepEqual([...ids].sort(), wanted.sort(), 'each once, and no Keep: every seat starts with its own');
   for (const slots of [card(fresh, ctx), ...pages.map(page => page.slots)]) {
     assert.ok(slots.length <= 12);
     assert.equal(new Set(slots.map(slot => slot.key)).size, slots.length, 'unique keys');
     assert.ok(slots.every(slot => (GRID_KEYS as readonly string[]).includes(slot.key)));
   }
-  const keep = slotOf(fresh, ctx, 'build:keep'), farm = slotOf(fresh, ctx, 'build:farm'), wall = slotOf(fresh, ctx, 'build:wall:timber');
-  assert.equal(keep.detail, '0g / 0w / 0o', 'free while there is none');
-  assert.equal(keep.reason, undefined);
+  const farm = slotOf(fresh, ctx, 'build:farm'), wall = slotOf(fresh, ctx, 'build:wall:timber');
   assert.equal(farm.detail, '0g / 60w / 0o');
-  assert.equal(farm.reason, 'Finish your Keep first');
+  assert.equal(farm.reason, undefined);
   assert.match(farm.description!, /Needs a finished Keep\./);
   assert.equal(wall.detail, '0g / 2w / 0o per m');
-  assert.equal(wall.reason, 'Finish your Keep first');
+  assert.equal(wall.reason, undefined);
   assert.deepEqual(wall.line, { material: 'timber', pieceLength: 8 });
   assert.deepEqual(slotOf(fresh, ctx, 'build:goldmine').place, { building: 'goldmine', halfWidth: 10, halfDepth: 11.875, snap: 'deposit', resource: 'gold' });
   assert.deepEqual(slotOf(fresh, ctx, 'build:gate:stone').place, { building: 'gate', material: 'stone', halfWidth: 4, halfDepth: 0.75, snap: 'wall' });
@@ -260,26 +258,26 @@ test('over the server: a builder\'s card, a preview, a build and its site, then 
     select(builder);
     assert.equal(hud().card.kind, 'builder');
     const slot = (id: string): HudSlot => [...hud().card.slots, ...(hud().card.pages ?? []).flatMap(p => p.slots)].find(s => s.id === id)!;
-    assert.equal(slot('build:keep').enabled, true);
-    assert.equal(slot('build:keep').place!.building, 'keep');
+    assert.equal(slot('build:keep'), undefined);
+    assert.equal(slot('build:farm').enabled, true);
+    assert.equal(slot('build:farm').place!.building, 'farm');
     assert.equal(slot('page:economy').clientOnly, true);
-    assert.equal(press('build:farm', { point: startOf(w) }), false);
-    assert.deepEqual([last('error').code, last('error').reason, last('error').message], ['action-refused', 'needs-keep', 'Finish your Keep first']);
-    const point = spot(w, 'keep'), action = { type: 'build', building: 'keep', point, ids: [builder.id] };
+    send({ type: 'action', action: { type: 'build', building: 'keep', point: { x: 60, z: 60 } }, sequence: ++sequence }); tick();
+    assert.deepEqual([last('error').code, last('error').reason, last('error').message], ['action-refused', 'have-keep', 'You already have a Keep']);
+    const point = spot(w, 'barracks'), action = { type: 'build', building: 'barracks', point, ids: [builder.id] };
     wall += 100;
     send({ type: 'preview', n: 7, action });
     const preview = last('preview');
-    assert.deepEqual([preview.n, preview.ok, preview.price, preview.boxes.length, preview.boxes[0].kind], [7, true, { gold: 0, wood: 0, ore: 0 }, 1, 'base']);
-    assert.equal(own(w, 'base').length, 0, 'a preview builds nothing');
+    assert.deepEqual([preview.n, preview.ok, preview.price, preview.boxes.length, preview.boxes[0].kind], [7, true, w.balance.kingdom.buildings.barracks.cost, 1, 'barracks']);
+    assert.equal(own(w, 'barracks').length, 0, 'a preview builds nothing');
     send({ type: 'action', action, sequence: ++sequence }); tick();
     assert.equal(last('actionResult').accepted, true);
-    const keep = own(w, 'base')[0];
-    select(keep);
+    const keep = own(w, 'base')[0], barracks = own(w, 'barracks')[0];
+    select(barracks);
     assert.equal(hud().card.kind, 'site');
     assert.equal(hud().selection.unit!.building!.state, 'building');
-    delete keep.build; keep.hp = keep.maxHp;
-    const barracks = put(w, 'barracks');
-    select(barracks);
+    delete barracks.build; barracks.hp = barracks.maxHp;
+    select(); select(barracks);
     assert.equal(hud().card.kind, 'building:barracks');
     assert.equal(press('train:footman'), true);
     assert.deepEqual(barracks.queue, ['footman']);
@@ -308,7 +306,7 @@ test('over the server: a builder\'s card, a preview, a build and its site, then 
 
 test('a Kingdom disabled slot carries the reason code', () => {
   const w = kingdom(), ctx = ctxOf([own(w, 'builder')[0]]);
-  assert.deepEqual(slotOf(w, ctx, 'build:barracks').refusal, { reason: 'needs-keep', message: 'Finish your Keep first' });
+  assert.deepEqual(slotOf(w, ctx, 'build:market').refusal, { reason: 'needs-tier', message: 'Needs a Tier 2 Keep' });
 });
 
 test('a builder on his way to look at unseen ground has a job, is not idle, and his id cancels it', () => {

@@ -78,9 +78,8 @@ function yard(count: number): World {
   // Everything is in sight, but people eat and seat 0 thinks.
   lit(w); w.aiEnabled = true;
   (w.balance.kingdom.food as { eats: unknown }).eats = eats;
-  w.balance.kingdom.defeat.withoutKeep = Infinity;
   (w.balance.kingdom.ai as unknown as { order: unknown[] }).order = [];
-  for (const building of ['keep', 'goldmine', 'lumbermill', 'farm']) put(w, building);
+  for (const building of ['goldmine', 'lumbermill', 'farm']) put(w, building);
   const { rally } = home(w, 0);
   for (let i = own(w, 0, 'builder').length; i < count; i++) spawn(w, 0, 'builder', { x: rally.x + i * 1.5, z: rally.z }, -1);
   Object.assign(w.players[0], { gold: 0, wood: 0, ore: 0 });

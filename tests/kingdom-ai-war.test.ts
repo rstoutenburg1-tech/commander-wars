@@ -26,12 +26,11 @@ function scene(first = Infinity): World {
   settings.mode = 'kingdom';
   settings.slots.forEach((slot, seat) => { slot.controller = seat === 0 ? 'ai' : 'human'; });
   const w = createWorld(settings), ai = w.balance.kingdom.ai as unknown as { order: unknown[]; difficulty: Record<string, { attack: Record<string, number>; raid: Record<string, number> }> };
-  w.balance.kingdom.defeat.withoutKeep = Infinity;
   ai.order = [];
   unfed(w);
   Object.assign(ai.difficulty.normal.attack, { first, size: 10, guard: 3, rest: 20 });
   ai.difficulty.normal.raid.from = Infinity;
-  for (const seat of [0, FOE]) { put(w, 'keep', 0, seat); Object.assign(w.players[seat], { gold: 0, wood: 0, ore: 0, tier: 2 }); }
+  for (const seat of [0, FOE]) { Object.assign(w.players[seat], { gold: 0, wood: 0, ore: 0, tier: 2 }); }
   return w;
 }
 const run = (w: World, seconds: number, each?: () => void) => { for (let i = 0; i < Math.round(seconds / 0.05); i++) { step(w, 0.05); if (each && i % 20 === 0) each(); } };
@@ -180,22 +179,27 @@ test('an attack on a walled town waits for a Ram the computer trains itself, and
   assert.ok(army(w).filter(u => u.kind === 'ram').length >= 1, 'a Ram goes with it');
 });
 
-test('late in the match it does not send half an army against one it does not know to be weaker, but goes at once for a town whose Keep has fallen', () => {
-  const play = (fallen: boolean) => {
-    const w = scene(5), at = home(w, 0).rally, target = keep(w, FOE)!;
-    (w.balance.kingdom.ai.difficulty.normal.attack as { late: number }).late = 5;
-    alone(w);
-    const builder = spawn(w, FOE, 'builder', beside(target, 0, 90), -1);
-    men(w, 0, 'footman', 12, at); men(w, 0, 'archer', 8, beside(at, 0, 6)); men(w, 0, 'ram', 1, beside(at, 8, 0));
-    glimpse(w, beside(target, 30, 0));
-    if (fallen) { target.hp = 0; step(w, 0.05); assert.ok(builder.hp > 0 && w.players[2].notices?.some(line => / has lost their Keep/.test(line)), 'everybody is told'); }
-    for (let i = 0; i < 150 * 20 && war(w).phase !== 'march'; i++) step(w, 0.05);
-    return w;
-  };
-  assert.equal(war(play(false)).phase, 'home', 'it waits for more men');
-  const w = play(true);
-  assert.equal(war(w).phase, 'march'); assert.equal(war(w).target, FOE);
-  assert.ok(army(w).every(u => u.kind !== 'ram'), 'the slow Ram stays');
+test('late in the match it does not send half an army against one it does not know to be weaker', () => {
+  const w = scene(5), at = home(w, 0).rally;
+  (w.balance.kingdom.ai.difficulty.normal.attack as { late: number }).late = 5;
+  alone(w);
+  men(w, 0, 'footman', 12, at); men(w, 0, 'archer', 8, beside(at, 0, 6)); men(w, 0, 'ram', 1, beside(at, 8, 0));
+  glimpse(w, beside(keep(w, FOE)!, 30, 0));
+  for (let i = 0; i < 150 * 20 && war(w).phase !== 'march'; i++) step(w, 0.05);
+  assert.equal(war(w).phase, 'home', 'it waits for more men');
+});
+
+test('in the town an army breaks the Keep and leaves the open buildings before it alone: the seat is out', () => {
+  const w = scene(5), at = home(w, 0).rally, target = keep(w, FOE)!;
+  alone(w);
+  const others = [mineOf(w, FOE), ...['barracks', 'farm'].map(id => put(w, id, 0, FOE))];
+  men(w, 0, 'footman', 14, at); men(w, 0, 'archer', 6, beside(at, 0, 8)); men(w, 0, 'knight', 6, beside(at, 0, 14));
+  glimpse(w, beside(target, 30, 0));
+  let least = Infinity;
+  until(w, 700, () => target.hp <= 0, 'the Keep fallen', () => { least = Math.min(least, ...others.map(u => u.hp / u.maxHp)); });
+  step(w, 0.05);
+  assert.equal(w.players[FOE].eliminated, true);
+  assert.ok(least > 0.9, `a building beside it was down to ${least}`);
 });
 
 test('late in the match it goes with all the troops it can have, whatever it knows', () => {
@@ -292,7 +296,7 @@ test('four alike computer players each look at another start first, and no seat 
   unfed(w);
   Object.assign(ai.difficulty.normal.attack, { first: 5, size: 10 });
   ai.difficulty.normal.raid.from = Infinity;
-  for (const seat of [0, 1, 2, 3]) { put(w, 'keep', 0, seat); men(w, seat, 'footman', 14, home(w, seat).rally); Object.assign(w.players[seat], { gold: 0, wood: 0, ore: 0 }); }
+  for (const seat of [0, 1, 2, 3]) { men(w, seat, 'footman', 14, home(w, seat).rally); Object.assign(w.players[seat], { gold: 0, wood: 0, ore: 0 }); }
   const looked = new Map<number, number>(), chosen = new Map<number, number>();
   run(w, 240, () => {
     for (const seat of [0, 1, 2, 3]) {
@@ -300,7 +304,7 @@ test('four alike computer players each look at another start first, and no seat 
       if (!state) continue;
       const { party, war: { phase, target } } = state;
       if (party?.task === 'scout' && !looked.has(seat)) looked.set(seat, party.seat!);
-      if (phase === 'march' && !chosen.has(seat)) chosen.set(seat, target!);
+      if (phase === 'gather' && !chosen.has(seat)) chosen.set(seat, target!);
     }
   });
   assert.deepEqual([...looked.values()].sort(), [0, 1, 2, 3], JSON.stringify([...looked]));

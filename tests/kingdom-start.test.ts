@@ -6,6 +6,7 @@ import { createGameServer } from '../server/index';
 import { applyAction, bodyFits, connectedOnMap, createWorld, defaultSettings, home, orderGroups, ownSelection, spawn, step, validateSettings, walkable, walkableOnMap, placeUnit, type MatchSettings, type World } from '../src/game/core';
 import { isKingdom, kingdomLayout } from '../src/game/kingdom';
 import { MAPS, type Obstacle, type ObstacleFile } from '../src/game/maps';
+import { statsFor, unitDefinition } from '../src/game/units';
 import { SnapshotDecoder, SnapshotEncoder, worldSnapshot } from '../src/network/delta';
 import { MovementPredictor } from '../src/network/prediction';
 import { PROTOCOL_VERSION, type ServerMessage } from '../src/network/protocol';
@@ -98,28 +99,36 @@ test('obstacles of ready-made bases are left out and the rest stay, Tier-gated o
   assert.equal(walkable({ x: 60, z: 0 }, w.map, w.structures, w.units), false);
 });
 
-test('each open seat starts with a hero, a builder and a stock, and nothing else stands', () => {
+test('each open seat starts with a finished level one Keep, a hero, a builder and a stock, and nothing else stands', () => {
   const settings = kingdomSettings(); settings.slots[3].controller = 'closed';
   const w = createWorld(settings);
   for (const team of [0, 1, 2]) {
-    assert.deepEqual(w.units.filter(u => u.team === team).map(u => u.kind), ['hero', 'builder']);
+    assert.deepEqual(w.units.filter(u => u.team === team).map(u => u.kind), ['base', 'hero', 'builder']);
+    const keep = unitOf(w, team, 'base'), start = w.kingdom!.starts[team];
+    assert.deepEqual([keep.x, keep.z, keep.build, keep.hp, keep.maxHp], [start.x, start.z, undefined, statsFor(w, 'base').hp, statsFor(w, 'base').hp]);
+    assert.deepEqual(keep.footprint, { ...unitDefinition('base').footprint, yaw: 0 });
+    assert.equal(w.players[team].tier, 1);
     assert.equal(unitOf(w, team, 'builder').regiment, -1);
     assert.equal(unitOf(w, team, 'builder').maxHp, 220);
   }
-  assert.equal(w.units.length, 6, 'no Keep, Gate, troops or boss, and nothing for the closed seat');
-  for (const unit of w.units) assert.ok(fits(w, unit), `${unit.kind} of team ${unit.team} stands on open ground`);
+  assert.equal(w.units.length, 9, 'no Gate, troops or boss, and nothing for the closed seat');
+  for (const unit of w.units) if (unit.kind !== 'base') assert.ok(fits(w, unit), `${unit.kind} of team ${unit.team} stands on open ground`);
   assert.deepEqual([w.structures, w.gates], [[], []]);
   for (const player of w.players) assert.deepEqual([player.gold, player.wood, player.ore], [400, 300, 100]);
   for (let team = 0; team < 4; team++) assert.equal(w.regiments.filter(r => r.team === team).length, 9);
   assert.equal(w.players[3].eliminated, true);
   assert.equal(w.winner, null);
+  step(w, 0.05);
+  for (const team of [0, 1, 2]) for (const kind of ['base', 'hero', 'builder']) assert.ok(unitOf(w, team, kind).hp > 0, 'and after the first step');
+  assert.deepEqual([w.players[0].gold, w.players[0].wood, w.players[0].ore], [400, 300, 100]);
 });
 
-test('home is the start without a Keep and the Keep while one stands', () => {
+test('home is the Keep, and the start for a seat without one', () => {
   const w = createWorld(kingdomSettings()), start = w.kingdom!.starts[0];
   const first = home(w, 0);
   assert.deepEqual([first.base.x, first.base.z], [start.x, start.z]);
   assert.equal(home(w, 0), first, 'worked out once');
+  unitOf(w, 0, 'base').hp = 0;
   const keep = spawn(w, 0, 'base', { x: -180, z: 180 });
   const held = home(w, 0);
   assert.deepEqual([held.base.x, held.base.z], [keep.x, keep.z]);
@@ -176,8 +185,6 @@ test('ten minutes with four seats: no throw, no winner and no classic income, th
   const w = createWorld(kingdomSettings());
   // The computer seats are left idle (kingdom-ai.test.ts has them).
   w.aiEnabled = false;
-  // Nobody builds a Keep here: the clock that would put every seat out (kingdom-plunder.test.ts) is held off.
-  w.balance.kingdom.defeat.withoutKeep = Infinity;
   for (const team of [0, 1]) for (let i = 0; i < 8; i++) spawn(w, team, 'footman', { x: team ? 8 : -8, z: i * 1.5 }, 0);
   for (const team of [0, 1]) applyAction(w, team, { type: 'order', ids: w.units.filter(u => u.team === team).map(u => u.id), regiments: [0], order: 'advance', point: { x: 0, z: 5 } });
   const count = w.units.length, seen = new Set(w.units);
@@ -186,7 +193,7 @@ test('ten minutes with four seats: no throw, no winner and no classic income, th
   assert.ok(w.units.length < count);
   assert.equal(w.winner, null);
   assert.ok(w.players.every(p => p.gold === 400 && p.wood === 300 && p.ore === 100));
-  assert.ok(!w.units.some(u => u.kind === 'boss' || u.kind === 'base' || u.kind === 'gate'));
+  assert.ok(!w.units.some(u => u.kind === 'boss' || u.kind === 'gate'));
 });
 
 test('a decoded World has the server\'s ground, and a predicted builder order ends where the server\'s does', () => {

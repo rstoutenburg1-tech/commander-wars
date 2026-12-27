@@ -57,7 +57,7 @@ function watcher(w: World, ringAt = 16) {
   const note = (seat: number, what: string, when: boolean) => { if (when && !times[seat].has(what)) times[seat].set(what, w.time / 60); };
   const each = () => {
     for (let seat = 0; seat < 4; seat++) {
-      for (const [name, kind, count] of [['keep', 'base', 1], ['mill', 'lumbermill', 1], ['gold', 'goldmine', 1], ['barracks', 'barracks', 1], ['farm', 'farm', 1], ['quarry', 'quarry', 1], ['range', 'archeryrange', 1], ['farm2', 'farm', 2], ['stables', 'stables', 1], ['gunsmith', 'gunsmith', 1], ['siege', 'siegeworkshop', 1], ['smithy', 'smithy', 1]] as const) {
+      for (const [name, kind, count] of [['mill', 'lumbermill', 1], ['gold', 'goldmine', 1], ['barracks', 'barracks', 1], ['farm', 'farm', 1], ['quarry', 'quarry', 1], ['range', 'archeryrange', 1], ['farm2', 'farm', 2], ['stables', 'stables', 1], ['gunsmith', 'gunsmith', 1], ['siege', 'siegeworkshop', 1], ['smithy', 'smithy', 1]] as const) {
         note(seat, name, done(w, seat, kind).length >= count);
       }
       note(seat, 'builder2', own(w, seat, 'builder').length >= 2);
@@ -87,7 +87,7 @@ function watcher(w: World, ringAt = 16) {
 const RING_BY = { default: 33, riverlands: 40 };
 /** The minute by which every Tier 3 seat has its Siege Workshop: measured 12.6 to 13.4 on the default Map and 16.3 to 18.4 on Riverlands. */
 const SIEGE_BY = { default: 16, riverlands: 22 };
-const MILESTONES: readonly (readonly [string, number])[] = [['keep', 1.5], ['barracks', 6], ['6 troops', 8], ['tier2', 12], ['tier3', 24]];
+const MILESTONES: readonly (readonly [string, number])[] = [['barracks', 6], ['6 troops', 8], ['tier2', 12], ['tier3', 24]];
 function assertMilestones(seen: ReturnType<typeof watcher>, wanted: (seat: number, what: string) => boolean = () => true) {
   for (let seat = 0; seat < 4; seat++) {
     const at = (what: string) => seen.times[seat].get(what) ?? Infinity;
@@ -144,7 +144,7 @@ function assertCartsRun(w: World, minutes: number) {
 test('on the default Map four computer players build their towns, close their rings, and build again what they lose', t => {
   const w = match('default', [0, 1, 2, 3], true), seen = watcher(w), refused = refusals();
   t.after(refused.stop);
-  // How a town is built and mended, however late: not the long war, in which a fallen Keep is the end of it.
+  // How a town is built and mended, however late: not the long war.
   w.balance.kingdom.longWar.from = Infinity;
   run(w, 24 * 60, seen.each);
   seen.report(t);
@@ -176,12 +176,6 @@ test('on the default Map four computer players build their towns, close their ri
   assert.ok(own(w, 0).some(u => isWall(u) && buildingBox(w, u) && Math.abs(u.x - place.piece.x) + Math.abs(u.z - place.piece.z) < 9), 'wall piece');
   assert.ok(enclosed(w, 0) || !!w.kingdomAi![0].ring!.reason);
 
-  // And its Keep.
-  removeBuilding(w, own(w, 0, 'base')[0]);
-  rich();
-  run(w, 150);
-  assert.equal(done(w, 0, 'base').length, 1, 'Keep');
-  assert.equal(w.players[0].eliminated, false);
   const before = w.nextId;
   for (const u of troops(w, 0).slice(0, 8)) u.hp = 0;
   run(w, 90);
@@ -223,7 +217,6 @@ test('the same settings give the same match twice', () => {
 test('the computer player knows nothing hidden: unseen enemies moved about change nothing it does', () => {
   const play = (move: boolean) => {
     const w = match('default', [0]), actions: string[] = [];
-    w.balance.kingdom.defeat.withoutKeep = Infinity;
     const stop = observeAiActions((seat, action: GameAction, accepted) => actions.push(JSON.stringify([w.step, seat, action, accepted])));
     const foes: Unit[] = [];
     for (const u of w.units) if (u.team !== 0) foes.push(u);
@@ -257,7 +250,7 @@ test('a computer player that takes over a seat goes on from what stands there', 
     throw new Error(`no spot for ${building}`);
   };
   Object.assign(w.players[0], { gold: 2000, wood: 2000, ore: 500 });
-  for (const building of ['keep', 'barracks']) {
+  for (const building of ['barracks']) {
     assert.ok(applyAction(w, 0, { type: 'build', building, point: spot(building, w.kingdom!.starts[0]), yaw: 0 }), building);
     run(w, 80);
   }
@@ -277,7 +270,6 @@ test('a computer player that takes over a seat goes on from what stands there', 
 
 test('no think does much: the searches for sites, the lanes and the ring go on over many thinks', () => {
   const w = match('default', [0], true), seen = { looked: 0, spread: 0 };
-  w.balance.kingdom.defeat.withoutKeep = Infinity;
   const state = () => w.kingdomAi?.[0], sites = () => own(w, 0).filter(u => isStructureUnit(u.kind) && !isWall(u)).length;
   let cursor: Record<string, number> = {}, lanes = 0, tried = 0, built = 0;
   for (let i = 0; i < 16 * 60 * 20; i++) {

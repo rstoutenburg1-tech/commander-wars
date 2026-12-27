@@ -174,8 +174,8 @@ test('every reason why something leaves the picture', () => {
   const w = bare();
   const hero = put(w, 0, 'hero', 0, 0), dies = put(w, 1, 'footman', 20, 0), walks = put(w, 1, 'footman', 20, 5), farm = put(w, 1, 'farm', 20, 20), far = put(w, 1, 'farm', 30, -20);
   const demolished = put(w, 1, 'barracks', 20, -35), cancelled = put(w, 1, 'farm', -30, 0), wall = put(w, 1, 'timberwall', -20, 20), ram = put(w, 1, 'ram', 0, 30);
-  // A seat with neither Keep nor builder is out, and one that is out sees everything.
-  put(w, 0, 'builder', -230, -230);
+  // A seat without a Keep is out, and one that is out sees everything.
+  put(w, 0, 'base', -230, -230);
   cancelled.build = { done: 1, need: 10, paid: { gold: 0, wood: 0, ore: 0 } };
   look(w);
   const seat = follow(w, 0);
@@ -393,6 +393,7 @@ test('a classic match sends every seat the same bytes, those of the one shared e
 
 /** A finished building of the seat at open ground near a point. */
 function raise(w: World, team: number, building: string, near: Point, from = 0): Unit {
+  if (building === 'base') return w.units.find(u => u.team === team && u.kind === 'base')!;
   const stock = { ...w.players[team] }, balance = w.balance;
   // The ground is chosen as if the seat had looked at it.
   lit(w);
@@ -400,9 +401,9 @@ function raise(w: World, team: number, building: string, near: Point, from = 0):
   try {
     for (let ring = from; ring <= 200; ring += 4) for (let i = 0; i < Math.max(1, ring); i += 3) {
       const angle = i / Math.max(1, ring) * Math.PI * 2, point = { x: near.x + ring * Math.cos(angle), z: near.z + ring * Math.sin(angle) };
-      if (buildRefusal(w, team, building === 'base' ? 'keep' : building, point, 0)) continue;
+      if (buildRefusal(w, team, building, point, 0)) continue;
       const id = w.nextId;
-      if (!applyAction(w, team, { type: 'build', building: building === 'base' ? 'keep' : building, point, yaw: 0 })) continue;
+      if (!applyAction(w, team, { type: 'build', building, point, yaw: 0 })) continue;
       const unit = w.units.find(u => u.id === id)!;
       delete unit.build; unit.hp = unit.maxHp;
       for (const u of w.units) if (u.job === id) delete u.job;
