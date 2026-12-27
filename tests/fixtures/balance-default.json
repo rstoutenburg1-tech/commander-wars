@@ -3637,7 +3637,7 @@
       "loadSeconds": 2,
       "unloadSeconds": 2,
       "carts": 1,
-      "cartLimit": 32,
+      "cartLimit": 8,
       "cartPrice": 50,
       "cartStagger": 3,
       "replaceSeconds": 30,

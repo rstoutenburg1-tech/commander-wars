@@ -299,7 +299,7 @@ test('the HUD says what a selected producer and Cart hold', () => {
   const { w, mine } = mining();
   until(w, 60, () => carts(w).some(c => c.carrying));
   const hud = (id: number) => buildHud(w, 0, ownSelection(w, 0, { ids: [id], regiments: [] })).selection.unit!;
-  assert.deepEqual(hud(mine.id).producer, { resource: 'gold', store: Math.floor(mine.store!), limit: 200, rate: 3.6, carts: cartsOf(w, mine).length, cartsMax: 32, workers: 3, workersMax: 3 });
+  assert.deepEqual(hud(mine.id).producer, { resource: 'gold', store: Math.floor(mine.store!), limit: 200, rate: 3.6, carts: cartsOf(w, mine).length, cartsMax: 8, workers: 3, workersMax: 3 });
   assert.deepEqual(hud(carts(w).find(c => c.carrying)!.id).carrying, { resource: 'gold', amount: 50 });
 });
 
