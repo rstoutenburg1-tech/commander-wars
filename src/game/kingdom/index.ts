@@ -21,7 +21,6 @@ export * from './troops';
 export * from './material';
 export * from './side-ground';
 export * from './breach';
-export * from './long-war';
 export * from './training';
 export * from './tiers';
 export * from './sight';

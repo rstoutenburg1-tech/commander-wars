@@ -500,15 +500,24 @@ test('a Ram and a catapult get through a hole a man gets through, though it is n
   }
 });
 
-test('in a long war buildings take more and more damage, walls too; troops do not, and arrows still do nothing to timber', () => {
-  const w = field(), { from, full, wear } = w.balance.kingdom.longWar, c = groundFor(w, RADIUS, 0), [wall] = ring(w, 0, c, 0), keep = w.units.find(u => u.team === 0 && u.kind === 'base')!;
-  const [footman] = men(w, 1, 'footman', 1, { x: c.x + 40, z: c.z }), [archer] = men(w, 1, 'archer', 1, { x: c.x + 44, z: c.z }), [ram] = men(w, 1, 'ram', 1, { x: c.x + 48, z: c.z });
-  const now = () => [ordinaryAttackModifier(w, footman, wall, true), ordinaryAttackModifier(w, ram, wall, true), ordinaryAttackModifier(w, footman, keep, true), ordinaryAttackModifier(w, archer, keep), ordinaryAttackModifier(w, archer, wall), ordinaryAttackModifier(w, footman, archer, true)];
-  const before = now(), times = (n: number) => before.map((value, i) => i < 4 ? value * n : value), close = (a: number[], b: number[]) => a.forEach((value, i) => assert.ok(Math.abs(value - b[i]) < 1e-9, `${a} for ${b}`));
-  assert.ok(wear > 1); assert.equal(before[4], 0);
-  w.time = from; close(now(), before);
-  w.time = (from + full) / 2; close(now(), times((1 + wear) / 2));
-  w.time = full * 2; close(now(), times(wear));
+test('walls and other buildings take the same damage at minute 60 as at minute 5', () => {
+  const w = field(), c = groundFor(w, RADIUS, 0), [wall] = ring(w, 0, c, 0), keep = w.units.find(u => u.team === 0 && u.kind === 'base')!;
+  const kinds = ['footman', 'knight', 'archer', 'ram', 'catapult'] as const, attackers = kinds.map((kind, i) => men(w, 1, kind, 1, { x: c.x + 40 + i * 4, z: c.z })[0]);
+  const shares = () => attackers.flatMap(u => [wall, keep].map(victim => ordinaryAttackModifier(w, u, victim, unitDefinition(u.kind).attack.style === 'melee')));
+  w.time = 5 * 60; const early = shares();
+  assert.ok(early[0] > 0); assert.equal(early[4], 0, 'arrows do nothing to timber');
+  w.time = 60 * 60; assert.deepEqual(shares(), early);
+  // And in blows struck: the health six footmen take from a wall in 20 seconds, from the first blow on.
+  const taken = (minute: number) => {
+    const w = field(), c = groundFor(w, RADIUS, 0), piece = stand(w, 0, 'timberwall', c), troops = men(w, 1, 'footman', 6, { x: c.x, z: c.z - 4 });
+    w.time = minute * 60;
+    order(w, troops, 'attack', piece, piece.id);
+    until(w, 20, () => piece.hp < piece.maxHp);
+    run(w, 20);
+    return piece.maxHp - piece.hp;
+  };
+  const young = taken(5), old = taken(60);
+  assert.ok(young > 0); assert.ok(Math.abs(old - young) < 1e-6, `${old} for ${young}`);
 });
 
 test('a man whose way grazes the post of his own Gate steps round it and goes through', () => {

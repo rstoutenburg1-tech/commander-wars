@@ -6,7 +6,6 @@ import { troopCap } from '../troops';
 import { finishedKeep, type Think } from './act';
 import { keepInDanger } from './defend';
 import { behindWall, bodyOf, centreOf, enemySeats, foesOf, keepOfSeat, knownStrength, lateWar, middleOf, near, roundTo, strength, townOf, walledIn } from './foes';
-import { buildingWear } from '../long-war';
 import { armyHero, armyMen, bringHome, freeHero, handOver, homeMen, intoArmy, orderMen, routs, steady, ATTACK } from './groups';
 import type { WarPhase } from './state';
 
@@ -208,12 +207,12 @@ function keepToStorm(t: Think, men: readonly Unit[], hero: Unit | undefined, at:
   const walls = behindWall(t, at, keep), army = [...near(steady(t, men), at, rules.body), ...hero && distance(hero, at) <= rules.body ? [hero] : []];
   if (!army.length || walls && !siegeIn(army)) return undefined;
   const against = w.balance.attackModifiers.normal as Record<string, Record<string, number>>, blows = (u: Unit) => u.damage / (u.cooldown || 1);
-  const ours = army.reduce((sum, u) => sum + blows(u) * (against[u.kind]?.[keep.kind] ?? 1), 0) * buildingWear(w), health = army.reduce((sum, u) => sum + u.hp, 0);
+  const ours = army.reduce((sum, u) => sum + blows(u) * (against[u.kind]?.[keep.kind] ?? 1), 0), health = army.reduce((sum, u) => sum + u.hp, 0);
   const theirs = blows(keep) + foes.soldiers.filter(u => distance(u, keep) <= rules.look || distance(u, at) <= rules.look).reduce((sum, u) => sum + blows(u), 0);
   const foot = army.filter(u => !isSiegeEngine(u.kind)), way = foot.length ? seconds(t, foot, Math.max(0, distance(at, keep) - rules.together)) : 0;
-  // Worn by a long war it falls in seconds: then it is worth the army.
+  // One that falls in seconds is worth the army.
   if (lateWar(t) && keep.hp / ours <= rules.quickStorm) return keep;
-  return health / theirs >= (lateWar(t) ? rules.lateStorm : 2) * keep.hp / ours + way / 2 + (walls ? rules.breach / buildingWear(w) : 0) ? keep : undefined;
+  return health / theirs >= (lateWar(t) ? rules.lateStorm : 2) * keep.hp / ours + way / 2 + (walls ? rules.breach : 0) ? keep : undefined;
 }
 
 function stepFight(t: Think) {

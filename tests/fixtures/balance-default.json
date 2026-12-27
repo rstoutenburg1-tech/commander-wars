@@ -3665,12 +3665,6 @@
       "keepStock": 0.5,
       "buildingCost": 0.25
     },
-    "longWar": {
-      "from": 1500,
-      "full": 2100,
-      "most": 8,
-      "wear": 10
-    },
     "strikeBack": {
       "answer": 8,
       "answerSeconds": 4,

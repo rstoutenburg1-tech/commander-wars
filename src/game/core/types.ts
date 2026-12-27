@@ -254,8 +254,6 @@ export interface World {
   structures: Structure[]; gates: Gate[]; territories: Territory[];
   /** Present only in a Kingdom match (ADR 0016): the Map's starts, Deposits and Woods. */
   kingdom?: KingdomLayout;
-  /** Kingdom: how many times longer troops take to train by now, once the war is a long one (kingdom/long-war.ts). */
-  trainingPace?: number;
   /** Kingdom: what each alliance remembers of the fog of war (kingdom/sight.ts). Server side: not sent to clients. */
   fog?: Fog;
   /** Kingdom: what each computer seat keeps between its thinks (kingdom/ai/). Server side: not sent to clients. */
