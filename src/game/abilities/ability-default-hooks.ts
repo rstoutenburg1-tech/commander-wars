@@ -15,8 +15,8 @@ registerAbilityHook('onCast', 'wind', ({ world, hero, rank }) => {
 });
 /** Kingdom: a fixed number for each rank, by the damage a hero starts with; it does not grow with him (ADR 0016). */
 export function sweepDamage(world: World, rank: number) {
-  const { share, sharePerRank } = world.balance.kingdom.sweep, base = world.balance.stats.hero.damage * world.balance.tuning.hero.meleeDamageMultiplier;
-  return base * (share + (rank - 1) * sharePerRank);
+  const { hero, sweep: { share, sharePerRank } } = world.balance.kingdom;
+  return hero.damage * hero.meleeDamageMultiplier * (share + (rank - 1) * sharePerRank);
 }
 registerAbilityHook('castRadius', 'cleave', world => world.kingdom ? world.balance.tuning.combat.meleeReach : undefined);
 registerAbilityHook('onCast', 'cleave', ({ world, team, hero, rank, damageUnit }) => {

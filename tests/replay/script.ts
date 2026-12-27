@@ -51,8 +51,6 @@ function makeWorld(multiplayer: boolean) {
   const targets = new Map<number, number>();
   const duelTargets = new Map<number, number>();
 
-  // The scripted armies are small and a new hero is weak (#244): the boss starts hurt, so that the replay has his death in it.
-  world.units.find(unit => unit.kind === 'boss')!.hp = 3_000;
   for (const seat of humanSeats) {
     // These are match fixture resources and XP, equivalent to a prepared replay
     // scenario. All subsequent gameplay changes use player actions and ticks.
@@ -241,8 +239,6 @@ export function runCombatReplay() {
   settings.slots[2].controller = 'closed'; settings.slots[3].controller = 'closed';
   const world = createWorld(settings);
   world.aiEnabled = false;
-  // Heroes with the health of grown ones, so that their fight goes on through every suit of armour (#244).
-  world.balance.stats.hero.hp = 1_800;
   world.units = world.units.filter(unit => unit.team < 2 && (unit.kind === 'base' || unit.kind === 'gate' || unit.kind === 'hero'));
   world.effects = [];
 
@@ -252,7 +248,7 @@ export function runCombatReplay() {
     homeStructure(world, seat, 'crafting')!.level = 2;
     p.production.interval = 0;
     const hero = world.units.find(unit => unit.team === seat && unit.kind === 'hero')!;
-    Object.assign(hero, { x: MAP.merchant.x, z: MAP.merchant.z, hp: seat === 0 ? 150 : 1_800, maxHp: 1_800, order: 'hold', goal: { x: MAP.merchant.x, z: MAP.merchant.z } });
+    Object.assign(hero, { x: MAP.merchant.x, z: MAP.merchant.z, hp: seat === 0 ? 450 : 1_800, order: 'hold', goal: { x: MAP.merchant.x, z: MAP.merchant.z } });
   }
   const azure = world.players[0];
   azure.items.amulet = true;

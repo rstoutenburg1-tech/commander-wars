@@ -6,7 +6,7 @@ import { refreshStats } from '../src/game/units';
 import { SnapshotDecoder, SnapshotEncoder } from '../src/network/delta';
 import { lit } from './fixtures/lit';
 
-// The owner's rule for a new hero (#244): with no gear, training or abilities he beats three footmen and falls to five; and his Sweeping Strike in Kingdom (ADR 0016).
+// The owner's rule for a new hero in Kingdom (#244, ADR 0016): with no gear, training or abilities he beats three footmen and falls to five, and his Sweeping Strike does fixed damage. Classic keeps the hero it had.
 
 type Mode = 'classic' | 'kingdom';
 const heroOf = (w: World, team = 0) => w.units.find(u => u.team === team && u.kind === 'hero')!;
@@ -25,8 +25,8 @@ function numbers(seed: number) {
   return () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 /** `count` fresh footmen set on the hero from 8 to 14 m away, from one side or all round; who is left. */
-function heroFights(mode: Mode, count: number, seed: number): 'hero' | 'men' | 'both' {
-  const { w, hero } = field(mode), next = numbers(seed * 7919 + count);
+function heroFights(count: number, seed: number): 'hero' | 'men' | 'both' {
+  const { w, hero } = field('kingdom'), next = numbers(seed * 7919 + count);
   const side = next() * 2 * Math.PI, spread = next() < 0.5 ? 0.5 : 3.1;
   const men = Array.from({ length: count }, () => {
     const angle = side + (next() * 2 - 1) * spread, out = 8 + next() * 6;
@@ -38,12 +38,21 @@ function heroFights(mode: Mode, count: number, seed: number): 'hero' | 'men' | '
   return hero.hp <= 0 ? 'men' : men.some(u => u.hp > 0) ? 'both' : 'hero';
 }
 
-for (const mode of ['classic', 'kingdom'] as const) test(`${mode}: a new hero beats three footmen, and five beat him in most fights`, t => {
-  const SEEDS = 12, count = (men: number, who: 'hero' | 'men') => Array.from({ length: SEEDS }, (_, seed) => heroFights(mode, men, seed)).filter(left => left === who).length;
+test('Kingdom: a new hero beats three footmen, and five beat him in most fights', t => {
+  const SEEDS = 12, count = (men: number, who: 'hero' | 'men') => Array.from({ length: SEEDS }, (_, seed) => heroFights(men, seed)).filter(left => left === who).length;
   const three = count(3, 'hero'), four = count(4, 'hero'), five = count(5, 'men');
   t.diagnostic(`he won ${three} of ${SEEDS} against three, ${four} against four, and fell in ${five} to five`);
   assert.equal(three, SEEDS);
   assert.ok(five >= SEEDS * 2 / 3, `he fell in ${five} of ${SEEDS} to five`);
+});
+
+test('a new hero has 135 damage and 1800 health in Classic, 100 and 240 in Kingdom, and a level adds a fortieth of that', () => {
+  for (const [mode, damage, health] of [['classic', 135, 1800], ['kingdom', 100, 240]] as const) {
+    const { w, hero } = field(mode);
+    assert.deepEqual([hero.meleeDamage, hero.maxHp, hero.hp], [damage, health, health], mode);
+    w.players[0].level = 5; refreshStats(w, 0);
+    near(hero.meleeDamage, damage * 1.1); near(hero.maxHp, health * 1.1);
+  }
 });
 
 /** One Sweeping Strike at this rank against footmen this far from the hero's middle, all round him: what each lost. */

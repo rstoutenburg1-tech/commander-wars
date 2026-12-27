@@ -744,7 +744,7 @@
             "x": 12.5,
             "z": 45.8
           },
-          "hitLossAt": 33.95,
+          "hitLossAt": 35.65,
           "index": 1,
           "movement": "advance",
           "order": {
@@ -1462,17 +1462,17 @@
         {
           "attackTimer": 0,
           "cooldown": 1.1,
-          "damage": 59,
+          "damage": 66.375,
           "facing": -2.432925,
           "goal": {
             "x": -33.984466,
             "z": -11.981878
           },
-          "hp": 2924.18562,
+          "hp": 2874.525492,
           "id": 20,
           "kind": "hero",
           "maxHp": 3055,
-          "meleeDamage": 147.5,
+          "meleeDamage": 199.125,
           "order": "attack",
           "range": 7,
           "regiment": 0,
@@ -1731,8 +1731,8 @@
           "target": 40,
           "team": 0,
           "travel": 12,
-          "x": -0.688605,
-          "z": 36.042444
+          "x": -0.689957,
+          "z": 36.028573
         },
         {
           "attackTimer": 0,
@@ -1769,8 +1769,8 @@
           "target": 40,
           "team": 0,
           "travel": 12,
-          "x": 0.638103,
-          "z": 35.948931
+          "x": 0.638904,
+          "z": 35.973544
         },
         {
           "attackTimer": 0.1,
@@ -1832,9 +1832,9 @@
           "facing": 2.356194,
           "goal": {
             "x": 0,
-            "z": 47.170496
+            "z": 47.084624
           },
-          "hp": 2.16,
+          "hp": 16.2,
           "id": 43,
           "kind": "archer",
           "maxHp": 156.6,
@@ -1846,9 +1846,9 @@
           "tactical": true,
           "target": 44,
           "team": 0,
-          "travel": 1.042996,
+          "travel": 1.252996,
           "x": 0,
-          "z": 47.170496
+          "z": 47.084624
         },
         {
           "attackTimer": 0,
@@ -2066,26 +2066,13 @@
           "facing": 2.356194,
           "goal": {
             "x": 0,
-            "z": 50.5
+            "z": 50.476549
           },
           "hp": 2.16,
           "id": 55,
           "kind": "archer",
           "maxHp": 156.6,
           "meleeDamage": 19.44,
-          "navigationRoute": {
-            "points": [
-              {
-                "x": 0,
-                "z": 50.5
-              }
-            ],
-            "signature": "1ol9aw0.b2ajbw",
-            "target": {
-              "x": 0,
-              "z": 50.5
-            }
-          },
           "order": "attack",
           "range": 9,
           "regiment": 3,
@@ -2093,9 +2080,9 @@
           "tactical": true,
           "target": 56,
           "team": 0,
-          "travel": 2,
+          "travel": 1.891925,
           "x": 0,
-          "z": 50.5
+          "z": 50.476549
         },
         {
           "attackTimer": 0,
@@ -2188,7 +2175,7 @@
         {
           "attackTimer": 0,
           "cooldown": 1.1,
-          "damage": 57,
+          "damage": 64.125,
           "facing": 0,
           "goal": {
             "x": -220.8,
@@ -2198,7 +2185,7 @@
           "id": 61,
           "kind": "hero",
           "maxHp": 2565,
-          "meleeDamage": 142.5,
+          "meleeDamage": 192.375,
           "order": "hold",
           "range": 7,
           "regiment": 0,
@@ -2246,7 +2233,7 @@
   },
   "multiplayer": {
     "aiEnabled": true,
-    "bossTimer": 7.55,
+    "bossTimer": 3.4,
     "effects": [],
     "events": [
       "Azure defeated the Iron Golem: +650 gold, +100 ore.",
@@ -2290,7 +2277,7 @@
         "garrison": [],
         "id": 43,
         "mode": "auto",
-        "open": false,
+        "open": true,
         "owner": 3,
         "site": 3,
         "tower": false,
@@ -2300,8 +2287,8 @@
     "invulnerable": false,
     "meleeHits": [],
     "merchantGold": 440,
-    "nextId": 158,
-    "nextProjectileId": 6,
+    "nextId": 161,
+    "nextProjectileId": 14,
     "paused": false,
     "players": [
       {
@@ -2314,7 +2301,7 @@
         "aiTimer": 0,
         "alliance": 0,
         "autoTracking": false,
-        "bankedXP": 96091,
+        "bankedXP": 96241,
         "combatStyle": "melee",
         "controller": "human",
         "cooldowns": {
@@ -2332,7 +2319,7 @@
           "melee": "sword"
         },
         "escortLayout": "ring",
-        "gold": 19226.2,
+        "gold": 19172.2,
         "heroPriority": "closest",
         "highestLevel": 20,
         "id": 0,
@@ -2387,7 +2374,7 @@
           "warfare": 1
         },
         "warcryUntil": 0,
-        "wood": 9685,
+        "wood": 9675,
         "xp": 0
       },
       {
@@ -2637,12 +2624,12 @@
     "regiments": [
       {
         "anchor": {
-          "x": -2.071204,
-          "z": 0.370169
+          "x": -1.84005,
+          "z": 0.441553
         },
         "behaviour": "march",
         "behaviourSince": 0.05,
-        "cohesion": 100,
+        "cohesion": 90.1,
         "engagement": "charge",
         "facing": 2.358486,
         "goal": {
@@ -2666,8 +2653,8 @@
       },
       {
         "anchor": {
-          "x": 18.576304,
-          "z": -18.00922
+          "x": 11.669398,
+          "z": -11.460058
         },
         "behaviour": "march",
         "behaviourSince": 0.05,
@@ -2675,10 +2662,10 @@
         "engagement": "charge",
         "facing": -0.758791,
         "goal": {
-          "x": -7.386093,
-          "z": 7.98057
+          "x": -7.51785,
+          "z": 7.896176
         },
-        "hitLossAt": 131.9,
+        "hitLossAt": 156.05,
         "index": 1,
         "movement": "follow",
         "order": {
@@ -2814,8 +2801,8 @@
       },
       {
         "anchor": {
-          "x": 0.832972,
-          "z": -2.508911
+          "x": 2.018007,
+          "z": -2.978111
         },
         "behaviour": "march",
         "behaviourSince": 0.05,
@@ -2843,8 +2830,8 @@
       },
       {
         "anchor": {
-          "x": -220.402508,
-          "z": -209.154357
+          "x": -219.948491,
+          "z": -209.359538
         },
         "behaviour": "march",
         "behaviourSince": 0.1,
@@ -3231,16 +3218,16 @@
       {
         "aiSituation": "",
         "anchor": {
-          "x": 140.229755,
-          "z": 139.695047
+          "x": 140.130935,
+          "z": 140.07744
         },
         "behaviour": "march",
         "behaviourSince": 189.15,
         "cohesion": 100,
-        "engagedSince": 0.05,
-        "engagedUntil": 3.2,
+        "engagedSince": 14,
+        "engagedUntil": 18.7,
         "engagement": "aggressive",
-        "facing": -2.351847,
+        "facing": -2.355812,
         "goal": {
           "x": 80,
           "z": 80
@@ -3248,7 +3235,7 @@
         "index": 0,
         "movement": "advance",
         "order": {
-          "facing": -2.351847,
+          "facing": -2.355812,
           "goal": {
             "x": 80,
             "z": 80
@@ -3262,25 +3249,25 @@
       {
         "aiSituation": "",
         "anchor": {
-          "x": 140.778114,
-          "z": 140.476033
+          "x": 140.290177,
+          "z": 140.289854
         },
         "behaviour": "march",
         "behaviourSince": 189.15,
         "cohesion": 100,
         "engagement": "aggressive",
-        "facing": -2.349607,
+        "facing": -2.351327,
         "goal": {
-          "x": 85.443174,
-          "z": 85.862752
+          "x": 85.384942,
+          "z": 85.916282
         },
         "index": 1,
         "movement": "advance",
         "order": {
-          "facing": -2.349607,
+          "facing": -2.351327,
           "goal": {
-            "x": 85.443174,
-            "z": 85.862752
+            "x": 85.384942,
+            "z": 85.916282
           },
           "movement": "advance"
         },
@@ -3296,18 +3283,18 @@
         },
         "cohesion": 100,
         "engagement": "charge",
-        "facing": -2.30792,
+        "facing": -2.307963,
         "goal": {
-          "x": 74.137248,
-          "z": 85.443174
+          "x": 74.083718,
+          "z": 85.384942
         },
         "index": 2,
         "movement": "advance",
         "order": {
-          "facing": -2.30792,
+          "facing": -2.307963,
           "goal": {
-            "x": 74.137248,
-            "z": 85.443174
+            "x": 74.083718,
+            "z": 85.384942
           },
           "movement": "advance"
         },
@@ -3348,18 +3335,18 @@
         },
         "cohesion": 100,
         "engagement": "aggressive",
-        "facing": -2.349891,
+        "facing": -2.348212,
         "goal": {
-          "x": 96.329522,
-          "z": 97.588255
+          "x": 96.154827,
+          "z": 97.748847
         },
         "index": 4,
         "movement": "advance",
         "order": {
-          "facing": -2.349891,
+          "facing": -2.348212,
           "goal": {
-            "x": 96.329522,
-            "z": 97.588255
+            "x": 96.154827,
+            "z": 97.748847
           },
           "movement": "advance"
         },
@@ -3767,17 +3754,17 @@
       {
         "attackTimer": 0,
         "cooldown": 1.047619,
-        "damage": 69.12,
-        "facing": -0.701851,
+        "damage": 77.085,
+        "facing": -0.155246,
         "goal": {
-          "x": 0.137556,
-          "z": 0.045518
+          "x": 0.005799,
+          "z": -0.038876
         },
-        "hp": 789.4,
+        "hp": 2474.25,
         "id": 8,
         "kind": "hero",
-        "maxHp": 789.4,
-        "meleeDamage": 218.7,
+        "maxHp": 3320.5,
+        "meleeDamage": 274.455,
         "order": "attack",
         "range": 7,
         "regiment": 0,
@@ -3786,8 +3773,8 @@
         "target": 49,
         "team": 0,
         "travel": 12,
-        "x": 0.137556,
-        "z": 0.045518
+        "x": 0.005799,
+        "z": -0.038876
       },
       {
         "attackTimer": 0,
@@ -3843,10 +3830,10 @@
         "damage": 14.04,
         "facing": 0,
         "goal": {
-          "x": -1.021283,
-          "z": 1.038368
+          "x": -0.217762,
+          "z": 1.464593
         },
-        "hp": 250.2,
+        "hp": 70.2,
         "id": 21,
         "kind": "footman",
         "maxHp": 272.16,
@@ -3858,8 +3845,8 @@
         "tactical": true,
         "team": 1,
         "travel": 12,
-        "x": -1.021283,
-        "z": 1.038368
+        "x": -0.217762,
+        "z": 1.464593
       },
       {
         "attackTimer": 0,
@@ -3912,17 +3899,17 @@
       {
         "attackTimer": 0,
         "cooldown": 1.1,
-        "damage": 43,
-        "facing": -2.393289,
+        "damage": 48.375,
+        "facing": -2.403176,
         "goal": {
           "x": 80,
           "z": 80
         },
-        "hp": 258,
+        "hp": 1935,
         "id": 44,
         "kind": "hero",
-        "maxHp": 258,
-        "meleeDamage": 107.5,
+        "maxHp": 1935,
+        "meleeDamage": 145.125,
         "navigationRoute": {
           "points": [
             {
@@ -3936,6 +3923,13 @@
             "z": 80
           }
         },
+        "navigationStuck": {
+          "goal": {
+            "x": 80,
+            "z": 80
+          },
+          "ticks": 6
+        },
         "order": "advance",
         "range": 7,
         "regiment": 0,
@@ -3943,17 +3937,17 @@
         "tactical": false,
         "team": 3,
         "travel": 12,
-        "x": 138.539809,
-        "z": 143.052248
+        "x": 151.493787,
+        "z": 158.548185
       },
       {
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -2.34872,
+        "facing": -2.349044,
         "goal": {
-          "x": 77.63166,
-          "z": 81.912438
+          "x": 77.780088,
+          "z": 82.332778
         },
         "hp": 240,
         "id": 45,
@@ -3963,14 +3957,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 77.63166,
-              "z": 81.912438
+              "x": 77.780088,
+              "z": 82.332778
             }
           ],
           "signature": "ep6l2b.oyn1j3",
           "target": {
-            "x": 77.63166,
-            "z": 81.912438
+            "x": 77.780088,
+            "z": 82.332778
           }
         },
         "order": "advance",
@@ -3978,23 +3972,23 @@
         "regiment": 0,
         "speed": 3.5,
         "spot": {
-          "x": -2.36834,
-          "z": 1.912438
+          "x": -2.219912,
+          "z": 2.332778
         },
         "tactical": false,
         "team": 3,
         "travel": 12,
-        "x": 137.017056,
-        "z": 140.416596
+        "x": 137.334095,
+        "z": 141.041087
       },
       {
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -2.351319,
+        "facing": -2.351431,
         "goal": {
-          "x": 78.067713,
-          "z": 80.391249
+          "x": 79.867836,
+          "z": 83.275806
         },
         "hp": 240,
         "id": 46,
@@ -4004,14 +3998,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 78.067713,
-              "z": 80.391249
+              "x": 79.867836,
+              "z": 83.275806
             }
           ],
           "signature": "ep6l2b.oyn1j3",
           "target": {
-            "x": 78.067713,
-            "z": 80.391249
+            "x": 79.867836,
+            "z": 83.275806
           }
         },
         "order": "advance",
@@ -4019,23 +4013,23 @@
         "regiment": 0,
         "speed": 3.5,
         "spot": {
-          "x": -1.932287,
-          "z": 0.391249
+          "x": -0.132164,
+          "z": 3.275806
         },
         "tactical": false,
         "team": 3,
         "travel": 12,
-        "x": 137.405005,
-        "z": 139.152775
+        "x": 139.635439,
+        "z": 142.476791
       },
       {
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -2.350325,
+        "facing": -2.358098,
         "goal": {
-          "x": 79.183596,
-          "z": 82.116806
+          "x": 82.493868,
+          "z": 81.992685
         },
         "hp": 240,
         "id": 47,
@@ -4045,14 +4039,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 79.183596,
-              "z": 82.116806
+              "x": 82.493868,
+              "z": 81.992685
             }
           ],
           "signature": "ep6l2b.oyn1j3",
           "target": {
-            "x": 79.183596,
-            "z": 82.116806
+            "x": 82.493868,
+            "z": 81.992685
           }
         },
         "order": "advance",
@@ -4060,23 +4054,23 @@
         "regiment": 0,
         "speed": 3.5,
         "spot": {
-          "x": -0.816404,
-          "z": 2.116806
+          "x": 2.493868,
+          "z": 1.992685
         },
         "tactical": false,
         "team": 3,
         "travel": 12,
-        "x": 138.210691,
-        "z": 140.455016
+        "x": 141.822718,
+        "z": 141.547967
       },
       {
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -2.361176,
+        "facing": -2.356858,
         "goal": {
-          "x": 81.796767,
-          "z": 76.889636
+          "x": 81.157432,
+          "z": 81.187987
         },
         "hp": 240,
         "id": 48,
@@ -4086,14 +4080,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 81.796767,
-              "z": 76.889636
+              "x": 81.157432,
+              "z": 81.187987
             }
           ],
           "signature": "ep6l2b.oyn1j3",
           "target": {
-            "x": 81.796767,
-            "z": 76.889636
+            "x": 81.157432,
+            "z": 81.187987
           }
         },
         "order": "advance",
@@ -4101,14 +4095,14 @@
         "regiment": 0,
         "speed": 3.5,
         "spot": {
-          "x": 1.796767,
-          "z": -3.110364
+          "x": 1.157432,
+          "z": 1.187987
         },
         "tactical": false,
         "team": 3,
         "travel": 12,
-        "x": 140.539719,
-        "z": 136.220834
+        "x": 140.271449,
+        "z": 140.380767
       },
       {
         "attackTimer": 0,
@@ -4116,8 +4110,8 @@
         "damage": 19.44,
         "facing": 2.356194,
         "goal": {
-          "x": -158.271445,
-          "z": 152.255862
+          "x": -158.655314,
+          "z": 151.750165
         },
         "hp": 164.43,
         "id": 50,
@@ -4135,8 +4129,8 @@
         "tactical": true,
         "team": 0,
         "travel": 0,
-        "x": -158.271445,
-        "z": 152.255862
+        "x": -158.655314,
+        "z": 151.750165
       },
       {
         "attackTimer": 0,
@@ -4170,10 +4164,10 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": -0.778005,
+        "facing": -0.778193,
         "goal": {
-          "x": -6.553615,
-          "z": 10.260107
+          "x": -6.685372,
+          "z": 10.175713
         },
         "hp": 182.16,
         "id": 54,
@@ -4183,14 +4177,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": -6.553615,
-              "z": 10.260107
+              "x": -6.685372,
+              "z": 10.175713
             }
           ],
           "signature": "ep6l2b.oyn1j3",
           "target": {
-            "x": -6.553615,
-            "z": 10.260107
+            "x": -6.685372,
+            "z": 10.175713
           }
         },
         "order": "follow",
@@ -4204,45 +4198,17 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": 63.219977,
-        "z": -60.552897
-      },
-      {
-        "attackTimer": 0,
-        "cooldown": 1.7,
-        "damage": 14.04,
-        "facing": -0.758791,
-        "goal": {
-          "x": -7.501669,
-          "z": 8.426903
-        },
-        "hp": 70.2,
-        "id": 55,
-        "kind": "footman",
-        "maxHp": 272.16,
-        "meleeDamage": 14.04,
-        "order": "follow",
-        "range": 1.8,
-        "regiment": 1,
-        "speed": 3.5,
-        "spot": {
-          "x": -0.115576,
-          "z": 0.446333
-        },
-        "tactical": false,
-        "team": 0,
-        "travel": 12,
-        "x": -7.501669,
-        "z": 8.426903
+        "x": 62.406285,
+        "z": -59.918852
       },
       {
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 19.44,
-        "facing": -0.782088,
+        "facing": -0.777388,
         "goal": {
-          "x": -9.985342,
-          "z": 9.196903
+          "x": -10.117099,
+          "z": 9.112509
         },
         "hp": 74.43,
         "id": 56,
@@ -4252,14 +4218,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": -9.985342,
-              "z": 9.196903
+              "x": -10.117099,
+              "z": 9.112509
             }
           ],
           "signature": "ep6l2b.oyn1j3",
           "target": {
-            "x": -9.985342,
-            "z": 9.196903
+            "x": -10.117099,
+            "z": 9.112509
           }
         },
         "order": "follow",
@@ -4273,8 +4239,8 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": 59.683092,
-        "z": -60.934249
+        "x": 57.690897,
+        "z": -59.790551
       },
       {
         "attackTimer": 0,
@@ -4282,8 +4248,8 @@
         "damage": 14.04,
         "facing": 0,
         "goal": {
-          "x": -222.672908,
-          "z": -211.288287
+          "x": -222.662681,
+          "z": -211.582621
         },
         "hp": 272.16,
         "id": 57,
@@ -4295,14 +4261,14 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": -1.872908,
-          "z": -1.324351
+          "x": -1.862681,
+          "z": -1.618686
         },
         "tactical": false,
         "team": 1,
         "travel": 12,
-        "x": -222.672908,
-        "z": -211.288287
+        "x": -222.662681,
+        "z": -211.582621
       },
       {
         "attackTimer": 0,
@@ -4310,8 +4276,8 @@
         "damage": 14.04,
         "facing": 0,
         "goal": {
-          "x": -223.338349,
-          "z": -208.973326
+          "x": -223.258386,
+          "z": -209.126449
         },
         "hp": 272.16,
         "id": 58,
@@ -4323,14 +4289,14 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": -2.538349,
-          "z": 0.990609
+          "x": -2.458386,
+          "z": 0.837486
         },
         "tactical": false,
         "team": 1,
         "travel": 12,
-        "x": -223.338349,
-        "z": -208.973326
+        "x": -223.258386,
+        "z": -209.126449
       },
       {
         "attackTimer": 0,
@@ -4338,8 +4304,8 @@
         "damage": 19.44,
         "facing": 0,
         "goal": {
-          "x": -223.240257,
-          "z": -212.165863
+          "x": -222.344695,
+          "z": -213.057414
         },
         "hp": 164.43,
         "id": 59,
@@ -4351,23 +4317,23 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": -2.440257,
-          "z": -2.201927
+          "x": -1.544695,
+          "z": -3.093478
         },
         "tactical": false,
         "team": 1,
         "travel": 12,
-        "x": -223.240257,
-        "z": -212.165863
+        "x": -222.344695,
+        "z": -213.057414
       },
       {
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": -0.780037,
+        "facing": -0.780144,
         "goal": {
-          "x": -7.386093,
-          "z": 7.98057
+          "x": -7.51785,
+          "z": 7.896176
         },
         "hp": 182.16,
         "id": 60,
@@ -4377,14 +4343,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": -7.386093,
-              "z": 7.98057
+              "x": -7.51785,
+              "z": 7.896176
             }
           ],
           "signature": "ep6l2b.oyn1j3",
           "target": {
-            "x": -7.386093,
-            "z": 7.98057
+            "x": -7.51785,
+            "z": 7.896176
           }
         },
         "order": "follow",
@@ -4398,45 +4364,17 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": 83.697541,
-        "z": -84.084925
-      },
-      {
-        "attackTimer": 0,
-        "cooldown": 1.7,
-        "damage": 14.04,
-        "facing": -0.758791,
-        "goal": {
-          "x": -9.203854,
-          "z": 4.716093
-        },
-        "hp": 70.2,
-        "id": 61,
-        "kind": "footman",
-        "maxHp": 272.16,
-        "meleeDamage": 14.04,
-        "order": "follow",
-        "range": 1.8,
-        "regiment": 1,
-        "speed": 3.5,
-        "spot": {
-          "x": -1.817761,
-          "z": -3.264476
-        },
-        "tactical": false,
-        "team": 0,
-        "travel": 12,
-        "x": -9.203854,
-        "z": 4.716093
+        "x": 83.263878,
+        "z": -83.844586
       },
       {
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 19.44,
-        "facing": -0.780284,
+        "facing": -0.780598,
         "goal": {
-          "x": -8.088673,
-          "z": 11.176288
+          "x": -8.22043,
+          "z": 11.091894
         },
         "hp": 4.43,
         "id": 62,
@@ -4446,14 +4384,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": -8.088673,
-              "z": 11.176288
+              "x": -8.22043,
+              "z": 11.091894
             }
           ],
           "signature": "ep6l2b.oyn1j3",
           "target": {
-            "x": -8.088673,
-            "z": 11.176288
+            "x": -8.22043,
+            "z": 11.091894
           }
         },
         "order": "follow",
@@ -4467,8 +4405,8 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": 86.962805,
-        "z": -84.852394
+        "x": 85.077544,
+        "z": -83.106157
       },
       {
         "attackTimer": 0,
@@ -4476,8 +4414,8 @@
         "damage": 14.04,
         "facing": 0,
         "goal": {
-          "x": -220.751713,
-          "z": -210.223569
+          "x": -220.70177,
+          "z": -210.365992
         },
         "hp": 272.16,
         "id": 63,
@@ -4489,14 +4427,14 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": 0.048287,
-          "z": -0.259634
+          "x": 0.09823,
+          "z": -0.402056
         },
         "tactical": false,
         "team": 1,
         "travel": 12,
-        "x": -220.751713,
-        "z": -210.223569
+        "x": -220.70177,
+        "z": -210.365992
       },
       {
         "attackTimer": 0,
@@ -4504,8 +4442,8 @@
         "damage": 14.04,
         "facing": 0,
         "goal": {
-          "x": -220.61632,
-          "z": -213.863903
+          "x": -221.068729,
+          "z": -213.418664
         },
         "hp": 272.16,
         "id": 64,
@@ -4517,14 +4455,14 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": 0.18368,
-          "z": -3.899967
+          "x": -0.268729,
+          "z": -3.454729
         },
         "tactical": false,
         "team": 1,
         "travel": 12,
-        "x": -220.61632,
-        "z": -213.863903
+        "x": -221.068729,
+        "z": -213.418664
       },
       {
         "attackTimer": 0,
@@ -4532,8 +4470,8 @@
         "damage": 19.44,
         "facing": 0,
         "goal": {
-          "x": -217.563143,
-          "z": -213.179128
+          "x": -216.97731,
+          "z": -213.540633
         },
         "hp": 164.43,
         "id": 65,
@@ -4545,23 +4483,23 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": 3.236857,
-          "z": -3.215192
+          "x": 3.82269,
+          "z": -3.576697
         },
         "tactical": false,
         "team": 1,
         "travel": 12,
-        "x": -217.563143,
-        "z": -213.179128
+        "x": -216.97731,
+        "z": -213.540633
       },
       {
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -2.346978,
+        "facing": -2.347601,
         "goal": {
-          "x": 78.001507,
-          "z": 83.427962
+          "x": 78.599367,
+          "z": 84.183874
         },
         "hp": 240,
         "id": 66,
@@ -4571,14 +4509,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 78.001507,
-              "z": 83.427962
+              "x": 78.599367,
+              "z": 84.183874
             }
           ],
           "signature": "ep6l2b.oyn1j3",
           "target": {
-            "x": 78.001507,
-            "z": 83.427962
+            "x": 78.599367,
+            "z": 84.183874
           }
         },
         "order": "advance",
@@ -4586,23 +4524,23 @@
         "regiment": 0,
         "speed": 3.5,
         "spot": {
-          "x": -1.998493,
-          "z": 3.427962
+          "x": -1.400633,
+          "z": 4.183874
         },
         "tactical": false,
         "team": 3,
         "travel": 12,
-        "x": 137.293243,
-        "z": 141.636671
+        "x": 138.492098,
+        "z": 143.056033
       },
       {
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -2.347537,
+        "facing": -2.364388,
         "goal": {
-          "x": 79.623256,
-          "z": 84.328441
+          "x": 80.752645,
+          "z": 76.475852
         },
         "hp": 240,
         "id": 67,
@@ -4612,14 +4550,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 79.623256,
-              "z": 84.328441
+              "x": 80.752645,
+              "z": 76.475852
             }
           ],
           "signature": "ep6l2b.oyn1j3",
           "target": {
-            "x": 79.623256,
-            "z": 84.328441
+            "x": 80.752645,
+            "z": 76.475852
           }
         },
         "order": "advance",
@@ -4627,23 +4565,23 @@
         "regiment": 0,
         "speed": 3.5,
         "spot": {
-          "x": -0.376744,
-          "z": 4.328441
+          "x": 0.752645,
+          "z": -3.524148
         },
         "tactical": false,
         "team": 3,
         "travel": 12,
-        "x": 139.322733,
-        "z": 143.00305
+        "x": 139.174098,
+        "z": 135.862627
       },
       {
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 18,
-        "facing": -2.350951,
+        "facing": -2.349581,
         "goal": {
-          "x": 84.651249,
-          "z": 83.565276
+          "x": 82.360115,
+          "z": 84.588415
         },
         "hp": 145,
         "id": 68,
@@ -4653,14 +4591,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 84.651249,
-              "z": 83.565276
+              "x": 82.360115,
+              "z": 84.588415
             }
           ],
           "signature": "ep6l2b.oyn1j3",
           "target": {
-            "x": 84.651249,
-            "z": 83.565276
+            "x": 82.360115,
+            "z": 84.588415
           }
         },
         "order": "advance",
@@ -4668,23 +4606,23 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": -0.791925,
-          "z": -2.297475
+          "x": -3.024828,
+          "z": -1.327867
         },
         "tactical": false,
         "team": 3,
         "travel": 12,
-        "x": 138.203075,
-        "z": 136.558445
+        "x": 136.301498,
+        "z": 137.820994
       },
       {
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 18,
-        "facing": -2.352794,
+        "facing": -2.356506,
         "goal": {
-          "x": 85.868955,
-          "z": 82.451862
+          "x": 86.408687,
+          "z": 83.008537
         },
         "hp": 145,
         "id": 69,
@@ -4694,14 +4632,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 85.868955,
-              "z": 82.451862
+              "x": 86.408687,
+              "z": 83.008537
             }
           ],
           "signature": "ep6l2b.oyn1j3",
           "target": {
-            "x": 85.868955,
-            "z": 82.451862
+            "x": 86.408687,
+            "z": 83.008537
           }
         },
         "order": "advance",
@@ -4709,29 +4647,154 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": 0.425781,
-          "z": -3.41089
+          "x": 1.023745,
+          "z": -2.907745
         },
         "tactical": false,
         "team": 3,
         "travel": 12,
-        "x": 139.531515,
-        "z": 135.75071
+        "x": 139.940152,
+        "z": 136.573392
+      },
+      {
+        "attackTimer": 0,
+        "cooldown": 1.7,
+        "damage": 14.04,
+        "facing": -0.780098,
+        "goal": {
+          "x": -4.802622,
+          "z": 8.747844
+        },
+        "hp": 182.16,
+        "id": 70,
+        "kind": "footman",
+        "maxHp": 272.16,
+        "meleeDamage": 14.04,
+        "navigationRoute": {
+          "points": [
+            {
+              "x": -4.802622,
+              "z": 8.747844
+            }
+          ],
+          "signature": "ep6l2b.oyn1j3",
+          "target": {
+            "x": -4.802622,
+            "z": 8.747844
+          }
+        },
+        "order": "follow",
+        "range": 1.8,
+        "regiment": 1,
+        "speed": 3.5,
+        "spot": {
+          "x": 2.715228,
+          "z": 0.851668
+        },
+        "tactical": false,
+        "team": 0,
+        "travel": 12,
+        "x": 109.058788,
+        "z": -106.327045
+      },
+      {
+        "attackTimer": 0,
+        "cooldown": 1.7,
+        "damage": 14.04,
+        "facing": 0,
+        "goal": {
+          "x": -224.81259,
+          "z": -209.684736
+        },
+        "hp": 272.16,
+        "id": 73,
+        "kind": "footman",
+        "maxHp": 272.16,
+        "meleeDamage": 14.04,
+        "order": "follow",
+        "range": 1.8,
+        "regiment": 1,
+        "speed": 3.5,
+        "spot": {
+          "x": -4.01259,
+          "z": 0.2792
+        },
+        "tactical": false,
+        "team": 1,
+        "travel": 12,
+        "x": -224.81259,
+        "z": -209.684736
+      },
+      {
+        "attackTimer": 0,
+        "cooldown": 1.7,
+        "damage": 14.04,
+        "facing": 0,
+        "goal": {
+          "x": -221.448276,
+          "z": -207.810774
+        },
+        "hp": 272.16,
+        "id": 74,
+        "kind": "footman",
+        "maxHp": 272.16,
+        "meleeDamage": 14.04,
+        "order": "follow",
+        "range": 1.8,
+        "regiment": 1,
+        "speed": 3.5,
+        "spot": {
+          "x": -0.648276,
+          "z": 2.153162
+        },
+        "tactical": false,
+        "team": 1,
+        "travel": 12,
+        "x": -221.448276,
+        "z": -207.810774
+      },
+      {
+        "attackTimer": 0,
+        "cooldown": 1.8,
+        "damage": 19.44,
+        "facing": 0,
+        "goal": {
+          "x": -223.033945,
+          "z": -206.486002
+        },
+        "hp": 164.43,
+        "id": 75,
+        "kind": "archer",
+        "maxHp": 164.43,
+        "meleeDamage": 19.44,
+        "order": "follow",
+        "range": 9,
+        "regiment": 1,
+        "speed": 3.5,
+        "spot": {
+          "x": -2.233945,
+          "z": 3.477934
+        },
+        "tactical": false,
+        "team": 1,
+        "travel": 12,
+        "x": -223.033945,
+        "z": -206.486002
       },
       {
         "attackTimer": 0,
         "cooldown": 1.047619,
-        "damage": 69.12,
+        "damage": 77.085,
         "facing": 0,
         "goal": {
           "x": -220.8,
           "z": -220.8
         },
-        "hp": 789.4,
-        "id": 70,
+        "hp": 3320.5,
+        "id": 76,
         "kind": "hero",
-        "maxHp": 789.4,
-        "meleeDamage": 218.7,
+        "maxHp": 3320.5,
+        "meleeDamage": 274.455,
         "order": "hold",
         "range": 7,
         "regiment": 0,
@@ -4746,135 +4809,10 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": -0.779091,
+        "facing": -0.781898,
         "goal": {
-          "x": -4.670865,
-          "z": 8.832238
-        },
-        "hp": 182.16,
-        "id": 71,
-        "kind": "footman",
-        "maxHp": 272.16,
-        "meleeDamage": 14.04,
-        "navigationRoute": {
-          "points": [
-            {
-              "x": -4.670865,
-              "z": 8.832238
-            }
-          ],
-          "signature": "ep6l2b.oyn1j3",
-          "target": {
-            "x": -4.670865,
-            "z": 8.832238
-          }
-        },
-        "order": "follow",
-        "range": 1.8,
-        "regiment": 1,
-        "speed": 3.5,
-        "spot": {
-          "x": 2.715228,
-          "z": 0.851668
-        },
-        "tactical": false,
-        "team": 0,
-        "travel": 12,
-        "x": 111.298902,
-        "z": -108.609672
-      },
-      {
-        "attackTimer": 0,
-        "cooldown": 1.7,
-        "damage": 14.04,
-        "facing": 0,
-        "goal": {
-          "x": -218.222659,
-          "z": -208.405927
-        },
-        "hp": 272.16,
-        "id": 74,
-        "kind": "footman",
-        "maxHp": 272.16,
-        "meleeDamage": 14.04,
-        "order": "follow",
-        "range": 1.8,
-        "regiment": 1,
-        "speed": 3.5,
-        "spot": {
-          "x": 2.577341,
-          "z": 1.558009
-        },
-        "tactical": false,
-        "team": 1,
-        "travel": 12,
-        "x": -218.222659,
-        "z": -208.405927
-      },
-      {
-        "attackTimer": 0,
-        "cooldown": 1.7,
-        "damage": 14.04,
-        "facing": 0,
-        "goal": {
-          "x": -216.567168,
-          "z": -211.292422
-        },
-        "hp": 272.16,
-        "id": 75,
-        "kind": "footman",
-        "maxHp": 272.16,
-        "meleeDamage": 14.04,
-        "order": "follow",
-        "range": 1.8,
-        "regiment": 1,
-        "speed": 3.5,
-        "spot": {
-          "x": 4.232832,
-          "z": -1.328487
-        },
-        "tactical": false,
-        "team": 1,
-        "travel": 12,
-        "x": -216.567168,
-        "z": -211.292422
-      },
-      {
-        "attackTimer": 0,
-        "cooldown": 1.8,
-        "damage": 19.44,
-        "facing": 0,
-        "goal": {
-          "x": -217.327191,
-          "z": -207.86726
-        },
-        "hp": 164.43,
-        "id": 76,
-        "kind": "archer",
-        "maxHp": 164.43,
-        "meleeDamage": 19.44,
-        "order": "follow",
-        "range": 9,
-        "regiment": 1,
-        "speed": 3.5,
-        "spot": {
-          "x": 3.472809,
-          "z": 2.096676
-        },
-        "tactical": false,
-        "team": 1,
-        "travel": 12,
-        "x": -217.327191,
-        "z": -207.86726
-      },
-      {
-        "attackTimer": 0,
-        "cooldown": 1.7,
-        "damage": 14.04,
-        "facing": -0.780976,
-        "goal": {
-          "x": -8.415833,
-          "z": 9.599352
+          "x": -8.54759,
+          "z": 9.514958
         },
         "hp": 182.16,
         "id": 77,
@@ -4884,14 +4822,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": -8.415833,
-              "z": 9.599352
+              "x": -8.54759,
+              "z": 9.514958
             }
           ],
           "signature": "ep6l2b.oyn1j3",
           "target": {
-            "x": -8.415833,
-            "z": 9.599352
+            "x": -8.54759,
+            "z": 9.514958
           }
         },
         "order": "follow",
@@ -4905,17 +4843,17 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": 131.307969,
-        "z": -131.36583
+        "x": 128.896305,
+        "z": -128.894427
       },
       {
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": -0.779314,
+        "facing": -0.781046,
         "goal": {
-          "x": -5.236535,
-          "z": 12.070577
+          "x": -5.368292,
+          "z": 11.986183
         },
         "hp": 272.16,
         "id": 78,
@@ -4925,14 +4863,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": -5.236535,
-              "z": 12.070577
+              "x": -5.368292,
+              "z": 11.986183
             }
           ],
           "signature": "ep6l2b.oyn1j3",
           "target": {
-            "x": -5.236535,
-            "z": 12.070577
+            "x": -5.368292,
+            "z": 11.986183
           }
         },
         "order": "follow",
@@ -4946,17 +4884,17 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": 138.032182,
-        "z": -132.952071
+        "x": 135.930161,
+        "z": -130.547516
       },
       {
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 19.44,
-        "facing": -0.775787,
+        "facing": -0.777374,
         "goal": {
-          "x": -3.5287,
-          "z": 10.19097
+          "x": -3.660457,
+          "z": 10.106576
         },
         "hp": 164.43,
         "id": 79,
@@ -4966,14 +4904,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": -3.5287,
-              "z": 10.19097
+              "x": -3.660457,
+              "z": 10.106576
             }
           ],
           "signature": "ep6l2b.oyn1j3",
           "target": {
-            "x": -3.5287,
-            "z": 10.19097
+            "x": -3.660457,
+            "z": 10.106576
           }
         },
         "order": "follow",
@@ -4987,8 +4925,8 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": 136.417227,
-        "z": -132.471227
+        "x": 134.55208,
+        "z": -130.342028
       },
       {
         "attackTimer": 0,
@@ -4996,8 +4934,8 @@
         "damage": 14.04,
         "facing": 0,
         "goal": {
-          "x": -220.599423,
-          "z": -206.086409
+          "x": -217.386665,
+          "z": -208.952445
         },
         "hp": 272.16,
         "id": 80,
@@ -5009,14 +4947,14 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": 0.200577,
-          "z": 3.877527
+          "x": 3.413335,
+          "z": 1.011491
         },
         "tactical": false,
         "team": 1,
         "travel": 12,
-        "x": -220.599423,
-        "z": -206.086409
+        "x": -217.386665,
+        "z": -208.952445
       },
       {
         "attackTimer": 0,
@@ -5024,8 +4962,8 @@
         "damage": 14.04,
         "facing": 0,
         "goal": {
-          "x": -219.6473,
-          "z": -205.459461
+          "x": -216.250784,
+          "z": -208.855625
         },
         "hp": 272.16,
         "id": 81,
@@ -5037,14 +4975,14 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": 1.1527,
-          "z": 4.504474
+          "x": 4.549216,
+          "z": 1.108311
         },
         "tactical": false,
         "team": 1,
         "travel": 12,
-        "x": -219.6473,
-        "z": -205.459461
+        "x": -216.250784,
+        "z": -208.855625
       },
       {
         "attackTimer": 0,
@@ -5052,8 +4990,8 @@
         "damage": 19.44,
         "facing": 0,
         "goal": {
-          "x": -215.092006,
-          "z": -210.870671
+          "x": -218.946242,
+          "z": -206.885383
         },
         "hp": 164.43,
         "id": 82,
@@ -5065,14 +5003,14 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": 5.707994,
-          "z": -0.906735
+          "x": 1.853758,
+          "z": 3.078553
         },
         "tactical": false,
         "team": 1,
         "travel": 12,
-        "x": -215.092006,
-        "z": -210.870671
+        "x": -218.946242,
+        "z": -206.885383
       },
       {
         "attackTimer": 0,
@@ -5080,8 +5018,8 @@
         "damage": 14.04,
         "facing": -0.758791,
         "goal": {
-          "x": -10.386142,
-          "z": 11.266354
+          "x": -10.522218,
+          "z": 10.798717
         },
         "hp": 250.2,
         "id": 83,
@@ -5093,25 +5031,25 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": -3.000049,
-          "z": 3.285785
+          "x": -3.004368,
+          "z": 2.902541
         },
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -10.386142,
-        "z": 11.266354
+        "x": -10.522218,
+        "z": 10.798717
       },
       {
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 2.357533,
+        "facing": 2.359981,
         "goal": {
-          "x": -6.403962,
-          "z": 5.601306
+          "x": -6.535719,
+          "z": 5.516912
         },
-        "hp": 272.16,
+        "hp": 250.2,
         "id": 84,
         "kind": "footman",
         "maxHp": 272.16,
@@ -5127,14 +5065,14 @@
               "z": -203.0812
             },
             {
-              "x": -6.403962,
-              "z": 5.601306
+              "x": -6.535719,
+              "z": 5.516912
             }
           ],
           "signature": "ep6l2b.oyn1j3",
           "target": {
-            "x": -6.403962,
-            "z": 5.601306
+            "x": -6.535719,
+            "z": 5.516912
           }
         },
         "order": "follow",
@@ -5148,36 +5086,8 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": 151.632927,
-        "z": -150.191937
-      },
-      {
-        "attackTimer": 0,
-        "cooldown": 1.8,
-        "damage": 19.44,
-        "facing": -0.758791,
-        "goal": {
-          "x": -7.92725,
-          "z": 3.704948
-        },
-        "hp": 115.5375,
-        "id": 85,
-        "kind": "archer",
-        "maxHp": 164.43,
-        "meleeDamage": 19.44,
-        "order": "follow",
-        "range": 9,
-        "regiment": 1,
-        "speed": 3.5,
-        "spot": {
-          "x": -0.541157,
-          "z": -4.275621
-        },
-        "tactical": false,
-        "team": 0,
-        "travel": 12,
-        "x": -7.92725,
-        "z": 3.704948
+        "x": 151.554875,
+        "z": -150.10095
       },
       {
         "attackTimer": 0,
@@ -5185,8 +5095,8 @@
         "damage": 14.04,
         "facing": 0,
         "goal": {
-          "x": -219.369347,
-          "z": -209.077994
+          "x": -217.634587,
+          "z": -210.06516
         },
         "hp": 272.16,
         "id": 86,
@@ -5198,14 +5108,14 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": 1.430653,
-          "z": 0.885942
+          "x": 3.165413,
+          "z": -0.101224
         },
         "tactical": false,
         "team": 1,
         "travel": 12,
-        "x": -219.369347,
-        "z": -209.077994
+        "x": -217.634587,
+        "z": -210.06516
       },
       {
         "attackTimer": 0,
@@ -5213,8 +5123,8 @@
         "damage": 14.04,
         "facing": 0,
         "goal": {
-          "x": -217.644897,
-          "z": -212.13733
+          "x": -220.708029,
+          "z": -205.602923
         },
         "hp": 272.16,
         "id": 87,
@@ -5226,14 +5136,14 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": 3.155103,
-          "z": -2.173395
+          "x": 0.091971,
+          "z": 4.361013
         },
         "tactical": false,
         "team": 1,
         "travel": 12,
-        "x": -217.644897,
-        "z": -212.13733
+        "x": -220.708029,
+        "z": -205.602923
       },
       {
         "attackTimer": 0,
@@ -5241,8 +5151,8 @@
         "damage": 19.44,
         "facing": 0,
         "goal": {
-          "x": -222.842976,
-          "z": -206.126879
+          "x": -220.342757,
+          "z": -207.432872
         },
         "hp": 164.43,
         "id": 88,
@@ -5254,23 +5164,23 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": -2.042976,
-          "z": 3.837057
+          "x": 0.457243,
+          "z": 2.531064
         },
         "tactical": false,
         "team": 1,
         "travel": 12,
-        "x": -222.842976,
-        "z": -206.126879
+        "x": -220.342757,
+        "z": -207.432872
       },
       {
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -2.353506,
+        "facing": -2.353681,
         "goal": {
-          "x": 82.510342,
-          "z": 83.237362
+          "x": 77.835328,
+          "z": 80.773756
         },
         "hp": 240,
         "id": 89,
@@ -5280,14 +5190,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 82.510342,
-              "z": 83.237362
+              "x": 77.835328,
+              "z": 80.773756
             }
           ],
           "signature": "ep6l2b.oyn1j3",
           "target": {
-            "x": 82.510342,
-            "z": 83.237362
+            "x": 77.835328,
+            "z": 80.773756
           }
         },
         "order": "advance",
@@ -5295,23 +5205,23 @@
         "regiment": 0,
         "speed": 3.5,
         "spot": {
-          "x": 2.510342,
-          "z": 3.237362
+          "x": -2.164672,
+          "z": 0.773756
         },
         "tactical": false,
         "team": 3,
         "travel": 12,
-        "x": 142.358932,
-        "z": 142.765061
+        "x": 137.041047,
+        "z": 139.682635
       },
       {
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -2.362026,
+        "facing": -2.36547,
         "goal": {
-          "x": 83.128955,
-          "z": 77.701346
+          "x": 82.222189,
+          "z": 76.999341
         },
         "hp": 240,
         "id": 90,
@@ -5321,14 +5231,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 83.128955,
-              "z": 77.701346
+              "x": 82.222189,
+              "z": 76.999341
             }
           ],
           "signature": "ep6l2b.oyn1j3",
           "target": {
-            "x": 83.128955,
-            "z": 77.701346
+            "x": 82.222189,
+            "z": 76.999341
           }
         },
         "order": "advance",
@@ -5336,23 +5246,23 @@
         "regiment": 0,
         "speed": 3.5,
         "spot": {
-          "x": 3.128955,
-          "z": -2.298654
+          "x": 2.222189,
+          "z": -3.000659
         },
         "tactical": false,
         "team": 3,
         "travel": 12,
-        "x": 141.54618,
-        "z": 136.80386
+        "x": 141.012272,
+        "z": 136.890302
       },
       {
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 18,
-        "facing": -2.344333,
+        "facing": -2.351385,
         "goal": {
-          "x": 83.377037,
-          "z": 87.4552
+          "x": 83.773531,
+          "z": 85.43974
         },
         "hp": 145,
         "id": 91,
@@ -5362,14 +5272,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 83.377037,
-              "z": 87.4552
+              "x": 83.773531,
+              "z": 85.43974
             }
           ],
           "signature": "ep6l2b.oyn1j3",
           "target": {
-            "x": 83.377037,
-            "z": 87.4552
+            "x": 83.773531,
+            "z": 85.43974
           }
         },
         "order": "advance",
@@ -5377,23 +5287,23 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": -2.066137,
-          "z": 1.592448
+          "x": -1.611411,
+          "z": -0.476542
         },
         "tactical": false,
         "team": 3,
         "travel": 12,
-        "x": 138.658079,
-        "z": 141.440095
+        "x": 137.534722,
+        "z": 138.686325
       },
       {
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 18,
-        "facing": -2.3428,
+        "facing": -2.347169,
         "goal": {
-          "x": 82.87043,
-          "z": 89.025502
+          "x": 83.291327,
+          "z": 88.69977
         },
         "hp": 145,
         "id": 92,
@@ -5403,14 +5313,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 82.87043,
-              "z": 89.025502
+              "x": 83.291327,
+              "z": 88.69977
             }
           ],
           "signature": "ep6l2b.oyn1j3",
           "target": {
-            "x": 82.87043,
-            "z": 89.025502
+            "x": 83.291327,
+            "z": 88.69977
           }
         },
         "order": "advance",
@@ -5418,14 +5328,14 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": -2.572744,
-          "z": 3.16275
+          "x": -2.093615,
+          "z": 2.783488
         },
         "tactical": false,
         "team": 3,
         "travel": 12,
-        "x": 138.205852,
-        "z": 142.898032
+        "x": 137.627681,
+        "z": 142.0642
       },
       {
         "attackTimer": 0,
@@ -5433,8 +5343,8 @@
         "damage": 14.04,
         "facing": -0.758791,
         "goal": {
-          "x": -7.899259,
-          "z": 12.619526
+          "x": -8.31139,
+          "z": 12.062135
         },
         "hp": 272.16,
         "id": 93,
@@ -5446,14 +5356,14 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": -0.513166,
-          "z": 4.638956
+          "x": -0.79354,
+          "z": 4.16596
         },
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -7.899259,
-        "z": 12.619526
+        "x": -8.31139,
+        "z": 12.062135
       },
       {
         "attackTimer": 0,
@@ -5461,10 +5371,10 @@
         "damage": 14.04,
         "facing": -0.758791,
         "goal": {
-          "x": -10.936131,
-          "z": 3.335485
+          "x": -10.51592,
+          "z": 3.740683
         },
-        "hp": 272.16,
+        "hp": 2.16,
         "id": 94,
         "kind": "footman",
         "maxHp": 272.16,
@@ -5474,23 +5384,23 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": -3.550038,
-          "z": -4.645084
+          "x": -2.99807,
+          "z": -4.155493
         },
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -10.936131,
-        "z": 3.335485
+        "x": -10.51592,
+        "z": 3.740683
       },
       {
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 19.44,
-        "facing": 2.370571,
+        "facing": 2.370646,
         "goal": {
-          "x": -3.434614,
-          "z": 7.797867
+          "x": -3.566371,
+          "z": 7.713473
         },
         "hp": 164.43,
         "id": 95,
@@ -5508,14 +5418,14 @@
               "z": -178.872738
             },
             {
-              "x": -3.434614,
-              "z": 7.797867
+              "x": -3.566371,
+              "z": 7.713473
             }
           ],
           "signature": "ep6l2b.oyn1j3",
           "target": {
-            "x": -3.434614,
-            "z": 7.797867
+            "x": -3.566371,
+            "z": 7.713473
           }
         },
         "order": "follow",
@@ -5529,8 +5439,8 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": 126.772654,
-        "z": -122.914989
+        "x": 126.787763,
+        "z": -122.926068
       },
       {
         "attackTimer": 0,
@@ -5538,8 +5448,8 @@
         "damage": 14.04,
         "facing": 0,
         "goal": {
-          "x": -221.409373,
-          "z": -211.428481
+          "x": -214.84905,
+          "z": -211.74511
         },
         "hp": 272.16,
         "id": 96,
@@ -5551,14 +5461,14 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": -0.609373,
-          "z": -1.464546
+          "x": 5.95095,
+          "z": -1.781174
         },
         "tactical": false,
         "team": 1,
         "travel": 12,
-        "x": -221.409373,
-        "z": -211.428481
+        "x": -214.84905,
+        "z": -211.74511
       },
       {
         "attackTimer": 0,
@@ -5566,8 +5476,8 @@
         "damage": 14.04,
         "facing": 0,
         "goal": {
-          "x": -224.932782,
-          "z": -206.764744
+          "x": -218.629971,
+          "z": -211.012358
         },
         "hp": 272.16,
         "id": 97,
@@ -5579,14 +5489,14 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": -4.132782,
-          "z": 3.199192
+          "x": 2.170029,
+          "z": -1.048422
         },
         "tactical": false,
         "team": 1,
         "travel": 12,
-        "x": -224.932782,
-        "z": -206.764744
+        "x": -218.629971,
+        "z": -211.012358
       },
       {
         "attackTimer": 0,
@@ -5594,8 +5504,8 @@
         "damage": 19.44,
         "facing": 0,
         "goal": {
-          "x": -222.470828,
-          "z": -202.443836
+          "x": -215.937586,
+          "z": -207.858664
         },
         "hp": 164.43,
         "id": 98,
@@ -5607,14 +5517,14 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": -1.670828,
-          "z": 7.520099
+          "x": 4.862414,
+          "z": 2.105272
         },
         "tactical": false,
         "team": 1,
         "travel": 12,
-        "x": -222.470828,
-        "z": -202.443836
+        "x": -215.937586,
+        "z": -207.858664
       },
       {
         "attackTimer": 0,
@@ -5622,8 +5532,8 @@
         "damage": 14.04,
         "facing": -0.758791,
         "goal": {
-          "x": -10.430444,
-          "z": 12.464311
+          "x": -11.200119,
+          "z": 11.71526
         },
         "hp": 272.16,
         "id": 99,
@@ -5635,14 +5545,14 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": -3.044351,
-          "z": 4.483741
+          "x": -3.682268,
+          "z": 3.819084
         },
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -10.430444,
-        "z": 12.464311
+        "x": -11.200119,
+        "z": 11.71526
       },
       {
         "attackTimer": 0,
@@ -5650,8 +5560,8 @@
         "damage": 14.04,
         "facing": -0.758791,
         "goal": {
-          "x": -13.184308,
-          "z": 6.911678
+          "x": -12.941099,
+          "z": 6.864546
         },
         "hp": 272.16,
         "id": 100,
@@ -5663,14 +5573,14 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": -5.798215,
-          "z": -1.068892
+          "x": -5.423249,
+          "z": -1.03163
         },
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -13.184308,
-        "z": 6.911678
+        "x": -12.941099,
+        "z": 6.864546
       },
       {
         "attackTimer": 0,
@@ -5678,8 +5588,8 @@
         "damage": 19.44,
         "facing": -0.758791,
         "goal": {
-          "x": -6.105705,
-          "z": 13.488477
+          "x": -6.146096,
+          "z": 13.109219
         },
         "hp": 164.43,
         "id": 101,
@@ -5691,14 +5601,14 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": 1.280388,
-          "z": 5.507908
+          "x": 1.371754,
+          "z": 5.213043
         },
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -6.105705,
-        "z": 13.488477
+        "x": -6.146096,
+        "z": 13.109219
       },
       {
         "attackTimer": 0,
@@ -5706,8 +5616,8 @@
         "damage": 14.04,
         "facing": 0,
         "goal": {
-          "x": -223.843595,
-          "z": -206.428186
+          "x": -217.905197,
+          "z": -215.609911
         },
         "hp": 272.16,
         "id": 102,
@@ -5719,14 +5629,14 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": -3.043595,
-          "z": 3.535749
+          "x": 2.894803,
+          "z": -5.645975
         },
         "tactical": false,
         "team": 1,
         "travel": 12,
-        "x": -223.843595,
-        "z": -206.428186
+        "x": -217.905197,
+        "z": -215.609911
       },
       {
         "attackTimer": 0,
@@ -5734,8 +5644,8 @@
         "damage": 14.04,
         "facing": 0,
         "goal": {
-          "x": -217.750623,
-          "z": -215.765296
+          "x": -224.358007,
+          "z": -208.638742
         },
         "hp": 272.16,
         "id": 103,
@@ -5747,14 +5657,14 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": 3.049377,
-          "z": -5.80136
+          "x": -3.558007,
+          "z": 1.325194
         },
         "tactical": false,
         "team": 1,
         "travel": 12,
-        "x": -217.750623,
-        "z": -215.765296
+        "x": -224.358007,
+        "z": -208.638742
       },
       {
         "attackTimer": 0,
@@ -5762,8 +5672,8 @@
         "damage": 19.44,
         "facing": 0,
         "goal": {
-          "x": -224.969574,
-          "z": -209.371002
+          "x": -219.373017,
+          "z": -205.447376
         },
         "hp": 164.43,
         "id": 104,
@@ -5775,14 +5685,14 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": -4.169574,
-          "z": 0.592934
+          "x": 1.426983,
+          "z": 4.516559
         },
         "tactical": false,
         "team": 1,
         "travel": 12,
-        "x": -224.969574,
-        "z": -209.371002
+        "x": -219.373017,
+        "z": -205.447376
       },
       {
         "attackTimer": 0,
@@ -5790,8 +5700,8 @@
         "damage": 14.04,
         "facing": -0.758791,
         "goal": {
-          "x": -4.804052,
-          "z": 12.054933
+          "x": -4.699769,
+          "z": 11.608508
         },
         "hp": 272.16,
         "id": 105,
@@ -5803,14 +5713,14 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": 2.582042,
-          "z": 4.074363
+          "x": 2.818082,
+          "z": 3.712332
         },
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -4.804052,
-        "z": 12.054933
+        "x": -4.699769,
+        "z": 11.608508
       },
       {
         "attackTimer": 0,
@@ -5818,8 +5728,8 @@
         "damage": 14.04,
         "facing": -0.758791,
         "goal": {
-          "x": -4.850535,
-          "z": 6.131129
+          "x": -4.830954,
+          "z": 5.723605
         },
         "hp": 272.16,
         "id": 106,
@@ -5831,14 +5741,14 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": 2.535559,
-          "z": -1.849441
+          "x": 2.686896,
+          "z": -2.172571
         },
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -4.850535,
-        "z": 6.131129
+        "x": -4.830954,
+        "z": 5.723605
       },
       {
         "attackTimer": 0,
@@ -5846,8 +5756,8 @@
         "damage": 19.44,
         "facing": -0.758791,
         "goal": {
-          "x": -12.415659,
-          "z": 4.863794
+          "x": -12.375267,
+          "z": 4.475013
         },
         "hp": 164.43,
         "id": 107,
@@ -5859,14 +5769,14 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": -5.029566,
-          "z": -3.116776
+          "x": -4.857416,
+          "z": -3.421163
         },
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -12.415659,
-        "z": 4.863794
+        "x": -12.375267,
+        "z": 4.475013
       },
       {
         "attackTimer": 0,
@@ -5874,8 +5784,8 @@
         "damage": 14.04,
         "facing": 0,
         "goal": {
-          "x": -216.078888,
-          "z": -207.327065
+          "x": -215.635092,
+          "z": -213.270209
         },
         "hp": 272.16,
         "id": 108,
@@ -5887,14 +5797,14 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": 4.721112,
-          "z": 2.636871
+          "x": 5.164908,
+          "z": -3.306274
         },
         "tactical": false,
         "team": 1,
         "travel": 12,
-        "x": -216.078888,
-        "z": -207.327065
+        "x": -215.635092,
+        "z": -213.270209
       },
       {
         "attackTimer": 0,
@@ -5902,8 +5812,8 @@
         "damage": 14.04,
         "facing": 0,
         "goal": {
-          "x": -218.859459,
-          "z": -204.635504
+          "x": -219.992593,
+          "z": -216.274
         },
         "hp": 272.16,
         "id": 109,
@@ -5915,14 +5825,14 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": 1.940541,
-          "z": 5.328432
+          "x": 0.807407,
+          "z": -6.310064
         },
         "tactical": false,
         "team": 1,
         "travel": 12,
-        "x": -218.859459,
-        "z": -204.635504
+        "x": -219.992593,
+        "z": -216.274
       },
       {
         "attackTimer": 0,
@@ -5930,8 +5840,8 @@
         "damage": 19.44,
         "facing": 0,
         "goal": {
-          "x": -215.353088,
-          "z": -213.464229
+          "x": -226.396684,
+          "z": -208.129396
         },
         "hp": 164.43,
         "id": 110,
@@ -5943,23 +5853,23 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": 5.446912,
-          "z": -3.500294
+          "x": -5.596684,
+          "z": 1.83454
         },
         "tactical": false,
         "team": 1,
         "travel": 12,
-        "x": -215.353088,
-        "z": -213.464229
+        "x": -226.396684,
+        "z": -208.129396
       },
       {
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -2.353136,
+        "facing": -2.363941,
         "goal": {
-          "x": 79.611474,
-          "z": 80.616632
+          "x": 82.488278,
+          "z": 78.535896
         },
         "hp": 240,
         "id": 111,
@@ -5969,14 +5879,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 79.611474,
-              "z": 80.616632
+              "x": 82.488278,
+              "z": 78.535896
             }
           ],
           "signature": "ep6l2b.oyn1j3",
           "target": {
-            "x": 79.611474,
-            "z": 80.616632
+            "x": 82.488278,
+            "z": 78.535896
           }
         },
         "order": "advance",
@@ -5984,23 +5894,23 @@
         "regiment": 0,
         "speed": 3.5,
         "spot": {
-          "x": -0.388526,
-          "z": 0.616632
+          "x": 2.488278,
+          "z": -1.464104
         },
         "tactical": false,
         "team": 3,
         "travel": 12,
-        "x": 138.615661,
-        "z": 139.261043
+        "x": 141.084904,
+        "z": 138.047526
       },
       {
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -2.358343,
+        "facing": -2.353323,
         "goal": {
-          "x": 80.48529,
-          "z": 77.764446
+          "x": 79.32325,
+          "z": 81.413079
         },
         "hp": 240,
         "id": 112,
@@ -6010,14 +5920,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 80.48529,
-              "z": 77.764446
+              "x": 79.32325,
+              "z": 81.413079
             }
           ],
           "signature": "ep6l2b.oyn1j3",
           "target": {
-            "x": 80.48529,
-            "z": 77.764446
+            "x": 79.32325,
+            "z": 81.413079
           }
         },
         "order": "advance",
@@ -6025,23 +5935,23 @@
         "regiment": 0,
         "speed": 3.5,
         "spot": {
-          "x": 0.48529,
-          "z": -2.235554
+          "x": -0.67675,
+          "z": 1.413079
         },
         "tactical": false,
         "team": 3,
         "travel": 12,
-        "x": 139.353589,
-        "z": 136.886191
+        "x": 138.157947,
+        "z": 139.910951
       },
       {
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 18,
-        "facing": -2.347022,
+        "facing": -2.3505,
         "goal": {
-          "x": 86.341925,
-          "z": 88.04348
+          "x": 87.299158,
+          "z": 87.152092
         },
         "hp": 145,
         "id": 113,
@@ -6051,14 +5961,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 86.341925,
-              "z": 88.04348
+              "x": 87.299158,
+              "z": 87.152092
             }
           ],
           "signature": "ep6l2b.oyn1j3",
           "target": {
-            "x": 86.341925,
-            "z": 88.04348
+            "x": 87.299158,
+            "z": 87.152092
           }
         },
         "order": "advance",
@@ -6066,23 +5976,23 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": 0.898751,
-          "z": 2.180728
+          "x": 1.914216,
+          "z": 1.235809
         },
         "tactical": false,
         "team": 3,
         "travel": 12,
-        "x": 141.472865,
-        "z": 142.172189
+        "x": 141.279793,
+        "z": 140.655081
       },
       {
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 18,
-        "facing": -2.346892,
+        "facing": -2.345485,
         "goal": {
-          "x": 84.988888,
-          "z": 87.105712
+          "x": 84.916598,
+          "z": 88.415176
         },
         "hp": 145,
         "id": 114,
@@ -6092,14 +6002,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 84.988888,
-              "z": 87.105712
+              "x": 84.916598,
+              "z": 88.415176
             }
           ],
           "signature": "ep6l2b.oyn1j3",
           "target": {
-            "x": 84.988888,
-            "z": 87.105712
+            "x": 84.916598,
+            "z": 88.415176
           }
         },
         "order": "advance",
@@ -6107,23 +6017,23 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": -0.454286,
-          "z": 1.242961
+          "x": -0.468344,
+          "z": 2.498894
         },
         "tactical": false,
         "team": 3,
         "travel": 12,
-        "x": 140.212458,
-        "z": 141.311257
+        "x": 139.056291,
+        "z": 141.606955
       },
       {
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 2.3679,
+        "facing": 2.363385,
         "goal": {
-          "x": -6.188216,
-          "z": 3.436342
+          "x": -6.319973,
+          "z": 3.351948
         },
         "hp": 272.16,
         "id": 115,
@@ -6157,14 +6067,14 @@
               "z": -99.186456
             },
             {
-              "x": -6.188216,
-              "z": 3.436342
+              "x": -6.319973,
+              "z": 3.351948
             }
           ],
           "signature": "ep6l2b.oyn1j3",
           "target": {
-            "x": -6.188216,
-            "z": 3.436342
+            "x": -6.319973,
+            "z": 3.351948
           }
         },
         "order": "follow",
@@ -6178,17 +6088,17 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": 47.148951,
-        "z": -50.369245
+        "x": 46.021194,
+        "z": -49.597968
       },
       {
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 2.371656,
+        "facing": 2.36884,
         "goal": {
-          "x": -13.801722,
-          "z": 8.875583
+          "x": -13.93348,
+          "z": 8.791189
         },
         "hp": 272.16,
         "id": 116,
@@ -6206,14 +6116,14 @@
               "z": -94.483682
             },
             {
-              "x": -13.801722,
-              "z": 8.875583
+              "x": -13.93348,
+              "z": 8.791189
             }
           ],
           "signature": "ep6l2b.oyn1j3",
           "target": {
-            "x": -13.801722,
-            "z": 8.875583
+            "x": -13.93348,
+            "z": 8.791189
           }
         },
         "order": "follow",
@@ -6227,17 +6137,17 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": 49.28241,
-        "z": -54.150817
+        "x": 49.210228,
+        "z": -54.293594
       },
       {
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 19.44,
-        "facing": 2.363456,
+        "facing": 2.371301,
         "goal": {
-          "x": -10.021956,
-          "z": 2.418572
+          "x": -10.153713,
+          "z": 2.334178
         },
         "hp": 164.43,
         "id": 117,
@@ -6271,14 +6181,14 @@
               "z": -101.054123
             },
             {
-              "x": -10.021956,
-              "z": 2.418572
+              "x": -10.153713,
+              "z": 2.334178
             }
           ],
           "signature": "ep6l2b.oyn1j3",
           "target": {
-            "x": -10.021956,
-            "z": 2.418572
+            "x": -10.153713,
+            "z": 2.334178
           }
         },
         "order": "follow",
@@ -6292,8 +6202,8 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": 47.024245,
-        "z": -54.286816
+        "x": 48.018385,
+        "z": -54.689454
       },
       {
         "attackTimer": 0,
@@ -6301,8 +6211,8 @@
         "damage": 14.04,
         "facing": 0,
         "goal": {
-          "x": -217.773848,
-          "z": -204.287582
+          "x": -217.205494,
+          "z": -205.224166
         },
         "hp": 272.16,
         "id": 118,
@@ -6314,14 +6224,14 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": 3.026152,
-          "z": 5.676353
+          "x": 3.594506,
+          "z": 4.739769
         },
         "tactical": false,
         "team": 1,
         "travel": 12,
-        "x": -217.773848,
-        "z": -204.287582
+        "x": -217.205494,
+        "z": -205.224166
       },
       {
         "attackTimer": 0,
@@ -6329,8 +6239,8 @@
         "damage": 14.04,
         "facing": 0,
         "goal": {
-          "x": -220.015258,
-          "z": -216.262866
+          "x": -221.075997,
+          "z": -211.835285
         },
         "hp": 272.16,
         "id": 119,
@@ -6342,14 +6252,14 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": 0.784742,
-          "z": -6.29893
+          "x": -0.275997,
+          "z": -1.871349
         },
         "tactical": false,
         "team": 1,
         "travel": 12,
-        "x": -220.015258,
-        "z": -216.262866
+        "x": -221.075997,
+        "z": -211.835285
       },
       {
         "attackTimer": 0,
@@ -6357,8 +6267,8 @@
         "damage": 19.44,
         "facing": 0,
         "goal": {
-          "x": -225.704261,
-          "z": -205.93818
+          "x": -213.626087,
+          "z": -210.451499
         },
         "hp": 164.43,
         "id": 120,
@@ -6370,14 +6280,14 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": -4.904261,
-          "z": 4.025756
+          "x": 7.173913,
+          "z": -0.487564
         },
         "tactical": false,
         "team": 1,
         "travel": 12,
-        "x": -225.704261,
-        "z": -205.93818
+        "x": -213.626087,
+        "z": -210.451499
       },
       {
         "attackTimer": 0,
@@ -6385,8 +6295,8 @@
         "damage": 14.04,
         "facing": -0.758791,
         "goal": {
-          "x": -1.536102,
-          "z": 12.245665
+          "x": -1.710126,
+          "z": 12.126951
         },
         "hp": 272.16,
         "id": 121,
@@ -6398,14 +6308,14 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": 5.849991,
-          "z": 4.265095
+          "x": 5.807724,
+          "z": 4.230775
         },
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -1.536102,
-        "z": 12.245665
+        "x": -1.710126,
+        "z": 12.126951
       },
       {
         "attackTimer": 0,
@@ -6413,8 +6323,8 @@
         "damage": 14.04,
         "facing": -0.758791,
         "goal": {
-          "x": -1.205908,
-          "z": 8.262327
+          "x": -1.314479,
+          "z": 8.153645
         },
         "hp": 272.16,
         "id": 122,
@@ -6426,14 +6336,14 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": 6.180185,
-          "z": 0.281757
+          "x": 6.203371,
+          "z": 0.257469
         },
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -1.205908,
-        "z": 8.262327
+        "x": -1.314479,
+        "z": 8.153645
       },
       {
         "attackTimer": 0,
@@ -6441,8 +6351,8 @@
         "damage": 19.44,
         "facing": -0.758791,
         "goal": {
-          "x": -9.275327,
-          "z": 13.993047
+          "x": -9.368811,
+          "z": 13.895513
         },
         "hp": 164.43,
         "id": 123,
@@ -6454,14 +6364,14 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": -1.889233,
-          "z": 6.012478
+          "x": -1.85096,
+          "z": 5.999337
         },
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -9.275327,
-        "z": 13.993047
+        "x": -9.368811,
+        "z": 13.895513
       },
       {
         "attackTimer": 0,
@@ -6469,8 +6379,8 @@
         "damage": 14.04,
         "facing": 0,
         "goal": {
-          "x": -221.185121,
-          "z": -205.108362
+          "x": -225.474908,
+          "z": -206.10521
         },
         "hp": 272.16,
         "id": 124,
@@ -6482,14 +6392,14 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": -0.385121,
-          "z": 4.855573
+          "x": -4.674908,
+          "z": 3.858726
         },
         "tactical": false,
         "team": 1,
         "travel": 12,
-        "x": -221.185121,
-        "z": -205.108362
+        "x": -225.474908,
+        "z": -206.10521
       },
       {
         "attackTimer": 0,
@@ -6497,8 +6407,8 @@
         "damage": 14.04,
         "facing": 0,
         "goal": {
-          "x": -224.992899,
-          "z": -211.611144
+          "x": -224.990738,
+          "z": -211.616529
         },
         "hp": 272.16,
         "id": 125,
@@ -6510,14 +6420,14 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": -4.192899,
-          "z": -1.647208
+          "x": -4.190738,
+          "z": -1.652593
         },
         "tactical": false,
         "team": 1,
         "travel": 12,
-        "x": -224.992899,
-        "z": -211.611144
+        "x": -224.990738,
+        "z": -211.616529
       },
       {
         "attackTimer": 0,
@@ -6525,8 +6435,8 @@
         "damage": 19.44,
         "facing": 0,
         "goal": {
-          "x": -220.182972,
-          "z": -203.919118
+          "x": -215.42163,
+          "z": -205.481082
         },
         "hp": 164.43,
         "id": 126,
@@ -6538,14 +6448,14 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": 0.617028,
-          "z": 6.044818
+          "x": 5.37837,
+          "z": 4.482854
         },
         "tactical": false,
         "team": 1,
         "travel": 12,
-        "x": -220.182972,
-        "z": -203.919118
+        "x": -215.42163,
+        "z": -205.481082
       },
       {
         "attackTimer": 0,
@@ -6553,8 +6463,8 @@
         "damage": 14.04,
         "facing": -0.758791,
         "goal": {
-          "x": -13.558927,
-          "z": 11.291862
+          "x": -13.657552,
+          "z": 11.173855
         },
         "hp": 272.16,
         "id": 127,
@@ -6566,14 +6476,14 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": -6.172834,
-          "z": 3.311292
+          "x": -6.139702,
+          "z": 3.277679
         },
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -13.558927,
-        "z": 11.291862
+        "x": -13.657552,
+        "z": 11.173855
       },
       {
         "attackTimer": 0,
@@ -6581,8 +6491,8 @@
         "damage": 14.04,
         "facing": -0.758791,
         "goal": {
-          "x": -0.685012,
-          "z": 9.770088
+          "x": -0.830625,
+          "z": 9.696342
         },
         "hp": 272.16,
         "id": 128,
@@ -6594,14 +6504,14 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": 6.701082,
-          "z": 1.789518
+          "x": 6.687225,
+          "z": 1.800167
         },
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -0.685012,
-        "z": 9.770088
+        "x": -0.830625,
+        "z": 9.696342
       },
       {
         "attackTimer": 0,
@@ -6609,8 +6519,8 @@
         "damage": 19.44,
         "facing": -0.758791,
         "goal": {
-          "x": -4.993849,
-          "z": 4.523485
+          "x": -5.143132,
+          "z": 4.453104
         },
         "hp": 164.43,
         "id": 129,
@@ -6622,14 +6532,14 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": 2.392244,
-          "z": -3.457085
+          "x": 2.374718,
+          "z": -3.443071
         },
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -4.993849,
-        "z": 4.523485
+        "x": -5.143132,
+        "z": 4.453104
       },
       {
         "attackTimer": 0,
@@ -6637,8 +6547,8 @@
         "damage": 14.04,
         "facing": 0,
         "goal": {
-          "x": -215.225282,
-          "z": -206.571448
+          "x": -219.594697,
+          "z": -209.08479
         },
         "hp": 272.16,
         "id": 130,
@@ -6650,14 +6560,14 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": 5.574718,
-          "z": 3.392488
+          "x": 1.205303,
+          "z": 0.879145
         },
         "tactical": false,
         "team": 1,
         "travel": 12,
-        "x": -215.225282,
-        "z": -206.571448
+        "x": -219.594697,
+        "z": -209.08479
       },
       {
         "attackTimer": 0,
@@ -6665,8 +6575,8 @@
         "damage": 14.04,
         "facing": 0,
         "goal": {
-          "x": -221.753328,
-          "z": -208.442814
+          "x": -220.295513,
+          "z": -204.422656
         },
         "hp": 272.16,
         "id": 131,
@@ -6678,14 +6588,14 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": -0.953328,
-          "z": 1.521122
+          "x": 0.504487,
+          "z": 5.541279
         },
         "tactical": false,
         "team": 1,
         "travel": 12,
-        "x": -221.753328,
-        "z": -208.442814
+        "x": -220.295513,
+        "z": -204.422656
       },
       {
         "attackTimer": 0,
@@ -6693,8 +6603,8 @@
         "damage": 19.44,
         "facing": 0,
         "goal": {
-          "x": -226.370882,
-          "z": -207.968229
+          "x": -222.632959,
+          "z": -205.040592
         },
         "hp": 164.43,
         "id": 132,
@@ -6706,23 +6616,23 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": -5.570882,
-          "z": 1.995707
+          "x": -1.832959,
+          "z": 4.923344
         },
         "tactical": false,
         "team": 1,
         "travel": 12,
-        "x": -226.370882,
-        "z": -207.968229
+        "x": -222.632959,
+        "z": -205.040592
       },
       {
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -2.355239,
+        "facing": -2.360966,
         "goal": {
-          "x": 81.166839,
-          "z": 80.634163
+          "x": 82.287645,
+          "z": 80.078366
         },
         "hp": 240,
         "id": 133,
@@ -6732,14 +6642,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 81.166839,
-              "z": 80.634163
+              "x": 82.287645,
+              "z": 80.078366
             }
           ],
           "signature": "ep6l2b.oyn1j3",
           "target": {
-            "x": 81.166839,
-            "z": 80.634163
+            "x": 82.287645,
+            "z": 80.078366
           }
         },
         "order": "advance",
@@ -6747,23 +6657,23 @@
         "regiment": 0,
         "speed": 3.5,
         "spot": {
-          "x": 1.166839,
-          "z": 0.634163
+          "x": 2.287645,
+          "z": 0.078366
         },
         "tactical": false,
         "team": 3,
         "travel": 12,
-        "x": 139.843141,
-        "z": 139.198489
+        "x": 140.861559,
+        "z": 139.213911
       },
       {
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -2.358753,
+        "facing": -2.356235,
         "goal": {
-          "x": 81.75636,
-          "z": 78.668869
+          "x": 79.766289,
+          "z": 79.917313
         },
         "hp": 240,
         "id": 134,
@@ -6773,14 +6683,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 81.75636,
-              "z": 78.668869
+              "x": 79.766289,
+              "z": 79.917313
             }
           ],
           "signature": "ep6l2b.oyn1j3",
           "target": {
-            "x": 81.75636,
-            "z": 78.668869
+            "x": 79.766289,
+            "z": 79.917313
           }
         },
         "order": "advance",
@@ -6788,23 +6698,23 @@
         "regiment": 0,
         "speed": 3.5,
         "spot": {
-          "x": 1.75636,
-          "z": -1.331131
+          "x": -0.233711,
+          "z": -0.082687
         },
         "tactical": false,
         "team": 3,
         "travel": 12,
-        "x": 140.317392,
-        "z": 137.530369
+        "x": 138.665626,
+        "z": 138.821411
       },
       {
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 18,
-        "facing": -2.35156,
+        "facing": -2.350524,
         "goal": {
-          "x": 86.212724,
-          "z": 84.171244
+          "x": 85.339032,
+          "z": 86.820528
         },
         "hp": 145,
         "id": 135,
@@ -6814,14 +6724,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 86.212724,
-              "z": 84.171244
+              "x": 85.339032,
+              "z": 86.820528
             }
           ],
           "signature": "ep6l2b.oyn1j3",
           "target": {
-            "x": 86.212724,
-            "z": 84.171244
+            "x": 85.339032,
+            "z": 86.820528
           }
         },
         "order": "advance",
@@ -6829,23 +6739,23 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": 0.76955,
-          "z": -1.691508
+          "x": -0.04591,
+          "z": 0.904246
         },
         "tactical": false,
         "team": 3,
         "travel": 12,
-        "x": 140.981276,
-        "z": 138.434492
+        "x": 139.191435,
+        "z": 140.065511
       },
       {
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 18,
-        "facing": -2.348724,
+        "facing": -2.352182,
         "goal": {
-          "x": 85.994917,
-          "z": 85.806805
+          "x": 86.07695,
+          "z": 85.349051
         },
         "hp": 145,
         "id": 136,
@@ -6855,14 +6765,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 85.994917,
-              "z": 85.806805
+              "x": 86.07695,
+              "z": 85.349051
             }
           ],
           "signature": "ep6l2b.oyn1j3",
           "target": {
-            "x": 85.994917,
-            "z": 85.806805
+            "x": 86.07695,
+            "z": 85.349051
           }
         },
         "order": "advance",
@@ -6870,23 +6780,23 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": 0.551743,
-          "z": -0.055947
+          "x": 0.692008,
+          "z": -0.567232
         },
         "tactical": false,
         "team": 3,
         "travel": 12,
-        "x": 140.995183,
-        "z": 139.991411
+        "x": 139.85027,
+        "z": 138.692598
       },
       {
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 2.353277,
+        "facing": 2.353661,
         "goal": {
-          "x": -6.628245,
-          "z": 1.900271
+          "x": -6.760002,
+          "z": 1.815877
         },
         "hp": 272.16,
         "id": 137,
@@ -6896,14 +6806,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": -6.628245,
-              "z": 1.900271
+              "x": -6.760002,
+              "z": 1.815877
             }
           ],
           "signature": "ep6l2b.oyn1j3",
           "target": {
-            "x": -6.628245,
-            "z": 1.900271
+            "x": -6.760002,
+            "z": 1.815877
           }
         },
         "order": "follow",
@@ -6917,17 +6827,17 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -24.175903,
-        "z": 19.345827
+        "x": -24.266055,
+        "z": 19.233457
       },
       {
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 2.352355,
+        "facing": 2.353616,
         "goal": {
-          "x": -12.285065,
-          "z": 13.434014
+          "x": -12.416822,
+          "z": 13.34962
         },
         "hp": 272.16,
         "id": 138,
@@ -6937,14 +6847,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": -12.285065,
-              "z": 13.434014
+              "x": -12.416822,
+              "z": 13.34962
             }
           ],
           "signature": "ep6l2b.oyn1j3",
           "target": {
-            "x": -12.285065,
-            "z": 13.434014
+            "x": -12.416822,
+            "z": 13.34962
           }
         },
         "order": "follow",
@@ -6958,17 +6868,17 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -24.784772,
-        "z": 25.838108
+        "x": -24.872414,
+        "z": 25.74114
       },
       {
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 19.44,
-        "facing": 2.35311,
+        "facing": 2.354317,
         "goal": {
-          "x": -3.036152,
-          "z": 6.160123
+          "x": -3.167909,
+          "z": 6.075729
         },
         "hp": 164.43,
         "id": 139,
@@ -6978,14 +6888,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": -3.036152,
-              "z": 6.160123
+              "x": -3.167909,
+              "z": 6.075729
             }
           ],
           "signature": "ep6l2b.oyn1j3",
           "target": {
-            "x": -3.036152,
-            "z": 6.160123
+            "x": -3.167909,
+            "z": 6.075729
           }
         },
         "order": "follow",
@@ -6999,8 +6909,8 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -23.756791,
-        "z": 26.753321
+        "x": -23.836798,
+        "z": 26.667144
       },
       {
         "attackTimer": 0,
@@ -7008,8 +6918,8 @@
         "damage": 14.04,
         "facing": 0,
         "goal": {
-          "x": -224.018354,
-          "z": -204.213618
+          "x": -221.262966,
+          "z": -215.267724
         },
         "hp": 272.16,
         "id": 140,
@@ -7021,14 +6931,14 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": -3.218354,
-          "z": 5.750317
+          "x": -0.462966,
+          "z": -5.303788
         },
         "tactical": false,
         "team": 1,
         "travel": 12,
-        "x": -224.018354,
-        "z": -204.213618
+        "x": -221.262966,
+        "z": -215.267724
       },
       {
         "attackTimer": 0,
@@ -7036,8 +6946,8 @@
         "damage": 14.04,
         "facing": 0,
         "goal": {
-          "x": -214.39158,
-          "z": -212.061615
+          "x": -218.071826,
+          "z": -203.687396
         },
         "hp": 272.16,
         "id": 141,
@@ -7049,14 +6959,14 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": 6.40842,
-          "z": -2.09768
+          "x": 2.728174,
+          "z": 6.276539
         },
         "tactical": false,
         "team": 1,
         "travel": 12,
-        "x": -214.39158,
-        "z": -212.061615
+        "x": -218.071826,
+        "z": -203.687396
       },
       {
         "attackTimer": 0,
@@ -7064,8 +6974,8 @@
         "damage": 19.44,
         "facing": 0,
         "goal": {
-          "x": -223.961932,
-          "z": -214.133423
+          "x": -224.231563,
+          "z": -203.900707
         },
         "hp": 164.43,
         "id": 142,
@@ -7077,23 +6987,23 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": -3.161932,
-          "z": -4.169487
+          "x": -3.431563,
+          "z": 6.063229
         },
         "tactical": false,
         "team": 1,
         "travel": 12,
-        "x": -223.961932,
-        "z": -214.133423
+        "x": -224.231563,
+        "z": -203.900707
       },
       {
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 2.340311,
+        "facing": 2.341866,
         "goal": {
-          "x": -6.011564,
-          "z": 15.333061
+          "x": -6.143321,
+          "z": 15.248667
         },
         "hp": 272.16,
         "id": 143,
@@ -7103,14 +7013,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": -6.011564,
-              "z": 15.333061
+              "x": -6.143321,
+              "z": 15.248667
             }
           ],
           "signature": "ep6l2b.oyn1j3",
           "target": {
-            "x": -6.011564,
-            "z": 15.333061
+            "x": -6.143321,
+            "z": 15.248667
           }
         },
         "order": "follow",
@@ -7124,17 +7034,17 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -46.036013,
-        "z": 54.105829
+        "x": -46.081995,
+        "z": 54.058938
       },
       {
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 2.355578,
+        "facing": 2.357085,
         "goal": {
-          "x": -13.326693,
-          "z": 3.517211
+          "x": -13.45845,
+          "z": 3.432817
         },
         "hp": 272.16,
         "id": 144,
@@ -7144,14 +7054,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": -13.326693,
-              "z": 3.517211
+              "x": -13.45845,
+              "z": 3.432817
             }
           ],
           "signature": "ep6l2b.oyn1j3",
           "target": {
-            "x": -13.326693,
-            "z": 3.517211
+            "x": -13.45845,
+            "z": 3.432817
           }
         },
         "order": "follow",
@@ -7165,17 +7075,17 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -53.673827,
-        "z": 43.814646
+        "x": -53.720239,
+        "z": 43.766393
       },
       {
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 19.44,
-        "facing": 2.349245,
+        "facing": 2.350789,
         "goal": {
-          "x": -11.632194,
-          "z": 8.935778
+          "x": -11.763951,
+          "z": 8.851384
         },
         "hp": 164.43,
         "id": 145,
@@ -7185,14 +7095,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": -11.632194,
-              "z": 8.935778
+              "x": -11.763951,
+              "z": 8.851384
             }
           ],
           "signature": "ep6l2b.oyn1j3",
           "target": {
-            "x": -11.632194,
-            "z": 8.935778
+            "x": -11.763951,
+            "z": 8.851384
           }
         },
         "order": "follow",
@@ -7206,8 +7116,8 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -49.980613,
-        "z": 46.754863
+        "x": -50.028838,
+        "z": 46.704774
       },
       {
         "attackTimer": 0,
@@ -7215,8 +7125,8 @@
         "damage": 14.04,
         "facing": 0,
         "goal": {
-          "x": -218.759084,
-          "z": -210.449247
+          "x": -213.982729,
+          "z": -208.208412
         },
         "hp": 272.16,
         "id": 146,
@@ -7228,14 +7138,14 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": 2.040916,
-          "z": -0.485311
+          "x": 6.817271,
+          "z": 1.755524
         },
         "tactical": false,
         "team": 1,
         "travel": 12,
-        "x": -218.759084,
-        "z": -210.449247
+        "x": -213.982729,
+        "z": -208.208412
       },
       {
         "attackTimer": 0,
@@ -7243,8 +7153,8 @@
         "damage": 14.04,
         "facing": 0,
         "goal": {
-          "x": -219.796622,
-          "z": -212.251141
+          "x": -219.520902,
+          "z": -214.482924
         },
         "hp": 272.16,
         "id": 147,
@@ -7256,23 +7166,23 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": 1.003378,
-          "z": -2.287205
+          "x": 1.279098,
+          "z": -4.518988
         },
         "tactical": false,
         "team": 1,
         "travel": 12,
-        "x": -219.796622,
-        "z": -212.251141
+        "x": -219.520902,
+        "z": -214.482924
       },
       {
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 2.358838,
+        "facing": 2.364421,
         "goal": {
-          "x": -11.658251,
-          "z": 6.443932
+          "x": -10.813314,
+          "z": 7.469121
         },
         "hp": 272.16,
         "id": 148,
@@ -7282,14 +7192,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": -11.658251,
-              "z": 6.443932
+              "x": -10.813314,
+              "z": 7.469121
             }
           ],
           "signature": "ep6l2b.oyn1j3",
           "target": {
-            "x": -11.658251,
-            "z": 6.443932
+            "x": -10.813314,
+            "z": 7.469121
           }
         },
         "order": "follow",
@@ -7297,23 +7207,23 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": -4.272158,
-          "z": -1.536638
+          "x": -3.295464,
+          "z": -0.427055
         },
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -75.569149,
-        "z": 70.693634
+        "x": -75.881776,
+        "z": 73.617106
       },
       {
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 2.356166,
+        "facing": 2.364693,
         "goal": {
-          "x": -10.262825,
-          "z": 15.146719
+          "x": -9.008126,
+          "z": 5.324592
         },
         "hp": 272.16,
         "id": 149,
@@ -7323,14 +7233,260 @@
         "navigationRoute": {
           "points": [
             {
-              "x": -10.262825,
-              "z": 15.146719
+              "x": -9.008126,
+              "z": 5.324592
             }
           ],
           "signature": "ep6l2b.oyn1j3",
           "target": {
-            "x": -10.262825,
-            "z": 15.146719
+            "x": -9.008126,
+            "z": 5.324592
+          }
+        },
+        "order": "follow",
+        "range": 1.8,
+        "regiment": 1,
+        "speed": 3.5,
+        "spot": {
+          "x": -1.490276,
+          "z": -2.571584
+        },
+        "tactical": false,
+        "team": 0,
+        "travel": 12,
+        "x": -74.745906,
+        "z": 72.189362
+      },
+      {
+        "attackTimer": 0,
+        "cooldown": 1.8,
+        "damage": 19.44,
+        "facing": 2.364462,
+        "goal": {
+          "x": -15.087575,
+          "z": 7.306083
+        },
+        "hp": 164.43,
+        "id": 150,
+        "kind": "archer",
+        "maxHp": 164.43,
+        "meleeDamage": 19.44,
+        "navigationRoute": {
+          "points": [
+            {
+              "x": -15.087575,
+              "z": 7.306083
+            }
+          ],
+          "signature": "ep6l2b.oyn1j3",
+          "target": {
+            "x": -15.087575,
+            "z": 7.306083
+          }
+        },
+        "order": "follow",
+        "range": 9,
+        "regiment": 1,
+        "speed": 3.5,
+        "spot": {
+          "x": -7.569724,
+          "z": -0.590093
+        },
+        "tactical": false,
+        "team": 0,
+        "travel": 12,
+        "x": -76.311296,
+        "z": 69.550631
+      },
+      {
+        "attackTimer": 0,
+        "cooldown": 1.7,
+        "damage": 13,
+        "facing": -2.359016,
+        "goal": {
+          "x": 76.932969,
+          "z": 76.405663
+        },
+        "hp": 240,
+        "id": 151,
+        "kind": "footman",
+        "maxHp": 240,
+        "meleeDamage": 13,
+        "navigationRoute": {
+          "points": [
+            {
+              "x": 76.932969,
+              "z": 76.405663
+            }
+          ],
+          "signature": "ep6l2b.oyn1j3",
+          "target": {
+            "x": 76.932969,
+            "z": 76.405663
+          }
+        },
+        "order": "advance",
+        "range": 1.8,
+        "regiment": 0,
+        "speed": 3.5,
+        "spot": {
+          "x": -3.067031,
+          "z": -3.594337
+        },
+        "tactical": false,
+        "team": 3,
+        "travel": 12,
+        "x": 133.453861,
+        "z": 133.246373
+      },
+      {
+        "attackTimer": 0,
+        "cooldown": 1.7,
+        "damage": 13,
+        "facing": -2.361498,
+        "goal": {
+          "x": 78.492815,
+          "z": 76.427605
+        },
+        "hp": 240,
+        "id": 152,
+        "kind": "footman",
+        "maxHp": 240,
+        "meleeDamage": 13,
+        "navigationRoute": {
+          "points": [
+            {
+              "x": 78.492815,
+              "z": 76.427605
+            }
+          ],
+          "signature": "ep6l2b.oyn1j3",
+          "target": {
+            "x": 78.492815,
+            "z": 76.427605
+          }
+        },
+        "order": "advance",
+        "range": 1.8,
+        "regiment": 0,
+        "speed": 3.5,
+        "spot": {
+          "x": -1.507185,
+          "z": -3.572395
+        },
+        "tactical": false,
+        "team": 3,
+        "travel": 12,
+        "x": 135.315852,
+        "z": 133.856575
+      },
+      {
+        "attackTimer": 0,
+        "cooldown": 1.8,
+        "damage": 18,
+        "facing": -2.351758,
+        "goal": {
+          "x": 82.764527,
+          "z": 82.506702
+        },
+        "hp": 145,
+        "id": 153,
+        "kind": "archer",
+        "maxHp": 145,
+        "meleeDamage": 18,
+        "navigationRoute": {
+          "points": [
+            {
+              "x": 82.764527,
+              "z": 82.506702
+            }
+          ],
+          "signature": "ep6l2b.oyn1j3",
+          "target": {
+            "x": 82.764527,
+            "z": 82.506702
+          }
+        },
+        "order": "advance",
+        "range": 9,
+        "regiment": 1,
+        "speed": 3.5,
+        "spot": {
+          "x": -2.620415,
+          "z": -3.40958
+        },
+        "tactical": false,
+        "team": 3,
+        "travel": 12,
+        "x": 135.770257,
+        "z": 135.044194
+      },
+      {
+        "attackTimer": 0,
+        "cooldown": 1.8,
+        "damage": 18,
+        "facing": -2.354091,
+        "goal": {
+          "x": 84.402577,
+          "z": 82.308483
+        },
+        "hp": 145,
+        "id": 154,
+        "kind": "archer",
+        "maxHp": 145,
+        "meleeDamage": 18,
+        "navigationRoute": {
+          "points": [
+            {
+              "x": 84.402577,
+              "z": 82.308483
+            }
+          ],
+          "signature": "ep6l2b.oyn1j3",
+          "target": {
+            "x": 84.402577,
+            "z": 82.308483
+          }
+        },
+        "order": "advance",
+        "range": 9,
+        "regiment": 1,
+        "speed": 3.5,
+        "spot": {
+          "x": -0.982365,
+          "z": -3.6078
+        },
+        "tactical": false,
+        "team": 3,
+        "travel": 12,
+        "x": 137.730041,
+        "z": 135.412076
+      },
+      {
+        "attackTimer": 0,
+        "cooldown": 1.7,
+        "damage": 14.04,
+        "facing": 2.347295,
+        "goal": {
+          "x": -10.394583,
+          "z": 15.062325
+        },
+        "hp": 272.16,
+        "id": 155,
+        "kind": "footman",
+        "maxHp": 272.16,
+        "meleeDamage": 14.04,
+        "navigationRoute": {
+          "points": [
+            {
+              "x": -10.394583,
+              "z": 15.062325
+            }
+          ],
+          "signature": "ep6l2b.oyn1j3",
+          "target": {
+            "x": -10.394583,
+            "z": 15.062325
           }
         },
         "order": "follow",
@@ -7344,321 +7500,157 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -72.505671,
-        "z": 77.385977
+        "x": -96.116711,
+        "z": 99.272024
       },
       {
         "attackTimer": 0,
         "cooldown": 1.7,
-        "damage": 13,
-        "facing": -2.355642,
+        "damage": 14.04,
+        "facing": 2.370076,
         "goal": {
-          "x": 77.740002,
-          "z": 76.209473
+          "x": -10.220465,
+          "z": 0.713628
         },
-        "hp": 240,
-        "id": 150,
-        "kind": "footman",
-        "maxHp": 240,
-        "meleeDamage": 13,
-        "navigationRoute": {
-          "points": [
-            {
-              "x": 77.740002,
-              "z": 76.209473
-            }
-          ],
-          "signature": "ep6l2b.oyn1j3",
-          "target": {
-            "x": 77.740002,
-            "z": 76.209473
-          }
-        },
-        "order": "advance",
-        "range": 1.8,
-        "regiment": 0,
-        "speed": 3.5,
-        "spot": {
-          "x": -2.259998,
-          "z": -3.790527
-        },
-        "tactical": false,
-        "team": 3,
-        "travel": 12,
-        "x": 134.25117,
-        "z": 132.65825
-      },
-      {
-        "attackTimer": 0,
-        "cooldown": 1.7,
-        "damage": 13,
-        "facing": -2.357978,
-        "goal": {
-          "x": 79.296239,
-          "z": 76.101178
-        },
-        "hp": 240,
-        "id": 151,
-        "kind": "footman",
-        "maxHp": 240,
-        "meleeDamage": 13,
-        "navigationRoute": {
-          "points": [
-            {
-              "x": 79.296239,
-              "z": 76.101178
-            }
-          ],
-          "signature": "ep6l2b.oyn1j3",
-          "target": {
-            "x": 79.296239,
-            "z": 76.101178
-          }
-        },
-        "order": "advance",
-        "range": 1.8,
-        "regiment": 0,
-        "speed": 3.5,
-        "spot": {
-          "x": -0.703761,
-          "z": -3.898822
-        },
-        "tactical": false,
-        "team": 3,
-        "travel": 12,
-        "x": 136.179129,
-        "z": 133.187283
-      },
-      {
-        "attackTimer": 0,
-        "cooldown": 1.8,
-        "damage": 18,
-        "facing": -2.349178,
-        "goal": {
-          "x": 82.680757,
-          "z": 83.450842
-        },
-        "hp": 145,
-        "id": 152,
-        "kind": "archer",
-        "maxHp": 145,
-        "meleeDamage": 18,
-        "navigationRoute": {
-          "points": [
-            {
-              "x": 82.680757,
-              "z": 83.450842
-            }
-          ],
-          "signature": "ep6l2b.oyn1j3",
-          "target": {
-            "x": 82.680757,
-            "z": 83.450842
-          }
-        },
-        "order": "advance",
-        "range": 9,
-        "regiment": 1,
-        "speed": 3.5,
-        "spot": {
-          "x": -2.762417,
-          "z": -2.41191
-        },
-        "tactical": false,
-        "team": 3,
-        "travel": 12,
-        "x": 135.253723,
-        "z": 135.291167
-      },
-      {
-        "attackTimer": 0,
-        "cooldown": 1.8,
-        "damage": 18,
-        "facing": -2.351793,
-        "goal": {
-          "x": 83.734774,
-          "z": 82.181374
-        },
-        "hp": 145,
-        "id": 153,
-        "kind": "archer",
-        "maxHp": 145,
-        "meleeDamage": 18,
-        "navigationRoute": {
-          "points": [
-            {
-              "x": 83.734774,
-              "z": 82.181374
-            }
-          ],
-          "signature": "ep6l2b.oyn1j3",
-          "target": {
-            "x": 83.734774,
-            "z": 82.181374
-          }
-        },
-        "order": "advance",
-        "range": 9,
-        "regiment": 1,
-        "speed": 3.5,
-        "spot": {
-          "x": -1.7084,
-          "z": -3.681377
-        },
-        "tactical": false,
-        "team": 3,
-        "travel": 12,
-        "x": 137.346199,
-        "z": 135.322914
-      },
-      {
-        "attackTimer": 0,
-        "cooldown": 1.7,
-        "damage": 13,
-        "facing": -2.346927,
-        "goal": {
-          "x": 83.64699,
-          "z": 82.089833
-        },
-        "hp": 240,
-        "id": 154,
-        "kind": "footman",
-        "maxHp": 240,
-        "meleeDamage": 13,
-        "navigationRoute": {
-          "points": [
-            {
-              "x": 83.64699,
-              "z": 82.089833
-            }
-          ],
-          "signature": "ep6l2b.oyn1j3",
-          "target": {
-            "x": 83.64699,
-            "z": 82.089833
-          }
-        },
-        "order": "advance",
-        "range": 1.8,
-        "regiment": 0,
-        "speed": 3.5,
-        "spot": {
-          "x": 3.64699,
-          "z": 2.089833
-        },
-        "tactical": false,
-        "team": 3,
-        "travel": 12,
-        "x": 150.349975,
-        "z": 147.566053
-      },
-      {
-        "attackTimer": 0,
-        "cooldown": 1.7,
-        "damage": 13,
-        "facing": -2.365993,
-        "goal": {
-          "x": 84.783448,
-          "z": 80.822116
-        },
-        "hp": 240,
-        "id": 155,
-        "kind": "footman",
-        "maxHp": 240,
-        "meleeDamage": 13,
-        "navigationRoute": {
-          "points": [
-            {
-              "x": 84.783448,
-              "z": 80.822116
-            }
-          ],
-          "signature": "ep6l2b.oyn1j3",
-          "target": {
-            "x": 84.783448,
-            "z": 80.822116
-          }
-        },
-        "order": "advance",
-        "range": 1.8,
-        "regiment": 0,
-        "speed": 3.5,
-        "spot": {
-          "x": 4.783448,
-          "z": 0.822116
-        },
-        "tactical": false,
-        "team": 3,
-        "travel": 12,
-        "x": 149.09014,
-        "z": 146.401517
-      },
-      {
-        "attackTimer": 0,
-        "cooldown": 1.8,
-        "damage": 18,
-        "facing": -2.347612,
-        "goal": {
-          "x": 88.654813,
-          "z": 89.064251
-        },
-        "hp": 145,
+        "hp": 272.16,
         "id": 156,
-        "kind": "archer",
-        "maxHp": 145,
-        "meleeDamage": 18,
+        "kind": "footman",
+        "maxHp": 272.16,
+        "meleeDamage": 14.04,
         "navigationRoute": {
           "points": [
             {
-              "x": 88.654813,
-              "z": 89.064251
+              "x": -10.220465,
+              "z": 0.713628
             }
           ],
           "signature": "ep6l2b.oyn1j3",
           "target": {
-            "x": 88.654813,
-            "z": 89.064251
+            "x": -10.220465,
+            "z": 0.713628
           }
         },
-        "order": "advance",
-        "range": 9,
+        "order": "follow",
+        "range": 1.8,
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": 3.211639,
-          "z": 3.2015
+          "x": -2.702614,
+          "z": -7.182548
+        },
+        "tactical": false,
+        "team": 0,
+        "travel": 12,
+        "x": -102.943731,
+        "z": 96.047637
+      },
+      {
+        "attackTimer": 0,
+        "cooldown": 1.7,
+        "damage": 13,
+        "facing": -2.345152,
+        "goal": {
+          "x": 82.149558,
+          "z": 84.090007
+        },
+        "hp": 240,
+        "id": 157,
+        "kind": "footman",
+        "maxHp": 240,
+        "meleeDamage": 13,
+        "navigationRoute": {
+          "points": [
+            {
+              "x": 82.149558,
+              "z": 84.090007
+            }
+          ],
+          "signature": "ep6l2b.oyn1j3",
+          "target": {
+            "x": 82.149558,
+            "z": 84.090007
+          }
+        },
+        "order": "advance",
+        "range": 1.8,
+        "regiment": 0,
+        "speed": 3.5,
+        "spot": {
+          "x": 2.149558,
+          "z": 4.090007
         },
         "tactical": false,
         "team": 3,
         "travel": 12,
-        "x": 147.23806,
-        "z": 146.650482
+        "x": 149.203467,
+        "z": 149.6791
+      },
+      {
+        "attackTimer": 0,
+        "cooldown": 1.7,
+        "damage": 13,
+        "facing": -2.377329,
+        "goal": {
+          "x": 84.112672,
+          "z": 78.27885
+        },
+        "hp": 240,
+        "id": 158,
+        "kind": "footman",
+        "maxHp": 240,
+        "meleeDamage": 13,
+        "navigationRoute": {
+          "points": [
+            {
+              "x": 84.112672,
+              "z": 78.27885
+            }
+          ],
+          "signature": "ep6l2b.oyn1j3",
+          "target": {
+            "x": 84.112672,
+            "z": 78.27885
+          }
+        },
+        "order": "advance",
+        "range": 1.8,
+        "regiment": 0,
+        "speed": 3.5,
+        "spot": {
+          "x": 4.112672,
+          "z": -1.72115
+        },
+        "tactical": false,
+        "team": 3,
+        "travel": 12,
+        "x": 148.591413,
+        "z": 145.542273
       },
       {
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 18,
-        "facing": -2.361037,
+        "facing": -2.344838,
         "goal": {
-          "x": 89.941618,
-          "z": 88.031471
+          "x": 88.319662,
+          "z": 88.829576
         },
         "hp": 145,
-        "id": 157,
+        "id": 159,
         "kind": "archer",
         "maxHp": 145,
         "meleeDamage": 18,
         "navigationRoute": {
           "points": [
             {
-              "x": 89.941618,
-              "z": 88.031471
+              "x": 88.319662,
+              "z": 88.829576
             }
           ],
           "signature": "ep6l2b.oyn1j3",
           "target": {
-            "x": 89.941618,
-            "z": 88.031471
+            "x": 88.319662,
+            "z": 88.829576
           }
         },
         "order": "advance",
@@ -7666,21 +7658,62 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": 4.498444,
-          "z": 2.16872
+          "x": 2.93472,
+          "z": 2.913294
         },
         "tactical": false,
         "team": 3,
         "travel": 12,
-        "x": 149.743651,
-        "z": 148.417167
+        "x": 148.160312,
+        "z": 147.326235
+      },
+      {
+        "attackTimer": 0,
+        "cooldown": 1.8,
+        "damage": 18,
+        "facing": -2.358656,
+        "goal": {
+          "x": 89.667142,
+          "z": 87.877317
+        },
+        "hp": 145,
+        "id": 160,
+        "kind": "archer",
+        "maxHp": 145,
+        "meleeDamage": 18,
+        "navigationRoute": {
+          "points": [
+            {
+              "x": 89.667142,
+              "z": 87.877317
+            }
+          ],
+          "signature": "ep6l2b.oyn1j3",
+          "target": {
+            "x": 89.667142,
+            "z": 87.877317
+          }
+        },
+        "order": "advance",
+        "range": 9,
+        "regiment": 1,
+        "speed": 3.5,
+        "spot": {
+          "x": 4.2822,
+          "z": 1.961035
+        },
+        "tactical": false,
+        "team": 3,
+        "travel": 12,
+        "x": 149.547523,
+        "z": 148.053215
       }
     ],
     "winner": null
   },
   "soloVsAI": {
     "aiEnabled": true,
-    "bossTimer": 6.75,
+    "bossTimer": 2.55,
     "effects": [],
     "events": [
       "Azure defeated the Iron Golem: +650 gold, +100 ore.",
@@ -7734,7 +7767,7 @@
     "invulnerable": false,
     "meleeHits": [],
     "merchantGold": 440,
-    "nextId": 139,
+    "nextId": 144,
     "nextProjectileId": 2,
     "paused": false,
     "players": [
@@ -7748,7 +7781,7 @@
         "aiTimer": 0,
         "alliance": 0,
         "autoTracking": false,
-        "bankedXP": 96091,
+        "bankedXP": 96241,
         "combatStyle": "melee",
         "controller": "human",
         "cooldowns": {
@@ -7766,7 +7799,7 @@
           "melee": "sword"
         },
         "escortLayout": "ring",
-        "gold": 19258.2,
+        "gold": 19178.2,
         "heroPriority": "closest",
         "highestLevel": 20,
         "id": 0,
@@ -8068,7 +8101,7 @@
         },
         "behaviour": "march",
         "behaviourSince": 0.05,
-        "cohesion": 96.7,
+        "cohesion": 86.8,
         "engagement": "charge",
         "facing": 2.358486,
         "goal": {
@@ -8092,19 +8125,19 @@
       },
       {
         "anchor": {
-          "x": -29.529981,
-          "z": -16.004266
+          "x": -46.420991,
+          "z": -0.442014
         },
         "behaviour": "march",
         "behaviourSince": 0.05,
-        "cohesion": 100,
+        "cohesion": 61.36,
         "engagement": "charge",
         "facing": 0.813394,
         "goal": {
-          "x": 7.961656,
-          "z": 7.447369
+          "x": 7.899606,
+          "z": 7.462418
         },
-        "hitLossAt": 141.6,
+        "hitLossAt": 165.75,
         "index": 1,
         "movement": "follow",
         "order": {
@@ -8480,14 +8513,14 @@
       {
         "aiSituation": "",
         "anchor": {
-          "x": 108.060578,
-          "z": -107.983312
+          "x": 108.059754,
+          "z": -107.983748
         },
         "behaviour": "march",
         "behaviourSince": 189.15,
         "cohesion": 100,
         "engagement": "aggressive",
-        "facing": -0.786813,
+        "facing": -0.786792,
         "goal": {
           "x": 80,
           "z": -80
@@ -8495,7 +8528,7 @@
         "index": 0,
         "movement": "advance",
         "order": {
-          "facing": -0.786813,
+          "facing": -0.786792,
           "goal": {
             "x": 80,
             "z": -80
@@ -8509,14 +8542,14 @@
       {
         "aiSituation": "musketeers",
         "anchor": {
-          "x": 118.483183,
-          "z": -118.584451
+          "x": 118.485505,
+          "z": -118.580565
         },
         "behaviour": "march",
         "behaviourSince": 189.15,
         "cohesion": 100,
         "engagement": "aggressive",
-        "facing": -0.783632,
+        "facing": -0.783724,
         "goal": {
           "x": 85.656854,
           "z": -85.656854
@@ -8524,7 +8557,7 @@
         "index": 1,
         "movement": "advance",
         "order": {
-          "facing": -0.783632,
+          "facing": -0.783724,
           "goal": {
             "x": 85.656854,
             "z": -85.656854
@@ -9254,17 +9287,17 @@
       {
         "attackTimer": 0,
         "cooldown": 1.047619,
-        "damage": 69.12,
+        "damage": 77.085,
         "facing": 0.702609,
         "goal": {
-          "x": 0.007702,
-          "z": -0.07325
+          "x": -0.028932,
+          "z": -0.034168
         },
-        "hp": 515.65,
+        "hp": 2162.75,
         "id": 8,
         "kind": "hero",
-        "maxHp": 789.4,
-        "meleeDamage": 218.7,
+        "maxHp": 3320.5,
+        "meleeDamage": 274.455,
         "order": "attack",
         "range": 7,
         "regiment": 0,
@@ -9273,8 +9306,8 @@
         "target": 49,
         "team": 0,
         "travel": 8.222914,
-        "x": 0.007702,
-        "z": -0.07325
+        "x": -0.028932,
+        "z": -0.034168
       },
       {
         "attackTimer": 0,
@@ -9327,17 +9360,17 @@
       {
         "attackTimer": 0,
         "cooldown": 1.1,
-        "damage": 40,
+        "damage": 45,
         "facing": -0.785398,
         "goal": {
           "x": 80,
           "z": -80
         },
-        "hp": 240,
+        "hp": 1800,
         "id": 32,
         "kind": "hero",
-        "maxHp": 240,
-        "meleeDamage": 100,
+        "maxHp": 1800,
+        "meleeDamage": 135,
         "navigationRoute": {
           "points": [
             {
@@ -9576,17 +9609,17 @@
       {
         "attackTimer": 0,
         "cooldown": 1.1,
-        "damage": 40,
+        "damage": 45,
         "facing": -2.356194,
         "goal": {
           "x": 80,
           "z": 80
         },
-        "hp": 240,
+        "hp": 1800,
         "id": 44,
         "kind": "hero",
-        "maxHp": 240,
-        "meleeDamage": 100,
+        "maxHp": 1800,
+        "meleeDamage": 135,
         "navigationRoute": {
           "points": [
             {
@@ -9780,8 +9813,8 @@
         "damage": 19.44,
         "facing": 2.356194,
         "goal": {
-          "x": -155.833594,
-          "z": 155.425061
+          "x": -155.40144,
+          "z": 155.901672
         },
         "hp": 164.43,
         "id": 50,
@@ -9799,45 +9832,17 @@
         "tactical": true,
         "team": 0,
         "travel": 0,
-        "x": -155.833594,
-        "z": 155.425061
+        "x": -155.40144,
+        "z": 155.901672
       },
       {
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 0.813394,
+        "facing": 0.780716,
         "goal": {
-          "x": 8.733048,
-          "z": 8.423109
-        },
-        "hp": 182.16,
-        "id": 52,
-        "kind": "footman",
-        "maxHp": 272.16,
-        "meleeDamage": 14.04,
-        "order": "follow",
-        "range": 1.8,
-        "regiment": 1,
-        "speed": 3.5,
-        "spot": {
-          "x": 0.771391,
-          "z": 0.975741
-        },
-        "tactical": false,
-        "team": 0,
-        "travel": 12,
-        "x": 8.733048,
-        "z": 8.423109
-      },
-      {
-        "attackTimer": 0,
-        "cooldown": 1.7,
-        "damage": 14.04,
-        "facing": 0.784597,
-        "goal": {
-          "x": 10.676885,
-          "z": 8.299037
+          "x": 10.614834,
+          "z": 8.314087
         },
         "hp": 272.16,
         "id": 53,
@@ -9847,14 +9852,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 10.676885,
-              "z": 8.299037
+              "x": 10.614834,
+              "z": 8.314087
             }
           ],
           "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": 10.676885,
-            "z": 8.299037
+            "x": 10.614834,
+            "z": 8.314087
           }
         },
         "order": "follow",
@@ -9868,45 +9873,17 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -1.544542,
-        "z": -3.941978
-      },
-      {
-        "attackTimer": 0,
-        "cooldown": 1.8,
-        "damage": 19.44,
-        "facing": 0.813394,
-        "goal": {
-          "x": 4.478591,
-          "z": 9.979363
-        },
-        "hp": 74.43,
-        "id": 54,
-        "kind": "archer",
-        "maxHp": 164.43,
-        "meleeDamage": 19.44,
-        "order": "follow",
-        "range": 9,
-        "regiment": 1,
-        "speed": 3.5,
-        "spot": {
-          "x": -3.483066,
-          "z": 2.531994
-        },
-        "tactical": false,
-        "team": 0,
-        "travel": 12,
-        "x": 4.478591,
-        "z": 9.979363
+        "x": -1.536477,
+        "z": -3.95155
       },
       {
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 0.785969,
+        "facing": 0.783389,
         "goal": {
-          "x": 7.961656,
-          "z": 7.447369
+          "x": 7.899606,
+          "z": 7.462418
         },
         "hp": 272.16,
         "id": 55,
@@ -9916,14 +9893,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 7.961656,
-              "z": 7.447369
+              "x": 7.899606,
+              "z": 7.462418
             }
           ],
           "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": 7.961656,
-            "z": 7.447369
+            "x": 7.899606,
+            "z": 7.462418
           }
         },
         "order": "follow",
@@ -9937,8 +9914,8 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -24.628528,
-        "z": -25.105633
+        "x": -24.583567,
+        "z": -25.15155
       },
       {
         "attackTimer": 0,
@@ -9946,10 +9923,10 @@
         "damage": 14.04,
         "facing": 0.813394,
         "goal": {
-          "x": 4.428628,
-          "z": 7.250963
+          "x": 5.340028,
+          "z": 6.200635
         },
-        "hp": 272.16,
+        "hp": 2.16,
         "id": 56,
         "kind": "footman",
         "maxHp": 272.16,
@@ -9959,42 +9936,14 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": -3.533028,
-          "z": -0.196405
+          "x": -2.559578,
+          "z": -1.261784
         },
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": 4.428628,
-        "z": 7.250963
-      },
-      {
-        "attackTimer": 0,
-        "cooldown": 1.8,
-        "damage": 19.44,
-        "facing": 0.813394,
-        "goal": {
-          "x": 6.820445,
-          "z": 10.010115
-        },
-        "hp": 164.43,
-        "id": 57,
-        "kind": "archer",
-        "maxHp": 164.43,
-        "meleeDamage": 19.44,
-        "order": "follow",
-        "range": 9,
-        "regiment": 1,
-        "speed": 3.5,
-        "spot": {
-          "x": -1.141211,
-          "z": 2.562746
-        },
-        "tactical": false,
-        "team": 0,
-        "travel": 12,
-        "x": 6.820445,
-        "z": 10.010115
+        "x": 5.340028,
+        "z": 6.200635
       },
       {
         "attackTimer": 0,
@@ -10328,10 +10277,10 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 0.787681,
+        "facing": 0.786068,
         "goal": {
-          "x": 10.587923,
-          "z": 5.601015
+          "x": 10.525872,
+          "z": 5.616065
         },
         "hp": 272.16,
         "id": 66,
@@ -10341,14 +10290,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 10.587923,
-              "z": 5.601015
+              "x": 10.525872,
+              "z": 5.616065
             }
           ],
           "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": 10.587923,
-            "z": 5.601015
+            "x": 10.525872,
+            "z": 5.616065
           }
         },
         "order": "follow",
@@ -10362,8 +10311,8 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -51.099004,
-        "z": -55.804859
+        "x": -51.039419,
+        "z": -55.866865
       },
       {
         "attackTimer": 0,
@@ -10371,10 +10320,10 @@
         "damage": 14.04,
         "facing": 0.813394,
         "goal": {
-          "x": 9.626927,
-          "z": 10.701462
+          "x": 9.549064,
+          "z": 10.696582
         },
-        "hp": 272.16,
+        "hp": 182.16,
         "id": 67,
         "kind": "footman",
         "maxHp": 272.16,
@@ -10384,23 +10333,23 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": 1.66527,
-          "z": 3.254093
+          "x": 1.649458,
+          "z": 3.234163
         },
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": 9.626927,
-        "z": 10.701462
+        "x": 9.549064,
+        "z": 10.696582
       },
       {
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 19.44,
-        "facing": 0.782851,
+        "facing": 0.781336,
         "goal": {
-          "x": 11.913136,
-          "z": 7.264666
+          "x": 11.851085,
+          "z": 7.279716
         },
         "hp": 164.43,
         "id": 68,
@@ -10410,14 +10359,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 11.913136,
-              "z": 7.264666
+              "x": 11.851085,
+              "z": 7.279716
             }
           ],
           "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": 11.913136,
-            "z": 7.264666
+            "x": 11.851085,
+            "z": 7.279716
           }
         },
         "order": "follow",
@@ -10431,45 +10380,17 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -50.121173,
-        "z": -55.086447
+        "x": -50.064367,
+        "z": -55.140852
       },
       {
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 0.813394,
+        "facing": 0.78663,
         "goal": {
-          "x": 6.188467,
-          "z": 9.17226
-        },
-        "hp": 182.16,
-        "id": 69,
-        "kind": "footman",
-        "maxHp": 272.16,
-        "meleeDamage": 14.04,
-        "order": "follow",
-        "range": 1.8,
-        "regiment": 1,
-        "speed": 3.5,
-        "spot": {
-          "x": -1.773189,
-          "z": 1.724892
-        },
-        "tactical": false,
-        "team": 0,
-        "travel": 12,
-        "x": 6.188467,
-        "z": 9.17226
-      },
-      {
-        "attackTimer": 0,
-        "cooldown": 1.7,
-        "damage": 14.04,
-        "facing": 0.787477,
-        "goal": {
-          "x": 7.662762,
-          "z": 5.7576
+          "x": 7.600711,
+          "z": 5.77265
         },
         "hp": 272.16,
         "id": 70,
@@ -10479,14 +10400,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 7.662762,
-              "z": 5.7576
+              "x": 7.600711,
+              "z": 5.77265
             }
           ],
           "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": 7.662762,
-            "z": 5.7576
+            "x": 7.600711,
+            "z": 5.77265
           }
         },
         "order": "follow",
@@ -10500,17 +10421,17 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -75.834612,
-        "z": -77.393277
+        "x": -75.802891,
+        "z": -77.425748
       },
       {
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 19.44,
-        "facing": 0.784121,
+        "facing": 0.783321,
         "goal": {
-          "x": 11.81905,
-          "z": 9.657768
+          "x": 11.756999,
+          "z": 9.672818
         },
         "hp": 164.43,
         "id": 71,
@@ -10520,14 +10441,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 11.81905,
-              "z": 9.657768
+              "x": 11.756999,
+              "z": 9.672818
             }
           ],
           "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": 11.81905,
-            "z": 9.657768
+            "x": 11.756999,
+            "z": 9.672818
           }
         },
         "order": "follow",
@@ -10541,8 +10462,8 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -74.619385,
-        "z": -77.001672
+        "x": -74.588787,
+        "z": -77.032458
       },
       {
         "attackTimer": 0,
@@ -10714,8 +10635,8 @@
         "damage": 14.04,
         "facing": 0.813394,
         "goal": {
-          "x": 7.250132,
-          "z": 11.931282
+          "x": 7.168879,
+          "z": 11.93565
         },
         "hp": 272.16,
         "id": 76,
@@ -10727,23 +10648,23 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": -0.711524,
-          "z": 4.483914
+          "x": -0.730727,
+          "z": 4.473232
         },
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": 7.250132,
-        "z": 11.931282
+        "x": 7.168879,
+        "z": 11.93565
       },
       {
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 0.830401,
+        "facing": 0.816702,
         "goal": {
-          "x": 3.943455,
-          "z": 10.030999
+          "x": 3.881405,
+          "z": 10.046048
         },
         "hp": 272.16,
         "id": 77,
@@ -10753,14 +10674,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 3.943455,
-              "z": 10.030999
+              "x": 3.881405,
+              "z": 10.046048
             }
           ],
           "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": 3.943455,
-            "z": 10.030999
+            "x": 3.881405,
+            "z": 10.046048
           }
         },
         "order": "follow",
@@ -10774,8 +10695,8 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": 0.850314,
-        "z": 7.204813
+        "x": 0.848178,
+        "z": 7.197017
       },
       {
         "attackTimer": 0,
@@ -10783,8 +10704,8 @@
         "damage": 19.44,
         "facing": 0.813394,
         "goal": {
-          "x": 2.758198,
-          "z": 7.458024
+          "x": 4.042202,
+          "z": 7.919463
         },
         "hp": 164.43,
         "id": 78,
@@ -10796,14 +10717,14 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": -5.203458,
-          "z": 0.010655
+          "x": -3.857404,
+          "z": 0.457044
         },
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": 2.758198,
-        "z": 7.458024
+        "x": 4.042202,
+        "z": 7.919463
       },
       {
         "attackTimer": 0,
@@ -10973,10 +10894,10 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 0.784448,
+        "facing": 0.784203,
         "goal": {
-          "x": 5.015611,
-          "z": 4.988895
+          "x": 4.95356,
+          "z": 5.003945
         },
         "hp": 272.16,
         "id": 83,
@@ -10986,14 +10907,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 5.015611,
-              "z": 4.988895
+              "x": 4.95356,
+              "z": 5.003945
             }
           ],
           "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": 5.015611,
-            "z": 4.988895
+            "x": 4.95356,
+            "z": 5.003945
           }
         },
         "order": "follow",
@@ -11007,17 +10928,17 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -126.019125,
-        "z": -126.295009
+        "x": -126.027319,
+        "z": -126.290432
       },
       {
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 0.817718,
+        "facing": 0.960776,
         "goal": {
-          "x": 4.722259,
-          "z": 11.715471
+          "x": 4.660208,
+          "z": 11.730521
         },
         "hp": 272.16,
         "id": 84,
@@ -11027,14 +10948,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 4.722259,
-              "z": 11.715471
+              "x": 4.660208,
+              "z": 11.730521
             }
           ],
           "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": 4.722259,
-            "z": 11.715471
+            "x": 4.660208,
+            "z": 11.730521
           }
         },
         "order": "follow",
@@ -11048,36 +10969,8 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": 4.011918,
-        "z": 11.049623
-      },
-      {
-        "attackTimer": 0,
-        "cooldown": 1.8,
-        "damage": 19.44,
-        "facing": 0.813394,
-        "goal": {
-          "x": 4.43769,
-          "z": 4.700771
-        },
-        "hp": 164.43,
-        "id": 85,
-        "kind": "archer",
-        "maxHp": 164.43,
-        "meleeDamage": 19.44,
-        "order": "follow",
-        "range": 9,
-        "regiment": 1,
-        "speed": 3.5,
-        "spot": {
-          "x": -3.523967,
-          "z": -2.746598
-        },
-        "tactical": false,
-        "team": 0,
-        "travel": 12,
-        "x": 4.43769,
-        "z": 4.700771
+        "x": 3.992195,
+        "z": 11.061802
       },
       {
         "attackTimer": 0,
@@ -11247,10 +11140,10 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 0.843564,
+        "facing": 0.837231,
         "goal": {
-          "x": 8.107837,
-          "z": 3.912765
+          "x": 8.045787,
+          "z": 3.927815
         },
         "hp": 272.16,
         "id": 90,
@@ -11260,14 +11153,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 8.107837,
-              "z": 3.912765
+              "x": 8.045787,
+              "z": 3.927815
             }
           ],
           "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": 8.107837,
-            "z": 3.912765
+            "x": 8.045787,
+            "z": 3.927815
           }
         },
         "order": "follow",
@@ -11281,17 +11174,17 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -44.773593,
-        "z": -43.14882
+        "x": -44.011888,
+        "z": -42.994827
       },
       {
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 0.845095,
+        "facing": 0.842828,
         "goal": {
-          "x": 11.475066,
-          "z": 12.393493
+          "x": 11.413016,
+          "z": 12.408543
         },
         "hp": 272.16,
         "id": 91,
@@ -11301,14 +11194,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 11.475066,
-              "z": 12.393493
+              "x": 11.413016,
+              "z": 12.408543
             }
           ],
           "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": 11.475066,
-            "z": 12.393493
+            "x": 11.413016,
+            "z": 12.408543
           }
         },
         "order": "follow",
@@ -11322,17 +11215,17 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -22.60375,
-        "z": -17.841437
+        "x": -22.570781,
+        "z": -17.880038
       },
       {
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 19.44,
-        "facing": 0.851972,
+        "facing": 0.844312,
         "goal": {
-          "x": 12.311598,
-          "z": 5.626921
+          "x": 12.249548,
+          "z": 5.641971
         },
         "hp": 164.43,
         "id": 92,
@@ -11342,14 +11235,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 12.311598,
-              "z": 5.626921
+              "x": 12.249548,
+              "z": 5.641971
             }
           ],
           "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": 12.311598,
-            "z": 5.626921
+            "x": 12.249548,
+            "z": 5.641971
           }
         },
         "order": "follow",
@@ -11363,17 +11256,17 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -46.818245,
-        "z": -46.1111
+        "x": -46.690825,
+        "z": -46.73279
       },
       {
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 0.830925,
+        "facing": 0.830648,
         "goal": {
-          "x": 14.203839,
-          "z": 7.675081
+          "x": 14.141788,
+          "z": 7.690131
         },
         "hp": 272.16,
         "id": 93,
@@ -11383,14 +11276,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 14.203839,
-              "z": 7.675081
+              "x": 14.141788,
+              "z": 7.690131
             }
           ],
           "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": 14.203839,
-            "z": 7.675081
+            "x": 14.141788,
+            "z": 7.690131
           }
         },
         "order": "follow",
@@ -11404,17 +11297,17 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -69.233271,
-        "z": -68.490717
+        "x": -69.188654,
+        "z": -68.420627
       },
       {
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 0.830604,
+        "facing": 0.830261,
         "goal": {
-          "x": 3.470909,
-          "z": 3.021756
+          "x": 3.408858,
+          "z": 3.036806
         },
         "hp": 272.16,
         "id": 94,
@@ -11424,14 +11317,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 3.470909,
-              "z": 3.021756
+              "x": 3.408858,
+              "z": 3.036806
             }
           ],
           "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": 3.470909,
-            "z": 3.021756
+            "x": 3.408858,
+            "z": 3.036806
           }
         },
         "order": "follow",
@@ -11445,17 +11338,17 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -70.793379,
-        "z": -64.814408
+        "x": -70.80442,
+        "z": -64.799487
       },
       {
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 19.44,
-        "facing": 0.816672,
+        "facing": 0.816297,
         "goal": {
-          "x": 9.516094,
-          "z": 13.119501
+          "x": 9.454044,
+          "z": 13.134551
         },
         "hp": 164.43,
         "id": 95,
@@ -11465,14 +11358,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 9.516094,
-              "z": 13.119501
+              "x": 9.454044,
+              "z": 13.134551
             }
           ],
           "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": 9.516094,
-            "z": 13.119501
+            "x": 9.454044,
+            "z": 13.134551
           }
         },
         "order": "follow",
@@ -11486,8 +11379,8 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -69.124024,
-        "z": -60.749457
+        "x": -69.133038,
+        "z": -60.740163
       },
       {
         "attackTimer": 0,
@@ -11657,10 +11550,10 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 0.805348,
+        "facing": 0.804982,
         "goal": {
-          "x": 1.546027,
-          "z": 8.342382
+          "x": 1.483977,
+          "z": 8.357432
         },
         "hp": 272.16,
         "id": 100,
@@ -11670,14 +11563,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 1.546027,
-              "z": 8.342382
+              "x": 1.483977,
+              "z": 8.357432
             }
           ],
           "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": 1.546027,
-            "z": 8.342382
+            "x": 1.483977,
+            "z": 8.357432
           }
         },
         "order": "follow",
@@ -11691,17 +11584,17 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -95.059514,
-        "z": -84.483598
+        "x": -95.062925,
+        "z": -84.48005
       },
       {
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 0.806539,
+        "facing": 0.806198,
         "goal": {
-          "x": 13.343511,
-          "z": 11.153196
+          "x": 13.28146,
+          "z": 11.168246
         },
         "hp": 272.16,
         "id": 101,
@@ -11711,14 +11604,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 13.343511,
-              "z": 11.153196
+              "x": 13.28146,
+              "z": 11.168246
             }
           ],
           "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": 13.343511,
-            "z": 11.153196
+            "x": 13.28146,
+            "z": 11.168246
           }
         },
         "order": "follow",
@@ -11732,17 +11625,17 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -93.127847,
-        "z": -90.908859
+        "x": -93.132565,
+        "z": -90.908648
       },
       {
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 19.44,
-        "facing": 0.822079,
+        "facing": 0.821709,
         "goal": {
-          "x": 6.582576,
-          "z": 3.124517
+          "x": 6.520526,
+          "z": 3.139567
         },
         "hp": 164.43,
         "id": 102,
@@ -11752,14 +11645,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 6.582576,
-              "z": 3.124517
+              "x": 6.520526,
+              "z": 3.139567
             }
           ],
           "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": 6.582576,
-            "z": 3.124517
+            "x": 6.520526,
+            "z": 3.139567
           }
         },
         "order": "follow",
@@ -11773,8 +11666,8 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -91.092615,
-        "z": -87.635629
+        "x": -91.094182,
+        "z": -87.631646
       },
       {
         "attackTimer": 0,
@@ -11782,8 +11675,8 @@
         "damage": 14.04,
         "facing": 0.813394,
         "goal": {
-          "x": 2.128967,
-          "z": 5.239373
+          "x": 2.021355,
+          "z": 5.197471
         },
         "hp": 272.16,
         "id": 103,
@@ -11795,14 +11688,14 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": -5.832689,
-          "z": -2.207996
+          "x": -5.878251,
+          "z": -2.264948
         },
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": 2.128967,
-        "z": 5.239373
+        "x": 2.021355,
+        "z": 5.197471
       },
       {
         "attackTimer": 0,
@@ -11810,8 +11703,8 @@
         "damage": 14.04,
         "facing": 0.813394,
         "goal": {
-          "x": 14.275071,
-          "z": 5.429466
+          "x": 14.198796,
+          "z": 5.44144
         },
         "hp": 272.16,
         "id": 104,
@@ -11823,14 +11716,14 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": 6.313414,
-          "z": -2.017903
+          "x": 6.29919,
+          "z": -2.020979
         },
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": 14.275071,
-        "z": 5.429466
+        "x": 14.198796,
+        "z": 5.44144
       },
       {
         "attackTimer": 0,
@@ -11838,8 +11731,8 @@
         "damage": 19.44,
         "facing": 0.813394,
         "goal": {
-          "x": 5.73529,
-          "z": 12.865329
+          "x": 5.712918,
+          "z": 12.829052
         },
         "hp": 164.43,
         "id": 105,
@@ -11851,14 +11744,14 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": -2.226366,
-          "z": 5.417961
+          "x": -2.186688,
+          "z": 5.366634
         },
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": 5.73529,
-        "z": 12.865329
+        "x": 5.712918,
+        "z": 12.829052
       },
       {
         "attackTimer": 0,
@@ -11866,8 +11759,8 @@
         "damage": 14.04,
         "facing": 0.813394,
         "goal": {
-          "x": 1.757014,
-          "z": 10.702846
+          "x": 1.703815,
+          "z": 10.715167
         },
         "hp": 272.16,
         "id": 106,
@@ -11879,23 +11772,23 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": -6.204643,
-          "z": 3.255477
+          "x": -6.195791,
+          "z": 3.252748
         },
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": 1.757014,
-        "z": 10.702846
+        "x": 1.703815,
+        "z": 10.715167
       },
       {
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 2.087833,
+        "facing": 2.082972,
         "goal": {
-          "x": 14.710409,
-          "z": 9.191262
+          "x": 14.648358,
+          "z": 9.206312
         },
         "hp": 272.16,
         "id": 107,
@@ -11905,14 +11798,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 14.710409,
-              "z": 9.191262
+              "x": 14.648358,
+              "z": 9.206312
             }
           ],
           "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": 14.710409,
-            "z": 9.191262
+            "x": 14.648358,
+            "z": 9.206312
           }
         },
         "order": "follow",
@@ -11926,17 +11819,17 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": 10.395188,
-        "z": 11.645043
+        "x": 10.371504,
+        "z": 11.610841
       },
       {
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 19.44,
-        "facing": 2.140491,
+        "facing": 2.124374,
         "goal": {
-          "x": 5.325794,
-          "z": 1.885371
+          "x": 5.263744,
+          "z": 1.900421
         },
         "hp": 164.43,
         "id": 108,
@@ -11946,14 +11839,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 5.325794,
-              "z": 1.885371
+              "x": 5.263744,
+              "z": 1.900421
             }
           ],
           "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": 5.325794,
-            "z": 1.885371
+            "x": 5.263744,
+            "z": 1.900421
           }
         },
         "order": "follow",
@@ -11967,8 +11860,8 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": 3.703607,
-        "z": 2.924444
+        "x": 3.656621,
+        "z": 2.893684
       },
       {
         "attackTimer": 0,
@@ -12056,10 +11949,10 @@
         "attackTimer": 0,
         "cooldown": 2.5,
         "damage": 32,
-        "facing": -0.782432,
+        "facing": -0.782433,
         "goal": {
-          "x": 84.593123,
-          "z": -83.544259
+          "x": 84.593059,
+          "z": -83.544324
         },
         "hp": 110,
         "id": 111,
@@ -12069,14 +11962,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 84.593123,
-              "z": -83.544259
+              "x": 84.593059,
+              "z": -83.544324
             }
           ],
           "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": 84.593123,
-            "z": -83.544259
+            "x": 84.593059,
+            "z": -83.544324
           }
         },
         "order": "advance",
@@ -12084,23 +11977,23 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": -1.063731,
-          "z": 2.112595
+          "x": -1.063795,
+          "z": 2.11253
         },
         "tactical": false,
         "team": 2,
         "travel": 12,
-        "x": 102.016332,
-        "z": -101.071147
+        "x": 102.016284,
+        "z": -101.071194
       },
       {
         "attackTimer": 0,
         "cooldown": 2.5,
         "damage": 32,
-        "facing": -0.771051,
+        "facing": -0.771052,
         "goal": {
-          "x": 83.002203,
-          "z": -83.981836
+          "x": 83.002139,
+          "z": -83.981902
         },
         "hp": 110,
         "id": 112,
@@ -12110,14 +12003,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 83.002203,
-              "z": -83.981836
+              "x": 83.002139,
+              "z": -83.981902
             }
           ],
           "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": 83.002203,
-            "z": -83.981836
+            "x": 83.002139,
+            "z": -83.981902
           }
         },
         "order": "advance",
@@ -12125,14 +12018,14 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": -2.654651,
-          "z": 1.675018
+          "x": -2.654715,
+          "z": 1.674953
         },
         "tactical": false,
         "team": 2,
         "travel": 12,
-        "x": 100.704141,
-        "z": -102.199152
+        "x": 100.704093,
+        "z": -102.199198
       },
       {
         "attackTimer": 0,
@@ -12302,10 +12195,10 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 2.238973,
+        "facing": 2.230598,
         "goal": {
-          "x": 0.804826,
-          "z": 6.889463
+          "x": 0.742776,
+          "z": 6.904513
         },
         "hp": 272.16,
         "id": 117,
@@ -12315,14 +12208,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 0.804826,
-              "z": 6.889463
+              "x": 0.742776,
+              "z": 6.904513
             }
           ],
           "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": 0.804826,
-            "z": 6.889463
+            "x": 0.742776,
+            "z": 6.904513
           }
         },
         "order": "follow",
@@ -12336,8 +12229,8 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -28.007072,
-        "z": 29.630447
+        "x": -28.237932,
+        "z": 29.387375
       },
       {
         "attackTimer": 0,
@@ -12345,8 +12238,8 @@
         "damage": 14.04,
         "facing": 2.413355,
         "goal": {
-          "x": 11.687795,
-          "z": 4.000394
+          "x": 11.625744,
+          "z": 4.015444
         },
         "hp": 272.16,
         "id": 118,
@@ -12360,14 +12253,14 @@
               "z": 9.999982
             },
             {
-              "x": 11.687795,
-              "z": 4.000394
+              "x": 11.625744,
+              "z": 4.015444
             }
           ],
           "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": 11.687795,
-            "z": 4.000394
+            "x": 11.625744,
+            "z": 4.015444
           }
         },
         "order": "follow",
@@ -12390,8 +12283,8 @@
         "damage": 19.44,
         "facing": 2.466737,
         "goal": {
-          "x": 13.181623,
-          "z": 13.035252
+          "x": 13.119573,
+          "z": 13.050302
         },
         "hp": 164.43,
         "id": 119,
@@ -12405,14 +12298,14 @@
               "z": 10.003749
             },
             {
-              "x": 13.181623,
-              "z": 13.035252
+              "x": 13.119573,
+              "z": 13.050302
             }
           ],
           "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": 13.181623,
-            "z": 13.035252
+            "x": 13.119573,
+            "z": 13.050302
           }
         },
         "order": "follow",
@@ -12433,10 +12326,10 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 2.212168,
+        "facing": 2.212376,
         "goal": {
-          "x": 3.062685,
-          "z": 12.900812
+          "x": 3.000634,
+          "z": 12.915862
         },
         "hp": 272.16,
         "id": 120,
@@ -12446,14 +12339,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 3.062685,
-              "z": 12.900812
+              "x": 3.000634,
+              "z": 12.915862
             }
           ],
           "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": 3.062685,
-            "z": 12.900812
+            "x": 3.000634,
+            "z": 12.915862
           }
         },
         "order": "follow",
@@ -12467,17 +12360,17 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -48.494273,
-        "z": 51.397257
+        "x": -48.501268,
+        "z": 51.387892
       },
       {
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 14.04,
-        "facing": 2.210532,
+        "facing": 2.210735,
         "goal": {
-          "x": 9.336186,
-          "z": 14.79986
+          "x": 9.274135,
+          "z": 14.81491
         },
         "hp": 272.16,
         "id": 121,
@@ -12487,14 +12380,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 9.336186,
-              "z": 14.79986
+              "x": 9.274135,
+              "z": 14.81491
             }
           ],
           "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": 9.336186,
-            "z": 14.79986
+            "x": 9.274135,
+            "z": 14.81491
           }
         },
         "order": "follow",
@@ -12508,17 +12401,17 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -42.199703,
-        "z": 53.149434
+        "x": -42.206853,
+        "z": 53.139828
       },
       {
         "attackTimer": 0,
         "cooldown": 1.8,
         "damage": 19.44,
-        "facing": 2.231234,
+        "facing": 2.231432,
         "goal": {
-          "x": 9.228642,
-          "z": 2.640973
+          "x": 9.166592,
+          "z": 2.656023
         },
         "hp": 164.43,
         "id": 122,
@@ -12528,14 +12421,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 9.228642,
-              "z": 2.640973
+              "x": 9.166592,
+              "z": 2.656023
             }
           ],
           "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": 9.228642,
-            "z": 2.640973
+            "x": 9.166592,
+            "z": 2.656023
           }
         },
         "order": "follow",
@@ -12549,8 +12442,8 @@
         "tactical": false,
         "team": 0,
         "travel": 12,
-        "x": -49.527585,
-        "z": 48.283185
+        "x": -49.534595,
+        "z": 48.274162
       },
       {
         "attackTimer": 0,
@@ -12638,10 +12531,10 @@
         "attackTimer": 0,
         "cooldown": 2.5,
         "damage": 32,
-        "facing": -0.773802,
+        "facing": -0.773803,
         "goal": {
-          "x": 84.191368,
-          "z": -85.523567
+          "x": 84.191304,
+          "z": -85.523632
         },
         "hp": 110,
         "id": 125,
@@ -12651,14 +12544,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 84.191368,
-              "z": -85.523567
+              "x": 84.191304,
+              "z": -85.523632
             }
           ],
           "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": 84.191368,
-            "z": -85.523567
+            "x": 84.191304,
+            "z": -85.523632
           }
         },
         "order": "advance",
@@ -12666,23 +12559,23 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": -1.465486,
-          "z": 0.133288
+          "x": -1.46555,
+          "z": 0.133222
         },
         "tactical": false,
         "team": 2,
         "travel": 12,
-        "x": 106.056463,
-        "z": -107.901728
+        "x": 106.056418,
+        "z": -107.901771
       },
       {
         "attackTimer": 0,
         "cooldown": 2.5,
         "damage": 32,
-        "facing": -0.773802,
+        "facing": -0.773803,
         "goal": {
-          "x": 86.706283,
-          "z": -85.591266
+          "x": 86.706219,
+          "z": -85.591331
         },
         "hp": 110,
         "id": 126,
@@ -12692,14 +12585,14 @@
         "navigationRoute": {
           "points": [
             {
-              "x": 86.706283,
-              "z": -85.591266
+              "x": 86.706219,
+              "z": -85.591331
             }
           ],
           "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": 86.706283,
-            "z": -85.591266
+            "x": 86.706219,
+            "z": -85.591331
           }
         },
         "order": "advance",
@@ -12707,14 +12600,14 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": 1.049429,
-          "z": 0.065589
+          "x": 1.049365,
+          "z": 0.065523
         },
         "tactical": false,
         "team": 2,
         "travel": 12,
-        "x": 108.571378,
-        "z": -107.969427
+        "x": 108.571333,
+        "z": -107.96947
       },
       {
         "attackTimer": 0,
@@ -12883,6 +12776,239 @@
       {
         "attackTimer": 0,
         "cooldown": 1.7,
+        "damage": 14.04,
+        "facing": 2.308551,
+        "goal": {
+          "x": 5.022874,
+          "z": 14.628568
+        },
+        "hp": 272.16,
+        "id": 131,
+        "kind": "footman",
+        "maxHp": 272.16,
+        "meleeDamage": 14.04,
+        "navigationRoute": {
+          "points": [
+            {
+              "x": 5.022874,
+              "z": 14.628568
+            }
+          ],
+          "signature": "17g2nvf.1x0d3fj",
+          "target": {
+            "x": 5.022874,
+            "z": 14.628568
+          }
+        },
+        "order": "follow",
+        "range": 1.8,
+        "regiment": 1,
+        "speed": 3.5,
+        "spot": {
+          "x": -2.876732,
+          "z": 7.166149
+        },
+        "tactical": false,
+        "team": 0,
+        "travel": 12,
+        "x": -91.401556,
+        "z": 102.276444
+      },
+      {
+        "attackTimer": 0,
+        "cooldown": 1.7,
+        "damage": 14.04,
+        "facing": 2.315893,
+        "goal": {
+          "x": 7.235349,
+          "z": 10.483824
+        },
+        "hp": 272.16,
+        "id": 132,
+        "kind": "footman",
+        "maxHp": 272.16,
+        "meleeDamage": 14.04,
+        "navigationRoute": {
+          "points": [
+            {
+              "x": 7.235349,
+              "z": 10.483824
+            }
+          ],
+          "signature": "17g2nvf.1x0d3fj",
+          "target": {
+            "x": 7.235349,
+            "z": 10.483824
+          }
+        },
+        "order": "follow",
+        "range": 1.8,
+        "regiment": 1,
+        "speed": 3.5,
+        "spot": {
+          "x": -0.664257,
+          "z": 3.021406
+        },
+        "tactical": false,
+        "team": 0,
+        "travel": 12,
+        "x": -118.484403,
+        "z": 126.457632
+      },
+      {
+        "attackTimer": 0,
+        "cooldown": 1.7,
+        "damage": 14.04,
+        "facing": 2.307191,
+        "goal": {
+          "x": 5.442134,
+          "z": 8.612406
+        },
+        "hp": 272.16,
+        "id": 133,
+        "kind": "footman",
+        "maxHp": 272.16,
+        "meleeDamage": 14.04,
+        "navigationRoute": {
+          "points": [
+            {
+              "x": 5.442134,
+              "z": 8.612406
+            }
+          ],
+          "signature": "17g2nvf.1x0d3fj",
+          "target": {
+            "x": 5.442134,
+            "z": 8.612406
+          }
+        },
+        "order": "follow",
+        "range": 1.8,
+        "regiment": 1,
+        "speed": 3.5,
+        "spot": {
+          "x": -2.457472,
+          "z": 1.149988
+        },
+        "tactical": false,
+        "team": 0,
+        "travel": 12,
+        "x": -123.283185,
+        "z": 125.301808
+      },
+      {
+        "attackTimer": 0,
+        "cooldown": 1.7,
+        "damage": 14.04,
+        "facing": 2.301667,
+        "goal": {
+          "x": 3.627448,
+          "z": 5.925781
+        },
+        "hp": 272.16,
+        "id": 134,
+        "kind": "footman",
+        "maxHp": 272.16,
+        "meleeDamage": 14.04,
+        "navigationRoute": {
+          "points": [
+            {
+              "x": -100.248676,
+              "z": 100.862903
+            },
+            {
+              "x": -95.890675,
+              "z": 96.738849
+            },
+            {
+              "x": -94.438206,
+              "z": 95.363955
+            },
+            {
+              "x": -92.98538,
+              "z": 93.989438
+            },
+            {
+              "x": -91.532911,
+              "z": 92.614544
+            },
+            {
+              "x": -90.080145,
+              "z": 91.239964
+            },
+            {
+              "x": -88.627557,
+              "z": 89.865195
+            },
+            {
+              "x": 3.627448,
+              "z": 5.925781
+            }
+          ],
+          "signature": "17g2nvf.1x0d3fj",
+          "target": {
+            "x": 3.627448,
+            "z": 5.925781
+          }
+        },
+        "order": "follow",
+        "range": 1.8,
+        "regiment": 1,
+        "speed": 3.5,
+        "spot": {
+          "x": -4.272158,
+          "z": -1.536638
+        },
+        "tactical": false,
+        "team": 0,
+        "travel": 12,
+        "x": -149.658821,
+        "z": 145.158451
+      },
+      {
+        "attackTimer": 0,
+        "cooldown": 1.7,
+        "damage": 14.04,
+        "facing": 2.280984,
+        "goal": {
+          "x": 11.908587,
+          "z": 14.227464
+        },
+        "hp": 272.16,
+        "id": 135,
+        "kind": "footman",
+        "maxHp": 272.16,
+        "meleeDamage": 14.04,
+        "navigationRoute": {
+          "points": [
+            {
+              "x": 11.908587,
+              "z": 14.227464
+            }
+          ],
+          "signature": "17g2nvf.1x0d3fj",
+          "target": {
+            "x": 11.908587,
+            "z": 14.227464
+          }
+        },
+        "order": "follow",
+        "range": 1.8,
+        "regiment": 1,
+        "speed": 3.5,
+        "spot": {
+          "x": 4.008981,
+          "z": 6.765046
+        },
+        "tactical": false,
+        "team": 0,
+        "travel": 12,
+        "x": -147.19939,
+        "z": 151.037344
+      },
+      {
+        "attackTimer": 0,
+        "cooldown": 1.7,
         "damage": 13,
         "facing": -0.791942,
         "goal": {
@@ -12890,7 +13016,7 @@
           "z": -83.005564
         },
         "hp": 240,
-        "id": 131,
+        "id": 136,
         "kind": "footman",
         "maxHp": 240,
         "meleeDamage": 13,
@@ -12925,13 +13051,13 @@
         "attackTimer": 0,
         "cooldown": 1.7,
         "damage": 13,
-        "facing": -0.816126,
+        "facing": -0.815906,
         "goal": {
           "x": 80.757848,
           "z": -86.080299
         },
         "hp": 240,
-        "id": 132,
+        "id": 137,
         "kind": "footman",
         "maxHp": 240,
         "meleeDamage": 13,
@@ -12959,34 +13085,34 @@
         "tactical": false,
         "team": 2,
         "travel": 12,
-        "x": 145.028495,
-        "z": -146.517725
+        "x": 145.010397,
+        "z": -146.527297
       },
       {
         "attackTimer": 0,
         "cooldown": 2.5,
         "damage": 32,
-        "facing": -0.780276,
+        "facing": -0.78059,
         "goal": {
-          "x": 86.915445,
-          "z": -87.486563
+          "x": 86.915802,
+          "z": -87.4853
         },
         "hp": 110,
-        "id": 133,
+        "id": 138,
         "kind": "musketeer",
         "maxHp": 110,
         "meleeDamage": 32,
         "navigationRoute": {
           "points": [
             {
-              "x": 86.915445,
-              "z": -87.486563
+              "x": 86.915802,
+              "z": -87.4853
             }
           ],
           "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": 86.915445,
-            "z": -87.486563
+            "x": 86.915802,
+            "z": -87.4853
           }
         },
         "order": "advance",
@@ -12994,40 +13120,40 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": 1.258591,
-          "z": -1.829709
+          "x": 1.258948,
+          "z": -1.828446
         },
         "tactical": false,
         "team": 2,
         "travel": 12,
-        "x": 144.450115,
-        "z": -145.613688
+        "x": 144.464436,
+        "z": -145.589983
       },
       {
         "attackTimer": 0,
         "cooldown": 2.5,
         "damage": 32,
-        "facing": -0.799275,
+        "facing": -0.799281,
         "goal": {
-          "x": 88.532703,
-          "z": -87.813635
+          "x": 88.532601,
+          "z": -87.814636
         },
         "hp": 110,
-        "id": 134,
+        "id": 139,
         "kind": "musketeer",
         "maxHp": 110,
         "meleeDamage": 32,
         "navigationRoute": {
           "points": [
             {
-              "x": 88.532703,
-              "z": -87.813635
+              "x": 88.532601,
+              "z": -87.814636
             }
           ],
           "signature": "17g2nvf.1x0d3fj",
           "target": {
-            "x": 88.532703,
-            "z": -87.813635
+            "x": 88.532601,
+            "z": -87.814636
           }
         },
         "order": "advance",
@@ -13035,14 +13161,14 @@
         "regiment": 1,
         "speed": 3.5,
         "spot": {
-          "x": 2.875849,
-          "z": -2.156781
+          "x": 2.875747,
+          "z": -2.157782
         },
         "tactical": false,
         "team": 2,
         "travel": 12,
-        "x": 148.36218,
-        "z": -146.005216
+        "x": 148.361934,
+        "z": -146.005468
       },
       {
         "attackTimer": 0,
@@ -13054,7 +13180,7 @@
           "z": 84.985872
         },
         "hp": 240,
-        "id": 135,
+        "id": 140,
         "kind": "footman",
         "maxHp": 240,
         "meleeDamage": 13,
@@ -13095,7 +13221,7 @@
           "z": 83.971538
         },
         "hp": 240,
-        "id": 136,
+        "id": 141,
         "kind": "footman",
         "maxHp": 240,
         "meleeDamage": 13,
@@ -13136,7 +13262,7 @@
           "z": 88.964573
         },
         "hp": 145,
-        "id": 137,
+        "id": 142,
         "kind": "archer",
         "maxHp": 145,
         "meleeDamage": 18,
@@ -13177,7 +13303,7 @@
           "z": 89.171744
         },
         "hp": 145,
-        "id": 138,
+        "id": 143,
         "kind": "archer",
         "maxHp": 145,
         "meleeDamage": 18,
