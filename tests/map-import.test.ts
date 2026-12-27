@@ -217,6 +217,47 @@ test('an all-AI match on an authored Map keeps every unit on solid ground and ev
   } finally { off(); }
 });
 
+test('kingdomMerchant and kingdomFenceOpenings survive import and export; without them the Map is as it was', () => {
+  const plain = accepted(authoredFile());
+  plain.off();
+  assert.ok(!('kingdomMerchant' in plain.result.map!) && !('kingdomFenceOpenings' in plain.result.map!));
+  const file = authoredFile(), openings = [{ x: -1, z: 0 }, { x: -16, z: 15 }, { x: -31.5, z: 0.5 }];
+  Object.assign(file.map, { kingdomMerchant: { x: -16, z: 0 }, kingdomFenceOpenings: openings });
+  const { data, off } = accepted(file);
+  off();
+  const written = JSON.parse(JSON.stringify(data)), again = accepted(written);
+  again.off();
+  for (const map of [written.map, again.result.map!]) assert.deepEqual([map.kingdomMerchant, map.kingdomFenceOpenings, map.merchant], [{ x: -16, z: 0 }, openings, MAPS.default.merchant]);
+});
+
+test('a trading post nobody can trade at, or openings that are none, are refused', () => {
+  const at = { x: -16, z: 0 }, ring = [{ x: -1, z: 0 }, { x: -16, z: 15 }];
+  const cases: [string, object, RegExp, ((file: File) => void)?][] = [
+    ['no opening', { kingdomFenceOpenings: [] }, /kingdomFenceOpenings is empty/],
+    ['not on the rim', { kingdomFenceOpenings: [ring[0], { x: -16, z: 25 }] }, /Fence opening 1 at \(-16, 25\) is 25 m from the Kingdom trading post at \(-16, 0\), not on the rim/],
+    ['overlapping', { kingdomFenceOpenings: [ring[0], ring[1], { x: -1.5, z: 4 }] }, /Fence openings 0 at \(-1, 0\) and 2 at \(-1\.5, 4\) overlap/],
+    ['not a list', { kingdomFenceOpenings: { x: 1, z: 1 } }, /map\.kingdomFenceOpenings must be a list of points/],
+    ['not a point', { kingdomMerchant: { x: 3 } }, /map\.kingdomMerchant needs x and z/],
+    ['post in a rock', {}, /Kingdom merchant at \(-16, 0\) is on a cliff/, file => raise(file, -16, 0, 5, 10)],
+    ['opening in a rock', { kingdomFenceOpenings: [ring[0]] }, /A Caravan from the base of Territory 0 .* cannot reach the Kingdom trading post at \(-16, 0\) through an opening of its fence/, file => raise(file, 0, 0, 5, 10)],
+  ];
+  for (const [what, fields, pattern, change] of cases) {
+    const file = authoredFile();
+    file.map.boss = { ...file.map.boss, x: 60, z: 60 };
+    Object.assign(file.map, { kingdomMerchant: at }, fields);
+    change?.(file);
+    const result = importAuthoredMap(file);
+    assert.equal(result.ok, false, what);
+    assert.match(text(result), pattern, what);
+  }
+  // Shut in on one side only: with another opening the same rock is no matter.
+  const file = authoredFile();
+  file.map.boss = { ...file.map.boss, x: 60, z: 60 };
+  Object.assign(file.map, { kingdomMerchant: at, kingdomFenceOpenings: ring });
+  raise(file, 0, 0, 5, 10);
+  accepted(file).off();
+});
+
 test('the import command exits 0 when usable, non-zero when refused, and prints the derived walk grid', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'cw-import-'));
   const run = (file: object, ...extra: string[]) => {

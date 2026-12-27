@@ -1,7 +1,7 @@
 import { connectedOnMap, deepFreeze, walkableGround, type Point } from '../core';
 import { unitDefinition } from '../units';
 import { STRUCTURES } from '../structures';
-import { checkFortifications, checkWater, MIN_CROSSING_WIDTH } from './map-validation';
+import { checkFortifications, checkTradingPost, checkWater, MIN_CROSSING_WIDTH } from './map-validation';
 import { cloneMap, MAPS, type MapDefinition, type MapTerritory } from './maps';
 import { terrainGrid, terrainKindAt, type MapTerrain } from './terrain';
 
@@ -91,6 +91,7 @@ export function checkAuthoredMap(map: MapDefinition): { refusals: ImportProblem[
   }
   const bossOk = onGround('Boss', map.boss);
   onGround('Merchant', map.merchant);
+  if (map.kingdomMerchant) onGround('Kingdom merchant', map.kingdomMerchant);
   if (refusals.length) return { refusals, warnings };
 
   // Reachability. Gates count as open (the static grid holds no Gate) and gate walls and obstacles block.
@@ -106,6 +107,8 @@ export function checkAuthoredMap(map: MapDefinition): { refusals: ImportProblem[
   for (const t of bases) for (const [what, p] of [['Hero spawn', t.heroSpawn], ['Troop spawn', t.troopSpawn], ['Muster point', t.rally], ['Retreat point', t.retreat]] as [string, Point][]) {
     if (!connectedOnMap(p, t.base, map)) refusals.push({ message: `${what} of Territory ${t.site} at ${fmt(p)} cannot reach its own Keep at ${fmt(t.base)}: no walkable ground connects them`, cells: cellList(p, t.base) });
   }
+  // A Map that says nothing of Kingdom's trading post is as it was: nothing to check.
+  if (map.kingdomMerchant || map.kingdomFenceOpenings) for (const { message, at } of checkTradingPost(map)) refusals.push({ message, cells: cellList(...at) });
 
   // Warnings: what a coded Map refuses.
   const lines: string[] = [];
@@ -130,6 +133,8 @@ function readMap(raw: Record<string, unknown>, atmosphere: unknown): { map?: Map
   if (!Array.isArray(raw.gates)) problems.push('map.gates must be a list');
   if (!isPoint(raw.boss) || !isNumber((raw.boss as { radius?: unknown }).radius)) problems.push('map.boss needs x, z and radius');
   if (!isPoint(raw.merchant) || !isNumber((raw.merchant as { radius?: unknown }).radius)) problems.push('map.merchant needs x, z and radius');
+  if (raw.kingdomMerchant !== undefined && !isPoint(raw.kingdomMerchant)) problems.push('map.kingdomMerchant needs x and z');
+  if (raw.kingdomFenceOpenings !== undefined && !(Array.isArray(raw.kingdomFenceOpenings) && raw.kingdomFenceOpenings.every(isPoint))) problems.push('map.kingdomFenceOpenings must be a list of points');
   const terrain = raw.terrain as Record<string, unknown> | undefined;
   if (!isRecord(terrain)) problems.push('map.terrain is missing: an authored Map is its height and water rasters');
   else {
@@ -191,7 +196,9 @@ function readMap(raw: Record<string, unknown>, atmosphere: unknown): { map?: Map
     lanes: [],
     gates: gates as unknown as MapDefinition['gates'],
     territories,
-    merchant: raw.merchant as MapDefinition['merchant'], boss: raw.boss as MapDefinition['boss'],
+    merchant: raw.merchant as MapDefinition['merchant'],
+    ...(raw.kingdomMerchant ? { kingdomMerchant: raw.kingdomMerchant as Point } : {}), ...(raw.kingdomFenceOpenings ? { kingdomFenceOpenings: raw.kingdomFenceOpenings as Point[] } : {}),
+    boss: raw.boss as MapDefinition['boss'],
     labels: isRecord(raw.labels) ? raw.labels as unknown as MapDefinition['labels'] : { merchant: raw.merchant as Point, boss: raw.boss as Point, villages: [] },
     dressing: Array.isArray(raw.dressing) ? raw.dressing as Point[] : [],
     ravines: Array.isArray(raw.ravines) ? raw.ravines as Point[][] : [],

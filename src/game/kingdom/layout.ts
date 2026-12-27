@@ -28,7 +28,7 @@ const SITE_WAY_WIDTH = 36;
  * An authored Map is played on all over and gets none.
  *
  * The merchant's safe area has `safeRadius` (Balance `kingdom.trade.safeRadius`) and stands at the Map's `kingdomMerchant` if it has one; his building in the
- * file goes there with him.
+ * file then stands in the middle of it, wherever it is beside the classic merchant.
  */
 export function kingdomLayout(source: MapDefinition, safeRadius: number, file?: ObstacleFile): { map: MapDefinition; obstacles?: ObstacleFile; layout: KingdomLayout } {
   const at = source.kingdomMerchant ?? source.merchant, moved = { x: at.x - source.merchant.x, z: at.z - source.merchant.z };
@@ -50,6 +50,6 @@ export function kingdomLayout(source: MapDefinition, safeRadius: number, file?: 
   const map: MapDefinition = { ...rest, merchant: { ...layout.merchant }, labels, gates: [], lanes: [...source.lanes, ...ways], territories: source.territories.map(territory => ({ ...territory, structures: [] })) };
   const inBase = (p: Point) => source.territories.some(({ base }) => Math.abs(p.x - base.x) <= base.half && Math.abs(p.z - base.z) <= base.half);
   const obstacles = file && { ...file, obstacles: file.obstacles.filter(obstacle => !obstacle.id.startsWith(BAILEY_PREFIX) && !inBase(obstacle))
-    .map(obstacle => obstacle.id === TRADING_POST_ID ? { ...obstacle, x: obstacle.x + moved.x, z: obstacle.z + moved.z } : obstacle) };
+    .map(obstacle => source.kingdomMerchant && obstacle.id === TRADING_POST_ID ? { ...obstacle, x: at.x, z: at.z } : obstacle) };
   return { map, obstacles, layout };
 }

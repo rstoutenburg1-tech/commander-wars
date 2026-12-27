@@ -5,7 +5,7 @@ import { applyAction, bodyFits, connectedOnGround, createWorld, defaultSettings,
 import { boxDistance } from '../src/game/core';
 import { inMerchantZone } from '../src/game/items';
 import { merchantSpot, shotStopped } from '../src/game/kingdom';
-import { checkObstacles, fenceOpenings, MAPS, merchantFence, obstaclePolygon, parseObstacleFile, type Obstacle } from '../src/game/maps';
+import { checkObstacles, fenceOpenings, fenceToward, MAPS, merchantFence, obstaclePolygon, parseObstacleFile, registerMap, type Obstacle } from '../src/game/maps';
 import { statsFor, type Kind } from '../src/game/units';
 import { SnapshotDecoder, worldSnapshot } from '../src/network/delta';
 import { stand } from './fixtures/kingdom-base';
@@ -40,14 +40,14 @@ const lineOf = (o: Obstacle): [Point, Point] => { const [a, b, c, d] = obstacleP
 const LINES = FENCE.map(lineOf);
 const throughFence = (p: Point, q: Point) => LINES.some(([a, b]) => crosses(p, q, a, b));
 /** Watches every living Unit but buildings: no step may cross the fence; counts who went in or out through an opening. */
-function watcher(w: World) {
+function watcher(w: World, through = throughFence, merchant = MERCHANT) {
   const last = new Map<number, Point>(), passed = new Set<number>();
   return { passed, check() {
     for (const u of w.units) if (u.hp > 0 && u.speed > 0) {
       const from = last.get(u.id);
       if (from) {
-        assert.ok(!throughFence(from, u), `${u.kind} ${u.id} went through the fence at ${u.x.toFixed(1)}, ${u.z.toFixed(1)}`);
-        if (distance(from, MERCHANT) < MERCHANT.radius !== distance(u, MERCHANT) < MERCHANT.radius) passed.add(u.id);
+        assert.ok(!through(from, u), `${u.kind} ${u.id} went through the fence at ${u.x.toFixed(1)}, ${u.z.toFixed(1)}`);
+        if (distance(from, merchant) < merchant.radius !== distance(u, merchant) < merchant.radius) passed.add(u.id);
       }
       last.set(u.id, { x: u.x, z: u.z });
     }
@@ -195,6 +195,61 @@ test('the escort waits outside the fence, beside the opening, and does not hold 
   assert.ok(escorted.seconds < alone.seconds * 1.1);
   assert.ok(escorted.inside < 0.1);
 });
+
+/** The default Map with openings of its own, east and south, and a post off the middle; and its obstacles file. */
+const OWN = { x: -10, z: 4 }, OWN_OPENINGS = [{ x: -10, z: 19 }, { x: 5, z: 4 }], OWN_POST = { ...OWN, radius: 15 };
+const OWN_FENCE = merchantFence(OWN_POST, OWN_OPENINGS, RULES.fence);
+function withOwnMap(use: (w: World, classic: World) => void) {
+  const off = registerMap('own-openings', { ...structuredClone(MAPS.default), kingdomMerchant: OWN, kingdomFenceOpenings: OWN_OPENINGS });
+  try {
+    // The building stands beside the classic merchant, not on him, as on Riverlands.
+    const file = parseObstacleFile({ version: 1, map: 'own-openings', obstacles: [{ id: 'trading-post', shape: 'box', x: -75, z: -40, hx: 4, hz: 3, yaw: 0 }, ...OWN_FENCE] }, 'own-openings').file!;
+    assert.deepEqual(checkObstacles(MAPS['own-openings'], file).problems, []);
+    const match = { ...settings(), map: 'own-openings' };
+    use(lit(createWorld(match, { obstacles: file })), createWorld({ ...match, mode: 'classic' }, { obstacles: file }));
+  } finally { off(); }
+}
+
+test('a Map that gives openings has exactly those: gaps of 6 m there and pieces all the way round between them', () => {
+  assert.equal(fenceToward(MAPS.default, STARTS), STARTS, 'a Map that gives none has them toward the starts');
+  const lines = OWN_FENCE.map(lineOf), ends = lines.flat(), loose = ends.filter(a => ends.filter(b => distance(a, b) < 1e-6).length === 1);
+  assert.deepEqual(fenceOpenings(OWN_POST, OWN_OPENINGS), [0, Math.PI / 2]);
+  assert.equal(loose.length, 4, 'no other gap');
+  for (const gate of OWN_OPENINGS) {
+    const [a, b] = [...loose].sort((p, q) => distance(p, gate) - distance(q, gate));
+    assert.ok(Math.abs(distance(a, b) - 6) < 1e-6);
+    assert.ok(Math.abs(distance(a, gate) - distance(b, gate)) < 1e-6, 'the point is its middle');
+  }
+  // One opening alone: a single arc right round.
+  const one = merchantFence(OWN_POST, [OWN_OPENINGS[1]], RULES.fence);
+  assert.ok(one.length >= 29 && one.every(o => o.id.startsWith('merchant-fence-0-')));
+});
+
+test('kingdomMerchant moves the post, its zone and its fence in Kingdom alone', () => withOwnMap((w, classic) => {
+  const open = (world: World, p: Point) => walkable(p, world.map, world.structures, world.units);
+  assert.deepEqual([w.map.merchant, w.kingdom!.merchant], [OWN_POST, OWN_POST]);
+  assert.deepEqual(classic.map.merchant, MAPS.default.merchant);
+  assert.deepEqual([open(w, OWN), open(w, { x: -75, z: -40 })], [false, true], 'the building is in the middle of the zone');
+  assert.deepEqual([open(classic, OWN), open(classic, { x: -75, z: -40 })], [true, false]);
+  for (const piece of OWN_FENCE) assert.deepEqual([open(w, piece), open(classic, piece)], [false, true], piece.id);
+  assert.deepEqual(new SnapshotDecoder().full(JSON.parse(JSON.stringify(worldSnapshot(w)))).map.kingdomFenceOpenings, OWN_OPENINGS, 'a client that joins has the same openings');
+}));
+
+test('a Caravan goes in by an opening the Map gives, though its Market lies on a closed side, and its escort waits beside that opening', () => withOwnMap(w => {
+  const lines = OWN_FENCE.map(lineOf), through = (p: Point, q: Point) => lines.some(([a, b]) => crosses(p, q, a, b)), seen = watcher(w, through, OWN_POST);
+  // North-west of the post, where the fence is closed.
+  w.players[1].wood = 10000;
+  const place = stand(w, 'market', -60, -46, 1);
+  until(w, 30, () => !!caravanOf(w, place), seen.check);
+  const caravan = caravanOf(w, place)!, own = Array.from({ length: 4 }, (_, i) => spawn(w, 1, 'footman', { x: place.x + 12 + i * 1.4, z: place.z + 8 }, 1));
+  assert.equal(applyAction(w, 1, { type: 'order', ids: own.map(u => u.id), order: 'follow', target: caravan.id }), true);
+  let entered: Point | undefined, inside = 0, looks = 0;
+  until(w, 120, () => caravan.haul === 'selling', () => { seen.check(); if (!entered && seen.passed.has(caravan.id)) entered = { x: caravan.x, z: caravan.z }; });
+  assert.ok(Math.min(...OWN_OPENINGS.map(gate => distance(gate, entered!))) < 3, `it went in at ${entered!.x.toFixed(1)}, ${entered!.z.toFixed(1)}`);
+  assert.ok(distance(caravan, OWN) < 8);
+  until(w, 120, () => w.players[1].gold > 400, () => { seen.check(); if (caravan.haul === 'selling') for (const u of own) { looks++; if (distance(u, OWN) < 15) inside++; } });
+  assert.ok(looks > 0 && inside / looks < 0.1, `${inside} of ${looks} looks at its escort found a man inside while it sold`);
+}));
 
 test('shots go over the fence, and nothing hurts it', () => {
   // Both outside the rim, a corner of the fence between them: inside nobody is hurt and nobody shoots.

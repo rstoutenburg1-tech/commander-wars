@@ -1,5 +1,9 @@
-import { connectedOnMap, walkable, type Point } from '../core';
+import { BALANCES } from '../balance';
+import { bodyFits, connectedOnMap, distance, walkable, type Point } from '../core';
+import { statsFor } from '../units';
+import { fenceToward, merchantFence } from './merchant-fence';
 import type { MapDefinition } from './maps';
+import { obstaclePolygon } from './obstacles';
 import { terrainBlocksAt, terrainGrid, terrainKindAt, TERRAIN_KINDS } from './terrain';
 import { GATE_BODY_HALF_WIDTH, GATE_WALL_THICKNESS, MIN_GATE_OPENING } from './gate-walls';
 
@@ -37,6 +41,7 @@ export function validateMap(map: MapDefinition): string[] {
     });
   }
   checkFortifications(map, problems);
+  if (map.kingdomFenceOpenings) for (const { message } of checkTradingPost(map)) problems.push(message);
   if (problems.length) return problems;
 
   const bare = map.terrain ? { ...map, terrain: undefined } : undefined;
@@ -50,6 +55,40 @@ export function validateMap(map: MapDefinition): string[] {
     problems.push(`${from.name[0].toUpperCase()}${from.name.slice(1)} cannot reach ${to.name}: ${cause}`);
   }
   checkWater(map, problems);
+  return problems;
+}
+
+/** How far (m) from the rim of the safe area the point of a fence opening may lie: it is put there by hand. */
+export const FENCE_OPENING_SLACK = 2;
+/**
+ * Kingdom's trading post (docs/trading-post-fence.md), by the default Balance: the openings a Map gives for its fence lie on the rim and
+ * do not overlap, and with the fence up a Caravan comes from every start to a place beside the post. An opening too narrow for a Caravan
+ * because of the ground in it counts as shut. Reads the Map's own ground, not an obstacles file. `at`: the places a problem is about.
+ */
+export function checkTradingPost(map: MapDefinition): { message: string; at: Point[] }[] {
+  const { safeRadius, fence, beside } = BALANCES.default.kingdom.trade, body = statsFor(BALANCES.default, 'caravan').radius;
+  const { x, z } = map.kingdomMerchant ?? map.merchant, post = { x, z, radius: safeRadius }, given = map.kingdomFenceOpenings;
+  const problems: { message: string; at: Point[] }[] = [];
+  const out = (p: Point, away: number): Point => { const d = distance(p, post) || 1; return { x: x + (p.x - x) * away / d, z: z + (p.z - z) * away / d }; };
+  if (given) {
+    if (!given.length) problems.push({ message: 'kingdomFenceOpenings is empty: the fence of the Kingdom trading post needs at least one opening (leave the field out for one toward each start)', at: [post] });
+    given.forEach((p, i) => {
+      if (Math.abs(distance(p, post) - safeRadius) > FENCE_OPENING_SLACK) problems.push({ message: `Fence opening ${i} at ${fmt(p)} is ${+distance(p, post).toFixed(1)} m from the Kingdom trading post at ${fmt(post)}, not on the rim of its safe area (${safeRadius} m, give or take ${FENCE_OPENING_SLACK} m)`, at: [p] });
+      given.slice(i + 1).forEach((q, k) => {
+        const gap = distance(out(p, safeRadius), out(q, safeRadius));
+        if (gap < fence.opening - 1e-6) problems.push({ message: `Fence openings ${i} at ${fmt(p)} and ${i + 1 + k} at ${fmt(q)} overlap: their middles are ${+gap.toFixed(1)} m apart and each is ${fence.opening} m wide`, at: [p, q] });
+      });
+    });
+    if (problems.length) return problems;
+  }
+  // The ground of a Kingdom match: no Gates, gate walls or Structure Sites, but the fence.
+  const bare: MapDefinition = { ...map, fortifications: undefined, gates: [], territories: map.territories.map(t => ({ ...t, structures: [] })) };
+  const fits = (p: Point, on: MapDefinition) => bodyFits(p, body, on, [], []);
+  const open = fenceToward(map, map.territories.map(t => t.base)).filter(p => [-body, 0, body].every(step => fits(out(p, safeRadius + step), bare)));
+  const fenced: MapDefinition = { ...bare, obstacles: [...map.obstacles, ...open.length ? merchantFence(post, open, fence).map(obstaclePolygon) : []] };
+  const places = Array.from({ length: 24 }, (_, i) => ({ x: x + Math.cos(i * Math.PI / 12) * beside, z: z + Math.sin(i * Math.PI / 12) * beside })).filter(p => fits(p, fenced));
+  for (const t of map.territories) if (!open.length || !places.some(p => connectedOnMap(t.base, p, fenced)))
+    problems.push({ message: `A Caravan from the base of Territory ${t.site} at ${fmt(t.base)} cannot reach the Kingdom trading post at ${fmt(post)} through an opening of its fence`, at: [t.base, post] });
   return problems;
 }
 

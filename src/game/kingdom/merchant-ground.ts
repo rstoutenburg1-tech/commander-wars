@@ -1,13 +1,13 @@
 import { distance, type Point, type World } from '../core';
-import { fenceOpenings } from '../maps';
+import { fenceOpenings, fenceToward } from '../maps';
 
-/** The merchant's safe area in Kingdom (ADR 0016, #240): its fence is part of the level, its openings lie toward the starts. */
+/** The merchant's safe area in Kingdom (ADR 0016, #240): its fence is part of the level, its openings are where the Map says, else toward the starts. */
 
 /** How a point lies to the opening nearest to it: `along` metres from the merchant toward its middle, `side` metres off that line. */
 export function nearestOpening(w: World, p: Point) {
   const { merchant } = w.map, dx = p.x - merchant.x, dz = p.z - merchant.z;
   let best: { bearing: number; along: number; side: number } | undefined;
-  for (const bearing of fenceOpenings(merchant, w.kingdom!.starts)) {
+  for (const bearing of fenceOpenings(merchant, fenceToward(w.map, w.kingdom!.starts))) {
     const along = dx * Math.cos(bearing) + dz * Math.sin(bearing), side = dz * Math.cos(bearing) - dx * Math.sin(bearing);
     if (!best || along > best.along) best = { bearing, along, side };
   }

@@ -71,6 +71,8 @@ export interface MapDefinition {
   merchant: Point & { radius: number };
   /** Where the merchant stands in a Kingdom match when that is not at `merchant`: a coded Map's boss is not there then. The radius is Balance `kingdom.trade.safeRadius`. */
   kingdomMerchant?: Point;
+  /** The middles of the openings in the fence round Kingdom's trading post, on its rim (docs/trading-post-fence.md). Absent means one toward each start. */
+  kingdomFenceOpenings?: Point[];
   boss: Point & { radius: number };
   labels: { merchant: Point; boss: Point; villages: Point[] };
   dressing: Point[];
