@@ -24,8 +24,8 @@ function numbers(seed: number) {
   let s = seed;
   return () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
-/** `count` fresh footmen set on the hero from 8 to 14 m away, from one side or all round; whether he is the one left. */
-function heroWins(mode: Mode, count: number, seed: number): boolean {
+/** `count` fresh footmen set on the hero from 8 to 14 m away, from one side or all round; who is left. */
+function heroFights(mode: Mode, count: number, seed: number): 'hero' | 'men' | 'both' {
   const { w, hero } = field(mode), next = numbers(seed * 7919 + count);
   const side = next() * 2 * Math.PI, spread = next() < 0.5 ? 0.5 : 3.1;
   const men = Array.from({ length: count }, () => {
@@ -33,17 +33,17 @@ function heroWins(mode: Mode, count: number, seed: number): boolean {
     const man = spawn(w, 1, 'footman', { x: Math.cos(angle) * out, z: 30 + Math.sin(angle) * out }, 0);
     return Object.assign(man, { attackTimer: next(), order: 'attack', target: hero.id, tactical: true, goal: { x: hero.x, z: hero.z } });
   });
-  // In a few fights of four the last footman stands off for good: the hero has not been beaten.
+  // Now and then the last footman stops a hand's breadth out of reach and both stand for good: neither has won.
   while (hero.hp > 0 && men.some(u => u.hp > 0) && w.time < 90) step(w, 0.05);
-  return hero.hp > 0;
+  return hero.hp <= 0 ? 'men' : men.some(u => u.hp > 0) ? 'both' : 'hero';
 }
 
 for (const mode of ['classic', 'kingdom'] as const) test(`${mode}: a new hero beats three footmen, and five beat him in most fights`, t => {
-  const SEEDS = 12, wins = (count: number) => Array.from({ length: SEEDS }, (_, seed) => heroWins(mode, count, seed)).filter(Boolean).length;
-  const three = wins(3), four = wins(4), five = wins(5);
-  t.diagnostic(`he won ${three} of ${SEEDS} against three, ${four} against four, ${five} against five`);
+  const SEEDS = 12, count = (men: number, who: 'hero' | 'men') => Array.from({ length: SEEDS }, (_, seed) => heroFights(mode, men, seed)).filter(left => left === who).length;
+  const three = count(3, 'hero'), four = count(4, 'hero'), five = count(5, 'men');
+  t.diagnostic(`he won ${three} of ${SEEDS} against three, ${four} against four, and fell in ${five} to five`);
   assert.equal(three, SEEDS);
-  assert.ok(five <= SEEDS / 3, `he won ${five} of ${SEEDS} against five`);
+  assert.ok(five >= SEEDS * 2 / 3, `he fell in ${five} of ${SEEDS} to five`);
 });
 
 /** One Sweeping Strike at this rank against footmen this far from the hero's middle, all round him: what each lost. */
