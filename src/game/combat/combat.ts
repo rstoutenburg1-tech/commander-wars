@@ -468,6 +468,9 @@ export function stepCombat(w: World, dt: number) {
     const named = explicit && explicit.id === chase?.id ? explicit : undefined;
     // Kingdom: who takes only some of the enemies near him. With tracking off, whoever stands, holds or guards; and a computer player's men on their way home.
     const limited = !!w.kingdom && (retiring ? controller === 'ai' : !(w.players[u.team].autoTracking || definition.flags.boss || definition.flags.keep || aside || marching));
+    // Where such a man on his way home was led from is kept when he loses his enemy, until he is back there: taking the same one again further off would lead him away step by step.
+    const homeward = limited && retiring;
+    if (homeward && u.autoTargetAnchor && u.autoTarget === undefined && distance(u, u.goal) <= distance(u.autoTargetAnchor, u.goal)) u.autoTargetAnchor = undefined;
     const mayTake = (t: Unit) => {
       if (!limited) return true;
       const rules = w.balance.kingdom.strikeBack, gap = gapTo(t), struck = u.struck?.by === t.id && w.time - u.struck.at <= rules.answerSeconds;
@@ -475,16 +478,16 @@ export function stepCombat(w: World, dt: number) {
       if (isStructureUnit(t.kind) && !struck) return false;
       // One who flees swings at what is beside him as he passes, and runs on while he cannot.
       if (u.order === 'retreat') return gap <= attackRange && (u.attackTimer === 0 || u.cooldown - u.attackTimer < meleeHitDelay(u.kind));
+      // On the way home: what is beside the way, never dragged back further from home than that, not even by one who stays in reach.
+      if (retiring) return gap <= Math.max(attackRange, struck ? rules.answer : rules.way) && distance(t, u.goal) <= distance(u.autoTargetAnchor ?? u, u.goal) + rules.way;
       if (gap <= attackRange) return true;
-      // On the way home: what is beside the way, never dragged back further from home than that.
-      if (retiring) return gap <= (struck ? rules.answer : rules.way) && distance(t, u.goal) <= distance(u.autoTargetAnchor ?? u, u.goal) + rules.way;
       // Standing: whoever struck him, if close to his place. He does not chase.
       return struck && u.order !== 'hold' && distance(t, u.goal) <= rules.answer;
     };
     const tracked = unitById.get(u.autoTarget ?? -1);
     if (!explicit && tracked && tracked !== breach && targetValid(tracked) && !withinLeash(tracked)) {
       u.autoTarget = undefined;
-      u.autoTargetAnchor = undefined;
+      if (!homeward) u.autoTargetAnchor = undefined;
       u.reacquireAfter = w.time + w.balance.tuning.combat.returnCooldown;
     }
     if (u.reacquireAfter !== undefined && w.time >= u.reacquireAfter) u.reacquireAfter = undefined;
@@ -528,10 +531,10 @@ export function stepCombat(w: World, dt: number) {
       });
       if (reconsider) held!.at = w.time;
       // On the way home the place the fighting began is kept from enemy to enemy, or one after another would lead him off.
-      if (enemy && enemy.id !== u.autoTarget && !(limited && retiring && u.autoTarget !== undefined && u.autoTargetAnchor)) u.autoTargetAnchor = copyPoint(movingAnchor);
+      if (enemy && enemy.id !== u.autoTarget && !(homeward && u.autoTargetAnchor)) u.autoTargetAnchor = copyPoint(movingAnchor);
       u.autoTarget = enemy?.id;
       if (enemy) u.reacquireAfter = undefined;
-      else u.autoTargetAnchor = undefined;
+      else if (!homeward) u.autoTargetAnchor = undefined;
     }
     enemy ??= named;
     // Soldiers, heroes and workers come before it, other buildings after it.
