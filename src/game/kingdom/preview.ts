@@ -6,7 +6,7 @@ import { defenceDefinition, isDefenceRole } from './defences';
 import { orderTarget, withKnownUnits } from './knowledge';
 import { selectionLimit } from './troops';
 import { wallRefusal } from './walls';
-import { countingTrees, treesKnown } from './trees';
+import { countingTrees, treesKnown, treesToFell } from './trees';
 
 /**
  * What a `build` or `buildWall` action would do, for the client's ghost (ADR 0016). The client may not judge a place itself. It
@@ -18,8 +18,8 @@ interface Price { gold: number; wood: number; ore: number }
 /** Filled in by the placement tests (`build.ts`, `walls.ts`, `gate-tower.ts`) as soon as they know where and for how much. */
 export interface Shape { boxes?: PreviewBox[]; price?: Price; unseen?: boolean }
 /** `unseen`: it can be ordered, but a builder goes to look at the ground first and it may still turn out taken (`plan.ts`). */
-/** `trees`: for a Lumber Mill, the nearest trees that would count for it, to be marked. */
-export interface Preview { ok: boolean; unseen?: true; reason?: string; message?: string; at?: Point; price: Price; boxes: PreviewBox[]; trees?: Point[] }
+/** `trees`: for a Lumber Mill, the nearest trees that would count for it, to be marked. `felled`: the trees that go, each of which a builder clears first; absent when there are none. */
+export interface Preview { ok: boolean; unseen?: true; reason?: string; message?: string; at?: Point; price: Price; boxes: PreviewBox[]; trees?: Point[]; felled?: Point[] }
 /** At most so many trees are sent with a mill's preview. */
 const TREES_SHOWN = 24;
 
@@ -43,6 +43,7 @@ function asked(w: World, seat: number, id: unknown, point: unknown, yaw: unknown
   return { boxes: [{ ...at, halfWidth: half, halfDepth: gate ? rules.walls.thickness / 2 : half, kind: defence.kind }], price: (gate ? rules.gates : rules.towers)[value].cost };
 }
 
+const pointsOf = (trees: readonly Point[]) => trees.map(t => ({ x: round(t.x), z: round(t.z) }));
 const answer = (refusal: ActionRefusal | null, shape: Shape): Preview => {
   const { gold, wood, ore } = shape.price ?? NOTHING;
   return {
@@ -65,11 +66,12 @@ export function previewAction(w: World, seat: number, input: unknown): Preview {
       !ids.some(id => { const unit = w.kingdom ? orderTarget(w, seat, id) : w.units.find(u => u.id === id); return !!unit && unit.team !== seat; }));
     if (badIds) return answer(invalid, {});
     const shape: Shape = {};
-    if (a.type === 'buildWall') return answer(wallRefusal(w, seat, a.from, a.to, a.material, shape), shape);
+    // Trees are part of the Map, which every seat knows; what is felled already goes by the buildings it knows of.
+    const felled = (of: Shape) => { const go = treesToFell(w, seat, of.boxes ?? []).flat(); return go.length > 0 && { felled: pointsOf(go) }; };
+    if (a.type === 'buildWall') { const refusal = wallRefusal(w, seat, a.from, a.to, a.material, shape); return { ...answer(refusal, shape), ...felled(shape) }; }
     const refusal = buildRefusal(w, seat, a.building, a.point, a.yaw, a.material, shape);
-    const shown = shape.boxes ? shape : asked(w, seat, a.building, a.point, a.yaw, a.material), out = answer(refusal, shown);
-    // Trees are part of the Map, which every seat knows; what is felled goes by the mills it knows of.
+    const shown = shape.boxes ? shape : asked(w, seat, a.building, a.point, a.yaw, a.material), out = { ...answer(refusal, shown), ...felled(shown) };
     const box = buildingDefinition(a.building as string)?.woods && treesKnown(w) ? shown.boxes?.[0] : undefined;
-    return box ? { ...out, trees: countingTrees(w, seat, box).slice(0, TREES_SHOWN).map(t => ({ x: round(t.x), z: round(t.z) })) } : out;
+    return box ? { ...out, trees: pointsOf(countingTrees(w, seat, box).slice(0, TREES_SHOWN)) } : out;
   });
 }

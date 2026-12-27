@@ -137,7 +137,8 @@ export type Resource = 'gold' | 'wood' | 'ore';
 export type CartHaul = 'loading' | 'toKeep' | 'unloading' | 'returning' | 'waiting' | 'toMerchant' | 'selling';
 export type TradeGood = 'wood' | 'ore' | 'off';
 /** Work done and needed, in seconds of one builder's work, and what was paid. */
-export interface BuildSite { done: number; need: number; paid: { gold: number; wood: number; ore: number } }
+/** `clearing`: the first seconds of `need`, in which the trees on its ground are felled; absent when there were none. */
+export interface BuildSite { done: number; need: number; clearing?: number; paid: { gold: number; wood: number; ore: number } }
 export interface Footprint { halfWidth: number; halfDepth: number; yaw: number }
 export interface ConstructionJob { to: number; remaining: number; total: number }
 export interface Effect extends Point {
@@ -282,10 +283,10 @@ export interface World {
 }
 /** The level's obstacles as polygons with the Keep Tier each waits for, the Map's own blockers, and what is solid now. */
 export interface ObstacleRules { base: Point[][]; entries: { polygon: Point[]; territory?: number; minTier?: number;
-  /** Kingdom: the obstacle is a tree, which a Lumber Mill stands near and fells (ADR 0016). */
+  /** Kingdom: the obstacle is a tree: whatever is built on it fells it, and a Lumber Mill stands near some (ADR 0016). */
   tree?: { x: number; z: number; r: number } }[]; tiers: number[]; active: boolean[];
-  /** Kingdom: the mills whose felling `active` shows. */
-  mills?: string }
+  /** Kingdom: the buildings whose felling `active` shows. */
+  buildings?: string }
 export interface Structure extends Point { id: number; team: number; site: number; siteIndex: number; structure: StructureId; level: number; construction?: ConstructionJob; spawnTimer?: number;
   /** Rally Point of a production Structure (#152); wins over the Keep's. */
   rally?: Point }

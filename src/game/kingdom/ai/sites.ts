@@ -8,7 +8,7 @@ import { buildingDefinition, type BuildingDefinition } from '../buildings';
 import { withKnownUnits } from '../knowledge';
 import { isDefence } from '../defences';
 import type { KingdomDeposit, KingdomPlace } from '../layout';
-import { millGroundMayFit, nearTrees, treeGroups, treesKnown } from '../trees';
+import { groundMayFit, nearTrees, treeGroups, treesKnown } from '../trees';
 import type { Think } from './act';
 
 /**
@@ -62,8 +62,9 @@ export function stepLanes(t: Think, anchor: Point): boolean {
   return state.lanes.length >= targets.length;
 }
 
-/** Whether the ground of the box is free: most of what is not is told by the walk grid, the rest by the exact test, a few times a think. */
-function groundFree(t: Think, box: GroundBox): boolean | 'later' {
+/** Whether the ground of the box is free: most of what is not is told by the walk grid, the rest by the exact test, a few times a think. `felling`: trees do not count. */
+function groundFree(t: Think, box: GroundBox, felling = false): boolean | 'later' {
+  if (felling && treesKnown(t.w)) return woodedGroundFree(t, box);
   const { w } = t, grid = walkGrid(w.map, w.structures, w.units), halfWidth = box.halfWidth - GRID_ROOM, halfDepth = box.halfDepth - GRID_ROOM;
   let shut = false;
   if (halfWidth > 0 && halfDepth > 0) boxCells(grid, { ...box, halfWidth, halfDepth }, index => { shut ||= !grid.ground[index]; });
@@ -99,7 +100,7 @@ function onLane(t: Think, box: GroundBox, clear: number, reach: number): boolean
   return false;
 }
 
-/** The cheap tests of a town site: inside the town, clear of its open places, lanes, gates and other buildings. */
+/** The cheap tests of a town site: inside the town, clear of its open places, lanes, gates and other buildings, and of trees while there is open ground. */
 function townFits(t: Think, box: GroundBox, anchor: Point, tight: boolean, kept: readonly GroundBox[]): boolean | 'later' {
   const { w, state, p } = t, rules = w.balance.kingdom.ai.town, reach = tight ? rules.farReach : rules.reach;
   if (boxCorners(box).some(c => distance(c, anchor) > reach || Math.abs(c.x) > w.map.size.half - 1 || Math.abs(c.z) > w.map.size.half - 1)) return false;
@@ -118,7 +119,7 @@ function townFits(t: Think, box: GroundBox, anchor: Point, tight: boolean, kept:
     if (u.hp <= 0 || !isStructureUnit(u.kind) || !unitFootprint(u) || distance(u, box) > 45) continue;
     if (boxOverlapsPolygon(grown, boxCorners(boxOfUnit(u)))) return false;
   }
-  return !onLane(t, box, tight ? rules.lane / 4 : rules.lane / 2, reach) && groundFree(t, box);
+  return !onLane(t, box, tight ? rules.lane / 4 : rules.lane / 2, reach) && groundFree(t, box, tight);
 }
 
 /**
@@ -269,11 +270,11 @@ function groupsFor(t: Think, anchor: Point): Point[] {
   return out;
 }
 
-/** Whether a mill fits the ground among the trees, which it fells: a quick look, a few times a think. */
+/** Whether a building fits the ground among the trees, which it fells: a quick look, a few times a think. */
 function woodedGroundFree(t: Think, box: GroundBox): boolean | 'later' {
   t.ground ??= GROUND_TESTS;
   if (t.ground-- <= 0) return 'later';
-  return millGroundMayFit(t.w, box);
+  return groundMayFit(t.w, box);
 }
 
 /** A mill by trees near the Keep, on the town's side where it can be; with no trees known, beside the nearest Woods. */

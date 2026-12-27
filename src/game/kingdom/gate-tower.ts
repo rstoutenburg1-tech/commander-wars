@@ -1,12 +1,12 @@
-import { boxDistance, clearRoute, distance, hasBody, home, placeUnit, spawn, stationUnit, bodyFits, boxOnBlockedGround, type ActionRefusal, type GroundBox, type Point, type Unit, type World } from '../core';
+import { boxDistance, clearRoute, distance, hasBody, home, placeUnit, spawn, stationUnit, bodyFits, boxOnBlockedGround, walkGrid, type ActionRefusal, type GroundBox, type Point, type Unit, type World } from '../core';
 import { refreshStats, statsFor } from '../units';
-import { buildersFor, inTheWay, kingdomRefusal, lookersFor } from './build';
-import { groundInTheWay } from './trees';
+import { buildersFor, inTheWay, kingdomRefusal, lookersFor, outOfReach } from './build';
+import { bareMap, shareLeft, siteWork, treesToFell } from './trees';
 import { beginPlan } from './plan';
 import { defenceDefinition, isDefenceRole, isGate, isWall, roundPoint, type DefenceRole, type Material } from './defences';
 import { along, boxOf, buildings, defenceNeeds, enemiesIn, joinerClashes, joints, offMap, offset, onPlace, facingIn, snap, uneven } from './defence-site';
 import { removeBuilding } from './demolish';
-import { groundInSight } from './knowledge';
+import { groundInSight, knownUnits } from './knowledge';
 import { sendTo } from './work';
 import type { Shape } from './preview';
 
@@ -95,11 +95,13 @@ function assess(w: World, seat: number, role: DefenceRole, rawPoint: unknown, ra
   const replaced = new Set(cuts.map(cut => cut.piece));
   const covered = onPlace(w, box);
   if (covered) return covered;
-  if (boxOnBlockedGround(box, w.map)) { const found = groundInTheWay(w, box); return inTheWay(found.what, found.at); }
+  if (boxOnBlockedGround(box, bareMap(w))) return inTheWay('rock');
   const clash = joinerClashes(w, seat, box, role as 'gate' | 'tower', replaced);
   if (clash) return inTheWay('building', clash);
   if (uneven(w, box)) return kingdomRefusal('uneven');
   if (enemiesIn(w, seat, box)) return kingdomRefusal('units-in-the-way');
+  const felled = treesToFell(w, seat, [box])[0], shut = felled.length && outOfReach(w, box, felled, () => walkGrid(w.map, w.structures, knownUnits(w, seat)));
+  if (shut) return shut;
   return { unseen: !groundInSight(w, seat, box), role, material, box, cuts };
 }
 
@@ -122,10 +124,11 @@ export function startJoiner(w: World, seat: number, role: DefenceRole, point: un
   }
   const price = { gold: rules.cost.gold, wood: rules.cost.wood, ore: rules.cost.ore };
   player.gold -= price.gold; player.wood -= price.wood; player.ore -= price.ore;
+  const [trees] = treesToFell(w, seat, [box]);
   for (const { piece, keep } of cuts) {
     if (!keep) {
       // A piece the Gate takes the place of: what was not built of it is paid back.
-      if (piece.build) { const { done, need, paid } = piece.build, left = Math.max(0, 1 - done / need); player.gold += paid.gold * left; player.wood += paid.wood * left; player.ore += paid.ore * left; }
+      if (piece.build) { const { paid } = piece.build, left = shareLeft(piece.build); player.gold += paid.gold * left; player.wood += paid.wood * left; player.ore += paid.ore * left; }
       removeBuilding(w, piece);
       continue;
     }
@@ -136,7 +139,7 @@ export function startJoiner(w: World, seat: number, role: DefenceRole, point: un
   const building = spawn(w, seat, defenceDefinition(role, found.material)!.kind, { x: box.x, z: box.z }, -1);
   building.footprint = { halfWidth: box.halfWidth, halfDepth: box.halfDepth, yaw: box.yaw };
   building.facing = box.yaw;
-  building.build = { done: 0, need: rules.work, paid: price };
+  building.build = { done: 0, ...siteWork(w, rules.work, trees), paid: price };
   refreshStats(w, seat);
   building.hp = building.maxHp * balance.unfinishedHealth;
   if (isGate(building)) {

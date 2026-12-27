@@ -39,7 +39,7 @@ Owner's request: "I want to create a new scheme where the game is closer to a Ci
 |---|---|---|
 | Keep | never built | Every seat starts with one, and is out when it falls. Takes in goods, trains builders, returns the hero. One per player. Upgrades to Tier 2 (needs a Barracks) and 3 (needs two buildings that need Tier 2) |
 | Farm | Keep | Makes food, with workers |
-| Lumber Mill | 5 trees within 12 m (see Lumber Mill and trees) | Makes wood, with workers. While a seat has none (standing, going up or planned), the wood of one is what it has, up to the price |
+| Lumber Mill | 5 trees within 12 m (see Trees and the Lumber Mill) | Makes wood, with workers. While a seat has none (standing, going up or planned), the wood of one is what it has, up to the price |
 | Gold Mine, Quarry | a Deposit | Makes gold, ore, with workers |
 | Barracks | Keep | Trains footmen |
 | Archery Range | Lumber Mill | Trains archers |
@@ -51,15 +51,23 @@ Owner's request: "I want to create a new scheme where the game is closer to a Ci
 | Market | Tier 2 | Sends trade Caravans |
 | Wall, Gate, Tower | Keep | Defence. Timber, then stone from Tier 2 |
 
-### Lumber Mill and trees
+### Trees and the Lumber Mill
+
+Owner, after playtest 5: "You should be able to demolish trees to place walls/buildings."
 
 Owner, after the first Riverlands playtest: "the lumbermill should be able to be placed near any trees not one specific spot".
 
 - Trees are the obstacles of the match's obstacle file whose id starts with `tree` or `fill-tree`, as the Kingdom layout keeps them. A mill needs `placement.treesNeeded` (5) of them within `placement.treesReach` (12 m) of its box, not counting those it fells. With no trees known (no obstacle file) it needs a Woods point within `placement.woodsReach` (15 m). A coded Map (`default`) accepts either: its trees stand off the played ground.
 - A Woods point forbids no building. Deposits still do.
-- A mill fells the trees that touch its box grown by `placement.margin`: they do not block it and are not solid while it stands, finished or not. This is derived from the standing mills and never stored or sent; a client hides its trees by the same footprint. When the mill goes, the trees are solid again and units inside are pushed out. Other buildings fell nothing.
+- **Trees are in nobody's way.** Every building, wall piece, Gate and Tower fells the trees that touch its box grown by `placement.margin`: they do not block it and are not solid while it stands, finished or not. This is derived from the standing buildings and never stored or sent; a client hides its trees by the same footprint. When the building goes, the trees are solid again and units inside are pushed out. No wood is given for them.
+- The builder clears them first, `placement.treeSeconds` (2 s) a tree: `build.need` is longer by that, and `build.clearing` says how many of its seconds these are. Meanwhile the building gets no stronger, and cancelled then it is paid back whole. Several builders clear faster, as they build faster. A tree that another building the seat knows of has felled costs nothing more; one between two pieces of a wall counts once.
+- The answer to `preview` lists the trees that will go (`felled`), whether the place is refused or not.
+- A building or Gate or Tower so deep among trees that nobody could get to it is refused (`closes-in`). A wall line is not asked: on Riverlands every line tried in the thick of the woods was built to its end.
+- What a mill makes does not depend on the trees left round it once it stands, so building over its woods costs it nothing. They count only when a mill is placed.
+- A computer player takes open ground in its town while there is some, then ground with trees on it. The line of its wall runs through woods; before, trees ended a stretch of wall as rock does.
+- Four or fewer open cells of the walk grid that are shut off, as between a new wall and a tree beside it, are not planned on (`CRANNY` in `core/navigation.ts`). Before, a builder who stood in one had no way anywhere, and the ring of a computer player in the woods never closed.
 - A mill that does not fit where asked takes the nearest pose within `placement.millSnap` (6 m) that does, at any angle in steps of 15 degrees, the asked angle first; preview and build share the one function.
-- A refusal of reason `blocked` says what is in the way (a building, trees, rocks or cliffs, the merchant, a Deposit). The preview of a mill also carries `trees`: up to 24 of the nearest that count.
+- A refusal of reason `blocked` says what is in the way (a building, rocks or cliffs, the merchant, a Deposit). The preview of a mill also carries `trees`: up to 24 of the nearest that count.
 
 - Rams and catapults share a building: both are Siege engines, and either alone would leave it idle for most of a match.
 - **A siege engine goes wherever a man goes.** The walk grid is planned for a man's width, so a way can lead between two rocks or posts nearer together than a Ram is wide. In Kingdom its ways keep its own width where they can, and where they cannot it squeezes through at a man's width; so do a horseman and a hero, and a man whose way grazes a slanted wall or a Gate's post steps round it. Before, a Ram stood wedged in its own town for good, and the army it belonged to waited for it at every leg of the way.

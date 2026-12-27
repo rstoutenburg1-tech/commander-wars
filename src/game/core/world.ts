@@ -8,7 +8,7 @@ import { hasBody, placeUnit } from './placement';
 import type { World, Unit, Point } from './types';
 import { createStructures } from '../structures';
 import { updateRegimentGoals } from '../combat';
-import { felledTrees, isTreeId, kingdomHome, kingdomLayout, KINGDOM_WELCOME, millSignature, spawnKingdomSeat } from '../kingdom';
+import { felledTrees, isTreeId, kingdomHome, kingdomLayout, KINGDOM_WELCOME, fellingSignature, spawnKingdomSeat } from '../kingdom';
 import { replaceObstacles } from './navigation';
 import { defaultSettings, validateSettings, type MatchSettings } from './match';
 /** Units whose spawn point was blocked and who were placed elsewhere; `createWorld` resets their goals once every spawn is done (their spots were dealt from the blocked point). */
@@ -103,12 +103,12 @@ export function syncObstacles(w: World) {
   const rules = w.obstacleRules;
   if (!rules) return;
   const tiers = w.map.territories.map(({ site }) => territoryKeepTier(w, site));
-  // Kingdom: a standing Lumber Mill has felled the trees it stands on (ADR 0016).
-  const mills = w.kingdom ? millSignature(w) : '';
+  // Kingdom: a standing building has felled the trees it stands on (ADR 0016).
+  const buildings = w.kingdom ? fellingSignature(w) : '';
   const sameTiers = tiers.length === rules.tiers.length && tiers.every((tier, i) => tier === rules.tiers[i]);
-  if (sameTiers && mills === (rules.mills ?? '')) return;
+  if (sameTiers && buildings === (rules.buildings ?? '')) return;
   if (!sameTiers) rules.tiers = tiers;
-  rules.mills = mills;
+  rules.buildings = buildings;
   const felled = w.kingdom ? felledTrees(w) : undefined;
   const active = rules.entries.map((entry, i) => obstacleActive(entry, site => territoryKeepTier(w, site)) && !felled?.has(i));
   if (active.every((on, i) => on === rules.active[i])) return;

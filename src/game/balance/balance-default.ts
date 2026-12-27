@@ -3876,6 +3876,7 @@ const defaultBalance = {
     },
     "placement": {
       "margin": 1,
+      "treeSeconds": 2,
       "lane": 4,
       "unevenLimit": 1.5,
       "depositSnap": 12,

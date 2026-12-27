@@ -3,6 +3,7 @@ import { isBuilderKind, refreshStats, statsFor, unitDefinition } from '../units'
 import { buildingBox } from './body';
 import { buildingDefinition, kingdomBuildings } from './buildings';
 import { tellSeat } from './notice';
+import { shareLeft } from './trees';
 import { defenceRepairPrice, isGate, isWall } from './defences';
 import { freePlaces, givesPosts, leavePost, returnToPost, stepPosts, takePost } from './workers';
 
@@ -151,9 +152,11 @@ export function stepKingdom(w: World, dt: number) {
       const site = building.build;
       const seconds = Math.min(site.need - site.done, list.reduce((sum, _u, n) => sum + rate(n), 0) * dt);
       list.forEach((builder, n) => { if (rate(n) > 0) builder.working = true; });
+      // The trees on its ground go first (`clearing`): nothing is built meanwhile.
+      const left = shareLeft(site);
       site.done += seconds;
       // Health rises with the work and damage taken meanwhile stays.
-      building.hp = Math.min(building.maxHp, building.hp + building.maxHp * (1 - w.balance.kingdom.unfinishedHealth) * seconds / site.need);
+      building.hp = Math.min(building.maxHp, building.hp + building.maxHp * (1 - w.balance.kingdom.unfinishedHealth) * (left - shareLeft(site)));
       if (site.done >= site.need - 1e-6) {
         delete building.build;
         if (building.maxHp - building.hp < 1e-6) building.hp = building.maxHp;

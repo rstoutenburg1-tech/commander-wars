@@ -448,6 +448,8 @@ function mapGeometryKey(map: MapDefinition) {
 }
 export function navigationGeometryBuildCountForTests() { return geometryBuildCount; }
 export function navigationGeometryKeyForTests(map: MapDefinition) { return mapGeometryKey(map); }
+/** Open cells shut off in groups of at most this many, as between a wall and a tree beside it, are not planned on: a body standing there would find no way anywhere. It goes by the nearest other cell instead. */
+const CRANNY = 4;
 function labelComponents(walkable: Uint8Array, columns: number, rows: number) {
   const component = new Int32Array(walkable.length).fill(-1), queue = new Int32Array(walkable.length);
   let componentCount = 0, mainComponent = -1, mainSize = -1;
@@ -466,6 +468,7 @@ function labelComponents(walkable: Uint8Array, columns: number, rows: number) {
         component[next] = componentCount; queue[tail++] = next;
       }
     }
+    if (tail <= CRANNY) { for (let i = 0; i < tail; i++) { walkable[queue[i]] = 0; component[queue[i]] = -1; } continue; }
     if (tail > mainSize) { mainSize = tail; mainComponent = componentCount; }
     componentCount++;
   }
