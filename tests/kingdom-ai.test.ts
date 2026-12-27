@@ -215,6 +215,8 @@ test('the same settings give the same match twice', () => {
 test('the computer player knows nothing hidden: unseen enemies moved about change nothing it does', () => {
   const play = (move: boolean) => {
     const w = match('default', [0]), actions: string[] = [];
+    // The others are allies: heroes set down beside each other would fight, and one that comes back takes the next unit id (#244).
+    for (const p of w.players) if (p.id !== 0) p.alliance = 1;
     const stop = observeAiActions((seat, action: GameAction, accepted) => actions.push(JSON.stringify([w.step, seat, action, accepted])));
     const foes: Unit[] = [];
     // Not the Keeps: everybody knows that they stand at the starts.
