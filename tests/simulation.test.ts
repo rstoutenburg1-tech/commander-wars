@@ -107,7 +107,7 @@ test('commander respawns with equipment and death penalty remains after next tic
   kill(w, hero, enemy); progressHero(w, 0.05); assert.equal(p.level, 6);
   for (let i = 0; i < (w.balance.rules.hero.respawn[0] + 1) * 20; i++) step(w, 0.05);
   const respawn = w.units.find(u => u.team === 0 && u.kind === 'hero')!;
-  assert.ok(respawn); assert.notEqual(respawn.id, hero.id); assert.equal(p.equipment.melee, 'sword'); assert.ok(respawn.meleeDamage > w.balance.stats.hero.damage * 3 + 40);
+  assert.ok(respawn); assert.notEqual(respawn.id, hero.id); assert.equal(p.equipment.melee, 'sword'); assert.ok(respawn.meleeDamage > w.balance.stats.hero.damage * w.balance.tuning.hero.meleeDamageMultiplier + 40);
 });
 test('starting skill is a choice, additional active slots require level gates', () => {
   const w = createWorld(), p = w.players[0];

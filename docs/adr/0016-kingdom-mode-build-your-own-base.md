@@ -202,6 +202,14 @@ Owner, after a playtest: enemies stood near the hero and neither side struck (th
 - A computer player's men on a Move fight what comes within `strikeBack.way` (5 m), or strikes them from within 8 m, never drawn further from home than that, then go on. On a Retreat they swing at what is in reach as they pass and keep running; an army retreats from the war only when what is near is stronger than it.
 - A player's Attack on a named soldier holds until he is dead or out of sight: the chase limit of ADR 0014 (#227) applies to computer players only.
 
+### The hero and his Sweeping Strike
+
+Owner, after playtest 5: a new hero "should be able to get taken down by just 4-5 footmen (unless the user uses abilities in a strategic manner)", and one Sweeping Strike must not kill a ring of ten.
+
+- A new hero, here and in Classic, does 100 damage a blow (before, 135) and has 240 health (before, 1800); his armour is as it was. Damage alone could not do it: at 1800 health he beats five footmen even with 20 a blow. With no gear, training or abilities he beats three footmen always, four nearly always and five in one fight of four. Level, training and gear add what they always added, which is now much more beside what he starts with.
+- Sweeping Strike in Kingdom does a fixed number, by his starting damage (Balance `kingdom.sweep`): 80 at rank 1 and 10 more a rank, 120 at rank 5. Level, gear and training do not change it. It hits every enemy his own blows would reach from where he stands (`tuning.combat.meleeReach`, 2.5 m to the edge of a body or building), all round him, and as a blow it does not pass a wall and does a fifth to timber. Classic keeps 1.6 and 0.4 a rank times his blow within 6 m.
+- The strike is an effect of kind `cleave` in the snapshot, as every ability is one: it appears in the step the damage is done, at the hero (`source`), with `radius` 2.5 here, and lasts 0.9 s.
+
 ### The first AI player
 
 It follows a build order from Balance through the same actions as a human: mill, mine, farm, Barracks, a wall ring with a Gate toward the Map centre, then the other troop buildings as Tiers allow. It rebuilds what it loses, defends its base, and attacks with a set army, going for Carts it can see first and then the nearest building. It does not plan. The planner of ADR 0013 is written for Structure Sites and is not used in Kingdom yet.

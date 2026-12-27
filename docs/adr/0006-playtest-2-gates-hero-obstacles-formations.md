@@ -16,7 +16,7 @@ Owner playtest 2, 2026-12-15. These are rules changes made in the rules repo; th
 
 ## Hero melee-only (#130)
 
-- The hero has no ranged attack. It closes to melee reach on an attack order or when it acquires a target itself, and never queues a projectile. Melee damage is unchanged (135 at the start); the Balance `hero.damage` stays as the base melee damage is derived from.
+- The hero has no ranged attack. It closes to melee reach on an attack order or when it acquires a target itself, and never queues a projectile. Melee damage is unchanged (135 at the start; 100 since 2026-12-27, #244, with 240 health instead of 1800); the Balance `hero.damage` stays as the base melee damage is derived from.
 - The hero is no longer on the gate-tower garrison list (`canGarrison` is false for it), so a tower holds archers and musketeers only. Abilities are unchanged.
 - The `heroSetting` `combatStyle` field is still on the wire and still stored, but it no longer changes anything; the style buttons are gone from the hero panel.
 - `tests/gates-hero.test.ts` drives the hero through real `step`s with orders: an attack order on a footman, on a gate and on a Keep reduces their hp, and an `advance` order makes it acquire an enemy and hit it, with no hero projectile ever queued.

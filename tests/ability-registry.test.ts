@@ -20,7 +20,7 @@ function castFixture(id: string, rank: number) {
   const hero = spawn(w, 0, 'hero', { x: 10, z: 10 });
   const ally = spawn(w, 0, 'footman', { x: 12, z: 10 });
   const enemy = spawn(w, 2, 'footman', { x: 13, z: 10 });
-  hero.hp = 500;
+  hero.hp = 100;
   ally.hp = 100;
   enemy.hp = 1000;
   for (const regiment of w.regiments) regiment.cohesion = 25;
@@ -40,28 +40,28 @@ function castFixture(id: string, rank: number) {
 test('rank-one and maximum-rank ability casts preserve exact outcomes', () => {
   const expected: Record<string, { rank1: unknown; max: unknown }> = {
     rally: {
-      rank1: { heroHp: 500, allyHp: 100, cohesion: 55, damage: 0, mana: 75, cooldown: 24, rallyUntil: 10, warcryUntil: 0, standfastUntil: 0, effect: { x: 10, z: 10, life: 1.3, duration: 1.3, radius: 16, color: '#ffdf65', kind: 'rally', source: 1, height: 0 } },
-      max: { heroHp: 500, allyHp: 100, cohesion: 75, damage: 0, mana: 75, cooldown: 24, rallyUntil: 10, warcryUntil: 0, standfastUntil: 0, effect: { x: 10, z: 10, life: 1.3, duration: 1.3, radius: 16, color: '#ffdf65', kind: 'rally', source: 1, height: 0 } },
+      rank1: { heroHp: 100, allyHp: 100, cohesion: 55, damage: 0, mana: 75, cooldown: 24, rallyUntil: 10, warcryUntil: 0, standfastUntil: 0, effect: { x: 10, z: 10, life: 1.3, duration: 1.3, radius: 16, color: '#ffdf65', kind: 'rally', source: 1, height: 0 } },
+      max: { heroHp: 100, allyHp: 100, cohesion: 75, damage: 0, mana: 75, cooldown: 24, rallyUntil: 10, warcryUntil: 0, standfastUntil: 0, effect: { x: 10, z: 10, life: 1.3, duration: 1.3, radius: 16, color: '#ffdf65', kind: 'rally', source: 1, height: 0 } },
     },
     wind: {
-      rank1: { heroHp: 950, allyHp: 100, cohesion: 25, damage: 0, mana: 80, cooldown: 22, rallyUntil: 0, warcryUntil: 0, standfastUntil: 0, effect: { x: 10, z: 10, life: 1.3, duration: 1.3, radius: 3, color: '#65efa1', kind: 'wind', source: 1, height: 0 } },
-      max: { heroHp: 1310, allyHp: 100, cohesion: 25, damage: 0, mana: 80, cooldown: 22, rallyUntil: 0, warcryUntil: 0, standfastUntil: 0, effect: { x: 10, z: 10, life: 1.3, duration: 1.3, radius: 3, color: '#65efa1', kind: 'wind', source: 1, height: 0 } },
+      rank1: { heroHp: 160, allyHp: 100, cohesion: 25, damage: 0, mana: 80, cooldown: 22, rallyUntil: 0, warcryUntil: 0, standfastUntil: 0, effect: { x: 10, z: 10, life: 1.3, duration: 1.3, radius: 3, color: '#65efa1', kind: 'wind', source: 1, height: 0 } },
+      max: { heroHp: 208, allyHp: 100, cohesion: 25, damage: 0, mana: 80, cooldown: 22, rallyUntil: 0, warcryUntil: 0, standfastUntil: 0, effect: { x: 10, z: 10, life: 1.3, duration: 1.3, radius: 3, color: '#65efa1', kind: 'wind', source: 1, height: 0 } },
     },
     cleave: {
-      rank1: { heroHp: 500, allyHp: 100, cohesion: 25, damage: 270, mana: 85, cooldown: 18, rallyUntil: 0, warcryUntil: 0, standfastUntil: 0, effect: { x: 10, z: 10, life: 0.9, duration: 0.9, radius: 6, color: '#ffbc65', kind: 'cleave', source: 1, height: 0 } },
-      max: { heroHp: 500, allyHp: 100, cohesion: 25, damage: 486, mana: 85, cooldown: 18, rallyUntil: 0, warcryUntil: 0, standfastUntil: 0, effect: { x: 10, z: 10, life: 0.9, duration: 0.9, radius: 6, color: '#ffbc65', kind: 'cleave', source: 1, height: 0 } },
+      rank1: { heroHp: 100, allyHp: 100, cohesion: 25, damage: 200, mana: 85, cooldown: 18, rallyUntil: 0, warcryUntil: 0, standfastUntil: 0, effect: { x: 10, z: 10, life: 0.9, duration: 0.9, radius: 6, color: '#ffbc65', kind: 'cleave', source: 1, height: 0 } },
+      max: { heroHp: 100, allyHp: 100, cohesion: 25, damage: 360, mana: 85, cooldown: 18, rallyUntil: 0, warcryUntil: 0, standfastUntil: 0, effect: { x: 10, z: 10, life: 0.9, duration: 0.9, radius: 6, color: '#ffbc65', kind: 'cleave', source: 1, height: 0 } },
     },
     warcry: {
-      rank1: { heroHp: 500, allyHp: 100, cohesion: 25, damage: 0, mana: 75, cooldown: 32, rallyUntil: 0, warcryUntil: 12, standfastUntil: 0, effect: { x: 10, z: 10, life: 1.3, duration: 1.3, radius: 16, color: '#fb7759', kind: 'warcry', source: 1, height: 0 } },
-      max: { heroHp: 500, allyHp: 100, cohesion: 25, damage: 0, mana: 75, cooldown: 32, rallyUntil: 0, warcryUntil: 12, standfastUntil: 0, effect: { x: 10, z: 10, life: 1.3, duration: 1.3, radius: 16, color: '#fb7759', kind: 'warcry', source: 1, height: 0 } },
+      rank1: { heroHp: 100, allyHp: 100, cohesion: 25, damage: 0, mana: 75, cooldown: 32, rallyUntil: 0, warcryUntil: 12, standfastUntil: 0, effect: { x: 10, z: 10, life: 1.3, duration: 1.3, radius: 16, color: '#fb7759', kind: 'warcry', source: 1, height: 0 } },
+      max: { heroHp: 100, allyHp: 100, cohesion: 25, damage: 0, mana: 75, cooldown: 32, rallyUntil: 0, warcryUntil: 12, standfastUntil: 0, effect: { x: 10, z: 10, life: 1.3, duration: 1.3, radius: 16, color: '#fb7759', kind: 'warcry', source: 1, height: 0 } },
     },
     standfast: {
-      rank1: { heroHp: 500, allyHp: 100, cohesion: 25, damage: 0, mana: 75, cooldown: 32, rallyUntil: 0, warcryUntil: 0, standfastUntil: 12, effect: { x: 10, z: 10, life: 1.3, duration: 1.3, radius: 16, color: '#72cdff', kind: 'standfast', source: 1, height: 0 } },
-      max: { heroHp: 500, allyHp: 100, cohesion: 25, damage: 0, mana: 75, cooldown: 32, rallyUntil: 0, warcryUntil: 0, standfastUntil: 12, effect: { x: 10, z: 10, life: 1.3, duration: 1.3, radius: 16, color: '#72cdff', kind: 'standfast', source: 1, height: 0 } },
+      rank1: { heroHp: 100, allyHp: 100, cohesion: 25, damage: 0, mana: 75, cooldown: 32, rallyUntil: 0, warcryUntil: 0, standfastUntil: 12, effect: { x: 10, z: 10, life: 1.3, duration: 1.3, radius: 16, color: '#72cdff', kind: 'standfast', source: 1, height: 0 } },
+      max: { heroHp: 100, allyHp: 100, cohesion: 25, damage: 0, mana: 75, cooldown: 32, rallyUntil: 0, warcryUntil: 0, standfastUntil: 12, effect: { x: 10, z: 10, life: 1.3, duration: 1.3, radius: 16, color: '#72cdff', kind: 'standfast', source: 1, height: 0 } },
     },
     ultimate: {
-      rank1: { heroHp: 1220, allyHp: 160, cohesion: 100, damage: 0, mana: 30, cooldown: 90, rallyUntil: 0, warcryUntil: 0, standfastUntil: 0, effect: { x: 10, z: 10, life: 1.3, duration: 1.3, radius: 20, color: '#cc9eff', kind: 'ultimate', source: 1, height: 0 } },
-      max: { heroHp: 1220, allyHp: 160, cohesion: 100, damage: 0, mana: 30, cooldown: 90, rallyUntil: 0, warcryUntil: 0, standfastUntil: 0, effect: { x: 10, z: 10, life: 1.3, duration: 1.3, radius: 20, color: '#cc9eff', kind: 'ultimate', source: 1, height: 0 } },
+      rank1: { heroHp: 196, allyHp: 160, cohesion: 100, damage: 0, mana: 30, cooldown: 90, rallyUntil: 0, warcryUntil: 0, standfastUntil: 0, effect: { x: 10, z: 10, life: 1.3, duration: 1.3, radius: 20, color: '#cc9eff', kind: 'ultimate', source: 1, height: 0 } },
+      max: { heroHp: 196, allyHp: 160, cohesion: 100, damage: 0, mana: 30, cooldown: 90, rallyUntil: 0, warcryUntil: 0, standfastUntil: 0, effect: { x: 10, z: 10, life: 1.3, duration: 1.3, radius: 20, color: '#cc9eff', kind: 'ultimate', source: 1, height: 0 } },
     },
   };
   for (const { id } of abilityDefinitions()) {
@@ -186,7 +186,7 @@ test('a registered ability definition, hook and fixture Balance need no per-abil
     assert.equal(trainSkill(w, 0, 'fixture'), true);
     p.skills.resilience = 1;
     refreshStats(w, 0);
-    assert.ok(Math.abs(hero.maxHp - 2178) < 1e-9, 'fixture and Resilience stat refresh hooks multiply in definition order');
+    assert.ok(Math.abs(hero.maxHp - 290.4) < 1e-9, 'fixture and Resilience stat refresh hooks multiply in definition order');
     assert.deepEqual(commandCard(w, 0, { ids: new Set([hero.id]) }).find(slot => slot.command.type === 'ability' && slot.command.ability === 'fixture'), {
       key: 'a', command: { type: 'ability', ability: 'fixture' }, label: 'Fixture Mend', detail: '7 mana',
       reason: undefined, description: 'Restores 15 health. 11s cooldown.',

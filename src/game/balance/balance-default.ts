@@ -1,8 +1,8 @@
 const defaultBalance = {
   "stats": {
     "hero": {
-      "hp": 1800,
-      "damage": 45,
+      "hp": 240,
+      "damage": 40,
       "range": 7,
       "speed": 3.5,
       "cooldown": 1.1,
@@ -3383,7 +3383,7 @@ const defaultBalance = {
       "warfareMeleeDamagePerRank": 15,
       "baseRegenMultiplier": 8,
       "baseRegenRadius": 19,
-      "meleeDamageMultiplier": 3,
+      "meleeDamageMultiplier": 2.5,
       "levelsPerTier": 10
     },
     "abilities": {
@@ -3528,6 +3528,10 @@ const defaultBalance = {
     }
   },
   "kingdom": {
+    "sweep": {
+      "share": 0.8,
+      "sharePerRank": 0.1
+    },
     "shop": {
       "priceFactor": 2,
       "beside": 9,
