@@ -81,6 +81,8 @@ test('a lost Caravan is waited for at its Market, and the escort goes with the n
   assert.equal(regiment(w).target, next.id);
   const seen = trips(() => next);
   let worst = 0;
+  // They wait on another side of the Market than the new Caravan comes out: they join it while it loads.
+  until(w, 60, () => next.haul === 'toMerchant');
   until(w, 300, () => seen.count() === 1, () => { seen.note(); worst = Math.max(worst, distance(centre(own), next)); });
   t.diagnostic(`with the next Caravan at most ${worst.toFixed(1)} m off`);
   assert.ok(worst < 30);
