@@ -83,8 +83,8 @@ function watcher(w: World, ringAt = 16) {
   return { times, ringState, ringAt, each, report };
 }
 
-/** The minute by which every ring is closed in peace: measured 25.9 to 30.3 on the default Map and 27.7 to about 37 on Riverlands, since places of work need builders and people eat. */
-const RING_BY = { default: 33, riverlands: 40 };
+/** The minute by which every ring is closed in peace: measured 31.0 to 34.5 on the default Map, where the Keep of the start stands farther from the mines than the computer's own did, and 27.7 to about 37 on Riverlands, since places of work need builders and people eat. */
+const RING_BY = { default: 37, riverlands: 40 };
 /** The minute by which every Tier 3 seat has its Siege Workshop: measured 12.6 to 13.4 on the default Map and 16.3 to 18.4 on Riverlands. */
 const SIEGE_BY = { default: 16, riverlands: 22 };
 const MILESTONES: readonly (readonly [string, number])[] = [['barracks', 6], ['6 troops', 8], ['tier2', 12], ['tier3', 24]];
@@ -219,7 +219,8 @@ test('the computer player knows nothing hidden: unseen enemies moved about chang
     const w = match('default', [0]), actions: string[] = [];
     const stop = observeAiActions((seat, action: GameAction, accepted) => actions.push(JSON.stringify([w.step, seat, action, accepted])));
     const foes: Unit[] = [];
-    for (const u of w.units) if (u.team !== 0) foes.push(u);
+    // Not the Keeps: everybody knows that they stand at the starts.
+    for (const u of w.units) if (u.team !== 0 && u.kind !== 'base') foes.push(u);
     let turn = 0, unseen = 0;
     run(w, 8 * 60, () => {
       if (!move || ++turn % 7) return;
