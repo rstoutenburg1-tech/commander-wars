@@ -34,6 +34,7 @@ export * from './defeat';
 export * from './hero-return';
 export * from './ai';
 export * from './shop';
+export * from './merchant-ground';
 export * from './cards';
 export * from './hud-info';
 export * from './press-refusals';

@@ -3778,7 +3778,12 @@ const defaultBalance = {
         "wood": 1,
         "ore": 1.5
       },
-      "inset": 3
+      // Metres. The merchant's safe area; how far from its middle, where his building (8 by 6) stands, a Caravan sells: the hero trades
+      // farther out, at `shop.beside`, with room between them.
+      "safeRadius": 15,
+      "beside": 6.5,
+      // The fence on its rim (docs/trading-post-fence.md): the client builds it by the same numbers.
+      "fence": { "opening": 6, "piece": 3, "thickness": 0.3 }
     },
     "cards": {
       "confirmSeconds": 3
@@ -3895,10 +3900,18 @@ const defaultBalance = {
         "noticeSeconds": 20
       },
       "limit": 200,
-      "load": 40,
+      "load": 50,
       "loadSeconds": 2,
       "unloadSeconds": 2,
-      "carts": 2,
+      // Those a producer starts with; the most it may have, the hired ones too; the gold for one more.
+      // A fully manned producer must never stop at a full store, wherever it stands. The fastest makes 3.6 a second, a load of 50 every
+      // 50 / 3.6 = 13.9 s. The longest way from a Deposit or Woods to a Keep, which stands only at the starts, is 675 m on the default
+      // Map (671 m on Riverlands), across the whole Map to the start opposite. A round of a Cart at 3.4 m/s is then
+      // 2 x 675 / 3.4 + 2 + 2 = 401 s, and 401 / 13.9 = 28.9, so 29 Carts carry all of it; three more (10%) for ways round walls and waits.
+      // From a seat's own Deposits (80 to 151 m) 4 to 7 are enough, from a neighbour's (540 to 640 m) 24 to 28.
+      "carts": 1,
+      "cartLimit": 32,
+      "cartPrice": 50,
       "cartStagger": 3,
       "replaceSeconds": 30,
       "reach": 2.5,

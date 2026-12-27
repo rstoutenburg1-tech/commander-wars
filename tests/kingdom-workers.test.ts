@@ -60,7 +60,7 @@ test('a producer makes nothing without workers, and half, three quarters and all
   }
 });
 
-test('ordered to a mine a builder walks there, stands at his own place out of the Carts\' way, and works; on his way he makes nothing', () => {
+test('ordered to a mine a builder walks there, stands at his own place out of the Carts\' way, and works; on his way he makes nothing', t => {
   const { w, builders } = town(3), mine = producer(w);
   act(w, work(builders, mine));
   assert.deepEqual(builders.map(u => u.post), [mine.id, mine.id, mine.id]);
@@ -74,13 +74,22 @@ test('ordered to a mine a builder walks there, stands at his own place out of th
     for (const other of builders.slice(i + 1)) assert.ok(distance(u, other) >= 1, 'a place each');
   }
   // The Carts come and go beside them and nobody is pushed off his place or shut out.
-  const gold = w.players[0].gold;
   let closest = Infinity;
-  run(w, 120, () => {
-    assert.ok(builders.every(u => u.working));
-    for (const cart of w.units) if (cart.producer === mine.id && cart.haul === 'loading') closest = Math.min(closest, ...builders.map(u => distance(u, cart)));
-  });
-  assert.ok(w.players[0].gold >= gold + 160, `${w.players[0].gold - gold} gold`);
+  const twoMinutes = () => {
+    const gold = w.players[0].gold;
+    run(w, 120, () => {
+      assert.ok(builders.every(u => u.working));
+      for (const cart of w.units) if (cart.producer === mine.id && cart.haul === 'loading') closest = Math.min(closest, ...builders.map(u => distance(u, cart)));
+    });
+    return w.players[0].gold - gold;
+  };
+  // The one Cart it starts with, then with three hired: all that three workers make, 432, in loads of 50.
+  const alone = twoMinutes();
+  w.players[0].gold += 150;
+  for (let i = 0; i < 3; i++) act(w, { type: 'hireCart', building: mine.id });
+  const hired = twoMinutes();
+  t.diagnostic(`two minutes: ${alone} gold with one Cart, ${hired} with four`);
+  assert.ok(alone >= 100 && hired >= 350, `${alone}, ${hired} gold`);
   const bodies = statsFor(w, 'cart').radius + statsFor(w, 'builder').radius;
   assert.ok(closest > bodies + 0.3, `a Cart loads ${closest.toFixed(1)} m from a worker`);
   builders.forEach((u, i) => assert.ok(distance(u, places[i]) < 0.5, 'stands still'));

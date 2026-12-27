@@ -15,7 +15,7 @@
 |---|---|
 | `formatVersion` | `1`. Bumped on any breaking change. |
 | `name` | Map registry name. |
-| `map` | The whole Map definition as registered (`MapDefinition`): `size`, `arena`, `lanes`, `gates`, `territories` (with `base`, Structure Sites in `structures`, spawns), `merchant`, `boss`, `labels`, `dressing`, `ravines`, `obstacles`, `minimap`, `cartoon`, the optional `fortifications` (below), and the raw `terrain` shape lists/heights if the Map has Terrain. Points are `{x, z}`. |
+| `map` | The whole Map definition as registered (`MapDefinition`): `size`, `arena`, `lanes`, `gates`, `territories` (with `base`, Structure Sites in `structures`, spawns), `merchant` (of a classic match; the optional `kingdomMerchant` is his place in Kingdom), `boss`, `labels`, `dressing`, `ravines`, `obstacles`, `minimap`, `cartoon`, the optional `fortifications` (below), and the raw `terrain` shape lists/heights if the Map has Terrain. Points are `{x, z}`. |
 | `atmosphere` | `{biome, timeOfDay, weather}` resolved with defaults filled in (`map.atmosphere` may be absent). |
 | `terrain` | Derived grids, below. |
 

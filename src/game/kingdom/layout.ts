@@ -1,5 +1,5 @@
 import type { Point } from '../core';
-import type { MapDefinition, ObstacleFile } from '../maps';
+import { TRADING_POST_ID, type MapDefinition, type ObstacleFile } from '../maps';
 import { STRUCTURES } from '../structures';
 
 /** A place on the Kingdom Map, with an id that is the same on the server and on every client. */
@@ -10,6 +10,8 @@ export interface KingdomLayout {
   starts: (Point & { site: number })[];
   deposits: KingdomDeposit[];
   woods: KingdomPlace[];
+  /** The merchant's safe area: where he stands in this mode, and its radius. */
+  merchant: Point & { radius: number };
 }
 /** Obstacles with an id like this are parts of a ready-made base outside its square (Riverlands). */
 const BAILEY_PREFIX = 'bailey-';
@@ -24,9 +26,13 @@ const SITE_WAY_WIDTH = 36;
  * On a coded Map only the arena, base squares and lanes are played on, and the Structure Sites a Deposit or Woods is made from
  * stand off that ground. So a lane is added from the start to each, after the Map's own, or no builder could reach it.
  * An authored Map is played on all over and gets none.
+ *
+ * The merchant's safe area has `safeRadius` (Balance `kingdom.trade.safeRadius`) and stands at the Map's `kingdomMerchant` if it has one; his building in the
+ * file goes there with him.
  */
-export function kingdomLayout(source: MapDefinition, file?: ObstacleFile): { map: MapDefinition; obstacles?: ObstacleFile; layout: KingdomLayout } {
-  const layout: KingdomLayout = { starts: [], deposits: [], woods: [] };
+export function kingdomLayout(source: MapDefinition, safeRadius: number, file?: ObstacleFile): { map: MapDefinition; obstacles?: ObstacleFile; layout: KingdomLayout } {
+  const at = source.kingdomMerchant ?? source.merchant, moved = { x: at.x - source.merchant.x, z: at.z - source.merchant.z };
+  const layout: KingdomLayout = { starts: [], deposits: [], woods: [], merchant: { x: at.x, z: at.z, radius: safeRadius } };
   for (const { site, base, structures } of source.territories) {
     layout.starts.push({ site, x: base.x, z: base.z });
     structures.forEach(({ structure, x, z }, index) => {
@@ -40,8 +46,10 @@ export function kingdomLayout(source: MapDefinition, file?: ObstacleFile): { map
     const site = Number(id.split('-')[1]), from = layout.starts.find(start => start.site === site)!;
     return { territory: site, from: { x: from.x, z: from.z }, to: { x, z }, width: SITE_WAY_WIDTH };
   });
-  const map: MapDefinition = { ...rest, gates: [], lanes: [...source.lanes, ...ways], territories: source.territories.map(territory => ({ ...territory, structures: [] })) };
+  const labels = { ...source.labels, merchant: { x: source.labels.merchant.x + moved.x, z: source.labels.merchant.z + moved.z } };
+  const map: MapDefinition = { ...rest, merchant: { ...layout.merchant }, labels, gates: [], lanes: [...source.lanes, ...ways], territories: source.territories.map(territory => ({ ...territory, structures: [] })) };
   const inBase = (p: Point) => source.territories.some(({ base }) => Math.abs(p.x - base.x) <= base.half && Math.abs(p.z - base.z) <= base.half);
-  const obstacles = file && { ...file, obstacles: file.obstacles.filter(obstacle => !obstacle.id.startsWith(BAILEY_PREFIX) && !inBase(obstacle)) };
+  const obstacles = file && { ...file, obstacles: file.obstacles.filter(obstacle => !obstacle.id.startsWith(BAILEY_PREFIX) && !inBase(obstacle))
+    .map(obstacle => obstacle.id === TRADING_POST_ID ? { ...obstacle, x: obstacle.x + moved.x, z: obstacle.z + moved.z } : obstacle) };
   return { map, obstacles, layout };
 }

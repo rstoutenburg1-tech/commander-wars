@@ -59,7 +59,7 @@ test('the lobby passes the mode to the match', async t => {
 
 test('the Kingdom layout of the default Map has starts, Deposits and Woods, and no base or gate walls', () => {
   const before = JSON.stringify(MAPS.default);
-  const { map, layout } = kingdomLayout(MAPS.default);
+  const { map, layout } = kingdomLayout(MAPS.default, 15);
   assert.equal(JSON.stringify(MAPS.default), before, 'the input is unchanged');
   assert.deepEqual(layout.starts, MAPS.default.territories.map(({ site, base }) => ({ site, x: base.x, z: base.z })));
   assert.equal(layout.deposits.length, 8);
@@ -87,7 +87,7 @@ test('obstacles of ready-made bases are left out and the rest stay, Tier-gated o
     { ...box('wall-tier', base.x - 30, base.z + 30), territory: 0, minTier: 2 }, { ...box('field-tier', 60, 0), territory: 0, minTier: 2 },
   ]);
   const before = JSON.stringify(file);
-  assert.deepEqual(kingdomLayout(MAPS.default, file).obstacles!.obstacles.map(o => o.id), ['rock-far', 'field-tier']);
+  assert.deepEqual(kingdomLayout(MAPS.default, 15, file).obstacles!.obstacles.map(o => o.id), ['rock-far', 'field-tier']);
   assert.equal(JSON.stringify(file), before);
   const w = createWorld(kingdomSettings(), { obstacles: file });
   assert.equal(walkable({ x: 0, z: -60 }, w.map, w.structures, w.units), false);
