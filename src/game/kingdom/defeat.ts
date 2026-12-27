@@ -43,7 +43,7 @@ function eliminate(w: World, player: Player) {
 export function stepDefeat(w: World) {
   // A client's picture does not know every Keep, so only the server says who is out.
   if (!w.kingdom || w.fogged) return;
-  const rules = w.balance.kingdom.defeat, out: { player: Player; why: string }[] = [];
+  const rules = w.balance.kingdom.defeat, out: { player: Player; why: string }[] = [], fell: Player[] = [];
   for (const player of w.players) {
     if (player.eliminated || player.controller === 'closed') continue;
     let keep = false, site = false, builder = false;
@@ -59,8 +59,7 @@ export function stepDefeat(w: World) {
       const start = w.step === 1 && !player.notices?.length;
       player.keepLostAt = start ? 0 : w.time;
       tellSeat(w, player.id, start ? `Build your Keep within ${span(rules.withoutKeep)}.` : `Your Keep has fallen. Build a new one within ${span(keepTime(w, w.time))}.`);
-      // Everybody hears of it, so that a beaten seat is finished off and does not linger.
-      if (!start) announceTo(w, w.players.filter(other => other !== player).map(other => other.id), `${TEAMS[player.id].name} has lost their Keep.`);
+      if (!start) fell.push(player);
     }
     const time = keepTime(w, player.keepLostAt), left = time - (w.time - player.keepLostAt);
     if (left <= 1e-6) out.push({ player, why: 'no Keep was built in time' });
@@ -69,6 +68,8 @@ export function stepDefeat(w: World) {
       tellSeat(w, player.id, `${span(rules.warning)} left to build a Keep.`);
     }
   }
+  // Everybody hears of it, so that a beaten seat is finished off and does not linger. Told after the round: a notice marks a seat that has played.
+  for (const player of fell) announceTo(w, w.players.filter(other => other !== player).map(other => other.id), `${TEAMS[player.id].name} has lost their Keep.`);
   if (!out.length) return;
   for (const { player, why } of out) {
     eliminate(w, player);

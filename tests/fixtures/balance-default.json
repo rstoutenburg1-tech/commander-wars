@@ -3883,7 +3883,6 @@
         "many": 0.35,
         "most": 0.75,
         "few": 0.1,
-        "turnBack": 0.4,
         "least": 0.7,
         "fewest": 7,
         "leg": 32,
