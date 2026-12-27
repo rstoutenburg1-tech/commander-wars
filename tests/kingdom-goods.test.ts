@@ -250,9 +250,9 @@ test('an enemy hero ordered at a Cart catches and kills it, and cannot be told t
   const order = (seat: number, ids: number[], extra: object) => applyAction(w, seat, { type: 'order', ids, ...extra } as GameAction);
   order(0, [cart.id], { order: 'move', point: { x: 0, z: 0 } });
   assert.equal(cart.tactical, false);
-  const at = cart.navigationRoute?.points[0] ?? keep;
-  placeUnit(w, hero, { x: cart.x + 14, z: cart.z + 14 }); hero.goal = { x: hero.x, z: hero.z };
-  assert.ok(at);
+  // On its way to the Keep and not behind it: at 3.5 m/s he gains only 0.1 m a second on a Cart.
+  const way = distance(cart, keep), at = { x: cart.x + (keep.x - cart.x) / way * 20, z: cart.z + (keep.z - cart.z) / way * 20 };
+  placeUnit(w, hero, at); hero.goal = { x: hero.x, z: hero.z };
   assert.equal(order(1, [hero.id], { order: 'attack', point: { x: cart.x, z: cart.z }, target: cart.id }), true);
   until(w, 60, () => !w.units.includes(cart));
   assert.ok(cart.carrying);

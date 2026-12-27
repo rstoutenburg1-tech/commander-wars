@@ -57,7 +57,7 @@ test('three AIs develop armies and advance during a five-minute simulation', () 
 
 test('regiment movement follows hero while individual orders remain independent', () => {
   const w = createWorld(), hero = w.units.find(u => u.team === 0 && u.kind === 'hero')!;
-  // Beside the starting army: troops walk at 2.4 m/s and a base is 280 m from the centre.
+  // Beside the starting army: troops walk at 3.5 m/s and a base is 280 m from the centre.
   Object.assign(hero, { x: -190, z: 190, facing: 0, goal: { x: -190, z: 190 }, order: 'hold' });
   w.units = w.units.filter(u => u.team === 0);
   commandRegiment(w, 0, 0, 'follow'); for (let i = 0; i < 1800; i++) { stepRegiments(w, 0.05); stepCombat(w, 0.05); }
@@ -90,7 +90,9 @@ test('merchant blocks combat, allows trade, and heroes can leave the safe zone',
   hero.hp = 300; enemy.x = 2; enemy.z = MAP.merchant.z;
   damageUnit(w, hero, enemy, 100); assert.equal(hero.hp, 300);
   const gold = w.players[0].gold; assert.equal(merchant(w, 'buy'), true); assert.equal(w.players[0].gold, gold - 90);
-  stepCombat(w, 3); stepCombat(w, 3); assert.equal(inMerchantZone(hero, MAP), false);
+  // 25 m to the rim at 3.5 m/s.
+  for (let i = 0; i < 3; i++) stepCombat(w, 3);
+  assert.equal(inMerchantZone(hero, MAP), false);
 });
 test('crafting requires workshop, charges once, equips after five seconds', () => {
   const w = createWorld(), p = w.players[0]; p.wood = 100; p.ore = 100;

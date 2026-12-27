@@ -15,7 +15,9 @@ const LAYOUTS: Record<string, number[]> = { 'free for all': [0, 1, 2, 3], 'neigh
 // Current results: free for all 631 s, neighbours allied 1087 s, across the river 677 s.
 // Re-measured for #141 (the default Map lost its bridges, so every army crosses by the 24 m ford): free for all 624 s,
 // neighbours allied 643 s, across the river 474 s; no unit idled more than 18 s at a river. The lower bound is now 450 s.
-const WINDOW = { min: 450, max: 1250 }; // seconds
+// Re-measured for #234 (foot troops 3.5 m/s instead of 2.4 to 3.3, knights 5 instead of 6.5): free for all 589 s, neighbours allied 438 s,
+// across the river 815 s: armies on foot are there sooner. The lower bound is now 400 s.
+const WINDOW = { min: 400, max: 1250 }; // seconds
 const LIMIT = 1500;
 
 const results = Promise.all(Object.values(LAYOUTS).map(alliance => new Promise<PacingResult>((resolve, reject) => {

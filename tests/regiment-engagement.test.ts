@@ -10,12 +10,13 @@ import type { FightReport } from './fixtures/ai-fights';
 // #140: when Regiments meet, every soldier who can reach an enemy fights. 20 against 20 on open ground, one case per
 // way they stand at the start. "Striking" is an enemy in weapon reach and a blow landed within the last cooldown.
 
+// Knights have 5 s (4 s before #234): at 5 m/s instead of 6.5 the rear ranks take 1.3 times as long to come up.
 const SHARE = 0.7;
 /** Each case is judged by the mean of this many set-ups (fixtures/jitter.ts). */
 const SETUPS = 5;
 const peak = (windows: ReturnType<typeof measureEngagement>['windows'], team: number, within: number) => Math.max(0, ...windows.filter(window => window.second <= within).map(window => window.share[team]));
 
-for (const [start, kind, within, gap] of [['broad', 'footman', 6, 40], ['close', 'footman', 6, 40], ['deep', 'footman', 6, 40], ['loose', 'knight', 4, 60]] as const) {
+for (const [start, kind, within, gap] of [['broad', 'footman', 6, 40], ['close', 'footman', 6, 40], ['deep', 'footman', 6, 40], ['loose', 'knight', 5, 60]] as const) {
   test(`${start}: at least 70% of the living melee soldiers on each side strike within ${within} s of first contact, and nobody idles for 5 s`, t => {
     const shares: number[] = [], idles: number[] = [];
     for (let run = 0; run < SETUPS; run++) {

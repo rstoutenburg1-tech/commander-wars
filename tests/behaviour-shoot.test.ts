@@ -63,7 +63,7 @@ test('a ranged Regiment with a closing enemy and a clear way back steps back, an
   assert.ok(history.includes('stepback'), 'it stepped back');
   assert.ok(sawMove, 'a step back is an effective Move');
   assert.ok(stepped && stepped.to.z < stepped.from.z - 1, 'and went away from the enemy (the enemy comes from +z)');
-  // At a walk of 3.3 m/s against 2.4 it gets away from the footmen, so it shoots under `engage` as well as under `shoot`: what counts is the arrows.
+  // It shoots under `engage` as well as under `shoot`: what counts is the arrows.
   assert.ok(shotsAfter > 2 * shotsBefore, `and it resumed shooting after stepping back (${shotsBefore} arrows before, ${shotsAfter} after)`);
   assert.ok(foeHealth(foes) < foes.length * foes[0].maxHp, 'the enemy was hurt');
   const entry = decisionHistory(w, r).find(e => e.chosen === 'stepback')!;
@@ -125,7 +125,8 @@ test('a ranged Regiment attacked on the march does not stop to shoot back; arriv
   for (let t = 0; t < 120 / DT && !r.order!.stand; t++) {
     step(w, DT);
     engaged ||= isEngaged(r, w.time);
-    if (!r.order!.stand) assert.ok(archers.every(u => u.autoTarget === undefined || u.order !== 'move'), 'no soldier on the march takes a target');
+    // One at his own place has arrived, a step or two before the Regiment has: footmen as fast as archers are still beside them then.
+    if (!r.order!.stand) assert.ok(archers.every(u => u.autoTarget === undefined || u.order !== 'move' || distance(u, u.goal) < 1), 'no soldier on the march takes a target');
   }
   assert.ok(engaged, 'it was attacked');
   assert.ok(decisionHistory(w, r).every(e => e.chosen === 'march'), `chose ${[...new Set(chosen(w, r))]}`);
