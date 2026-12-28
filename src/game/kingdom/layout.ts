@@ -1,5 +1,5 @@
 import type { Point } from '../core';
-import { TRADING_POST_ID, type MapDefinition, type ObstacleFile } from '../maps';
+import { TRADING_POST_ID, type MapDefinition, type MerchantGround, type ObstacleFile } from '../maps';
 import { STRUCTURES } from '../structures';
 
 /** A place on the Kingdom Map, with an id that is the same on the server and on every client. */
@@ -10,8 +10,8 @@ export interface KingdomLayout {
   starts: (Point & { site: number })[];
   deposits: KingdomDeposit[];
   woods: KingdomPlace[];
-  /** The merchant's safe area: where he stands in this mode, and its radius. */
-  merchant: Point & { radius: number };
+  /** The merchant's safe area: where he stands in this mode, and its radius; on a Map that gives him a yard, the yard, and the radius means nothing. */
+  merchant: MerchantGround;
 }
 /** Obstacles with an id like this are parts of a ready-made base outside its square (Riverlands). */
 const BAILEY_PREFIX = 'bailey-';
@@ -32,7 +32,7 @@ const SITE_WAY_WIDTH = 36;
  */
 export function kingdomLayout(source: MapDefinition, safeRadius: number, file?: ObstacleFile): { map: MapDefinition; obstacles?: ObstacleFile; layout: KingdomLayout } {
   const at = source.kingdomMerchant ?? source.merchant, moved = { x: at.x - source.merchant.x, z: at.z - source.merchant.z };
-  const layout: KingdomLayout = { starts: [], deposits: [], woods: [], merchant: { x: at.x, z: at.z, radius: safeRadius } };
+  const layout: KingdomLayout = { starts: [], deposits: [], woods: [], merchant: { x: at.x, z: at.z, radius: safeRadius, ...source.kingdomYard && { yard: source.kingdomYard } } };
   for (const { site, base, structures } of source.territories) {
     layout.starts.push({ site, x: base.x, z: base.z });
     structures.forEach(({ structure, x, z }, index) => {

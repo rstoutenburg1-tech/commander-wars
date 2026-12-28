@@ -1,6 +1,7 @@
 import { abilityRank, isShopTomeId } from '../abilities';
 import { ITEMS, atMerchant, consumablePrice, itemPrice, tomePrice, type ItemId } from '../items';
-import { bodyFits, connectedOnGround, type ActionRefusal, type Point, type Unit, type World } from '../core';
+import { inSafeArea, lineAt, lineNearest, yardGround } from '../maps';
+import { bodyFits, connectedOnGround, distance, type ActionRefusal, type Point, type Unit, type World } from '../core';
 import { hasUnitFlag, statsFor } from '../units';
 import { kingdomHome } from './home';
 
@@ -41,14 +42,16 @@ export function shopRefusal(w: World, seat: number, input: unknown): ActionRefus
 
 /**
  * Where a hero is sent to trade: inside the merchant's zone and beside its middle, where his building stands, on the side of the
- * seat's own start; the first such spot round from there that the hero can walk to.
+ * seat's own start; the first such spot round from there that the hero can walk to. In a yard it is also clear of the Caravans' path.
  */
 export function merchantSpot(w: World, seat: number, hero: Unit): Point {
   const merchant = w.map.merchant, start = kingdomHome(w, seat).base, radius = statsFor(w, hero.kind).radius;
-  const out = Math.min(w.balance.kingdom.shop.beside, merchant.radius * 0.6), from = Math.atan2(start.z - merchant.z, start.x - merchant.x);
-  const at = (turn: number) => ({ x: merchant.x + out * Math.cos(from + turn * Math.PI / 8), z: merchant.z + out * Math.sin(from + turn * Math.PI / 8) });
-  for (let i = 0; i < 16; i++) {
-    const spot = at(i % 2 ? (i + 1) / 2 : -i / 2);
+  const { yard } = merchant, beside = Math.min(w.balance.kingdom.shop.beside, merchant.radius * 0.6), from = Math.atan2(start.z - merchant.z, start.x - merchant.x);
+  const at = (turn: number, out = beside) => ({ x: merchant.x + out * Math.cos(from + turn * Math.PI / 8), z: merchant.z + out * Math.sin(from + turn * Math.PI / 8) });
+  const line = yard && yardGround(yard).line, clear = w.balance.kingdom.trade.yard.lane + statsFor(w, 'caravan').radius + radius + 0.2;
+  for (const out of yard ? [beside, 7, 11, 13] : [beside]) for (let i = 0; i < 16; i++) {
+    const spot = at(i % 2 ? (i + 1) / 2 : -i / 2, out);
+    if (line && (!inSafeArea(merchant, spot) || distance(spot, lineAt(line, lineNearest(line, spot))) < clear)) continue;
     if (bodyFits(spot, radius, w.map, w.structures, w.units) && connectedOnGround(hero, spot, w.map, w.structures, w.units)) return spot;
   }
   return at(0);

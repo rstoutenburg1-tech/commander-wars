@@ -1,5 +1,5 @@
 import { boxCorners, boxDistance, boxOnBlockedGround, boxOverlapsPolygon, boxSamples, enemies, hasBody, unitFootprint, type ActionRefusal, type GroundBox, type Point, type Unit, type World } from '../core';
-import { terrainHeightAt } from '../maps';
+import { nearSafeArea, terrainHeightAt } from '../maps';
 import { hasUnitFlag, isBuilderKind, isStructureUnit, statsFor } from '../units';
 import { inTheWay, kingdomRefusal } from './build';
 import { knownUnits } from './knowledge';
@@ -64,7 +64,7 @@ export const offMap = (w: World, box: GroundBox) => boxCorners(box).some(c => Ma
 /** The merchant's ground or a Deposit under the box, as its refusal. */
 export function onPlace(w: World, box: GroundBox): ActionRefusal | undefined {
   const merchant = w.map.merchant;
-  if (boxDistance(merchant, box) < merchant.radius + 2) return inTheWay('merchant', merchant);
+  if (nearSafeArea(merchant, box, 2)) return inTheWay('merchant', merchant);
   const covered = w.kingdom!.deposits.find(place => boxDistance(place, box) === 0);
   return covered && inTheWay('deposit', covered);
 }

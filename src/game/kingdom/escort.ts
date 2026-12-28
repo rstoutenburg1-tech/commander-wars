@@ -1,11 +1,13 @@
 import { clumpRadius, escortOffset, regimentTroops } from '../combat';
 import { allied, commandRegiment, copyPoint, distance, projectWalkable, unitFootprint, type ActionRefusal, type Point, type Regiment, type Unit, type World } from '../core';
+import { inSafeArea } from '../maps';
 import { hasUnitFlag, isHeroKind, isTroopDefinition, isWorkerKind } from '../units';
 import { isFinished } from './buildings';
 import { inView } from './knowledge';
-import { outsideMerchant } from './merchant-ground';
+import { besideGate, outsideMerchant, roundYard } from './merchant-ground';
 import { tellSeat } from './notice';
 import { isMarket } from './trade';
+import { wayOut } from './yard-way';
 
 /**
  * Escorts (ADR 0016): a Regiment under a `follow` order with a `target` goes with that worker or hero of its alliance. It walks
@@ -104,9 +106,15 @@ export function escortGoal(w: World, r: Regiment, troops: readonly Unit[]): Poin
   // Behind a worker: the place is drawn after it and never pushed, so a Cart that waits, or turns round in a yard or a Gate, is left be.
   const rules = w.balance.kingdom.escort, box = isMarket(charge) ? unitFootprint(charge)! : undefined;
   const gap = Math.max(rules.gap, radii[at] + rules.room) + (box ? Math.hypot(box.halfWidth, box.halfDepth) : 0) + radii.slice(0, at).reduce((sum, reach) => sum + 2 * reach, 0);
-  const away = distance(r.goal, charge);
+  const away = distance(r.goal, charge), { merchant } = w.map, { yard } = merchant, trading = charge.market !== undefined && inSafeArea(merchant, charge);
+  if (yard && charge.market !== undefined) {
+    // It may leave by another gate than it came in by: its escort goes round to that one, and never through the yard.
+    const to = trading ? besideGate(w, wayOut(yard, charge), r.goal, radii[at]) : away <= gap + 1 ? r.goal : outsideMerchant(w, { x: charge.x + (r.goal.x - charge.x) * gap / away, z: charge.z + (r.goal.z - charge.z) * gap / away }, radii[at]);
+    const middle = { x: troops.reduce((sum, u) => sum + u.x, 0) / troops.length, z: troops.reduce((sum, u) => sum + u.z, 0) / troops.length }, next = roundYard(yard, middle, to, radii[at]);
+    return next === r.goal ? copyPoint(next) : on(next);
+  }
   if (away <= gap + 1) return copyPoint(r.goal);
   // While a Caravan trades nobody can hurt it: its escort waits outside the merchant's fence, beside the opening.
-  if (charge.market !== undefined && distance(charge, w.map.merchant) < w.map.merchant.radius) return on(outsideMerchant(w, r.goal, radii[at]));
+  if (trading) return on(outsideMerchant(w, r.goal, radii[at]));
   return on({ x: charge.x + (r.goal.x - charge.x) * gap / away, z: charge.z + (r.goal.z - charge.z) * gap / away });
 }

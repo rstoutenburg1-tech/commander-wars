@@ -3,6 +3,8 @@ import { STRUCTURES } from '../structures';
 import { unitDefinition } from '../units';
 import { gateOpeningHalf } from './gate-walls';
 import { gateLineWidth, type MapDefinition } from './maps';
+import { TRADING_POST_ID } from './merchant-fence';
+import { yardKeepouts } from './yard-check';
 
 /** One solid object of the level, in metres on the ground (Map coordinates). */
 export type Obstacle = ObstacleShape & ObstacleTier;
@@ -183,6 +185,8 @@ export function checkObstacles(map: MapDefinition, file: ObstacleFile): Obstacle
   const problems: ObstacleProblem[] = [];
   const zones = keepouts(map).map(zone => ({ ...zone, box: boundsOf(zone.polygon) }));
   const polygons = file.obstacles.map(obstaclePolygon);
+  // The path of a yard is asked about with the merchant's building where a Kingdom match has it.
+  const paths = yardKeepouts(map).map(zone => ({ ...zone, box: boundsOf(zone.polygon) })), post = map.kingdomMerchant;
   const clean: number[] = [];
   file.obstacles.forEach((obstacle, index) => {
     const polygon = polygons[index], box = boundsOf(polygon);
@@ -195,6 +199,11 @@ export function checkObstacles(map: MapDefinition, file: ObstacleFile): Obstacle
       if (box.r < zone.box.l || box.l > zone.box.r || box.b < zone.box.t || box.t > zone.box.b) continue;
       if (!convexOverlap(polygon, zone.polygon)) continue;
       problems.push({ id: obstacle.id, message: `Obstacle ${obstacle.id} at ${fmt(obstacle)} overlaps ${zone.what}` });
+      bad = true;
+    }
+    const placed = post && obstacle.id === TRADING_POST_ID ? { ...obstacle, x: post.x, z: post.z } : obstacle, ground = placed === obstacle ? polygon : obstaclePolygon(placed), around = boundsOf(ground);
+    if (paths.some(zone => around.r >= zone.box.l && around.l <= zone.box.r && around.b >= zone.box.t && around.t <= zone.box.b && convexOverlap(ground, zone.polygon))) {
+      problems.push({ id: obstacle.id, message: `Obstacle ${obstacle.id} at ${fmt(placed)} stands in the Caravans' path through the yard of the Kingdom trading post` });
       bad = true;
     }
     if (!bad) clean.push(index);

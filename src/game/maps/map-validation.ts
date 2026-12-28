@@ -3,6 +3,7 @@ import { bodyFits, connectedOnMap, distance, walkable, type Point } from '../cor
 import { statsFor } from '../units';
 import { fenceToward, merchantFence } from './merchant-fence';
 import type { MapDefinition } from './maps';
+import { checkYard } from './yard-check';
 import { obstaclePolygon } from './obstacles';
 import { terrainBlocksAt, terrainGrid, terrainKindAt, TERRAIN_KINDS } from './terrain';
 import { GATE_BODY_HALF_WIDTH, GATE_WALL_THICKNESS, MIN_GATE_OPENING } from './gate-walls';
@@ -41,7 +42,7 @@ export function validateMap(map: MapDefinition): string[] {
     });
   }
   checkFortifications(map, problems);
-  if (map.kingdomFenceOpenings) for (const { message } of checkTradingPost(map)) problems.push(message);
+  if (map.kingdomFenceOpenings || map.kingdomYard) for (const { message } of checkTradingPost(map)) problems.push(message);
   if (problems.length) return problems;
 
   const bare = map.terrain ? { ...map, terrain: undefined } : undefined;
@@ -63,9 +64,10 @@ export const FENCE_OPENING_SLACK = 2;
 /**
  * Kingdom's trading post (docs/trading-post-fence.md), by the default Balance: the openings a Map gives for its fence lie on the rim and
  * do not overlap, and with the fence up a Caravan comes from every start to a place beside the post. An opening too narrow for a Caravan
- * because of the ground in it counts as shut. Reads the Map's own ground, not an obstacles file. `at`: the places a problem is about.
+ * because of the ground in it counts as shut. A Map with a yard has that checked instead (`checkYard`). Reads the Map's own ground, not an obstacles file. `at`: the places a problem is about.
  */
 export function checkTradingPost(map: MapDefinition): { message: string; at: Point[] }[] {
+  if (map.kingdomYard) return checkYard(map, map.kingdomYard);
   const { safeRadius, fence, beside } = BALANCES.default.kingdom.trade, body = statsFor(BALANCES.default, 'caravan').radius;
   const { x, z } = map.kingdomMerchant ?? map.merchant, post = { x, z, radius: safeRadius }, given = map.kingdomFenceOpenings;
   const problems: { message: string; at: Point[] }[] = [];

@@ -2,7 +2,7 @@ import {
   allied, boxDistance, boxOnBlockedGround, boxSamples, boxCorners, boxOverlapsPolygon, clearRoute, distance, enemies, footprintReachable, walkGrid, hasBody, placeUnit, spawn, unitFootprint, bodyFits,
   type ActionRefusal, type GroundBox, type Point, type Unit, type WalkGrid, type World,
 } from '../core';
-import { terrainHeightAt } from '../maps';
+import { nearSafeArea, terrainHeightAt } from '../maps';
 import { hasUnitFlag, isBuilderKind, statsFor, unitDefinition } from '../units';
 import { buildingDefinition, isFinished, type BuildingDefinition } from './buildings';
 import { closesIn } from './closes-in';
@@ -150,7 +150,7 @@ function siteRefusal(w: World, seat: number, definition: BuildingDefinition, box
   // Kingdom, fog of war: everything read of other Units is what the seat knows, so that no answer tells of anything hidden.
   const known = knownUnits(w, seat);
   const merchant = w.map.merchant;
-  if (boxDistance(merchant, box) < merchant.radius + MERCHANT_ROOM) return inTheWay('merchant', merchant);
+  if (nearSafeArea(merchant, box, MERCHANT_ROOM)) return inTheWay('merchant', merchant);
   // No building covers a Deposit, but for the mine or quarry on its own.
   const covered = w.kingdom!.deposits.find(place => place.id !== deposit?.id && boxDistance(place, box) === 0);
   if (covered) return inTheWay('deposit', covered);
@@ -226,7 +226,7 @@ function millPose(w: World, seat: number, definition: BuildingDefinition, asked:
       if (!turn && !offset.x && !offset.z) continue;
       const box = { ...asked, ...at, yaw: asked.yaw + turn * TURN };
       const wider = (by: number) => ({ ...box, halfWidth: box.halfWidth + by, halfDepth: box.halfDepth + by });
-      if (boxDistance(merchant, box) < merchant.radius + MERCHANT_ROOM || w.kingdom!.deposits.some(place => boxDistance(place, box) === 0)) continue;
+      if (nearSafeArea(merchant, box, MERCHANT_ROOM) || w.kingdom!.deposits.some(place => boxDistance(place, box) === 0)) continue;
       if (others.some(o => boxOverlapsPolygon(wider(o.room), o.corners)) || !groundMayFit(w, box) || foes.some(u => boxDistance(u, box) < statsFor(w, u.kind).radius)) continue;
       // The raster looks a metre apart; the true test of the ground is asked before a try is spent.
       if (boxOnBlockedGround(wider(rules.margin), bareMap(w))) continue;

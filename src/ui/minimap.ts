@@ -94,7 +94,10 @@ export class Minimap {
     c.fillStyle = MINIMAP_PALETTE.neutralSteel; c.strokeStyle = MINIMAP_PALETTE.ember; c.lineWidth = 1.5;
     c.beginPath(); c.arc(map(definition.boss.x), map(definition.boss.z), pixels(definition.boss.radius), 0, Math.PI * 2); c.fill(); c.stroke();
     c.fillStyle = MINIMAP_PALETTE.gold; c.strokeStyle = MINIMAP_PALETTE.darkOutline; c.lineWidth = 1;
-    c.beginPath(); c.arc(map(definition.merchant.x), map(definition.merchant.z), pixels(definition.merchant.radius), 0, Math.PI * 2); c.fill(); c.stroke();
+    c.beginPath();
+    if (definition.merchant.yard) { for (const p of definition.merchant.yard.outline) c.lineTo(map(p.x), map(p.z)); c.closePath(); }
+    else c.arc(map(definition.merchant.x), map(definition.merchant.z), pixels(definition.merchant.radius), 0, Math.PI * 2);
+    c.fill(); c.stroke();
     for (const t of this.w.territories.filter(t => hasTerritoryPanel(this.w, t.site) && t.owner !== null)) { const b = definition.territories.find(entry => entry.site === t.site)!.base, half = definition.minimap.capturedTerritoryHalf; c.strokeStyle = teamHex(t.owner!); c.strokeRect(map(b.x) - half, map(b.z) - half, half * 2, half * 2); }
     for (const structure of this.w.structures) if (structure.level > 0 && Number.isInteger(structure.team) && structure.team >= 0) crest(structure.team, map(structure.x), map(structure.z), 5);
     for (const u of this.w.units) {

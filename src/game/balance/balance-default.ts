@@ -3788,7 +3788,10 @@ const defaultBalance = {
       "safeRadius": 15,
       "beside": 6.5,
       // The fence on its rim (docs/trading-post-fence.md): the client builds it by the same numbers.
-      "fence": { "opening": 6, "piece": 3, "thickness": 0.3 }
+      "fence": { "opening": 6, "piece": 3, "thickness": 0.3 },
+      // In a yard (a Map's `kingdomYard`): how far to the right of the path a Caravan keeps, the room between two who stand in line, how many seconds one
+      // waits for the next to move on before it pushes by, and how many metres longer a trip through both gates may be than one that turns round.
+      "yard": { "lane": 1, "room": 0.6, "patience": 15, "detour": 60 }
     },
     "cards": {
       "confirmSeconds": 3

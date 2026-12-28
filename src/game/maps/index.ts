@@ -4,4 +4,6 @@ export * from './map-validation';
 export * from './gate-walls';
 export * from './obstacles';
 export * from './merchant-fence';
+export * from './merchant-yard';
+export * from './yard-check';
 export * from './authored-map';
