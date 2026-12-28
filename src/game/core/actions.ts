@@ -128,10 +128,13 @@ export function applyAction(w: World, seat: number, input: unknown): boolean { r
  * not human. A seat that is not an AI player is refused here.
  */
 export function applyAiAction(w: World, seat: number, input: unknown): boolean { return dispatchAction(w, seat, input, true); }
+/** What a seat that is out may still ask of the match it watches: its clock, as any seat may (owner, 2026-12-27). */
+const isClockAction = (type: unknown) => type === 'gameSpeed' || type === 'pause';
 function dispatchAction(w: World, seat: number, input: unknown, ai: boolean): boolean {
   const index = (value: unknown, max: number = w.balance.rules.regimentCount) => Number.isInteger(value) && (value as number) >= 0 && (value as number) < max;
   const p = w.players[seat];
-  if (!index(seat, 4) || !p || p.eliminated || p.controller === 'closed' || w.winner !== null || !input || typeof input !== 'object' || Array.isArray(input)) return false;
+  if (!index(seat, 4) || !p || p.controller === 'closed' || w.winner !== null || !input || typeof input !== 'object' || Array.isArray(input)) return false;
+  if (p.eliminated && !isClockAction((input as { type?: unknown }).type)) return false;
   if (ai ? p.controller !== 'ai' : w.networked && p.controller !== 'human') return false;
   const a = input as GameAction;
   if (typeof a.type !== 'string') return false;
