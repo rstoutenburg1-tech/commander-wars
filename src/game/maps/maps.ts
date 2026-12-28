@@ -4,6 +4,7 @@ import type { MapTerrain } from './terrain';
 import { validateMap } from './map-validation';
 import { buildDefaultTerrain } from './default-terrain';
 import { buildDefaultFortifications } from './default-fortifications';
+import type { MerchantGround, MerchantYard } from './merchant-yard';
 import { cloneDefinition, deepFreeze, type Gate, type Point } from '../core';
 
 export interface MapLane { territory: number; from: Point; to: Point; width: number }
@@ -68,11 +69,13 @@ export interface MapDefinition {
   lanes: MapLane[];
   gates: MapGate[];
   territories: MapTerritory[];
-  merchant: Point & { radius: number };
+  merchant: MerchantGround;
   /** Where the merchant stands in a Kingdom match when that is not at `merchant`: a coded Map's boss is not there then. The radius is Balance `kingdom.trade.safeRadius`. */
   kingdomMerchant?: Point;
   /** The middles of the openings in the fence round Kingdom's trading post, on its rim (docs/trading-post-fence.md). Absent means one toward each start. */
   kingdomFenceOpenings?: Point[];
+  /** A fenced yard with gates and a Caravan path for Kingdom's trading post, in place of its round safe area and that one's openings. `kingdomMerchant` is where the building stands in it. */
+  kingdomYard?: MerchantYard;
   boss: Point & { radius: number };
   labels: { merchant: Point; boss: Point; villages: Point[] };
   dressing: Point[];

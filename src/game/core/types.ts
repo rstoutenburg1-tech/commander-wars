@@ -84,6 +84,9 @@ export interface Unit extends Point {
   haulUntil?: number;
   /** How a Cart is getting on: where it last was and since when, when it looks for a way again, and whether it has none. Server side: not sent to clients. */
   cartRun?: { x?: number; z?: number; since?: number; tries?: number; look?: number; blocked?: true };
+  /** A Caravan's way through the yard of the trading post (kingdom/yard-way.ts): the ends of the path it comes in and leaves by, whether it is on the path, how many metres along it and in which
+   * direction, whether it has sold, a corner of the yard to go by on the way outside it, where it last got on and since when, and the side it goes by one who stands in its way. Server side: not sent to clients. */
+  yardWay?: { in: 0 | 1; out: 0 | 1; at: number; inside?: true; heading?: number; leaving?: true; via?: Point; x?: number; z?: number; since?: number; side?: { lane: number; gone: number } };
   /** What a Kingdom Market sells; set once it is finished. */
   trade?: { sell: TradeGood };
   /** A Caravan's Market, by id. */

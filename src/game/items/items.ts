@@ -6,7 +6,7 @@ import { announceTo } from '../kingdom';
 import { afford, pay } from '../economy';
 import { hasUnitFlag, maxMana, refreshStats } from '../units';
 import { playerStructureRoleLevel } from '../structures';
-import type { MapDefinition } from '../maps';
+import { inSafeArea, type MapDefinition } from '../maps';
 export function equipmentBonuses(p: Player, balance: Balance): Required<ItemBonuses> {
   const b: Required<ItemBonuses> = { melee: 0, ranged: 0, hp: 0, mitigation: 0, speed: 0, range: 0, mana: 0, manaRegen: 0, hpRegen: 0 };
   const keys: (keyof ItemBonuses)[] = ['melee', 'ranged', 'hp', 'mitigation', 'speed', 'range', 'mana', 'manaRegen', 'hpRegen'];
@@ -36,7 +36,7 @@ export function startCraft(w: World, team: number, id: ItemId) {
   const p = w.players[team], recipe = w.balance.items[id]; if (craftReason(w, team, id) || !recipe.cost) return false;
   pay(p, recipe.cost); p.craft = { item: id, remaining: recipe.craftTime! }; return true;
 }
-export function inMerchantZone(unit: Pick<Unit, 'x' | 'z'>, map: MapDefinition) { return distance(unit, map.merchant) < map.merchant.radius; }
+export function inMerchantZone(unit: Pick<Unit, 'x' | 'z'>, map: MapDefinition) { return inSafeArea(map.merchant, unit); }
 export function atMerchant(w: World, team = localPlayer(w)) { const hero = w.units.find(u => u.team === team && hasUnitFlag(u.kind, 'hero') && u.hp > 0); return !!hero && inMerchantZone(hero, w.map); }
 export function merchant(w: World, action: 'buy' | 'sell-sword' | 'sell-armor', team = localPlayer(w)) {
   const hero = w.units.find(u => u.team === team && hasUnitFlag(u.kind, 'hero'));

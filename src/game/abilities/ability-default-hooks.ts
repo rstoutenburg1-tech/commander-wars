@@ -1,11 +1,12 @@
 import { blowStopped, materialFactor, targetGap } from '../kingdom';
 import { changeCohesion, distance, allied, enemies, type World } from '../core';
+import { inSafeArea } from '../maps';
 import { abilityRank } from './progression';
 import { hasUnitFlag, isTroopDefinition } from '../units';
 import { activeAura } from './aura';
 import { registerAbilityHook, type AuraTickResult, type StatRefreshResult } from './ability-hooks';
 
-registerAbilityHook('canCast', 'cleave', ({ world, hero }) => distance(hero, world.map.merchant) >= world.map.merchant.radius);
+registerAbilityHook('canCast', 'cleave', ({ world, hero }) => !inSafeArea(world.map.merchant, hero));
 registerAbilityHook('onCast', 'rally', ({ world, team, player, hero, rank }) => {
   player.auraTimers.rally = world.time + world.balance.abilities.rally.duration;
   for (const regiment of world.regiments) if (allied(world, regiment.team, team) && distance(regiment.anchor, hero) < world.balance.abilities.rally.radius) changeCohesion(world, regiment, 'ability', { to: regiment.cohesion + world.balance.abilities.rally.cohesion + (rank - 1) * world.balance.tuning.abilities.rallyCohesionPerRank });

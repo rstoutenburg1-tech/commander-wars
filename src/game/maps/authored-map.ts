@@ -108,7 +108,7 @@ export function checkAuthoredMap(map: MapDefinition): { refusals: ImportProblem[
     if (!connectedOnMap(p, t.base, map)) refusals.push({ message: `${what} of Territory ${t.site} at ${fmt(p)} cannot reach its own Keep at ${fmt(t.base)}: no walkable ground connects them`, cells: cellList(p, t.base) });
   }
   // A Map that says nothing of Kingdom's trading post is as it was: nothing to check.
-  if (map.kingdomMerchant || map.kingdomFenceOpenings) for (const { message, at } of checkTradingPost(map)) refusals.push({ message, cells: cellList(...at) });
+  if (map.kingdomMerchant || map.kingdomFenceOpenings || map.kingdomYard) for (const { message, at } of checkTradingPost(map)) refusals.push({ message, cells: cellList(...at) });
 
   // Warnings: what a coded Map refuses.
   const lines: string[] = [];
@@ -135,6 +135,12 @@ function readMap(raw: Record<string, unknown>, atmosphere: unknown): { map?: Map
   if (!isPoint(raw.merchant) || !isNumber((raw.merchant as { radius?: unknown }).radius)) problems.push('map.merchant needs x, z and radius');
   if (raw.kingdomMerchant !== undefined && !isPoint(raw.kingdomMerchant)) problems.push('map.kingdomMerchant needs x and z');
   if (raw.kingdomFenceOpenings !== undefined && !(Array.isArray(raw.kingdomFenceOpenings) && raw.kingdomFenceOpenings.every(isPoint))) problems.push('map.kingdomFenceOpenings must be a list of points');
+  if (raw.kingdomYard !== undefined) {
+    const yard = raw.kingdomYard, list = (value: unknown) => Array.isArray(value) && value.every(isPoint);
+    if (!isRecord(yard) || !list(yard.outline) || !list(yard.gates) || !list(yard.path) || !isPoint(yard.sellingSpot)) problems.push('map.kingdomYard needs outline, gates and path as lists of points, and sellingSpot as a point');
+    else if (raw.kingdomFenceOpenings !== undefined) problems.push('map.kingdomYard and map.kingdomFenceOpenings cannot stand together: the trading post has a yard with gates or a round fence with openings');
+  }
+  if (isRecord(raw.merchant) && raw.merchant.yard !== undefined) problems.push('map.merchant has a yard: the yard of the Kingdom trading post is map.kingdomYard');
   const terrain = raw.terrain as Record<string, unknown> | undefined;
   if (!isRecord(terrain)) problems.push('map.terrain is missing: an authored Map is its height and water rasters');
   else {
@@ -197,7 +203,7 @@ function readMap(raw: Record<string, unknown>, atmosphere: unknown): { map?: Map
     gates: gates as unknown as MapDefinition['gates'],
     territories,
     merchant: raw.merchant as MapDefinition['merchant'],
-    ...(raw.kingdomMerchant ? { kingdomMerchant: raw.kingdomMerchant as Point } : {}), ...(raw.kingdomFenceOpenings ? { kingdomFenceOpenings: raw.kingdomFenceOpenings as Point[] } : {}),
+    ...(raw.kingdomMerchant ? { kingdomMerchant: raw.kingdomMerchant as Point } : {}), ...(raw.kingdomFenceOpenings ? { kingdomFenceOpenings: raw.kingdomFenceOpenings as Point[] } : {}), ...(raw.kingdomYard ? { kingdomYard: raw.kingdomYard as unknown as MapDefinition['kingdomYard'] } : {}),
     boss: raw.boss as MapDefinition['boss'],
     labels: isRecord(raw.labels) ? raw.labels as unknown as MapDefinition['labels'] : { merchant: raw.merchant as Point, boss: raw.boss as Point, villages: [] },
     dressing: Array.isArray(raw.dressing) ? raw.dressing as Point[] : [],
