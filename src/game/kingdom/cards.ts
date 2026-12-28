@@ -6,7 +6,7 @@ import {
   GRID_KEYS, actionRefusal, distance, unitFootprint, type ActionRefusal, type CardContext, type CardKind, type CardInvocation, type CommandSlot,
   type GameAction, type GridKey, type TradeGood, type Unit, type World,
 } from '../core';
-import { hasUnitFlag, isBuilderKind, isStructureUnit, isTroopDefinition, isWorkerKind, unitDefinition, type Kind } from '../units';
+import { hasUnitFlag, heroBonuses, isBuilderKind, isStructureUnit, isTroopDefinition, isWorkerKind, unitDefinition, type Kind } from '../units';
 import { buildingDefinition, isFinished, kingdomBuildings, type BuildingDefinition } from './buildings';
 import { buildingPrice, buildersFor } from './build';
 import { defenceDefinition, isGate, isTower, isWall, takesMen, type Material } from './defences';
@@ -181,12 +181,18 @@ function builderCard(w: World, team: number, ctx: CardContext): CommandSlot[] {
 }
 
 const PERCENT = (n: number) => `${Math.round(n * 100)}%`;
+/** Whole numbers, and a tenth for the small ones: what gear adds to a Kingdom hero is a share of the Classic amount. */
+const rounded = (n: number) => n < 10 ? Math.round(n * 10) / 10 : Math.round(n);
 const BONUS_TEXT: [keyof ItemBonuses, (n: number) => string][] = [
-  ['melee', n => `+${n} melee damage`], ['ranged', n => `+${n} ranged damage`], ['range', n => `+${n} m range`], ['hp', n => `+${n} health`],
+  ['melee', n => `+${rounded(n)} melee damage`], ['ranged', n => `+${rounded(n)} ranged damage`], ['range', n => `+${n} m range`], ['hp', n => `+${rounded(n)} health`],
   ['mitigation', n => `${PERCENT(n)} less damage taken`], ['speed', n => `+${PERCENT(n)} speed`], ['mana', n => `+${n} mana`],
-  ['manaRegen', n => `+${n} mana a second`], ['hpRegen', n => `+${n} health a second`],
+  ['manaRegen', n => `+${n} mana a second`], ['hpRegen', n => `+${rounded(n)} health a second`],
 ];
-const bonusText = (bonuses: ItemBonuses) => BONUS_TEXT.flatMap(([key, text]) => bonuses[key] ? [text(bonuses[key])] : []).join(', ');
+/** What an item adds to this World's hero. */
+const bonusText = (w: World, item: ItemId) => {
+  const bonuses: ItemBonuses = heroBonuses(w, w.balance.items[item].bonuses);
+  return BONUS_TEXT.flatMap(([key, text]) => bonuses[key] ? [text(bonuses[key])] : []).join(', ');
+};
 
 /** The icons of gear: ones the client has for what the gear helps with. */
 const GEAR_ICONS = { melee: 'ability:martial', ranged: 'troop:archer', armor: 'ability:resilience', boots: 'ability:wind', charm: 'resource:mana' } as const;
@@ -212,9 +218,9 @@ function tradeSlot(w: World, team: number, key: GridKey, id: string, action: Gam
 }
 
 function gearSlot(w: World, team: number, key: GridKey, item: ItemId): CommandSlot {
-  const spec = w.balance.items[item], slot = ITEMS[item].slot;
+  const { slot } = ITEMS[item];
   return tradeSlot(w, team, key, `buy:${item}`, { type: 'buy', item }, ITEMS[item].name, GEAR_ICONS[slot],
-    { detail: `${itemPrice(w, item)} gold`, description: `${bonusText(spec.bonuses)} for your hero. Put on at once if the ${slot} slot is empty or holds something cheaper.` });
+    { detail: `${itemPrice(w, item)} gold`, description: `${bonusText(w, item)} for your hero. Put on at once if the ${slot} slot is empty or holds something cheaper.` });
 }
 
 function drinkSlot(w: World, team: number, key: GridKey, item: ConsumableId): CommandSlot {
@@ -249,7 +255,7 @@ function merchantPages(w: World, team: number, ctx: CardContext): CardPage[] {
         // Twelve cells, the last for Back: there are eleven pieces of gear.
         : wares ?? (Object.keys(ITEMS) as ItemId[]).filter(item => p.items[item]).map((item, i) =>
           tradeSlot(w, team, GRID_KEYS[i], `sell:${item}`, { type: 'sell', item }, `Sell ${ITEMS[item].name}`, GEAR_ICONS[ITEMS[item].slot],
-            { detail: `${w.balance.items[item].sell} gold`, description: `${bonusText(w.balance.items[item].bonuses)}. The merchant buys it back.`, ...p.equipment[ITEMS[item].slot] === item && { active: true } }));
+            { detail: `${w.balance.items[item].sell} gold`, description: `${bonusText(w, item)}. The merchant buys it back.`, ...p.equipment[ITEMS[item].slot] === item && { active: true } }));
       return { id, title, slots };
     }),
   ];

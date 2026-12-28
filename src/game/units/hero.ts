@@ -1,4 +1,4 @@
-import type { Balance } from '../balance';
+import type { Balance, ItemBonuses } from '../balance';
 import { hasUnitFlag, isTroopDefinition, unitDefinition } from './unit-registry';
 import { distance, home, type World } from '../core';
 import { dispatchSkillHooks, grantLevelPoints, type StatRefreshResult } from '../abilities';
@@ -6,9 +6,19 @@ import { equipmentBonuses } from '../items';
 export const xpRequired = (level: number, balance: Balance) => level * balance.rules.hero.xpPerLevel;
 export const maxMana = (player: World['players'][number], balance: Balance) => balance.rules.hero.mana + equipmentBonuses(player, balance).mana;
 /** The health and damage a hero starts from, before level, gear and training. A Kingdom hero is weaker (Balance `kingdom.hero`, ADR 0016); his other stats are `stats.hero` in both modes. */
-export function heroBase(w: Pick<World, 'balance' | 'kingdom'>) {
-  const { stats, tuning, kingdom } = w.balance;
-  return w.kingdom ? kingdom.hero : { hp: stats.hero.hp, damage: stats.hero.damage, meleeDamageMultiplier: tuning.hero.meleeDamageMultiplier };
+export function heroBase(w: Pick<World, 'balance' | 'kingdom'>) { return w.kingdom ? w.balance.kingdom.hero : classicBase(w.balance); }
+const classicBase = ({ stats, tuning }: Balance) => ({ hp: stats.hero.hp, damage: stats.hero.damage, meleeDamageMultiplier: tuning.hero.meleeDamageMultiplier });
+/**
+ * What fixed bonuses (gear, training, Resilience) are worth to a hero of this World. The Balance has the Classic amounts; in Kingdom
+ * health and damage count for the share that the hero's start is of the Classic one (ADR 0016). Shares and other stats are as they stand.
+ */
+export function heroBonuses<T extends ItemBonuses>(w: Pick<World, 'balance' | 'kingdom'>, bonuses: T): T {
+  if (!w.kingdom) return bonuses;
+  const start = heroBase(w), classic = classicBase(w.balance), health = start.hp / classic.hp, ranged = start.damage / classic.damage;
+  const share = { hp: health, hpRegen: health, ranged, melee: ranged * start.meleeDamageMultiplier / classic.meleeDamageMultiplier };
+  const scaled: ItemBonuses = { ...bonuses };
+  for (const key of Object.keys(share) as (keyof typeof share)[]) if (scaled[key] !== undefined) scaled[key] *= share[key];
+  return scaled as T;
 }
 function statRefreshValues(w: World, p: World['players'][number], u: World['units'][number], isHero: boolean, isTroop: boolean): Required<StatRefreshResult> {
   const modifiers: Required<StatRefreshResult> = { hpMultiplier: 1, damageMultiplier: 1, meleeDamageMultiplier: 1, cooldownDivisor: 1, hpRegenBonus: 0 };
@@ -25,7 +35,9 @@ function statRefreshValues(w: World, p: World['players'][number], u: World['unit
 }
 export function refreshStats(w: World, team: number) {
   const p = w.players[team]; if (!p) return;
-  const gear = equipmentBonuses(p, w.balance), start = heroBase(w);
+  const { vitalityHpPerRank, warfareRangedDamagePerRank, warfareMeleeDamagePerRank } = w.balance.tuning.hero;
+  const gear = heroBonuses(w, equipmentBonuses(p, w.balance)), start = heroBase(w);
+  const training = heroBonuses(w, { hp: p.training.vitality * vitalityHpPerRank, ranged: p.training.warfare * warfareRangedDamagePerRank, melee: p.training.warfare * warfareMeleeDamagePerRank });
   for (const u of w.units) {
     const definition = unitDefinition(u.kind);
     if (u.team !== team || definition.flags.gate) continue;
@@ -40,10 +52,10 @@ export function refreshStats(w: World, team: number) {
     const modifiers = statRefreshValues(w, p, u, definition.flags.hero === true, troop);
     // A Kingdom wall piece has its length's share of the health of a full one.
     const length = definition.flags.wall && u.footprint ? Math.min(1, 2 * u.footprint.halfWidth / w.balance.kingdom.walls.pieceLength) : 1;
-    u.maxHp = hp * length * factor * modifiers.hpMultiplier + (definition.flags.hero ? gear.hp + p.training.vitality * w.balance.tuning.hero.vitalityHpPerRank : 0);
+    u.maxHp = hp * length * factor * modifiers.hpMultiplier + (definition.flags.hero ? gear.hp + training.hp : 0);
     u.hp = u.maxHp * ratio;
-    u.damage = (damage * factor + (definition.flags.hero ? gear.ranged + p.training.warfare * w.balance.tuning.hero.warfareRangedDamagePerRank : 0)) * modifiers.damageMultiplier;
-    u.meleeDamage = definition.flags.hero ? (damage * factor * start.meleeDamageMultiplier + gear.melee + p.training.warfare * w.balance.tuning.hero.warfareMeleeDamagePerRank) * modifiers.meleeDamageMultiplier : u.damage;
+    u.damage = (damage * factor + (definition.flags.hero ? gear.ranged + training.ranged : 0)) * modifiers.damageMultiplier;
+    u.meleeDamage = definition.flags.hero ? (damage * factor * start.meleeDamageMultiplier + gear.melee + training.melee) * modifiers.meleeDamageMultiplier : u.damage;
     u.range = s.range + (definition.flags.hero ? gear.range : 0); u.speed = s.speed * (definition.flags.hero ? 1 + gear.speed : 1);
     u.cooldown = s.cooldown / modifiers.cooldownDivisor;
   }
@@ -58,13 +70,13 @@ export function progressHero(w: World, dt: number) {
     if (changed) refreshStats(w, p.id);
     grantLevelPoints(p);
     if (p.level >= p.tier * w.balance.tuning.hero.levelsPerTier) { p.bankedXP += p.xp; p.xp = 0; }
-    const gear = equipmentBonuses(p, w.balance);
+    const gear = heroBonuses(w, equipmentBonuses(p, w.balance));
     p.mana = Math.min(maxMana(p, w.balance), p.mana + (w.balance.rules.hero.manaRegen + gear.manaRegen) * dt);
     for (const ability of Object.keys(p.cooldowns) as (keyof typeof p.cooldowns)[]) p.cooldowns[ability] = Math.max(0, p.cooldowns[ability] - dt);
     const hero = w.units.find(u => u.team === p.id && hasUnitFlag(u.kind, 'hero') && u.hp > 0);
     if (hero) {
       const modifiers = statRefreshValues(w, p, hero, true, false);
-      hero.hp = Math.min(hero.maxHp, hero.hp + (w.balance.rules.hero.hpRegen + modifiers.hpRegenBonus + gear.hpRegen) * (distance(hero, home(w, p.id).base) < w.balance.tuning.hero.baseRegenRadius ? w.balance.tuning.hero.baseRegenMultiplier : 1) * dt);
+      hero.hp = Math.min(hero.maxHp, hero.hp + (w.balance.rules.hero.hpRegen + heroBonuses(w, { hpRegen: modifiers.hpRegenBonus }).hpRegen + gear.hpRegen) * (distance(hero, home(w, p.id).base) < w.balance.tuning.hero.baseRegenRadius ? w.balance.tuning.hero.baseRegenMultiplier : 1) * dt);
     }
   }
 }

@@ -444,7 +444,12 @@ test('a ten-minute four-seat match: no seat is sent anything it neither sees nor
       for (let i = 0; i < 14; i++) spawn(w, seat, 'footman', { x: start.x + (i % 7) * 2 - 6, z: start.z + Math.floor(i / 7) * 2 + 4 }, 0);
     }
     // Heroes grown sturdy: they walk ahead and see the enemy towns that the orders below are about, and a new one falls before he does (#244).
-    for (let seat = 0; seat < 4; seat++) { w.players[seat].training.vitality = 5; refreshStats(w, seat); }
+    // Vitality alone no longer does it, so they are what a Tier 1 hero can grow to: level 10, Resilience, a rank of Vitality and the Bulwark.
+    for (let seat = 0; seat < 4; seat++) {
+      const p = w.players[seat];
+      p.level = 10; p.skills.resilience = 5; p.training.vitality = 1; p.items.bulwark = true; p.equipment.armor = 'bulwark';
+      refreshStats(w, seat);
+    }
     for (const farm of farms) farm.hp = 60;
     // Outposts toward the middle of the Map, each with the next seat's men close by, so that there is fighting from the start.
     for (let seat = 0; seat < 4; seat++) {
