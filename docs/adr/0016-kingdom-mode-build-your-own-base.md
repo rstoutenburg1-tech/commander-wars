@@ -89,6 +89,7 @@ The owner, after playtests 4 and 5 (2026-12-26): losing the Keep loses the match
 - **One Keep to a seat.** Another can never be built: the order is refused `have-keep`, and the builder's card has no Keep on it. A Keep cannot be demolished.
 - **A seat is out in the step its Keep falls**, whatever builders, troops and stock it has: no time to rebuild and no countdown. It is told so, and every other player is told that it is out.
 - Everything of a player who is out is removed, buildings and walls too: no ruins block the ground, and nobody is paid for them.
+- A player who is out and watches the others play on may still pause and set the Game Speed (owner, 2026-12-27), where a playing seat may: with one human in the match. Every other action of a seat that is out is refused. The rule is `dispatchAction`'s, so Classic has it too.
 - **An alliance loses only when every allied Keep has fallen.** An ally whose own Keep stands plays on. When the last Keeps fall in one step nobody has won.
 - Everybody knows where every Keep stands, at the starts, so a match never ends in a hunt.
 - Replaced: a Keep free for a seat without one, five minutes to finish it, and a hero who waited for it. Beaten seats lingered, and what decides a match was not clear.
