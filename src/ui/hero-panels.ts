@@ -5,7 +5,7 @@ import { SUPPORT } from '../game/economy';
 import { itemDescription, skillDescription, type Balance } from '../game/balance';
 import type { Player } from '../game/core';
 const itemIds = () => Object.keys(ITEMS) as ItemId[];
-export function heroProgressionPanel(balance: Balance) {
+export function heroProgressionPanel(balance: Balance, kingdom = false) {
   const tuning = balance.tuning;
   const branches = skillDefinitions().reduce((groups, definition) => {
     const group = groups.find(([branch]) => branch === definition.branch);
@@ -13,7 +13,7 @@ export function heroProgressionPanel(balance: Balance) {
     else groups.push([definition.branch, [definition]]);
     return groups;
   }, [] as [string, ReturnType<typeof skillDefinitions>[number][]][]);
-  return `<h2>Hero progression</h2><p id="hero-progress"></p><progress id="xp-bar"></progress><p id="hero-details"></p><div class="buttons"><button data-panel="items">Equipment & items</button></div><h2>Training</h2>${(['warfare', 'vitality', 'command'] as const).map(kind => `<button data-training="${kind}"></button><small id="training-${kind}"></small>`).join('')}<p>Warfare: +${tuning.hero.warfareMeleeDamagePerRank} melee / +${tuning.hero.warfareRangedDamagePerRank} ranged damage per rank. Vitality: +${tuning.hero.vitalityHpPerRank} HP. Command: +${Math.round(tuning.combat.commandAuraDamagePerRank * 100)}% nearby army damage per rank.</p><h2>Skills</h2><p id="skill-points"></p>${branches.map(([branch, definitions]) => `<div class="skill-branch"><h3>${branch}</h3>${definitions.map(({ id }) => `<div class="skill"><button data-skill="${id}"></button><small>${skillDescription(id, balance)}</small><small id="skill-reason-${id}"></small></div>`).join('')}</div>`).join('')}`;
+  return `<h2>Hero progression</h2><p id="hero-progress"></p><progress id="xp-bar"></progress><p id="hero-details"></p><div class="buttons"><button data-panel="items">Equipment & items</button></div><h2>Training</h2>${(['warfare', 'vitality', 'command'] as const).map(kind => `<button data-training="${kind}"></button><small id="training-${kind}"></small>`).join('')}<p>Warfare: +${tuning.hero.warfareMeleeDamagePerRank} melee / +${tuning.hero.warfareRangedDamagePerRank} ranged damage per rank. Vitality: +${tuning.hero.vitalityHpPerRank} HP. Command: +${Math.round(tuning.combat.commandAuraDamagePerRank * 100)}% nearby army damage per rank.</p><h2>Skills</h2><p id="skill-points"></p>${branches.map(([branch, definitions]) => `<div class="skill-branch"><h3>${branch}</h3>${definitions.map(({ id }) => `<div class="skill"><button data-skill="${id}"></button><small>${skillDescription(id, balance, kingdom)}</small><small id="skill-reason-${id}"></small></div>`).join('')}</div>`).join('')}`;
 }
 export function equipmentPanel(p: Player, balance: Balance) {
   const workshopStructure = structureIdsForRole('workshop')[0]!;

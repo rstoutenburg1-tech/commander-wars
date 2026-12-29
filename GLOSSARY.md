@@ -41,11 +41,11 @@ A Regiment from first contact until no enemy has been within 25 m of any of its 
 _Avoid_: In combat, aggroed
 
 **Cohesion**:
-A Regiment's order and nerve, 0 to 100. It falls with casualties, the hero's death (only for Regiments within 60 m of where it fell), charges and blows to a soldier's own flank and rear (fire from further than 25 m costs none, and at most one such loss a second), and the boss's smash (one loss for each Regiment), and recovers only out of combat. At zero the Regiment routs.
+A Regiment's order and nerve, 0 to 100. It falls with casualties, the hero's death (only for Regiments within 60 m of where it fell), charges and blows to a soldier's own flank and rear (fire from further than 25 m costs none, and at most one such loss a second), and the boss's smash (one loss for each Regiment), and recovers only out of combat. At zero the Regiment routs. Classic only: a Kingdom Regiment has none.
 _Avoid_: Morale
 
 **Routing**:
-A Regiment whose cohesion has reached zero: it runs toward its own Keep, ignores orders until it rallies and fights only to save itself (a troop struck in melee by a faster attacker, or blocked, or at its own Keep, strikes a melee enemy in reach and never chases), 6 s after the last enemy was within 25 m of it (3 s when its hero is within 20 m of it or in it). It also rallies as soon as 60% of its troops are home (inside the walls of its own base, or within 30 m of its Keep where there is no wall), enemy near or not, and faces the nearest Gate or enemy; and no rout lasts longer than 60 s, when it rallies where it stands. A Regiment that rallies holds with 40 cohesion. Routing soldiers take 50% more damage from behind. A routing Regiment *rallies*; that is not a Rally Point and not the hero's Rally ability.
+A Regiment whose cohesion has reached zero: it runs toward its own Keep, ignores orders until it rallies and fights only to save itself (a troop struck in melee by a faster attacker, or blocked, or at its own Keep, strikes a melee enemy in reach and never chases), 6 s after the last enemy was within 25 m of it (3 s when its hero is within 20 m of it or in it). It also rallies as soon as 60% of its troops are home (inside the walls of its own base, or within 30 m of its Keep where there is no wall), enemy near or not, and faces the nearest Gate or enemy; and no rout lasts longer than 60 s, when it rallies where it stands. A Regiment that rallies holds with 40 cohesion. Routing soldiers take 50% more damage from behind. A routing Regiment *rallies*; that is not a Rally Point and not the hero's Rally ability. Classic only: a Kingdom Regiment never routs.
 _Avoid_: Fleeing, panic, broken (as the name of the state; "it breaks" for the moment it routs is fine)
 
 **Structure**:

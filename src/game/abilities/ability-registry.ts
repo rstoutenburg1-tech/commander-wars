@@ -19,6 +19,8 @@ export interface SkillDefinition {
   branch: SkillBranch;
   active: boolean;
   description: string;
+  /** Shown instead of `description` in a Kingdom match, which has no Cohesion (ADR 0017). */
+  kingdomDescription?: string;
   prerequisite?: string;
   hotkey?: { slot: AbilityHotkeySlot };
   effect?: AbilityEffectVisual;
@@ -29,8 +31,8 @@ export interface SkillDefinition {
 export type AbilityDefinition = SkillDefinition & { active: true; hotkey: { slot: AbilityHotkeySlot }; effect: AbilityEffectVisual };
 
 export const SKILL_DEFINITION_DATA = {
-  rally: { id: 'rally', name: 'Rally', branch: 'Command', active: true, description: 'Unlock troop speed and cohesion burst. Each rank improves speed and restores {amount:balance.tuning.abilities.rallyCohesionPerRank} cohesion.', hotkey: { slot: 'normal' }, effect: { color: '#ffdf65', duration: 1.3, radiusSource: 'balance.abilities.$ability.radius', style: 'flag' }, auraChannels: ['movement', 'attackSpeed'], auraVisual: { ringColor: '#f6d883', emblem: { style: 'flag', color: '#ffd46e' } } },
-  discipline: { id: 'discipline', name: 'Discipline', branch: 'Command', active: false, description: '+{percent:balance.tuning.hero.disciplineHpPerRank} troop HP and faster cohesion recovery per rank.', prerequisite: 'rally' },
+  rally: { id: 'rally', name: 'Rally', branch: 'Command', active: true, description: 'Unlock troop speed and cohesion burst. Each rank improves speed and restores {amount:balance.tuning.abilities.rallyCohesionPerRank} cohesion.', kingdomDescription: 'Unlock a troop speed burst. Each rank improves it.', hotkey: { slot: 'normal' }, effect: { color: '#ffdf65', duration: 1.3, radiusSource: 'balance.abilities.$ability.radius', style: 'flag' }, auraChannels: ['movement', 'attackSpeed'], auraVisual: { ringColor: '#f6d883', emblem: { style: 'flag', color: '#ffd46e' } } },
+  discipline: { id: 'discipline', name: 'Discipline', branch: 'Command', active: false, description: '+{percent:balance.tuning.hero.disciplineHpPerRank} troop HP and faster cohesion recovery per rank.', kingdomDescription: '+{percent:balance.tuning.hero.disciplineHpPerRank} troop HP per rank.', prerequisite: 'rally' },
   inspiration: { id: 'inspiration', name: 'Command Aura', branch: 'Command', active: false, description: '+{percent:balance.tuning.hero.inspirationDamagePerRank} army damage per rank.', prerequisite: 'discipline' },
   cleave: { id: 'cleave', name: 'Sweeping Strike', branch: 'Warfare', active: true, description: 'Unlock a melee area attack. Each rank increases damage.', hotkey: { slot: 'normal' }, effect: { color: '#ffbc65', duration: 0.9, radiusSource: 'balance.abilities.$ability.radius', style: 'sweep' } },
   martial: { id: 'martial', name: 'Martial Training', branch: 'Warfare', active: false, description: '+{percent:balance.tuning.hero.martialDamagePerRank} commander damage and +{percent:balance.tuning.hero.martialAttackSpeedPerRank} attack speed per rank.', prerequisite: 'cleave' },
@@ -38,7 +40,7 @@ export const SKILL_DEFINITION_DATA = {
   wind: { id: 'wind', name: 'Second Wind', branch: 'Endurance', active: true, description: 'Unlock commander healing: {percent:balance.tuning.abilities.windHealBase} HP plus {percent:balance.tuning.abilities.windHealPerRank} per additional rank.', hotkey: { slot: 'normal' }, effect: { color: '#65efa1', duration: 1.3, radiusSource: 'balance.tuning.abilities.windEffectRadius', style: 'heal' } },
   resilience: { id: 'resilience', name: 'Resilience', branch: 'Endurance', active: false, description: '+{percent:balance.tuning.hero.resilienceHpPerRank} commander HP and +{amount:balance.tuning.hero.resilienceRegenPerRank} HP/s regeneration per rank.', prerequisite: 'wind' },
   standfast: { id: 'standfast', name: 'Stand Fast', branch: 'Endurance', active: true, description: 'Unlock temporary nearby troop protection. Ranks improve reduction.', prerequisite: 'resilience', hotkey: { slot: 'normal' }, effect: { color: '#72cdff', duration: 1.3, radiusSource: 'balance.abilities.$ability.radius', style: 'defense' }, shopTome: { name: 'Stand Fast tome', description: 'Unlock nearby army protection at rank I, without a normal skill slot.' }, auraChannels: ['damageTaken'], auraVisual: { ringColor: '#8dd4f0', emblem: { style: 'shield', color: '#8dd4f0' } } },
-  ultimate: { id: 'ultimate', name: "Commander's Resolve", branch: 'Ultimate', active: true, description: 'Restore {percent:balance.tuning.abilities.ultimateHeroHeal} hero HP, {percent:balance.tuning.abilities.ultimateTroopHeal} nearby troop HP and full cohesion.', hotkey: { slot: 'ultimate' }, effect: { color: '#cc9eff', duration: 1.3, radiusSource: 'balance.abilities.$ability.radius', style: 'resolve' } },
+  ultimate: { id: 'ultimate', name: "Commander's Resolve", branch: 'Ultimate', active: true, description: 'Restore {percent:balance.tuning.abilities.ultimateHeroHeal} hero HP, {percent:balance.tuning.abilities.ultimateTroopHeal} nearby troop HP and full cohesion.', kingdomDescription: 'Restore {percent:balance.tuning.abilities.ultimateHeroHeal} hero HP and {percent:balance.tuning.abilities.ultimateTroopHeal} nearby troop HP.', hotkey: { slot: 'ultimate' }, effect: { color: '#cc9eff', duration: 1.3, radiusSource: 'balance.abilities.$ability.radius', style: 'resolve' } },
 } satisfies Record<string, SkillDefinition>;
 
 deepFreeze(SKILL_DEFINITION_DATA);

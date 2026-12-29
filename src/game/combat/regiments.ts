@@ -32,7 +32,8 @@ function stepRegimentsNow(w: World, dt: number) {
     decideRegiment(w, r, slot);
     const troops = updateRegimentGoals(w, r);
     // Cohesion at zero breaks the Regiment before any recovery; a routing Regiment's cohesion stays at zero until it rallies (#150, routing.ts).
-    if (updateRouting(w, r) || !troops.length) continue;
+    // What follows is Cohesion recovery, which a Kingdom Regiment does not have (ADR 0017).
+    if (updateRouting(w, r) || !troops.length || w.kingdom) continue;
     const hero = w.units.find(u => u.team === r.team && hasUnitFlag(u.kind, 'hero') && u.hp > 0);
     const firing = new Set(troops.filter(u => {
       // Artillery (#151) firing from its range is in position too.

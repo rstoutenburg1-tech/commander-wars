@@ -2,7 +2,6 @@ import {
   beginNavigationTick, bodyFits, boxDistance, boxOnBlockedGround, command, connectedOnGround, distance, endNavigationTick, home, roundBox, spawn,
   type ActionRefusal, type ConstructionJob, type GroundBox, type Point, type Unit, type World,
 } from '../core';
-import { isRouting, markRecruits } from '../combat';
 import { isBuilderKind, isStructureUnit, isTroopDefinition, statsFor, unitDefinition, type Kind } from '../units';
 import { buildingBox } from './body';
 import { isFinished, kingdomBuildings, type BuildingDefinition } from './buildings';
@@ -211,8 +210,8 @@ function freePlace(w: World, seat: number, point: Point, radius: number, self: U
 }
 
 /**
- * The finished recruit steps out and is sent off, as a classic recruit is (#180): one of a Routing Regiment waits and joins it when
- * it rallies; one of any other Regiment with soldiers is sent on his own, so that the Regiment's order stands.
+ * The finished recruit steps out and is sent off, as a classic recruit is (#180): one of a Regiment with soldiers is sent on his
+ * own, so that the Regiment's order stands.
  */
 function release(w: World, building: Unit, kind: Kind): boolean {
   const seat = building.team, player = w.players[seat], rally = building.rally ?? player.rally, radius = statsFor(w, kind).radius;
@@ -220,8 +219,6 @@ function release(w: World, building: Unit, kind: Kind): boolean {
   if (!at) return false;
   const troop = isTroopDefinition(kind), index = troop ? musterRegimentOf(building)! : -1;
   const unit = spawn(w, seat, kind, at, index), ids = new Set([unit.id]);
-  const routing = troop ? w.regiments.find(r => r.team === seat && r.index === index && isRouting(r)) : undefined;
-  if (routing) markRecruits(w, routing, ids);
   if (isBuilderKind(kind) && recruitToWork(w, unit)) return true;
   command(w, ids, 'move', freePlace(w, seat, rally ?? home(w, seat).rally, radius, unit), undefined, [], seat);
   return true;

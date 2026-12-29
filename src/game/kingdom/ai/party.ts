@@ -3,7 +3,7 @@ import { hasUnitFlag, isSiegeEngine, isWorkerKind } from '../../units';
 import { kingdomBuildings } from '../buildings';
 import { heroOf, type Think } from './act';
 import { bodyOf, centreOf, enemySeats, foesOf, middleOf, near, roundTo, startOf, strength, townOf } from './foes';
-import { armyMen, bringHome, freeHero, homeMen, intoParty, orderMen, partyMen, steady } from './groups';
+import { armyMen, bringHome, freeHero, homeMen, intoParty, orderMen, partyMen } from './groups';
 import type { PartyState } from './state';
 
 /**
@@ -16,7 +16,7 @@ const plansOf = (t: Think) => t.w.balance.kingdom.ai.difficulty[t.p.difficulty];
 
 /** Knights, else (or with too few of them) footmen; undefined when the town cannot spare them. */
 function pick(t: Think, count: number): Unit[] | undefined {
-  const men = steady(t, homeMen(t)).filter(u => u.range <= 5 && !isSiegeEngine(u.kind));
+  const men = homeMen(t).filter(u => u.range <= 5 && !isSiegeEngine(u.kind));
   if (homeMen(t).length < count + plansOf(t).attack.guard) return undefined;
   const riders = men.filter(u => hasUnitFlag(u.kind, 'cavalry'));
   const chosen = riders.length >= count ? riders : men.filter(u => !riders.includes(u));
