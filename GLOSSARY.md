@@ -100,6 +100,34 @@ _Avoid_: Environment, theme, skybox
 A named set of every gameplay number (unit stats, attacker-versus-defender modifiers, cohesion and aura values, costs and timers) that a match is played with.
 _Avoid_: Config, tuning, stats file
 
+## Kingdom
+
+The terms of this section were decided on 2026-12-29 (ADR 0017, ADR 0018) and are built by the tickets "Kingdom rebalance / R". Until a ticket is done the rules may not behave as its term says.
+
+**Building level**:
+The level, 1 to 3, of one Barracks, Archery Range, Gunsmith or Stables. Level 2 needs Keep Tier 2 and level 3 needs Tier 3; each building is upgraded on its own. Not a Keep Tier, and not the level of a Classic Structure.
+_Avoid_: Building tier, building rank
+
+**Branch**:
+One of the two kinds of advanced troop a building type can lead to, chosen by a seat when its first building of that type reaches level 2. The choice holds for the match and for every building of that type.
+_Avoid_: Upgrade path, tech path, specialisation
+
+**Garrison**:
+The archers and musketeers stationed on top of a Tower, a gatehouse or a stone wall piece. They shoot over every wall, no blow on foot reaches them, and the Catapult is what kills them.
+_Avoid_: Troops on walls, wall guards
+
+**Forced open**:
+A Gate whose doors have been broken: its passage stands open to everyone, the gatehouse and its Garrison stay, and it cannot shut until Builders have repaired the doors. A Gate is forced open, never removed, by what breaks it.
+_Avoid_: Destroyed gate, breached gate
+
+**Powder keg**:
+A charge bought at the Gunsmith and handed to a Regiment of foot troops, one of whom carries it to a Gate and sets it there. Its blast forces a timber Gate open (a stone Gate takes two) and hurts everyone near, friends too. It does nothing to a wall.
+_Avoid_: Explosives, bomb, mine
+
+**Summon**:
+The hero's call to all Regiments or to one: the troops walk once to where the hero stood when he called and stay there. They do not follow him afterwards. Not a Rally Point, not the Rally ability and not an Escort.
+_Avoid_: Gather, follow, call army
+
 ## Controls
 
 **Order Marker**:

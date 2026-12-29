@@ -1,0 +1,43 @@
+# Troop buildings have levels, and a seat takes one Branch per building type for the match
+
+Status: Proposed, 2026-12-29. The points under "Decision" are the owner's answers of that day. Every number is a starting value for the harness and lives in Balance. Nothing here is built yet; the tickets of the series "Kingdom rebalance / R" build it. Kingdom only.
+
+Owner: "There should be upgrades to each type of building that let's you train more advanced troops with each keep level, and I want to create a mechanic that let's you choose different upgrade paths so all people don't simply have the same troops, so there's more strategy involved."
+
+## Decision
+
+- **Building levels.** A Barracks, Archery Range, Gunsmith and Stables each have levels 1 to 3. Level 2 needs Keep Tier 2 and level 3 needs Tier 3. Each building is upgraded on its own, paid mostly in wood and ore, and trains nothing while it upgrades. A Gunsmith or Stables, which can only be built at Tier 2, may go to level 2 at once. The Siege Workshop has no levels.
+- **Branch.** When the first building of a type goes to level 2 the seat chooses one of two Branches for that type. The choice holds for the whole match and for every building of that type the seat has or builds later, a rebuilt one too. Later buildings pay for their own levels.
+- **Level 2 adds the Branch's kind; level 3 makes it elite.** The kind is a new troop with a role of its own and its own model. Level 3 gives it better numbers and one trait, with the same model.
+- **The basic troop stays.** Footman, archer, musketeer and knight stay trainable and cheap beside the Branch's kind. Troops already trained never change.
+
+| Building | Branch kind | Role | Level 3 trait |
+|---|---|---|---|
+| Barracks | Pikeman | Long reach; stops a charge from any side; the answer to horsemen. Weak to arrows | The second row strikes over the first |
+| Barracks | Swordsman | Big shield: half damage from arrows and shot from the front; beats other foot; hacks timber Gates faster | Under Hold the shield covers all sides |
+| Archery Range | Longbowman | Half again the archer's reach; the best Garrison | Fire arrows: double damage to Rams and Catapults |
+| Archery Range | Crossbowman | Slow, heavy bolt; strong against knights and heroes | Pavise: half damage from other shooters, so the best at shooting a Garrison from the ground |
+| Gunsmith | Sharpshooter | Very long reach, slow reload, one hard shot | Shots at a Garrison ignore its cover |
+| Gunsmith | Grenadier | Short throw, small area; strong against massed foot and buildings | Sets a Powder keg in half the time |
+| Stables | Lancer | Heavier and slower knight with a harder charge | Only Pikemen can brace against his charge |
+| Stables | Hussar | Fast, cheap, light; double damage to Carts, Caravans, Builders, Catapults and archers | Half again the plunder |
+
+- **Computer players.** Each of the four AI profiles has its own fixed set of Branches, so no two AI seats field the same army.
+- **Presentation** is chosen from role flags, never unit ids, as for every troop. Until the owner's model for a kind arrives it is drawn with a stand-in: the basic troop's model with a different weapon and a marker.
+
+## Consequences
+
+- Eight new unit kinds: definitions, stats, a row and a column each in the attack-modifier table, training prices, food, sight, and entries in the Unreal client's presentation and visuals files.
+- Eight new soldier models, made and staged by the owner as the knight and musketeer were.
+- The number of pairings to balance roughly triples. The fight harness needs every kind against every other before a playtest build.
+- A seat that loses every building of a type keeps its Branch.
+- An enemy learns a seat's Branch only by seeing its troops, or a level of the building if the model shows it.
+- The wire gains a building's level, its upgrade in progress, a seat's Branches and the new kinds. All additive.
+
+## Considered options
+
+- *The choice belongs to each building.* Rejected: with two Barracks a seat has both Branches, and by mid-match every player has everything.
+- *Upgrades as research that everyone can buy, as in The Scouring.* Rejected: its data show no exclusive choice but race and hero, and the owner wants players to differ.
+- *One doctrine chosen for the whole kingdom at the start.* Rejected: the choice should answer what the enemy is seen to build.
+- *A new model at level 3 too.* Rejected: sixteen models instead of eight for the same strategy.
+- *The Branch's kind replaces the basic troop.* Rejected: a cheap basic troop beside the special one gives a choice in every training queue.
