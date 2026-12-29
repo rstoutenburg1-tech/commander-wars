@@ -1,5 +1,5 @@
 import { hasUnitFlag, isTroopDefinition, isWorkerKind } from '../units';
-import { chaseLost, escortGoal, inView, isEscorting, quarryOf } from '../kingdom';
+import { chaseLost, escortGoal, escortSpot, inView, isEscorting, quarryOf } from '../kingdom';
 import { copyPoint, distance, home, projectWalkable, type Point, type Regiment, type Unit, type World } from '../core';
 import { clumpRadius, freeSpot, looseSpots, spotGround, standHere } from './walking';
 
@@ -102,10 +102,11 @@ export function updateRegimentGoals(w: World, r: Regiment) {
   if (r.movement === 'attack' && target) r.goal = given ? copyPoint(place!) : projectWalkable(target, w.map, w.structures, w.units, target);
   if (lost) chaseLost(w, r, troops);
   else if (!escorting && (!target || given)) r.target = undefined;
+  const reach = escorting ? clumpRadius(w, troops) : 0;
   const settled = troops.filter(u => u.spot);
   for (const u of troops) {
     if (!u.spot) { u.spot = freeSpot(w, u, r.goal, settled); settled.push(u); u.goal = spotGround(w, u, r.goal); }
-    else if (r.movement !== 'hold') u.goal = spotGround(w, u, r.goal);
+    else if (r.movement !== 'hold') u.goal = escorting ? escortSpot(w, r, u, reach) : spotGround(w, u, r.goal);
     u.order = r.movement;
     // What is escorted is nobody's target.
     u.target = escorting ? undefined : r.target;
