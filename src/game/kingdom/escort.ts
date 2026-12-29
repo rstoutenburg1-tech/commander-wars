@@ -1,7 +1,7 @@
 import { clumpRadius, escortOffset, regimentTroops } from '../combat';
-import { allied, commandRegiment, copyPoint, distance, projectWalkable, unitFootprint, type ActionRefusal, type Point, type Regiment, type Unit, type World } from '../core';
-import { inSafeArea } from '../maps';
-import { hasUnitFlag, isHeroKind, isTroopDefinition, isWorkerKind } from '../units';
+import { allied, clearWay, commandRegiment, copyPoint, distance, projectWalkable, route, slotGround, unitFootprint, walkable, type ActionRefusal, type Point, type Regiment, type Unit, type World } from '../core';
+import { inSafeArea, yardGround, type MerchantYard } from '../maps';
+import { hasUnitFlag, isHeroKind, isTroopDefinition, isWorkerKind, statsFor } from '../units';
 import { isFinished } from './buildings';
 import { inView } from './knowledge';
 import { besideGate, outsideMerchant, roundYard } from './merchant-ground';
@@ -18,6 +18,8 @@ import { wayOut } from './yard-way';
  * which is the target meanwhile, and the next one is escorted. An order may name the Market in place of its Caravan.
  */
 
+/** Metres an escort may be from its charge for the way between them to be looked for, when a straight line will not do. */
+const FIND_WAY = 40;
 export const escortable = (kind: string) => isWorkerKind(kind) || isHeroKind(kind);
 export const isEscorting = (w: World, r: Regiment) => !!w.kingdom && r.movement === 'follow' && r.target !== undefined;
 const chargeOf = (w: World, team: number, id: unknown) => w.units.find(u => u.id === id && u.hp > 0 && (escortable(u.kind) || isMarket(u) && isFinished(u)) && allied(w, team, u.team));
@@ -86,6 +88,40 @@ function threat(w: World, team: number, charge: Unit): Unit | undefined {
   return best;
 }
 
+/** The point `far` metres along the way from `from` through `points`, or its end when it is shorter. */
+function alongWay(from: Point, points: readonly Point[], far: number): Point {
+  for (const to of points) {
+    const length = distance(from, to);
+    if (length >= far) return { x: from.x + (to.x - from.x) * far / length, z: from.z + (to.z - from.z) * far / length };
+    far -= length; from = to;
+  }
+  return copyPoint(from);
+}
+
+/** A point by the yard's fence, moved straight out from it until a body of `reach` all round is clear: the Caravan may pass close along it. */
+function offFence(yard: MerchantYard, p: Point, reach: number): Point {
+  let by = -Infinity, out = p;
+  for (const side of yardGround(yard).sides) {
+    const d = (p.x - side.from.x) * side.out.x + (p.z - side.from.z) * side.out.z;
+    if (d > by) { by = d; out = side.out; }
+  }
+  const short = reach + 1.01 - by;
+  return short <= 0 ? p : { x: p.x + out.x * short, z: p.z + out.z * short };
+}
+
+/** A man's spot behind what he escorts, drawn in toward the middle where a fence or a bridge rail lies between: beyond it he would walk all the way round. */
+export function escortSpot(w: World, r: Regiment, u: Unit, reach: number): Point {
+  // A spot that jostling has moved out of the clump is drawn back into it: nobody trails behind on the strength of it.
+  const far = Math.hypot(u.spot!.x, u.spot!.z);
+  if (far > reach) u.spot = { x: u.spot!.x * reach / far, z: u.spot!.z * reach / far };
+  const ground = (share: number) => slotGround(w, { x: r.goal.x + u.spot!.x * share, z: r.goal.z + u.spot!.z * share }, u);
+  const whole = ground(1);
+  // The middle itself may be off walkable ground (it is where they stood, on the average): nothing can be told from there.
+  if (!walkable(r.goal, w.map, w.structures, w.units)) return whole;
+  const clear = (p: Point) => clearWay(r.goal, p, w.map, w.structures, w.units);
+  return clear(whole) ? whole : [0.6, 0.3].map(ground).find(clear) ?? whole;
+}
+
 /** Where an escorting Regiment goes now. Undefined while there is nothing to guard. */
 export function escortGoal(w: World, r: Regiment, troops: readonly Unit[]): Point | undefined {
   const charge = chargeOf(w, r.team, r.target);
@@ -102,16 +138,31 @@ export function escortGoal(w: World, r: Regiment, troops: readonly Unit[]): Poin
   }
   // Behind a worker: the place is drawn after it and never pushed, so a Cart that waits, or turns round in a yard or a Gate, is left be.
   const rules = w.balance.kingdom.escort, box = isMarket(charge) ? unitFootprint(charge)! : undefined;
-  const gap = Math.max(rules.gap, radii[at] + rules.room) + (box ? Math.hypot(box.halfWidth, box.halfDepth) : 0) + radii.slice(0, at).reduce((sum, reach) => sum + 2 * reach, 0);
+  // Two walk side by side, so that none trails far back; more follow in the same way behind them.
+  const row = at - at % 2, pair = together.length > row + 1;
+  const gap = Math.max(rules.gap, radii[at] + rules.room / 2) + (box ? Math.hypot(box.halfWidth, box.halfDepth) : 0) + radii.slice(0, row).reduce((sum, reach) => sum + reach, 0) * 2;
+  // Beside the other of its pair it stands off the line: the hold and the line behind are reckoned from where that puts it.
+  const aside = pair ? (at % 2 ? 1 : -1) * radii[at] : 0, turn = Math.atan2(aside, gap), stand = Math.hypot(gap, aside);
   const away = distance(r.goal, charge), { merchant } = w.map, { yard } = merchant, trading = charge.market !== undefined && inSafeArea(merchant, charge);
+  // The place behind: on the line from the Caravan to where they were bound, beside the other Regiment of the pair. Where a bridge rail or
+  // the like lies across that line, it is as far back along the way there instead.
+  const behind = (): Point => {
+    const clear = (from: Point, to: Point) => clearWay(from, to, w.map, w.structures, w.units);
+    const bearing = Math.atan2(r.goal.z - charge.z, r.goal.x - charge.x) - turn, back = { x: Math.cos(bearing), z: Math.sin(bearing) }, middle = { x: charge.x + back.x * gap, z: charge.z + back.z * gap };
+    // Only from near by: a way over half the Map would be looked for at every step, and they walk to the line's place by their own ways.
+    if (away <= FIND_WAY && !clear(charge, middle)) return alongWay(charge, route(charge, r.goal, w.map, w.structures, w.units, statsFor(w, charge.kind).radius), gap);
+    const place = { x: middle.x - back.z * aside, z: middle.z + back.x * aside };
+    return !aside || clear(middle, place) ? place : middle;
+  };
   if (yard && charge.market !== undefined) {
     // It may leave by another gate than it came in by: its escort goes round to that one, and never through the yard.
-    const to = trading ? besideGate(w, wayOut(yard, charge), r.goal, radii[at]) : away <= gap + 1 ? r.goal : outsideMerchant(w, { x: charge.x + (r.goal.x - charge.x) * gap / away, z: charge.z + (r.goal.z - charge.z) * gap / away }, radii[at]);
+    // Beside that gate on the side of the selling spot, the nearest place to the Caravan while it sells.
+    const to = trading ? besideGate(w, wayOut(yard, charge), yard.sellingSpot, radii[at]) : away <= stand + 1 ? r.goal : offFence(yard, behind(), radii[at]);
     const middle = { x: troops.reduce((sum, u) => sum + u.x, 0) / troops.length, z: troops.reduce((sum, u) => sum + u.z, 0) / troops.length }, next = roundYard(yard, middle, to, radii[at]);
     return next === r.goal ? copyPoint(next) : on(next);
   }
-  if (away <= gap + 1) return copyPoint(r.goal);
+  if (away <= stand + 1) return copyPoint(r.goal);
   // While a Caravan trades nobody can hurt it: its escort waits outside the merchant's fence, beside the opening.
   if (trading) return on(outsideMerchant(w, r.goal, radii[at]));
-  return on({ x: charge.x + (r.goal.x - charge.x) * gap / away, z: charge.z + (r.goal.z - charge.z) * gap / away });
+  return on(behind());
 }

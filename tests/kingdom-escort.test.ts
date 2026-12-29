@@ -4,7 +4,9 @@ import { damageUnit } from '../src/game/combat';
 import { actionRefusal, applyAction, cardActions, cardSlot, commandCard, createWorld, defaultSettings, distance, spawn, step, type GameAction, type Point, type Unit, type World } from '../src/game/core';
 import type { Kind } from '../src/game/units';
 import { worldSnapshot } from '../src/network/delta';
+import { inSafeArea } from '../src/game/maps';
 import { stand } from './fixtures/kingdom-base';
+import { withYard } from './fixtures/yard';
 import { lit } from './fixtures/lit';
 
 // Kingdom mode (ADR 0016, #242): troops escort a Caravan for every trip.
@@ -162,4 +164,107 @@ test('Escort this Caravan: on the Market\'s card it asks for one of the troops, 
   assert.equal(cardSlot(w, 0, alone, 'escortCaravan')!.refusal?.reason, 'no-troops');
   market.team = 1;
   assert.equal(actionRefusal(w, 0, follow(market.id))?.reason, 'cannot-escort');
+});
+
+// ---- How the escort walks (#269) ----
+
+/**
+ * Three trips with those of `groups` Regiments of twelve. Per man: his way over the Caravan's, how far off he got and how often he turned back (by
+ * more than 120 degrees, between stretches of 1 m) in one trip. Counted from when all of them first are with it; while it is in the post's safe area (the escort waits outside the fence) the distance
+ * is noted apart.
+ */
+function watched(w: World, market: Unit, kinds: readonly Kind[], groups = 1) {
+  run(w, 2.2);
+  const caravan = caravanOf(w, market)!, yard = w.map.merchant.yard;
+  const own = Array.from({ length: groups }, (_, g) => Array.from({ length: 12 }, (_, i) => spawn(w, 0, kinds[i % kinds.length], { x: market.x + 12 + g * 10 + i % 4 * 1.4, z: market.z + 6 + Math.floor(i / 4) * 1.4 }, g))).flat();
+  for (let g = 0; g < groups; g++) assert.equal(applyAction(w, 0, follow(caravan.id, { regiments: [g] })), true);
+  const men = own.map(u => ({ u, path: 0, last: { x: u.x, z: u.z }, anchor: { x: u.x, z: u.z }, heading: undefined as Point | undefined, turns: 0 }));
+  const seen = trips(() => caravan), result = { ratio: 0, far: 0, inYard: 0, turns: 0, selling: 0, inGate: 0 };
+  let joined = false, way = 0, from: Point = { x: caravan.x, z: caravan.z }, trip = 0;
+  until(w, 900, () => seen.count() === 3, () => {
+    seen.note();
+    way += distance(caravan, from); from = { x: caravan.x, z: caravan.z };
+    joined ||= own.every(u => distance(u, caravan) <= 15);
+    if (seen.count() !== trip) { trip = seen.count(); for (const man of men) man.turns = 0; }
+    for (const man of men) {
+      const { u } = man;
+      // Standing in the mouth of a gate of the yard.
+      if (yard?.gates.some(gate => distance(u, gate) < 3 && distance(u, man.last) < 0.01)) result.inGate += 0.05;
+      man.path += distance(u, man.last); man.last = { x: u.x, z: u.z };
+      const dx = u.x - man.anchor.x, dz = u.z - man.anchor.z, length = Math.hypot(dx, dz);
+      if (length >= 1) {
+        const heading = { x: dx / length, z: dz / length };
+        if (man.heading && heading.x * man.heading.x + heading.z * man.heading.z < -0.5) result.turns = Math.max(result.turns, ++man.turns);
+        man.heading = heading; man.anchor = { x: u.x, z: u.z };
+      }
+      if (!joined) continue;
+      const d = distance(u, caravan);
+      if (inSafeArea(w.map.merchant, caravan)) result.inYard = Math.max(result.inYard, d); else result.far = Math.max(result.far, d);
+      if (caravan.haul === 'selling' && w.time > caravan.haulUntil! - 0.1) result.selling = Math.max(result.selling, d);
+    }
+  });
+  assert.ok(joined, 'all of them came to it');
+  result.ratio = Math.max(...men.map(man => man.path)) / way;
+  return result;
+}
+type Walked = ReturnType<typeof watched>;
+const told = (r: Walked) => `way ${r.ratio.toFixed(2)} of the Caravan's, ${r.far.toFixed(1)} m off at most, ${r.turns} turns back in a trip`;
+function walks(r: Walked, far = 15) {
+  assert.ok(r.ratio <= 1.3, told(r));
+  assert.ok(r.far <= far, told(r));
+  assert.ok(r.turns <= 2, told(r));
+}
+
+/** The default Map's Market of `trading`, without its footmen. */
+function marketAlone() {
+  const { w, market, own } = trading();
+  for (const u of own) u.hp = 0;
+  run(w, 0.1);
+  return { w, market };
+}
+
+test('twelve footmen, then twelve archers, walk behind their Caravan for three trips and do not run about', t => {
+  for (const kind of ['footman', 'archer'] as const) {
+    const { w, market } = marketAlone(), result = watched(w, market, [kind]);
+    t.diagnostic(`${kind}: ${told(result)}`);
+    walks(result);
+  }
+});
+
+test('two Regiments walk side by side behind it, neither trailing far back', t => {
+  const { w, market } = marketAlone(), result = watched(w, market, ['footman'], 2);
+  t.diagnostic(told(result));
+  walks(result);
+});
+
+test('with something long across its road the escort goes round its end with the Caravan, and none is left on the far side', t => {
+  const { w, market } = marketAlone(), m = w.map.merchant, way = distance(market, m);
+  const on = { x: (m.x - market.x) / way, z: (m.z - market.z) / way }, at = (along: number, side: number) => ({ x: market.x + on.x * along - on.z * side, z: market.z + on.z * along + on.x * side });
+  // Two fences, one from either side, so that the road winds.
+  w.map = { ...w.map, obstacles: [...w.map.obstacles, [at(20, -30), at(21, -30), at(21, 4), at(20, 4)], [at(34, -4), at(35, -4), at(35, 30), at(34, 30)]] };
+  const result = watched(w, market, ['footman']);
+  t.diagnostic(told(result));
+  walks(result);
+});
+
+test('through the yard of a trading post: with it outside, at the gate when it has sold', t => withYard(w => {
+  w.players[0].wood = 1e5;
+  const result = watched(w, stand(w, 'market', -70, -30), ['footman']);
+  t.diagnostic(`${told(result)}; ${result.inYard.toFixed(1)} m while it is in the yard, ${result.selling.toFixed(1)} m when it has sold`);
+  walks(result);
+  // By geometry it cannot be nearer while the Caravan walks the far side of the yard; the gate they wait at is by the selling spot.
+  assert.ok(result.selling <= 22 && result.inYard <= 32);
+  assert.ok(result.inGate < 1, `${result.inGate.toFixed(1)} man seconds in a gate of the yard`);
+}));
+
+test('an enemy who stands off the road and attacks nobody draws nobody from the Caravan', () => {
+  const { w, market, own, caravan } = trading();
+  assert.equal(applyAction(w, 0, follow(caravan.id)), true);
+  until(w, 120, () => caravan.haul === 'toMerchant' && distance(caravan, market) > 30);
+  const m = w.map.merchant, way = distance(caravan, m), on = { x: (m.x - caravan.x) / way, z: (m.z - caravan.z) / way };
+  const [foe] = men(w, 1, 'footman', 1, { x: caravan.x + on.x * 25 - on.z * 18, z: caravan.z + on.z * 25 + on.x * 18 });
+  assert.equal(applyAction(w, 1, { type: 'order', ids: [foe.id], order: 'hold' }), true);
+  let worst = 0;
+  run(w, 20, () => { if (!inSafeArea(m, caravan)) for (const u of own) worst = Math.max(worst, distance(u, caravan)); });
+  assert.ok(foe.hp > 0 && worst <= 15, `${worst.toFixed(1)} m off, enemy hp ${foe.hp}`);
 });
