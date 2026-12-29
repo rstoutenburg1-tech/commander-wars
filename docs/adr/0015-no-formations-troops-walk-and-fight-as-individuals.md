@@ -18,7 +18,7 @@ It replaces the formation parts of ADR 0005 and 0006, the wedge and the return t
 ## Consequences
 
 - Ranged soldiers have no rear rank. Under an Advance they stop at their own reach.
-- After a fight a man goes back to his spot; the Regiment does not dress.
+- After a fight a man stays where he stands (ADR 0017; before, he went back to his spot); the Regiment does not dress.
 - Escort layouts of the hero (ring, vanguard, rear guard) stay.
 - The archers of an AI player step back at full speed and so stay away from footmen for longer than in a formation.
 - At the start of a fight one Regiment is dealt its places in a step (`walks.ts`), since a deal is the dearest thing in a step.

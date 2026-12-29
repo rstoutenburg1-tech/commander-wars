@@ -11,11 +11,19 @@ export const ENGAGEMENT_LINGER = 3;
 
 export const isEngaged = (regiment: Pick<Regiment, 'engagedUntil'> | undefined, time: number) => regiment?.engagedUntil !== undefined && time < regiment.engagedUntil;
 
-/** Starts, keeps or lets lapse a Regiment's engagement from what its soldiers see this tick. */
-export function updateEngagement(regiment: Regiment, time: number, contact: boolean, near: boolean) {
-  if (!isEngaged(regiment, time)) {
-    if (!contact) return;
-    regiment.engagedSince = time;
-    regiment.engagedUntil = time + ENGAGEMENT_LINGER;
-  } else if (near) regiment.engagedUntil = time + ENGAGEMENT_LINGER;
+/**
+ * Starts, keeps or lets lapse a Regiment's engagement from what its soldiers see this tick. True on the tick it ends, unless an order has been given since it began
+ * (`engagedSince` is then gone): the men stay where the fight ended (`stayPut`).
+ */
+export function updateEngagement(regiment: Regiment, time: number, contact: boolean, near: boolean): boolean {
+  if (isEngaged(regiment, time)) {
+    if (near) regiment.engagedUntil = time + ENGAGEMENT_LINGER;
+    return false;
+  }
+  const ended = regiment.engagedSince !== undefined;
+  delete regiment.engagedSince;
+  if (!contact) return ended;
+  regiment.engagedSince = time;
+  regiment.engagedUntil = time + ENGAGEMENT_LINGER;
+  return false;
 }

@@ -11,7 +11,7 @@ import { PROJECTILE_IMPACT_DURATION, projectileTiming } from './projectiles';
 import { meleeHitDelay } from './melee';
 import { SlotBook, ringCount, ringRadius, ringZeroCapacity, slotPoint, placesToSwing, type Slot, type SlotTarget, type SlotTuning } from './slots';
 import { hasRoom, separateUnits, workersPass } from './separation';
-import { clumpRadius, findWays, hasArrived, nextPoint, ownWay, passFriends, standHere, stepAside, type Near, type Walking } from './walking';
+import { clumpRadius, findWays, hasArrived, nextPoint, ownWay, passFriends, standHere, stayPut, staysPut, stepAside, type Near, type Walking } from './walking';
 import { dealWalks } from './walks';
 import { ENGAGEMENT_RANGE, isEngaged, updateEngagement } from './engagement';
 import { hitSide, inRoutingRegiment, isRouting, regimentBlow, routingSelfDefence } from './routing';
@@ -303,6 +303,15 @@ function separationVector(w: World, unit: Unit, hash: UnitSpatialHash, passing: 
   if (magnitude > 1) { x /= magnitude; z /= magnitude; }
   return { x, z };
 }
+/**
+ * The enemy soldier or hero this soldier is fighting and can strike from where he stands. No deal of places and no Advance or Attack takes him
+ * from him while he lives and is in reach (ADR 0017); only the spreading of strikers over the enemies they can reach (`FEWER_MEN`) does. A hero and a siege engine choose afresh.
+ */
+export function foeInReach(w: World, u: Unit, foe = w.units.find(t => t.id === (u.autoTarget ?? u.target))): Unit | undefined {
+  if (!foe || !isTroopDefinition(u.kind) || isSiegeEngine(u.kind) || u.garrison !== undefined) return undefined;
+  if (foe.hp <= 0 || foe.garrison !== undefined && isGroundMelee(w, u) || !comesFirst(foe.kind) || !enemies(w, u.team, foe.team) || targetGap(w, u, foe) > u.range) return undefined;
+  return w.kingdom && (isGroundMelee(w, u) ? blowStopped(w, u, foe) : shotStopped(w, u, foe)) ? undefined : foe;
+}
 /** The place reserved for a soldier goes back, with the way to it. */
 function dropPlace(u: Unit) { const c = u.commitment; if (c) { delete c.place; delete c.path; delete c.pathBest; } }
 
@@ -351,6 +360,8 @@ export function stepCombat(w: World, dt: number) {
     const key = `${u.team}:${u.regiment}`, list = troopsByRegiment.get(key);
     if (list) list.push(u); else troopsByRegiment.set(key, [u]);
   }
+  /** Regiments in a fight whose men stand where they are when they have no enemy left. An order given since it began is carried out first. */
+  const staying = new Set<Regiment>();
   for (const regiment of w.regiments) {
     const troops = troopsByRegiment.get(`${regiment.team}:${regiment.index}`);
     if (!troops) continue;
@@ -371,7 +382,12 @@ export function stepCombat(w: World, dt: number) {
       });
       if (near && contact) break;
     }
-    updateEngagement(regiment, w.time, contact, near);
+    const members = troops.filter(u => !u.tactical), aim = regiment.order?.aim;
+    // Kingdom: a fight before the wall that shuts them out does not end the order to get in, also when the wall falls in the middle of it.
+    if (w.kingdom && regiment.engagedSince !== undefined && members.length && (members.some(u => u.breach) || aim && !sameGround(w, regiment.team, members[0], aim))) delete regiment.engagedSince;
+    // The fight is over: its men stay where it ended (ADR 0017).
+    if (updateEngagement(regiment, w.time, contact, near) && members.length && staysPut(w, regiment)) stayPut(w, regiment, members);
+    else if (regiment.engagedSince !== undefined && staysPut(w, regiment)) staying.add(regiment);
   }
   let steeringHash: UnitSpatialHash | undefined;
   const movementIntents = new Map<number, { goal: Point; beforeDistance: number }>();
@@ -466,6 +482,10 @@ export function stepCombat(w: World, dt: number) {
     // Kingdom: on an Attack-move, until he is there, a man fights whatever the tracking switch says (ADR 0016).
     const retiring = u.order === 'move' || u.order === 'retreat';
     const marching = !!w.kingdom && u.order === 'advance' && (r && !u.tactical ? r.order?.movement === 'advance' && !r.order.stand : u.aim?.fight === true) && (!!u.breach || distance(u, u.goal) > MARCH_DONE);
+    // One who has the enemy he fights in reach keeps to him, whatever he was ordered at since (ADR 0017).
+    const lost = unitById.get(u.autoTarget ?? -1), foe = lost && !retiring && !inMerchantZone(u, w.map) && (w.kingdom && controller === 'human' || u.target !== undefined || w.players[u.team]?.autoTracking) ? foeInReach(w, u, lost) : undefined;
+    const held = foe && targetValid(foe) && !gateInTheWay(w, u, foe, [foe.garrison ?? -1]) ? foe : undefined;
+    if (held) explicit = undefined;
     // Kingdom: nobody hacks at a building while an enemy soldier or hero is at hand. The order stands, and he goes back to it.
     let aside = false;
     if (w.kingdom && explicit && !comesFirst(explicit.kind) && !retiring) {
@@ -502,9 +522,10 @@ export function stepCombat(w: World, dt: number) {
       u.reacquireAfter = w.time + w.balance.tuning.combat.returnCooldown;
     }
     if (u.reacquireAfter !== undefined && w.time >= u.reacquireAfter) u.reacquireAfter = undefined;
-    let enemy = explicit;
+    let enemy = held ?? explicit;
     // The named target is preferred, not the only one (#227). In a fight he strikes it when it is in reach and goes for it when dealt a place at it; otherwise he chooses as under an Advance.
-    if (named && gapTo(named) <= attackRange) u.autoTarget = undefined;
+    if (held) u.reacquireAfter = undefined;
+    else if (named && gapTo(named) <= attackRange) u.autoTarget = undefined;
     else if (named && fighting && w.players[u.team].autoTracking && u.commitment?.target !== named.id) enemy = undefined;
     if (!enemy && !inMerchantZone(u, w.map) && (limited || !retiring && (definition.flags.boss || definition.flags.keep || w.players[u.team].autoTracking || aside || marching))) {
       const priority = definition.flags.hero ? w.players[u.team].heroPriority : r?.priority ?? 'closest';
@@ -606,6 +627,8 @@ export function stepCombat(w: World, dt: number) {
       // No nearer for so long: his place goes back, and he is dealt another on his Regiment's beat.
       if (stale) { if (commitment.place) commitment.failed = commitment.place; dropPlace(u); }
     }
+    // His enemy is dead or gone and there is no other: he stands where the fight has left him. With tracking off only one on his way fights unasked, so he keeps to it until the fight is over.
+    if (!enemy && lost && (!marching || w.players[u.team].autoTracking) && r && !u.tactical && !siege && staying.has(r) && comesFirst(lost.kind)) standHere(u, r);
     const resting = !enemy && !definition.flags.boss && distance(u, u.goal) <= AT_REST;
     plans.push({ u, definition, r, hero, isHero, rally, ranged: !!ranged, attackRange, enemy, d, slotted, fighting, named, beyond, stale, resting, aside, limited });
   }

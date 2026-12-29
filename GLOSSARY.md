@@ -33,11 +33,11 @@ A numbered group of troops that takes orders together: the player's control grou
 _Avoid_: Squad, group, army
 
 **Spot**:
-The place of one soldier in the loose clump his Regiment stands in round the ordered point, dealt when the order is given. He walks to it at his own speed and stands there.
+The place of one soldier in the loose clump his Regiment stands in round the ordered point, dealt when the order is given. He walks to it at his own speed and stands there. After a fight it is the place where he stands when the fight ends, until a new order.
 _Avoid_: Slot, rank, formation
 
 **Engaged**:
-A Regiment from first contact until no enemy has been within 25 m of any of its soldiers for 3 s. While engaged its soldiers fight on their own: every soldier who can reach an enemy strikes, the rest go to the nearest enemy they can reach (lapping round the flanks), and the doctrine's aggro and leash are ignored. When it ends, its soldiers go back to their spots.
+A Regiment from first contact until no enemy has been within 25 m of any of its soldiers for 3 s. While engaged its soldiers fight on their own: every soldier who can reach an enemy strikes, the rest go to the nearest enemy they can reach (lapping round the flanks), and the doctrine's aggro and leash are ignored. A soldier who has a living enemy in reach keeps to him when places are dealt again or another Advance or Attack is ordered, until one of them is dead or he is out of reach (he may turn to another in reach that far fewer men are on); a Move takes him out of the fight. When it ends, its soldiers stay where they are and that is each one's Spot; an order given during the fight is carried out then.
 _Avoid_: In combat, aggroed
 
 **Cohesion**:

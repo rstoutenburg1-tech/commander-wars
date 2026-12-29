@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { decisionHistory, enableDecisionLog } from '../src/game/behaviour';
 import { isEngaged, isRouting } from '../src/game/combat';
-import { applyAction, commandRegiment, distance, spawn, step, type Point, type Regiment, type Unit, type World } from '../src/game/core';
+import { applyAction, commandRegiment, createWorld, defaultSettings, distance, placeUnit, spawn, step, type Point, type Regiment, type Unit, type World } from '../src/game/core';
 import { engagementWorld, inReach } from './fixtures/engagement-scenario';
-import type { Start } from './fixtures/places';
+import { lit } from './fixtures/lit';
+import { startPlaces, type Start } from './fixtures/places';
 
 // ADR 0014 amendment 4 (owner, 2026-12-23): orders work as in The Scouring. A Move is obeyed to the end, a finished Move stands guard, and
 // a human player's Regiment does not fall back, pursue or defend on its own.
@@ -104,16 +105,18 @@ for (const start of STARTS) {
     assert.equal(r.behaviour, 'march');
   });
 
-  test(`${start}: when the enemies are dead the soldiers return to their places, and a new Move works`, t => {
-    const { w, r, mine, theirs, goal } = march(start, 14, 8);
+  test(`${start}: when the enemies are dead the soldiers stay where the fight ended, and a new Move works`, t => {
+    const { w, r, mine, theirs } = march(start, 14, 8);
     untilStanding(w, r);
     for (let i = 0; i < 60 / DT && living(theirs).length; i++) step(w, DT);
     assert.equal(living(theirs).length, 0, 'the enemies die');
+    for (let i = 0; i < 5 / DT && isEngaged(r, w.time); i++) step(w, DT);
+    const ended = new Map(living(mine).map(u => [u.id, { x: u.x, z: u.z }]));
     run(w, 30);
-    const off = Math.max(...living(mine).map(u => distance(u, u.goal)));
-    t.diagnostic(`farthest soldier ${off.toFixed(2)} m from its place`);
-    assert.ok(off < 2);
-    assert.ok(distance(r.goal, goal) < 1);
+    const off = Math.max(...living(mine).map(u => distance(u, ended.get(u.id)!)));
+    t.diagnostic(`farthest any soldier went ${off.toFixed(2)} m`);
+    assert.ok(off < 0.5);
+    assert.ok(distance(r.order!.goal, r.goal) < 1e-9, 'the order is to stand there');
     const from = centre(mine), back = { x: from.x, z: from.z - 30 };
     commandRegiment(w, 0, 0, 'move', back);
     assert.equal(r.order!.stand, undefined);
@@ -255,5 +258,83 @@ for (const start of [...STARTS, 'deep' as const]) {
     run(w, 6);
     t.diagnostic(`${(from.z - centre(mine).z).toFixed(1)} m back in 6 s`);
     assert.ok(from.z - centre(mine).z >= 0.7 * 14.4);
+  });
+}
+
+// ---- After a fight, and a Move out of one (ADR 0017, #266), in both modes ----
+
+type Order = 'advance' | 'stand' | 'attack';
+/** 30 footmen of a player's fight 20, under an Advance that leads on past them, a finished Move or an Attack on one of them; four seconds past contact. */
+function battle(mode: 'classic' | 'kingdom', start: Start, order: Order = 'advance') {
+  const w = mode === 'classic' ? createWorld() : lit(createWorld({ ...defaultSettings(), mode: 'kingdom' })), at = mode === 'classic' ? { x: -40, z: 0 } : { x: 60, z: 60 };
+  w.aiEnabled = false;
+  for (const p of w.players) p.production.interval = 0;
+  w.units = w.units.filter(u => u.kind === 'base' || u.kind === 'gate');
+  const side = (team: number, count: number, z: number, facing: number) => startPlaces(start, count, facing).map(p => { const place = { x: at.x + p.x, z: z + p.z }, u = spawn(w, team, 'footman', place, 0); placeUnit(w, u, place); u.goal = { x: u.x, z: u.z }; return u; });
+  const mine = side(0, 30, at.z - 9, 0), theirs = side(1, 20, at.z + 9, Math.PI), r = regiment(w, 0);
+  const keep = () => { for (const each of w.regiments) each.cohesion = 100; };
+  if (order === 'stand') { commandRegiment(w, 0, 0, 'move', centre(mine)); run(w, 0.5); assert.ok(r.order!.stand); }
+  commandRegiment(w, 1, 0, 'advance', centre(mine));
+  if (order === 'advance') commandRegiment(w, 0, 0, 'advance', { x: at.x, z: at.z + 40 });
+  if (order === 'attack') commandRegiment(w, 0, 0, 'attack', theirs[3], theirs[3].id);
+  untilContact(w, mine);
+  run(w, 4, keep);
+  assert.ok(isEngaged(r, w.time));
+  return { w, r, mine, theirs, at, keep };
+}
+const places = (units: Unit[]) => new Map(living(units).map(u => [u.id, { x: u.x, z: u.z }]));
+const furthest = (units: Unit[], from: ReadonlyMap<number, Point>) => Math.max(...living(units).map(u => distance(u, from.get(u.id)!)));
+
+for (const mode of ['classic', 'kingdom'] as const) for (const start of STARTS) for (const order of ['advance', 'stand', 'attack'] as const) {
+  test(`${mode}, ${start}: when a fight under ${order === 'stand' ? 'a finished Move' : `an ${order === 'attack' ? 'Attack' : 'Advance'}`} is over nobody walks until a new order`, t => {
+    const { w, r, mine, theirs, at } = battle(mode, start, order);
+    for (const u of theirs) u.hp = 0;
+    const fell = places(mine);
+    for (let i = 0; i < 5 / DT && isEngaged(r, w.time); i++) step(w, DT);
+    assert.equal(isEngaged(r, w.time), false);
+    const ended = places(mine);
+    run(w, 10);
+    t.diagnostic(`at most ${furthest(mine, fell).toFixed(2)} m since the last enemy fell, ${furthest(mine, ended).toFixed(2)} m in the 10 s after the fight`);
+    assert.ok(furthest(mine, ended) < 0.5, `somebody went ${furthest(mine, ended).toFixed(2)} m`);
+    for (const u of living(mine)) assert.ok(distance({ x: r.goal.x + u.spot!.x, z: r.goal.z + u.spot!.z }, u) < 0.5, 'his Spot is where he stands');
+    // A new order moves them all, also one to a place they were sent to before.
+    commandRegiment(w, 0, 0, 'advance', { x: at.x, z: at.z + 40 });
+    run(w, 40);
+    assert.ok(distance(centre(mine), { x: at.x, z: at.z + 40 }) < 4, `${distance(centre(mine), { x: at.x, z: at.z + 40 }).toFixed(1)} m from the new goal`);
+  });
+}
+
+for (const mode of ['classic', 'kingdom'] as const) {
+  test(`${mode}: an Advance given in the middle of a fight is carried out when the fight is over`, () => {
+    const { w, mine, theirs, at } = battle(mode, 'broad');
+    const goal = { x: at.x, z: at.z + 38 };
+    commandRegiment(w, 0, 0, 'advance', goal);
+    run(w, 1);
+    for (const u of theirs) u.hp = 0;
+    run(w, 40);
+    assert.ok(distance(centre(mine), goal) < 4, `${distance(centre(mine), goal).toFixed(1)} m from it`);
+  });
+
+  test(`${mode}: a recruit still far off when the fight ends comes up to the others, who stay`, () => {
+    const { w, r, mine, theirs, at } = battle(mode, 'broad');
+    const recruit = spawn(w, 0, 'footman', { x: at.x, z: at.z - 45 }, 0);
+    run(w, 0.5);
+    for (const u of theirs) u.hp = 0;
+    for (let i = 0; i < 5 / DT && isEngaged(r, w.time); i++) step(w, DT);
+    const ended = places(mine);
+    run(w, 25);
+    assert.ok(distance(recruit, centre(mine)) < 14, `${distance(recruit, centre(mine)).toFixed(1)} m from them`);
+    assert.ok(furthest(mine, ended) < 1.5, 'they only make way for him');
+  });
+
+  for (const start of STARTS) test(`${mode}, ${start}: a Move pulls every soldier out of a fight within 1 s`, () => {
+    const { w, mine, at, keep } = battle(mode, start), goal = { x: at.x, z: at.z - 45 };
+    commandRegiment(w, 0, 0, 'move', goal);
+    const from = places(mine), timers = new Map(mine.map(u => [u.id, u.attackTimer]));
+    run(w, 1, () => { keep(); for (const u of living(mine)) { assert.ok(u.attackTimer <= timers.get(u.id)!, 'nobody strikes after the order'); timers.set(u.id, u.attackTimer); } });
+    for (const u of living(mine)) {
+      assert.equal(u.autoTarget, undefined); assert.equal(u.target, undefined);
+      assert.ok(distance(u, goal) < distance(from.get(u.id)!, goal) - 0.5, `soldier ${u.id} came ${(distance(from.get(u.id)!, goal) - distance(u, goal)).toFixed(2)} m away`);
+    }
   });
 }

@@ -225,7 +225,7 @@ export interface StandingOrder {
 export interface Regiment {
   team: number; index: number; movement: Order;
   engagement: Engagement; priority: Priority; cohesion: number; facing: number; anchor: Point; goal: Point; target?: number;
-  /** Engagement (#140, ADR 0007): when the current fight began and until when the regiment stays engaged (refreshed while an enemy is within 25 m). */
+  /** Engagement (#140, ADR 0007): when the current fight began (absent when there is none, or there is an order to carry out after it, given since or held up by a wall: ADR 0017) and until when the regiment stays engaged (refreshed while an enemy is within 25 m). */
   engagedSince?: number; engagedUntil?: number;
   /**
    * Routing (#150, ADR 0010): present (true) from the moment its cohesion reached zero until it rallies. A routing Regiment

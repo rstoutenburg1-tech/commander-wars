@@ -68,7 +68,7 @@
           "height": 0,
           "kind": "arrow",
           "life": 0.3,
-          "projectileId": 100,
+          "projectileId": 107,
           "radius": 0.3,
           "source": 59,
           "target": 19,
@@ -114,7 +114,7 @@
       "meleeHits": [],
       "merchantGold": 310,
       "nextId": 62,
-      "nextProjectileId": 101,
+      "nextProjectileId": 108,
       "paused": false,
       "players": [
         {
@@ -143,7 +143,7 @@
             "charm": "archmage"
           },
           "escortLayout": "ring",
-          "gold": 19357.5,
+          "gold": 19385,
           "heroPriority": "closest",
           "highestLevel": 20,
           "id": 0,
@@ -199,7 +199,7 @@
           },
           "warcryUntil": 32,
           "wood": 9790,
-          "xp": 112
+          "xp": 160
         },
         {
           "abilityOrder": [],
@@ -477,7 +477,7 @@
             "z": -139.606495
           },
           "damage": 10.692,
-          "projectileId": 100,
+          "projectileId": 107,
           "remaining": 0.3,
           "target": 19
         }
@@ -520,7 +520,6 @@
             "z": 49
           },
           "cohesion": 40,
-          "engagedSince": 0.05,
           "engagedUntil": 32.8,
           "engagement": "aggressive",
           "facing": -0.954774,
@@ -550,7 +549,6 @@
           "behaviour": "march",
           "behaviourSince": 20.05,
           "cohesion": 65,
-          "engagedSince": 1.35,
           "engagedUntil": 63,
           "engagement": "charge",
           "facing": -1.570796,
@@ -704,7 +702,6 @@
           "behaviour": "march",
           "behaviourSince": 20.05,
           "cohesion": 92,
-          "engagedSince": 0.05,
           "engagedUntil": 41.5,
           "engagement": "defensive",
           "facing": 1.645461,
@@ -735,16 +732,16 @@
           },
           "behaviour": "march",
           "behaviourSince": 0.1,
-          "cohesion": 78.4,
+          "cohesion": 71.2,
           "engagedSince": 1.65,
-          "engagedUntil": 63,
+          "engagedUntil": 56.45,
           "engagement": "charge",
           "facing": -1.871882,
           "goal": {
             "x": 12.5,
             "z": 45.8
           },
-          "hitLossAt": 35.65,
+          "hitLossAt": 53.5,
           "index": 1,
           "movement": "advance",
           "order": {
@@ -768,7 +765,6 @@
           "behaviour": "shoot",
           "behaviourSince": 20.05,
           "cohesion": 70,
-          "engagedSince": 0.05,
           "engagedUntil": 26.4,
           "engagement": "charge",
           "facing": 1.570796,
@@ -1488,31 +1484,6 @@
           "attackTimer": 0,
           "cooldown": 1.6,
           "damage": 39.96,
-          "facing": -1.871882,
-          "goal": {
-            "x": 10.010753,
-            "z": 45.001817
-          },
-          "hp": 242.028,
-          "id": 28,
-          "kind": "knight",
-          "maxHp": 453.6,
-          "meleeDamage": 39.96,
-          "order": "attack",
-          "range": 2.2,
-          "regiment": 1,
-          "speed": 5,
-          "tactical": true,
-          "target": 26,
-          "team": 1,
-          "travel": 1.510391,
-          "x": 10.010753,
-          "z": 45.001817
-        },
-        {
-          "attackTimer": 0,
-          "cooldown": 1.6,
-          "damage": 39.96,
           "facing": 0.785398,
           "goal": {
             "x": 10.032318,
@@ -1564,6 +1535,7 @@
         },
         {
           "attackTimer": 0,
+          "autoTarget": 34,
           "autoTargetAnchor": {
             "x": 100,
             "z": 100
@@ -1773,47 +1745,24 @@
           "z": 35.973544
         },
         {
-          "attackTimer": 0.1,
+          "attackTimer": 0,
+          "autoTarget": 29,
           "autoTargetAnchor": {
             "x": 11.578037,
             "z": 44.574232
           },
-          "commitment": {
-            "at": 60,
-            "best": 0.975984,
-            "left": 29,
-            "place": {
-              "x": 1.474138,
-              "z": 0.478976
-            },
-            "placed": true,
-            "target": 28
-          },
           "cooldown": 1.7,
           "damage": 14.04,
-          "facing": -1.991228,
+          "facing": 2.356194,
           "goal": {
-            "x": 11.578037,
-            "z": 44.574232
+            "x": 11.591368,
+            "z": 44.603773
           },
           "hp": 259.2,
           "id": 42,
           "kind": "footman",
           "maxHp": 259.2,
           "meleeDamage": 14.04,
-          "navigationRoute": {
-            "points": [
-              {
-                "x": 11.484891,
-                "z": 45.480793
-              }
-            ],
-            "signature": "1ol9aw0.b2ajbw",
-            "target": {
-              "x": 11.484891,
-              "z": 45.480793
-            }
-          },
           "order": "attack",
           "range": 1.8,
           "regiment": 8,
@@ -1821,9 +1770,9 @@
           "tactical": true,
           "target": 28,
           "team": 0,
-          "travel": 0,
-          "x": 11.632072,
-          "z": 45.726693
+          "travel": 4.704315,
+          "x": 11.591368,
+          "z": 44.603773
         },
         {
           "attackTimer": 0,
@@ -3224,7 +3173,6 @@
         "behaviour": "march",
         "behaviourSince": 189.15,
         "cohesion": 100,
-        "engagedSince": 14,
         "engagedUntil": 18.7,
         "engagement": "aggressive",
         "facing": -2.355812,

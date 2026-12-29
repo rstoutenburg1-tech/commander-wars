@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { foeInReach } from '../src/game/combat';
 import { command, commandRegiment, distance, spawn, step, type Point, type Unit, type World } from '../src/game/core';
 import { engagementWorld, inReach } from './fixtures/engagement-scenario';
 import { jitter } from './fixtures/jitter';
@@ -185,5 +186,49 @@ for (const kind of ['gate', 'base'] as const) {
     assert.equal(regimentOf(world).target, structure.id);
     assert.ok(soldiers(sides[0]).every(unit => unit.target === structure.id), 'every soldier keeps the Structure');
     assert.equal(foe.hp, foe.maxHp, 'the soldiers go past an enemy by the road, as before');
+  });
+}
+
+// ---- A fighting soldier keeps to his enemy (ADR 0017, #266) ----
+
+/** The enemy each soldier can strike from where he stands and has chosen. */
+const foes = (world: World, units: readonly Unit[]) => new Map(units.filter(u => u.hp > 0).flatMap(u => { const foe = foeInReach(world, u); return foe ? [[u.id, foe] as const] : []; }));
+/**
+ * Steps the World and checks that nobody whose enemy was alive and in reach when a step began has left him in it, but to spread the blows (ADR 0014 amendment 5): for one he can strike from where he stands and
+ * that fewer men are on. Returns how often that was looked at.
+ */
+function keepTheirs(world: World, units: readonly Unit[], seconds: number) {
+  let looked = 0;
+  for (let tick = 0; tick < seconds / 0.05; tick++) {
+    for (const r of world.regiments) r.cohesion = 100; // a rout is an order to run
+    const before = foes(world, units), on = (id: number) => units.filter(u => u.hp > 0 && (u.autoTarget ?? u.target) === id).length, crowds = new Map([...new Set([...before.values()].map(foe => foe.id))].map(id => [id, on(id)]));
+    step(world, 0.05);
+    for (const unit of units) {
+      const foe = before.get(unit.id);
+      if (!foe || foe.hp <= 0 || unit.hp <= 0) continue;
+      looked++;
+      const now = unit.autoTarget ?? unit.target;
+      if (now !== undefined && now !== foe.id && foeInReach(world, unit) && (crowds.get(now) ?? 0) + 2 <= crowds.get(foe.id)!) continue;
+      assert.equal(now, foe.id, `soldier ${unit.id} left his enemy at ${world.time.toFixed(2)} s`);
+    }
+  }
+  return looked;
+}
+
+for (const start of STARTS) for (const order of ['advance', 'attack'] as const) {
+  test(`${start}: ${order === 'attack' ? 'an Attack on another enemy' : 'another Advance'} in a fight takes nobody from the living enemy he has in reach`, () => {
+    const { world, sides: [mine, theirs] } = engagementWorld(start, 'footman', 30, 30), steady = () => { for (const r of world.regiments) r.cohesion = 100; };
+    for (let tick = 0; tick < 40 / DT && !mine.some(u => inReach(world, u)); tick++) step(world, DT);
+    for (let tick = 0; tick < 4 / DT; tick++) { step(world, DT); steady(); }
+    const before = foes(world, mine), from = new Map(mine.map(u => [u.id, { x: u.x, z: u.z }]));
+    assert.ok(before.size >= 6, `${before.size} men are fighting`);
+    if (order === 'advance') commandRegiment(world, SEAT, 0, 'advance', { x: -10, z: 30 });
+    else { const other = soldiers(theirs).sort((a, b) => b.z - a.z)[0]; commandRegiment(world, SEAT, 0, 'attack', other, other.id); }
+    for (const [id, foe] of before) assert.equal(mine.find(u => u.id === id)!.autoTarget, foe.id);
+    assert.ok(keepTheirs(world, mine, 1.5) > 60);
+    for (const [id, foe] of before) {
+      const unit = mine.find(u => u.id === id)!;
+      if (unit.hp > 0 && foe.hp > 0) assert.ok(distance(unit, from.get(id)!) < 2, `soldier ${id} walked ${distance(unit, from.get(id)!).toFixed(1)} m`);
+    }
   });
 }

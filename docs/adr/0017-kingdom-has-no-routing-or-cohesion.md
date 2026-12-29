@@ -1,6 +1,6 @@
 # Kingdom has no Routing and no Cohesion; troops move only on an order or at an enemy
 
-Status: 2026-12-29. The first three points under "Decision" (no Cohesion and no Routing; what goes with them; what stays) are built and Accepted (#265). The other points are Proposed: the tickets of the series "Kingdom rebalance / R" build them. The points are the owner's answers of that day.
+Status: 2026-12-29. The first three points under "Decision" (no Cohesion and no Routing; what goes with them; what stays) are built and Accepted (#265), and so are the fourth and fifth (men stay where a fight ended; a fighting soldier keeps to his enemy; #266), in both modes. The other points are Proposed: the tickets of the series "Kingdom rebalance / R" build them. The points are the owner's answers of that day.
 
 Owner, after playtest 5: "Combat mechanics are also not what they should be, troops still run around randomly some times, look at how The Scouring handles combat and clone it for this game." Asked when: "when it is escorting a caravan or when the hero calls army."
 
@@ -32,6 +32,9 @@ ADR 0010 (Routing) holds for Classic only from here on. ADR 0015 said "routing s
 - Classic's replay baseline changes once, for the two rules that reach both modes.
 - The wire (protocol version stays 1): in a Kingdom match every Regiment's `cohesion` is the constant 100 (snapshot and HUD) and `routing` is never present, the same shape a steady Regiment has always had, so an existing client reads it safely. The Unreal client hides the Cohesion bar and the Routing mark in a Kingdom match.
 - In the rules, `changeCohesion`, `startRout` and `updateRouting` do nothing in a Kingdom match, and the Behaviour loop leaves `rout` and `rally` out. The Behaviours `fallback` and `pursue` are never chosen there either: the first needs low Cohesion, the second a Routing enemy.
+
+- As built (#266): when a Regiment stops being Engaged, the middle of its men becomes its goal and the goal of its order, and each man's Spot is where he stands. So an Advance that met a fight on the way ends there; ADR 0016's "then goes on to its goal" holds for a hero and for soldiers ordered one by one. Not ended by a fight: an Advance or Attack given while it was on (it is carried out afterwards; computer players in Classic order again at every think), a Move, Retreat or Follow, an Attack whose target lives, and in Kingdom an Advance or Attack of a Regiment that walls shut out (it breaks in and goes on). A recruit still on the road comes up to the others.
+- The enemy a soldier keeps to is a soldier or hero in his weapon's reach, for shooters too: an Attack on another enemy turns those who have none in reach. The exception of ADR 0014 amendment 5 stays: one who strikes turns, without walking off, to another enemy in reach with at least three fewer men on it. Without it 13% fewer blows were struck over head counts 10 to 40 (footmen, median 505 against 583), and attackers crowded on too few enemies. Heroes and Siege engines choose as before.
 
 ## Considered options
 
