@@ -7,7 +7,7 @@ import { progressHero, refreshStats } from '../src/game/units';
 import { SnapshotDecoder, SnapshotEncoder } from '../src/network/delta';
 import { lit } from './fixtures/lit';
 
-// The owner's rule for a new hero in Kingdom (#244, ADR 0016): with no gear, training or abilities he beats three footmen and falls to five, and his Sweeping Strike does fixed damage. Classic keeps the hero it had.
+// The owner's rule for a new hero in Kingdom (#259, ADR 0016): with no gear, training or abilities he beats six footmen and loses to ten, and his Sweeping Strike does fixed damage. Classic keeps the hero it had.
 
 type Mode = 'classic' | 'kingdom';
 const heroOf = (w: World, team = 0) => w.units.find(u => u.team === team && u.kind === 'hero')!;
@@ -40,16 +40,16 @@ function heroFights(count: number, seed: number, vitality = 0): 'hero' | 'men' |
   return hero.hp <= 0 ? 'men' : men.some(u => u.hp > 0) ? 'both' : 'hero';
 }
 
-test('Kingdom: a new hero beats three footmen, and five beat him in most fights', t => {
+test('Kingdom: a new hero beats six footmen, and ten beat him', t => {
   const SEEDS = 12, count = (men: number, who: 'hero' | 'men') => Array.from({ length: SEEDS }, (_, seed) => heroFights(men, seed)).filter(left => left === who).length;
-  const three = count(3, 'hero'), four = count(4, 'hero'), five = count(5, 'men');
-  t.diagnostic(`he won ${three} of ${SEEDS} against three, ${four} against four, and fell in ${five} to five`);
-  assert.equal(three, SEEDS);
-  assert.ok(five >= SEEDS * 2 / 3, `he fell in ${five} of ${SEEDS} to five`);
+  const six = count(6, 'hero'), ten = count(10, 'men');
+  t.diagnostic(`he won ${six} of ${SEEDS} against six, and fell in ${ten} to ten`);
+  assert.equal(six, SEEDS);
+  assert.ok(ten >= 10, `he fell in ${ten} of ${SEEDS} to ten`);
 });
 
-test('a new hero has 135 damage and 1800 health in Classic, 100 and 240 in Kingdom, and a level adds a fortieth of that', () => {
-  for (const [mode, damage, health] of [['classic', 135, 1800], ['kingdom', 100, 240]] as const) {
+test('a new hero has 135 damage and 1800 health in Classic, 100 and 750 in Kingdom, and a level adds a fortieth of that', () => {
+  for (const [mode, damage, health] of [['classic', 135, 1800], ['kingdom', 100, 750]] as const) {
     const { w, hero } = field(mode);
     assert.deepEqual([hero.meleeDamage, hero.maxHp, hero.hp], [damage, health, health], mode);
     w.players[0].level = 5; refreshStats(w, 0);
@@ -66,7 +66,7 @@ function gains(mode: Mode, change: (p: World['players'][number]) => void) {
 
 test('training and gear add in Kingdom the share of their Classic amount that his start is of the Classic one', () => {
   const wear = (item: ItemId) => (p: World['players'][number]) => { p.items[item] = true; p.equipment[ITEMS[item].slot] = item; };
-  const shares = [240 / 1800, 40 / 45, 100 / 135];
+  const shares = [750 / 1800, 40 / 45, 100 / 135];
   for (const [change, classic] of [
     [p => { p.training.vitality = 1; }, [250, 0, 0]], [p => { p.training.vitality = 3; }, [750, 0, 0]], [p => { p.training.warfare = 1; }, [0, 5, 15]],
     [wear('sword'), [0, 0, 40]], [wear('captainblade'), [0, 0, 100]], [wear('kingsblade'), [300, 0, 240]], [wear('bow'), [0, 25, 0]], [wear('dragonbow'), [0, 130, 0]],
@@ -78,7 +78,7 @@ test('training and gear add in Kingdom the share of their Classic amount that hi
 });
 
 test('health a second from Resilience and gear is scaled as health is; what every hero gets back is not', () => {
-  for (const [mode, share] of [['classic', 1], ['kingdom', 240 / 1800]] as const) {
+  for (const [mode, share] of [['classic', 1], ['kingdom', 750 / 1800]] as const) {
     const healed = (grow: (p: World['players'][number]) => void) => {
       const { w, hero } = field(mode);
       grow(w.players[0]); refreshStats(w, 0); hero.hp = hero.maxHp / 2;
@@ -90,14 +90,13 @@ test('health a second from Resilience and gear is scaled as health is; what ever
   }
 });
 
-test('Kingdom: one rank of Vitality buys a little against footmen, and he still falls to a handful', t => {
+test('Kingdom: Vitality helps against footmen, and enough of them still beat him', t => {
   const SEEDS = 12, falls = (men: number, vitality: number) => Array.from({ length: SEEDS }, (_, seed) => heroFights(men, seed, vitality)).filter(left => left === 'men').length;
-  // Measured over the ranks 0 to 3: he falls to five in 10, 9, 3 and 0 fights of 12, to six in 12, 12, 10 and 8, and to seven in all.
-  const five = falls(5, 1), six = falls(6, 1), seven = falls(7, 3);
-  t.diagnostic(`of ${SEEDS} he fell in ${five} to five and ${six} to six with one rank, and in ${seven} to seven with all three`);
-  assert.ok(five >= SEEDS * 2 / 3, `${five} of ${SEEDS} to five`);
-  assert.equal(six, SEEDS);
-  assert.equal(seven, SEEDS);
+  // Measured: he falls to ten in 10 fights of 12 with no rank, 7 with one and none with three; to twelve in all with one rank and 9 with three; to fourteen in 11 with three.
+  const twelve = falls(12, 1), fourteen = falls(14, 3);
+  t.diagnostic(`of ${SEEDS} he fell in ${twelve} to twelve with one rank, and in ${fourteen} to fourteen with all three`);
+  assert.equal(twelve, SEEDS);
+  assert.ok(fourteen >= SEEDS * 2 / 3, `${fourteen} of ${SEEDS} to fourteen`);
 });
 
 /** One Sweeping Strike at this rank against footmen this far from the hero's middle, all round him: what each lost. */

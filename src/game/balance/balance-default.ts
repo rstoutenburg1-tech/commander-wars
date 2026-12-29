@@ -3529,7 +3529,7 @@ const defaultBalance = {
   },
   "kingdom": {
     "hero": {
-      "hp": 240,
+      "hp": 750,
       "damage": 40,
       "meleeDamageMultiplier": 2.5
     },

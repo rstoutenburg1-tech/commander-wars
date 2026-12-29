@@ -74,7 +74,7 @@ test('buying through the card pays the Kingdom price, and dearer gear is put on 
   assert.equal(slotOf(w, ctx, 'buy:sword').detail, '440 gold');
   // What it adds to a Kingdom hero, not the Classic 40, 800 and 2 of the Balance (#244).
   assert.match(slotOf(w, ctx, 'buy:sword').description!, /^\+30 melee damage for/);
-  assert.match(slotOf(w, ctx, 'buy:runicarmor').description!, /^\+107 health, 25% less damage taken, \+0\.3 health a second for/);
+  assert.match(slotOf(w, ctx, 'buy:runicarmor').description!, /^\+333 health, 25% less damage taken, \+0\.8 health a second for/);
   assert.equal(applyAction(w, 0, { type: 'buy', item: 'sword' }), false);
   p.gold = 10000;
   const melee = hero.damage, merchant = w.merchantGold;
