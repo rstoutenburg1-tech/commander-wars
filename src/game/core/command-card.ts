@@ -121,7 +121,7 @@ export function commandCard(w: World, team: number, ctx: CardContext): CommandSl
   if (kind === 'hero') {
     const learned = learnedAbilities(p), normal = learned.filter(a => abilityDefinition(a).hotkey.slot === 'normal');
     const abilityReason = (a: Ability) => !hero ? 'Hero is down' : w.paused ? 'Paused' : p.cooldowns[a] > 0 ? `Ready in ${Math.ceil(p.cooldowns[a])}s` : p.mana < w.balance.abilities[a].cost ? `Needs ${w.balance.abilities[a].cost} mana` : undefined;
-    const ability = (key: GridKey, a: Ability) => slot(key, { type: 'ability', ability: a }, abilityDefinition(a).name, { detail: `${w.balance.abilities[a].cost} mana`, reason: abilityReason(a), description: `${skillDescription(a, w.balance)} ${w.balance.abilities[a].cooldown}s cooldown.` });
+    const ability = (key: GridKey, a: Ability) => slot(key, { type: 'ability', ability: a }, abilityDefinition(a).name, { detail: `${w.balance.abilities[a].cost} mana`, reason: abilityReason(a), description: `${skillDescription(a, w.balance, !!w.kingdom)} ${w.balance.abilities[a].cooldown}s cooldown.` });
     const slots = orderRow();
     (['a', 's', 'd', 'f', 'z', 'x'] as const).forEach((key, i) => { if (normal[i]) slots.push(ability(key, normal[i])); });
     const ultimate = learned.find(a => abilityDefinition(a).hotkey.slot === 'ultimate');

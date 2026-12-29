@@ -6,7 +6,7 @@ import { troopCap } from '../troops';
 import { finishedKeep, type Think } from './act';
 import { keepInDanger } from './defend';
 import { behindWall, bodyOf, centreOf, enemySeats, foesOf, keepOfSeat, knownStrength, lateWar, middleOf, near, roundTo, strength, townOf, walledIn } from './foes';
-import { armyHero, armyMen, bringHome, freeHero, handOver, homeMen, intoArmy, orderMen, routs, steady, ATTACK } from './groups';
+import { armyHero, armyMen, bringHome, freeHero, handOver, homeMen, intoArmy, orderMen, ATTACK } from './groups';
 import type { WarPhase } from './state';
 
 /**
@@ -22,11 +22,11 @@ function enter(t: Think, phase: WarPhase, seconds = Infinity) {
   war.phase = phase; war.since = t.w.time; war.limit = t.w.time + seconds; war.weak = 0;
   delete war.aim;
 }
-/** The army that is out: its steady men and the hero, where most of them are, and how strong they are there. */
+/** The army that is out: its men and the hero, where most of them are, and how strong they are there. */
 function field(t: Think) {
   const men = armyMen(t), hero = armyHero(t);
   const { at, men: there } = men.length ? bodyOf(men, rulesOf(t).body) : { at: hero ?? home(t.w, t.p.id).rally, men: [] };
-  const own = strength(t.w, [...steady(t, there), ...hero && distance(hero, at) <= rulesOf(t).body ? [hero] : []]);
+  const own = strength(t.w, [...there, ...hero && distance(hero, at) <= rulesOf(t).body ? [hero] : []]);
   return { men, hero, at, own };
 }
 const seconds = (t: Think, men: readonly Unit[], metres: number) => metres / Math.min(...men.map(u => u.speed || 1), 5);
@@ -55,7 +55,7 @@ function takeOn(t: Think, seat: number) {
 
 /** The men who may go: the ones nearest their end of training stay as the guard, archers and musketeers first. */
 function levy(t: Think): Unit[] {
-  const { rally } = home(t.w, t.p.id), men = steady(t, homeMen(t)).filter(u => distance(u, rally) <= rulesOf(t).homeWithin), guard = lateWar(t) && enemySeats(t).length < 2 ? 0 : plansOf(t).guard, stays = (u: Unit) => u.range > 5 && !isSiegeEngine(u.kind) ? 0 : isSiegeEngine(u.kind) ? 2 : 1;
+  const { rally } = home(t.w, t.p.id), men = homeMen(t).filter(u => distance(u, rally) <= rulesOf(t).homeWithin), guard = lateWar(t) && enemySeats(t).length < 2 ? 0 : plansOf(t).guard, stays = (u: Unit) => u.range > 5 && !isSiegeEngine(u.kind) ? 0 : isSiegeEngine(u.kind) ? 2 : 1;
   const home_ = [...men].sort((a, b) => stays(a) - stays(b) || b.id - a.id).slice(0, guard);
   return men.filter(u => !home_.includes(u));
 }
@@ -122,7 +122,7 @@ const marchLimit = (t: Think, men: readonly Unit[]) => seconds(t, men, t.state.w
 /** Whether every part of the army has come up to this place, but for a few stragglers; its engines are always waited for. */
 const together = (t: Think, men: readonly Unit[], to: Point) => Object.values(ATTACK).every(index => {
   const part = men.filter(u => u.regiment === index);
-  return !part.length || index !== ATTACK.siege && part.length <= men.length * rulesOf(t).few || routs(t, index) || distance(middleOf(part), to) <= rulesOf(t).together || near(part, to, rulesOf(t).together).length >= part.length * rulesOf(t).most;
+  return !part.length || index !== ATTACK.siege && part.length <= men.length * rulesOf(t).few || distance(middleOf(part), to) <= rulesOf(t).together || near(part, to, rulesOf(t).together).length >= part.length * rulesOf(t).most;
 });
 
 /** Home: with what is left, the more quickly the nearer the enemy. `failed`: it was thrown back, and wants to be stronger next time. */
@@ -204,7 +204,7 @@ function beaten(t: Think, at: Point, own: number, men: readonly Unit[]): boolean
 function keepToStorm(t: Think, men: readonly Unit[], hero: Unit | undefined, at: Point): Unit | undefined {
   const { w, state } = t, rules = rulesOf(t), foes = foesOf(t), keep = keepOfSeat(t, state.war.target!);
   if (!keep) return undefined;
-  const walls = behindWall(t, at, keep), army = [...near(steady(t, men), at, rules.body), ...hero && distance(hero, at) <= rules.body ? [hero] : []];
+  const walls = behindWall(t, at, keep), army = [...near(men, at, rules.body), ...hero && distance(hero, at) <= rules.body ? [hero] : []];
   if (!army.length || walls && !siegeIn(army)) return undefined;
   const against = w.balance.attackModifiers.normal as Record<string, Record<string, number>>, blows = (u: Unit) => u.damage / (u.cooldown || 1);
   const ours = army.reduce((sum, u) => sum + blows(u) * (against[u.kind]?.[keep.kind] ?? 1), 0), health = army.reduce((sum, u) => sum + u.hp, 0);
@@ -266,8 +266,6 @@ export function stepWar(t: Think, danger: boolean) {
     // The first leg ends outside the ring: there they gather.
     while (war.way.length > 1 && distance(war.way[0], at.base) < rules.gatherAt) war.way.shift();
     const men = levy(t);
-    // A Regiment of the last army that still runs takes nobody in.
-    if (Object.values(ATTACK).some(index => routs(t, index))) { if (w.time > war.limit) enter(t, 'home'); return; }
     if (men.length < rules.fewest) return enter(t, 'home');
     intoArmy(t, men);
     enter(t, 'gather', seconds(t, men, distance(at.rally, war.way[0])) * rules.slack + rules.gatherSeconds);
@@ -278,7 +276,7 @@ export function stepWar(t: Think, danger: boolean) {
   if (war.phase === 'return') {
     const men = armyMen(t);
     // Enough have been trained meanwhile for the next attack: those still on their way belong to the town from now on.
-    if (w.time >= war.next && !danger && !men.some(u => routs(t, u.regiment)) && levy(t).length >= Math.max(plansOf(t).size, 2 * men.length)) {
+    if (w.time >= war.next && !danger && levy(t).length >= Math.max(plansOf(t).size, 2 * men.length)) {
       handOver(t, men);
       if (!armyMen(t).length) { war.next = w.time; enter(t, 'home'); return; }
     }

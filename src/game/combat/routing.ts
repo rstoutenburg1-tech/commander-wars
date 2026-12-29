@@ -11,6 +11,8 @@ import { teamGates } from '../structures';
  * facing back the way it came, and has `routing.ralliedCohesion` cohesion. Routing soldiers take
  * `routing.rearDamageMultiplier` damage from behind. AI Regiments obey the same rule. All numbers are Balance data.
  *
+ * Classic only: a Kingdom match has no Cohesion and no Routing (ADR 0017), so no Regiment there is ever marked.
+ *
  * This file writes no positions: the soldiers run through the ordinary movement code.
  */
 export const isRouting = (regiment: Pick<Regiment, 'routing'> | undefined) => regiment?.routing === true;
@@ -37,6 +39,7 @@ export function regimentBlow(w: World, r: Regiment, victim: Unit, attacker: Poin
   if (isRouting(r)) return side === 'rear' ? w.balance.routing.rearDamageMultiplier : 1;
   // A blow to the rear makes the Regiment decide again on its next step, with no commit time (ADR 0014, Stability).
   if (side === 'rear') r.redecide = true;
+  if (w.kingdom) return 1;
   // Fire from afar (arrows, muskets, tower, Keep and catapult shots, #181): it costs Cohesion only from within `cohesion.hitRange` of the struck troop, and at most once per `cohesion.hitInterval`.
   const c = w.balance.cohesion;
   if (side !== 'front' && ranged) {
@@ -169,6 +172,7 @@ export function rallyReading(w: World, r: Regiment): { ready: boolean; ramp: num
 
 /** The Behaviour `rout` (#188): the Regiment breaks as ADR 0010 has it. The caller (`decideRegiment`) keeps the standing order and sets the Behaviour. */
 export function startRout(w: World, r: Regiment) {
+  if (w.kingdom) return;
   r.routing = true; routedAt.set(r, w.time);
   changeCohesion(w, r, 'rout', { to: 0 });
   orderRegiment(w, r.team, r.index, 'retreat');
@@ -188,6 +192,7 @@ export function rallyRegiment(w: World, r: Regiment, mode: RallyMode) {
  * next recruits do not break the moment they arrive.
  */
 export function updateRouting(w: World, r: Regiment): boolean {
+  if (w.kingdom) return false;
   const living = livingTroops(w, r);
   if (!living.length) {
     if (isRouting(r)) { delete r.routing; delete r.routingQuietSince; routedAt.delete(r); admitRecruits(w, r); orderRegiment(w, r.team, r.index, 'hold'); }

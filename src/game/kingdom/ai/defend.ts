@@ -4,7 +4,7 @@ import { isFinished } from '../buildings';
 import { isDefence, isWall, takesMen } from '../defences';
 import { act, keepOf, type Think } from './act';
 import { foesOf, knownStrength, lateWar, near, strength } from './foes';
-import { armyHero, armyMen, freeHero, homeMen, orderMen, steady } from './groups';
+import { armyHero, armyMen, freeHero, homeMen, orderMen } from './groups';
 
 /** The computer player's defence: those at home go and meet what comes near anything of its own, no farther than a set way from the Keep, and man its Towers. */
 
@@ -54,7 +54,7 @@ export function stepDefence(t: Think): boolean {
     if (men.length || hero) orderMen(t, men, hero, 'move', at.rally);
     return false;
   }
-  const own = strength(w, [...steady(t, men), ...hero ? [hero] : []]), close = distance(danger.at, at.base) <= rules.stand;
+  const own = strength(w, [...men, ...hero ? [hero] : []]), close = distance(danger.at, at.base) <= rules.stand;
   // Not out to what is too strong: they wait by the Keep, under its fire, until it comes there.
   const goal = own < danger.strength * rules.odds && !close ? at.rally : danger.at;
   const last = state.danger, moved = !last || distance(last.point, goal) > rules.moved || w.time - last.since > rules.again;

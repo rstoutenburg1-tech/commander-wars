@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { lit } from './fixtures/lit';
 import test from 'node:test';
-import { ordinaryAttackModifier, startRout } from '../src/game/combat';
+import { ordinaryAttackModifier } from '../src/game/combat';
 import { cast } from '../src/game/abilities';
 import {
   actionRefusal, applyAction, bodyFits, boxDistance, createWorld, defaultSettings, freeGroundNear, placeUnit, spawn, step,
@@ -338,7 +338,7 @@ test('a Regiment ordered out through its own locked Gate waits at it, the owner 
   }
 });
 
-test('routing troops shut in or out run as far as the wall, stand clear of it and rally there', () => {
+test('retreating troops shut in or out go as far as the wall and stand clear of it', () => {
   for (const inside of [true, false]) {
     const w = field(), c = groundFor(w, RADIUS, 0);
     let at: Point;
@@ -350,16 +350,15 @@ test('routing troops shut in or out run as far as the wall, stand clear of it an
       line.forEach((from, k) => applyAction(w, 1, { type: 'buildWall', from, to: line[(k + 1) % 4], material: 'stone' }));
       finishAll(w);
     }
-    const troops = men(w, 1, 'footman', 8, at), r = w.regiments.find(r => r.team === 1 && r.index === 1)!;
+    const troops = men(w, 1, 'footman', 8, at);
     run(w, 0.5);
-    r.cohesion = 0; startRout(w, r);
+    doAction(w, 1, { type: 'order', ids: troops.map(u => u.id), order: 'retreat' });
     let pressed = 0, last = troops.map(u => ({ x: u.x, z: u.z }));
-    until(w, 120, () => {
+    run(w, 60, () => {
       const stuck = troops.some((u, i) => distance(u, u.goal) > 1 && distance(u, last[i]) < 0.01); last = troops.map(u => ({ x: u.x, z: u.z }));
       pressed = stuck ? pressed + 0.05 : 0;
       assert.ok(pressed < 6, 'pressing on a wall');
-      return !r.routing;
-    }, `rally, inside ${inside}`);
+    });
     assert.ok(w.units.filter(isDefence).every(p => p.hp === p.maxHp));
   }
 });

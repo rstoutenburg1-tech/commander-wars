@@ -1,5 +1,4 @@
 import { distance, home, type GameAction, type Point, type Unit } from '../../core';
-import { isRouting } from '../../combat';
 import { isRangedTroopDefinition, isSiegeEngine, isTroopDefinition } from '../../units';
 import { kingdomBuildings } from '../buildings';
 import { act, heroOf, type Think } from './act';
@@ -21,13 +20,10 @@ const troops = (t: Think, belongs: (u: Unit) => boolean) => t.own.filter(u => u.
 export const homeMen = (t: Think) => troops(t, u => u.regiment < ATTACK.melee);
 export const armyMen = (t: Think) => troops(t, u => ARMY.includes(u.regiment));
 export const partyMen = (t: Think) => troops(t, u => u.regiment === PARTY);
-export const routs = (t: Think, index: number) => isRouting(t.w.regiments.find(r => r.team === t.p.id && r.index === index));
-/** Those who take an order now. */
-export const steady = (t: Think, men: readonly Unit[]) => men.filter(u => !routs(t, u.regiment));
 
 /** One order for all of them, whole Regiments by their number; false when nobody could take it. */
 export function orderMen(t: Think, men: readonly Unit[], hero: Unit | undefined, order: 'move' | 'advance' | 'attack' | 'retreat' | 'follow', point: Point, target?: number): boolean {
-  const regiments = [...new Set(steady(t, men).map(u => u.regiment))].sort((a, b) => a - b);
+  const regiments = [...new Set(men.map(u => u.regiment))].sort((a, b) => a - b);
   if (!regiments.length && !hero) return false;
   const action: GameAction = { type: 'order', ids: hero ? [hero.id] : [], regiments, order, point: { x: point.x, z: point.z }, ...target !== undefined && { target } };
   t.ordered = true;
@@ -36,7 +32,7 @@ export function orderMen(t: Think, men: readonly Unit[], hero: Unit | undefined,
 
 function assign(t: Think, men: readonly Unit[], indexOf: (kind: string) => number) {
   const groups = new Map<number, number[]>();
-  for (const u of steady(t, men)) { const index = indexOf(u.kind); if (!routs(t, index)) groups.set(index, [...groups.get(index) ?? [], u.id]); }
+  for (const u of men) { const index = indexOf(u.kind); groups.set(index, [...groups.get(index) ?? [], u.id]); }
   for (const [index, ids] of [...groups].sort((a, b) => a[0] - b[0])) {
     act(t, { type: 'assign', ids, index });
     for (const u of men) if (ids.includes(u.id) && u.regiment !== index) return;
@@ -47,7 +43,7 @@ export const intoParty = (t: Think, men: readonly Unit[]) => assign(t, men, () =
 
 /** Men of an army or a party that has no task any more belong to the town again; those far off walk home first. */
 export function bringHome(t: Think, men: readonly Unit[]) {
-  if (!steady(t, men).length) return;
+  if (!men.length) return;
   const at = home(t.w, t.p.id), rules = t.w.balance.kingdom.ai.war, back = men.filter(u => distance(u, at.rally) <= rules.backWithin);
   if (back.length) { assign(t, back, homeRegiment); orderMen(t, back, undefined, 'move', at.rally); }
   const away = men.filter(u => !back.includes(u));

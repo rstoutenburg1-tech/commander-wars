@@ -237,8 +237,8 @@ function strikeTargets(w: World, team: number): { living: Set<number>; structure
 /** Hit points times damage: what a unit is worth in a fight (ADR 0014). */
 const power = (u: Unit) => u.hp * u.damage;
 
-/** Cohesion: 0 at Cohesion 0, 1 at 100. */
-export function cohesion(_w: World, r: Regiment): number { return clamp01(r.cohesion / 100); }
+/** Cohesion: 0 at Cohesion 0, 1 at 100. Always 1 in a Kingdom match, which has no Cohesion (ADR 0017). */
+export function cohesion(w: World, r: Regiment): number { return w.kingdom ? 1 : clamp01(r.cohesion / 100); }
 
 /**
  * Strength left: 0 with no troops, 1 as strong as it has been. `peak` is the most troops the Regiment has had since it formed;
@@ -518,6 +518,7 @@ export function wayBack(w: World, r: Regiment, view: RegimentView): number {
  * A broken Regiment that has not run is ready at home (the share rule, or its centre home) or with the hero near (Hero near at 1): it does not rout (ADR 0014, "Routing becomes a Behaviour").
  */
 export function rallyReady(w: World, r: Regiment, view = regimentView(w, r)): number {
+  if (w.kingdom) return 0;
   const routing = isRouting(r);
   if (!routing && r.cohesion > w.balance.utility.routBelow) return 0;
   const reading = rallyReading(w, r);

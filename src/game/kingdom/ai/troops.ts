@@ -1,6 +1,5 @@
 import { trainHeroSkills, useHeroAbilities } from '../../ai';
 import { distance, home, type Unit } from '../../core';
-import { isRouting } from '../../combat';
 import { hasUnitFlag, isStructureUnit, isTroopDefinition, type Kind } from '../../units';
 import { isFinished, kingdomBuildings } from '../buildings';
 import { eatenBy } from '../food';
@@ -106,7 +105,7 @@ export function stepTroops(t: Think) {
   }
   if (danger) return;
   for (const r of w.regiments) {
-    if (r.team !== p.id || r.index >= ATTACK.melee || isRouting(r)) continue;
+    if (r.team !== p.id || r.index >= ATTACK.melee) continue;
     const men = homeMen(t).filter(u => u.regiment === r.index);
     if (!men.length) continue;
     if (distance(middleOf(men), at.rally) > rules.regimentFar && distance(r.goal, at.rally) > rules.heroFar) act(t, { type: 'order', ids: [], regiments: [r.index], order: 'move', point: at.rally });

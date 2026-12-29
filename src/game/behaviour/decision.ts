@@ -83,6 +83,9 @@ export function decisionHistory(w: World, r: Pick<Regiment, 'team' | 'index'>): 
 /** The Regiment's last decision: every Behaviour's score and its Consideration values. Needs `enableDecisionLog` before the decision is made. */
 export function lastDecision(w: World, r: Pick<Regiment, 'team' | 'index'>): DecisionEntry | undefined { return w.decisionLog?.get(logKey(r))?.at(-1); }
 
+/** Cohesion at or below `utility.routBelow`. Never in a Kingdom match, which has no Cohesion (ADR 0017). */
+const isBroken = (w: World, r: Regiment, utility: Pick<UtilityBalance, 'routBelow'>) => !w.kingdom && r.cohesion <= utility.routBelow;
+
 /**
  * The row of the Stance table: the standing order, whatever the Regiment is doing. A Move that has arrived and stands guard reads `stand` (ADR 0014 amendment 4).
  * A Regiment that is Engaged reads the row `<standing order>Engaged` if the Stance table has one
@@ -91,7 +94,7 @@ export function lastDecision(w: World, r: Pick<Regiment, 'team' | 'index'>): Dec
 function stanceOrder(w: World, r: Regiment, utility: Pick<UtilityBalance, 'routBelow'>): StanceOrder {
   const standing = r.order!.stand ? 'stand' : r.order!.movement;
   // A Regiment at `routBelow` reads the Engaged row too, so a Move that is not yet attacked can still lose to `rout`, which a forced `march` never does.
-  const broken = r.cohesion <= utility.routBelow;
+  const broken = isBroken(w, r, utility);
   if (!broken && !isEngaged(r, w.time)) return standing;
   const engaged = `${standing}Engaged`;
   return (STANCE_ORDERS as readonly string[]).includes(engaged) ? engaged as StanceOrder : standing;
@@ -180,7 +183,7 @@ export function planDecisions(w: World) {
   const step = w.step ?? 0;
   const candidates: { r: Regiment; slot: number; since: number; rank: number }[] = [];
   for (const [slot, r] of w.regiments.entries()) {
-    if (isRouting(r) || r.cohesion <= utility.routBelow && r.order?.movement !== 'retreat') continue;
+    if (isRouting(r) || isBroken(w, r, utility) && r.order?.movement !== 'retreat') continue;
     const due = r.redecide === true || r.behaviour === undefined || r.deferredSince !== undefined || (step + slot) % utility.decisionTicks === 0;
     if (!due || !(r.garrisoned?.length || hasTroops(w, r))) continue;
     const since = r.deferredSince ?? step, expired = step - since >= utility.decisionMaxWaitTicks;
@@ -205,7 +208,7 @@ let delayObserver: ((ticks: number, human: boolean) => void) | undefined;
 function decideRegimentNow(w: World, r: Regiment, slot: number) {
   const utility = w.balance.utility;
   // A Routing Regiment decides every step (its rally clocks are read every step, ADR 0014 "Cadence") and so does one at `routBelow` that is not already retreating.
-  const routingNow = isRouting(r), broken = !routingNow && r.cohesion <= utility.routBelow && r.order?.movement !== 'retreat';
+  const routingNow = isRouting(r), broken = !routingNow && isBroken(w, r, utility) && r.order?.movement !== 'retreat';
   const due = r.redecide === true || r.behaviour === undefined || routingNow || broken || r.deferredSince !== undefined || ((w.step ?? 0) + slot) % utility.decisionTicks === 0;
   if (!due) return;
   // Too many Regiments are due this step: this one waits for a later step, keeping its Behaviour and its order until then (`planDecisions`).
@@ -231,7 +234,9 @@ function decideRegimentNow(w: World, r: Regiment, slot: number) {
   // Kingdom: with tracking off nobody marches a player’s Regiment at an enemy (ADR 0016).
   const untracked = !!w.kingdom && human && !w.players[r.team].autoTracking;
   const scoredFor = (id: BehaviourId) => !human || (!ownDiscretion(id) || id === 'fallback' && standing.movement === 'retreat') && (id !== 'engage' || !untracked && enemyAtHand(w, r, view));
-  const table: UtilityBalance = { ...utility, behaviours: utility.behaviours.filter(b => isScored(b.id) && (b.id !== 'regroup' || aiRegiment) && scoredFor(b.id) && (!routingNow || b.id === 'rout' || b.id === 'rally')) };
+  // A Kingdom Regiment never routs or rallies (ADR 0017).
+  const exists = (id: BehaviourId) => !w.kingdom || id !== 'rout' && id !== 'rally';
+  const table: UtilityBalance = { ...utility, behaviours: utility.behaviours.filter(b => isScored(b.id) && exists(b.id) && (b.id !== 'regroup' || aiRegiment) && scoredFor(b.id) && (!routingNow || b.id === 'rout' || b.id === 'rally')) };
   const names = new Set(table.behaviours.flatMap(b => b.considerations.map(use => use.consideration)));
   const considerations = evaluateConsiderations(w, r, r.peak, view, names);
   const order = routingNow ? 'advance' : stanceOrder(w, r, utility);

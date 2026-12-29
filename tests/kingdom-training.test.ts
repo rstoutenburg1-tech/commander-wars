@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { lit } from './fixtures/lit';
 import { staff } from './fixtures/workers';
 import test from 'node:test';
-import { startRout } from '../src/game/combat';
 import {
   actionRefusal, applyAction, bodyFits, buildHud, createWorld, defaultSettings, distance, home, ownSelection, spawn, step,
   type GameAction, type Point, type Unit, type World,
@@ -287,7 +286,7 @@ test('recruits come out on the inner side of a wall that runs 1 m from the build
   }
 });
 
-test('a recruit does not pull a fighting Regiment away, and waits with a routing one until it rallies', () => {
+test('a recruit does not pull a fighting Regiment away', () => {
   const { w, barracks } = base();
   const at = home(w, 0).rally, field = { x: at.x + 40, z: at.z + 40 };
   const men = Array.from({ length: 6 }, (_, i) => spawn(w, 0, 'footman', { x: field.x + i * 1.5, z: field.z }, 0));
@@ -306,17 +305,6 @@ test('a recruit does not pull a fighting Regiment away, and waits with a routing
   assert.ok(distance(recruit.goal, at) < 6);
   run(w, 3);
   assert.ok(men.every(u => u.hp <= 0 || distance(u, foe) < 15));
-
-  train(w, barracks, 'footman');
-  barracks.training!.done = barracks.training!.total;
-  startRout(w, r);
-  const next = w.nextId;
-  step(w, 0.05);
-  const late = unitsAfter(w, next)[0];
-  assert.equal(late.waiting, true); assert.equal(r.routing, true);
-  assert.ok(distance(late.goal, at) < 6);
-  until(w, 120, () => !r.routing);
-  assert.equal(late.waiting, undefined);
 });
 
 test('Keep Tiers: what each needs, and the upgrade', () => {

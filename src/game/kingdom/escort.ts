@@ -67,9 +67,6 @@ export function stepEscorts(w: World) {
     }
     delete r.convoy;
     commandRegiment(w, r.team, r.index, 'hold');
-    // A routing Regiment takes no order; it is only let off its charge.
-    if (r.order?.movement === 'follow') { delete r.order.target; r.order.movement = 'hold'; }
-    if (r.movement === 'follow') { r.movement = 'hold'; r.target = undefined; }
     if (!regimentTroops(w, r).length || told.has(r.team)) continue;
     told.add(r.team);
     tellSeat(w, r.team, 'What your troops were escorting is gone. They hold where they are.');

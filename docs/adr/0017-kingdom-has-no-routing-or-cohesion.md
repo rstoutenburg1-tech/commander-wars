@@ -1,6 +1,6 @@
 # Kingdom has no Routing and no Cohesion; troops move only on an order or at an enemy
 
-Status: Proposed, 2026-12-29. The points under "Decision" are the owner's answers of that day. Nothing here is built yet; the tickets of the series "Kingdom rebalance / R" build it.
+Status: 2026-12-29. The first three points under "Decision" (no Cohesion and no Routing; what goes with them; what stays) are built and Accepted (#265). The other points are Proposed: the tickets of the series "Kingdom rebalance / R" build them. The points are the owner's answers of that day.
 
 Owner, after playtest 5: "Combat mechanics are also not what they should be, troops still run around randomly some times, look at how The Scouring handles combat and clone it for this game." Asked when: "when it is escorting a caravan or when the hero calls army."
 
@@ -30,7 +30,8 @@ ADR 0010 (Routing) holds for Classic only from here on. ADR 0015 said "routing s
 - The Behaviours rout and rally are never chosen in Kingdom. The Behaviour loop stays.
 - Rally, Discipline and Commander's Resolve are worth less in Kingdom than in Classic; their prices and texts are checked in the ticket.
 - Classic's replay baseline changes once, for the two rules that reach both modes.
-- The wire: whether Kingdom sends no Cohesion or a constant is decided in the ticket; the Unreal client hides the Cohesion bar and the Routing mark in a Kingdom match.
+- The wire (protocol version stays 1): in a Kingdom match every Regiment's `cohesion` is the constant 100 (snapshot and HUD) and `routing` is never present, the same shape a steady Regiment has always had, so an existing client reads it safely. The Unreal client hides the Cohesion bar and the Routing mark in a Kingdom match.
+- In the rules, `changeCohesion`, `startRout` and `updateRouting` do nothing in a Kingdom match, and the Behaviour loop leaves `rout` and `rally` out. The Behaviours `fallback` and `pursue` are never chosen there either: the first needs low Cohesion, the second a Routing enemy.
 
 ## Considered options
 
