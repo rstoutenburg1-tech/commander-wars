@@ -6,7 +6,7 @@ import { progressHero } from '../units';
 import { stepObjectives } from './objectives';
 import { stepGates } from '../structures';
 import { syncObstacles } from './world';
-import { isKingdom, stepBoarding, stepBreaches, stepDefeat, stepEscorts, stepFood, stepGoods, stepKegs, stepKingdom, stepKingdomAI, stepPlans, stepQuarry, stepSight, stepTiers, stepTrade, stepTraining } from '../kingdom';
+import { isKingdom, stepBoarding, stepBreaches, stepDefeat, stepEscorts, stepFood, stepGoods, stepKegs, stepKingdom, stepKingdomAI, stepLevels, stepPlans, stepQuarry, stepSight, stepTiers, stepTrade, stepTraining } from '../kingdom';
 import { beginNavigationTick, endNavigationTick, refreshNavigationTick } from './navigation';
 export function step(w: World, dt: number) {
   if (w.paused || w.winner !== null) return;
@@ -37,7 +37,7 @@ export function step(w: World, dt: number) {
     endNavigationTick(w.structures);
   }
   // Kingdom: after the fighting, so that a seat is out in the step its Keep falls.
-  if (kingdom) { stepTiers(w, dt); stepTraining(w, dt); stepDefeat(w); }
+  if (kingdom) { stepTiers(w, dt); stepLevels(w, dt); stepTraining(w, dt); stepDefeat(w); }
   progressHero(w, dt);
   stepObjectives(w, dt);
   w.effects = w.effects.filter(e => {

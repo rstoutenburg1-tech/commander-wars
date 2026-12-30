@@ -6,6 +6,7 @@ import { isBuilderKind, isStructureUnit, isTroopDefinition, statsFor, unitDefini
 import { buildingBox } from './body';
 import { isFinished, kingdomBuildings, type BuildingDefinition } from './buildings';
 import { tooHungry } from './food';
+import { refundUpgrade } from './levels';
 import { tellSeat } from './notice';
 import { troopCap } from './troops';
 import { recruitToWork } from './workers';
@@ -139,8 +140,9 @@ export function cancelTrain(w: World, seat: number, id: unknown, index: unknown)
   return true;
 }
 
-/** A building taken down by its owner pays its whole queue back. One that is destroyed pays nothing: its queue goes with it. */
+/** A building taken down by its owner pays back its whole queue and an upgrade under way. One that is destroyed pays nothing: both go with it. */
 export function refundQueue(w: World, building: Unit) {
+  refundUpgrade(w, building);
   building.queue?.forEach((kind, i) => payBack(w, building.team, kind, i ? undefined : building.cutPrice));
   delete building.queue; delete building.cutPrice; delete building.training; delete building.roomWait;
 }
@@ -232,6 +234,8 @@ function roomFor(w: World, seat: number, kind: Kind): boolean {
 export function stepTraining(w: World, dt: number) {
   if (!w.kingdom) return;
   for (const building of w.units.filter(u => u.queue && u.hp > 0 && isFinished(u))) {
+    // While it upgrades to the next level it trains nothing (ADR 0018).
+    if (building.upgrade && definitionOf(building)?.levels) continue;
     const kind = building.queue![0], job = building.training!;
     // One already begun is finished; the next waits until there is food again.
     if (job.done === 0 && tooHungry(w, building.team, kind)) continue;
@@ -259,7 +263,7 @@ export interface TrainingInfo {
   joinsRegiment?: number;
   /** Where this building's recruits go: its own Rally Point, for the Keep the seat's. */
   rally?: Point;
-  /** The Keep's Tier upgrade under way. */
+  /** The Keep's Tier upgrade, or the building's next level, under way. */
   upgrade?: ConstructionJob;
 }
 /** What the HUD says about a selected Kingdom building; nothing for any other Unit. */

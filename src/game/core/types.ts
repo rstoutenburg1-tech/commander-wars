@@ -120,8 +120,10 @@ export interface Unit extends Point {
   musterRegiment?: number;
   /** A Kingdom troop building's own Rally Point (the Keep's is `Player.rally`). */
   rally?: Point;
-  /** A Kingdom Keep's Tier upgrade under way. */
+  /** A Kingdom Keep's Tier upgrade under way, or a building's upgrade to its next level (ADR 0018): `to` is the Tier or the level. */
   upgrade?: ConstructionJob;
+  /** The level, 1 to 3, of a finished Kingdom building that has levels (ADR 0018); absent on every other Unit. */
+  level?: number;
   /** Fog of war: an enemy building shown as it was last seen, at `seenAt`. Only in a seat's picture, never in the server's World. */
   remembered?: true;
   seenAt?: number;

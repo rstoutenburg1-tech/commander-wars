@@ -18,6 +18,7 @@ import { isMarket, tradeInfo } from './trade';
 import { isFootTroop, kegCostRefusal } from './keg';
 import { shareLeft } from './trees';
 import { fleetOf, resourceMadeBy } from './goods';
+import { buildingLevel, levelSpec, upgradeRefusal } from './levels';
 import { musterRegimentOf, trainingPrice } from './training';
 import { freePlaces, isIdle, maxWorkers, workersOf } from './workers';
 
@@ -317,7 +318,7 @@ function demolishSlot(w: World, team: number, ctx: CardContext, buildings: Unit[
   const armed = ctx.armed === 'demolish';
   return make('v', { type: 'kingdom', id: 'demolish', confirm: true, actions: buildings.map(b => ({ type: 'demolish', id: b.id })) },
     armed ? 'Press again to demolish' : 'Demolish', 'command:demolish', {
-      description: `Take ${buildings.length > 1 ? 'them' : 'it'} down at once. Nothing is paid back but what it had queued. Press twice within ${w.balance.kingdom.cards.confirmSeconds} seconds.`,
+      description: `Take ${buildings.length > 1 ? 'them' : 'it'} down at once. Nothing is paid back but what it had queued${buildings.some(b => b.level !== undefined && b.upgrade) ? ' and the upgrade under way' : ''}. Press twice within ${w.balance.kingdom.cards.confirmSeconds} seconds.`,
       ...armed && { active: true }, ...reasonFor(w, team, { type: 'demolish', id: buildings[0].id }),
     });
 }
@@ -328,8 +329,37 @@ const rallySlot = (key: GridKey, buildings: Unit[]): CommandSlot => make(key, { 
 /** The building of these whose queue is shortest (`sign` 1) or longest (-1); a finished one, the lowest id on a tie. */
 const byQueue = (buildings: Unit[], sign: 1 | -1) => [...buildings].sort((a, b) => sign * ((a.queue?.length ?? 0) - (b.queue?.length ?? 0)) || a.id - b.id)[0];
 
+/**
+ * Upgrade and, while one runs, Cancel upgrade, one building a press. Upgrade goes to one that can be upgraded now, else one that is
+ * not upgrading, the lowest level first.
+ */
+function levelSlots(w: World, team: number, buildings: Unit[], definition: BuildingDefinition): CommandSlot[] {
+  const rank = (b: Unit) => !upgradeRefusal(w, team, b.id) ? 0 : b.upgrade ? 2 : 1;
+  const to = [...buildings].sort((a, b) => rank(a) - rank(b) || buildingLevel(a) - buildingLevel(b) || a.id - b.id)[0];
+  const next = buildingLevel(to) + 1, spec = levelSpec(w, to, next);
+  const slots = [make('s', { type: 'kingdom', id: 'upgradeBuilding', actions: [{ type: 'upgradeBuilding', building: to.id }] }, spec ? `Upgrade to level ${next}` : 'Maximum level', 'command:upgradeBuilding', {
+    ...spec && { detail: `${priceText(spec.cost)} · ${spec.time}s`, description: `Needs a Tier ${next} Keep. Gives: ${definition.levels![next]}. It trains nothing while it upgrades.` },
+    ...reasonFor(w, team, { type: 'upgradeBuilding', building: to.id }),
+  })];
+  // The one with the most time left, which loses the least.
+  const running = buildings.filter(b => b.upgrade).sort((a, b) => b.upgrade!.remaining - a.upgrade!.remaining || a.id - b.id)[0];
+  if (running) {
+    const action: GameAction = { type: 'cancelUpgrade', building: running.id };
+    slots.push(make('f', { type: 'kingdom', id: 'cancelUpgrade', actions: [action] }, 'Cancel upgrade', 'command:cancelUpgrade', {
+      detail: `${priceText(levelSpec(w, running, running.upgrade!.to)!.cost)} back`, description: 'Stop the upgrade, at full price back.', ...reasonFor(w, team, action),
+    }));
+  }
+  return slots;
+}
+
+/** Where a recruit is ordered: the shortest queue among those that are not upgrading and have room, else the shortest of all. */
+function trainingAt(w: World, buildings: Unit[]) {
+  const open = buildings.filter(b => !b.upgrade && (b.queue?.length ?? 0) < w.balance.kingdom.troops.queue);
+  return byQueue(open.length ? open : buildings, 1);
+}
+
 function trainSlot(w: World, team: number, key: GridKey, buildings: Unit[], kind: Kind): CommandSlot {
-  const to = byQueue(buildings, 1), price = trainingPrice(w, team, kind);
+  const to = trainingAt(w, buildings), price = trainingPrice(w, team, kind);
   const action: GameAction = { type: 'train', building: to.id, kind };
   return make(key, { type: 'kingdom', id: `train:${kind}`, actions: [action] }, `Train ${nameOf(kind)}`, `troop:${kind}`,
     { detail: `${priceText({ ...price, gold: Math.floor(price.gold) })} · ${w.balance.kingdom.training[kind as 'footman'].time}s`, description: roleOf(kind).replace(/\{bonus:\w+\}/g, 'extra'), ...reasonFor(w, team, action) });
@@ -417,6 +447,7 @@ function buildingCard(w: World, team: number, ctx: CardContext, definition: Buil
       ...definition.id === 'gunsmith' ? [kegSlot(w, team, first)] : [],
       make('a', { type: 'kingdom', id: 'regiment', actions: buildings.map(b => ({ type: 'buildingRegiment', id: b.id, index: next })) }, 'Regiment', 'command:regiment',
         { detail: `Regiment ${regiment + 1}`, description: 'Cycle which Regiment the recruits join.', ...reasonFor(w, team, { type: 'buildingRegiment', id: first.id, index: next }) }),
+      ...definition.levels ? levelSlots(w, team, buildings, definition) : [],
       demolish,
     ];
   }

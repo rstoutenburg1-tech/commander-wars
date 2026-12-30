@@ -26,6 +26,8 @@ export function seatInfo(w: World, seat: number): SeatInfo {
 }
 
 export interface KingdomUnitInfo {
+  /** A building that has levels: its level (ADR 0018). */
+  level?: number;
   /** A builder's job; absent when he has none. `look`: on his way to see the ground of a planned building; `id` is then his own, and `cancelBuild` with it ends the plan. `work`: his post at a mine, quarry, mill or Farm, there or on his way. */
   job?: { id: number; name: string; task: 'build' | 'repair' | 'look' | 'work' };
   /** A building: what it needs, its state, the builders given to it, and the seconds left at the pace of those now at work. */
@@ -47,7 +49,7 @@ export function kingdomUnitInfo(w: World, unit: Unit): KingdomUnitInfo {
   const pace = workers.filter(u => u.working).reduce((sum, _u, n) => sum + (rates[n] ?? 0), 0);
   const work = !isFinished(unit) ? unit.build!.need - unit.build!.done : unit.hp < unit.maxHp
     ? (definition ? w.balance.kingdom.buildings[definition.id as keyof World['balance']['kingdom']['buildings']].work : defenceRepairPrice(w, unit)?.work ?? 0) * (unit.maxHp - unit.hp) / unit.maxHp : 0;
-  return { building: {
+  return { ...unit.level !== undefined && { level: unit.level }, building: {
     state: !isFinished(unit) ? 'building' : unit.hp < unit.maxHp ? 'damaged' : 'ready',
     needs: definition ? buildingNeeds(definition) : ['a finished Keep'],
     workers: workers.length,

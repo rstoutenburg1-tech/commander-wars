@@ -1,6 +1,6 @@
 # Troop buildings have levels, and a seat takes one Branch per building type for the match
 
-Status: Proposed, 2026-12-29. The points under "Decision" are the owner's answers of that day. Every number is a starting value for the harness and lives in Balance. Nothing here is built yet; the tickets of the series "Kingdom rebalance / R" build it. Kingdom only.
+Status: Proposed, 2026-12-29. The points under "Decision" are the owner's answers of that day. Every number is a starting value for the harness and lives in Balance. The building levels are built (see "Built: building levels"); the Branches, the eight kinds and the elite level are not, and the tickets of the series "Kingdom rebalance / R" build them. Kingdom only.
 
 Owner: "There should be upgrades to each type of building that let's you train more advanced troops with each keep level, and I want to create a mechanic that let's you choose different upgrade paths so all people don't simply have the same troops, so there's more strategy involved."
 
@@ -24,6 +24,15 @@ Owner: "There should be upgrades to each type of building that let's you train m
 
 - **Computer players.** Each of the four AI profiles has its own fixed set of Branches, so no two AI seats field the same army.
 - **Presentation** is chosen from role flags, never unit ids, as for every troop. Until the owner's model for a kind arrives it is drawn with a stand-in: the basic troop's model with a different weapon and a marker.
+
+## Built: building levels (R17, #280)
+
+- Which buildings have levels is data: `levels` on the building definition (what each level gives, as the card says it). Prices and times are Balance `kingdom.levels`, level 2 at about half the building's price and level 3 at about its whole price, in 30 s and 45 s.
+- A building is level 1 once finished. The actions are `upgradeBuilding` and `cancelUpgrade`, each with the building's Unit id. Cancelling pays the whole price back, and so does demolishing the building; one that is destroyed pays nothing.
+- Only a finished, undamaged building can be ordered to the next level. Damage afterwards does not stop it.
+- While it upgrades it trains nothing. Orders still join its queue, up to the usual limit, and training goes on afterwards from where it stopped. The Gunsmith still sells Powder kegs.
+- On the wire a building carries `level`, and while it upgrades `upgrade` (`to`, `remaining`, `total`). An enemy who sees it gets both, and remembers them as last seen.
+- A level gives nothing in play yet.
 
 ## Consequences
 
