@@ -356,7 +356,7 @@ test('an enemy mill nobody has seen does not show by the trees it felled', () =>
   assert.equal(named(), 0);
 });
 
-test('troops advance through the dark into walls they have never seen, see them, and break in', () => {
+test('troops advance through the dark into walls they have never seen, see them, and break in by the Gate', () => {
   const w = bare(), at = from(75);
   Object.assign(w.players[1], { gold: 1e6, wood: 1e6, ore: 1e6, tier: 3 });
   const balance = w.balance;
@@ -364,6 +364,8 @@ test('troops advance through the dark into walls they have never seen, see them,
   const corners = [[-9, -9], [9, -9], [9, 9], [-9, 9]].map(([x, z]) => ({ x: at.x + x, z: at.z + z }));
   const before = w.nextId;
   corners.forEach((a, i) => act(w, { type: 'buildWall', from: a, to: corners[(i + 1) % 4] }, 1));
+  // Soldiers break no wall (#261): the ring has a timber Gate, and that is where they get in.
+  act(w, { type: 'build', building: 'gate', material: 'timber', point: { x: at.x, z: at.z - 9 } }, 1);
   w.balance = balance;
   const pieces = w.units.filter(u => u.id >= before);
   for (const u of pieces) { delete u.build; u.hp = u.maxHp = 120; }
