@@ -30,13 +30,16 @@ export interface BuildingDefinition {
   food?: true;
   /** What it trains, and the Keep Tier each kind needs (none: any). Prices and times are Balance `kingdom.training`. */
   trains?: readonly { kind: Kind; tier?: number }[];
-  /** It has levels (ADR 0018, levels.ts): what each level above 1 gives, as the card says it. Prices and times are Balance `kingdom.levels`. */
+  /**
+   * It has levels (ADR 0018, levels.ts): what each level above 1 gives, as the card says it; for level 2 the card names the seat's
+   * Branch instead. Prices and times are Balance `kingdom.levels`, its Branches `kingdom.branches`.
+   */
   levels?: Readonly<Record<number, string>>;
   /** A troop building: the Regiment (0 based) its recruits join until the player says otherwise. */
   regiment?: number;
 }
 
-const LEVELS = Object.freeze({ 2: 'Level 2', 3: 'Level 3' });
+const LEVELS = Object.freeze({ 2: "the Branch's troop", 3: 'Level 3' });
 
 const data: readonly BuildingDefinition[] = [
   { id: 'keep', kind: 'base', unique: true, trains: [{ kind: 'builder' }] },

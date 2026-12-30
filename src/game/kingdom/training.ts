@@ -2,11 +2,11 @@ import {
   beginNavigationTick, bodyFits, boxDistance, boxOnBlockedGround, command, connectedOnGround, distance, endNavigationTick, home, roundBox, spawn,
   type ActionRefusal, type ConstructionJob, type GroundBox, type Point, type Unit, type World,
 } from '../core';
-import { isBuilderKind, isStructureUnit, isTroopDefinition, statsFor, unitDefinition, type Kind } from '../units';
+import { hasUnitDefinition, isBuilderKind, isStructureUnit, isTroopDefinition, statsFor, unitDefinition, type Kind } from '../units';
 import { buildingBox } from './body';
 import { isFinished, kingdomBuildings, type BuildingDefinition } from './buildings';
 import { tooHungry } from './food';
-import { refundUpgrade } from './levels';
+import { branchesOf, buildingLevel, refundUpgrade, seatBranch } from './levels';
 import { tellSeat } from './notice';
 import { troopCap } from './troops';
 import { recruitToWork } from './workers';
@@ -32,6 +32,9 @@ const TEXT: Record<string, string> = {
   hungry: 'Your people are hungry: put builders to work on a Farm',
   'queue-full': 'The queue is full',
   cost: 'Not enough resources',
+  'no-branch': 'Choose this Branch by upgrading to level 2 first',
+  'other-branch': 'You have chosen the other Branch',
+  'needs-level': 'Upgrade this building to level 2 first',
   'not-queued': 'There is nothing at that place in the queue',
 };
 const refusal = (reason: string, message = TEXT[reason]): ActionRefusal => ({ reason, message });
@@ -42,6 +45,24 @@ const priceOf = (w: World, kind: Kind) => w.balance.kingdom.training[kind as key
 const living = (w: World, seat: number) => w.units.filter(u => u.team === seat && u.hp > 0);
 interface Price { gold: number; wood: number; ore: number }
 const queued = (w: World, seat: number, counts: (kind: string) => boolean) => living(w, seat).reduce((sum, u) => sum + (u.queue?.filter(counts).length ?? 0), 0);
+
+/** True when a Branch of this building type gives `kind` and the kind can be trained: it is defined and has a price. */
+const isBranchKind = (w: World, type: string, kind: string): kind is Kind =>
+  Object.values(branchesOf(w, type)).some(branch => branch.kind === kind) && hasUnitDefinition(kind) && !!priceOf(w, kind as Kind);
+
+/** The kind the seat's Branch of this building type gives, once it can be trained; undefined before. */
+export function branchKind(w: World, seat: number, type: string): Kind | undefined {
+  const chosen = seatBranch(w, seat, type), kind = chosen && branchesOf(w, type)[chosen.branch]?.kind;
+  return kind && isBranchKind(w, type, kind) ? kind : undefined;
+}
+
+/** Why the seat cannot train a Branch's kind in this building; null when it can. */
+function branchKindRefusal(w: World, seat: number, building: Unit, type: string, kind: Kind): ActionRefusal | null {
+  const chosen = seatBranch(w, seat, type);
+  if (!chosen) return refusal('no-branch');
+  if (branchesOf(w, type)[chosen.branch]?.kind !== kind) return refusal('other-branch');
+  return buildingLevel(building) < 2 ? refusal('needs-level') : null;
+}
 
 /**
  * What the next one of this kind costs `seat`. With no builder, living or queued, nothing is made and none can be paid for later, so the
@@ -68,8 +89,11 @@ function assess(w: World, seat: number, id: unknown, kind: unknown, count: unkno
   const n = count as number, building = ownBuilding(w, seat, id);
   if (!building) return refusal('not-yours');
   if (!isFinished(building)) return refusal('unfinished');
-  const entry = definitionOf(building)?.trains?.find(trained => trained.kind === kind);
+  const definition = definitionOf(building), basic = definition?.trains?.find(trained => trained.kind === kind);
+  const entry: { kind: Kind; tier?: number } | undefined = basic ?? (definition && isBranchKind(w, definition.id, kind) ? { kind } : undefined);
   if (!entry) return refusal('cannot-train');
+  const locked = basic ? null : branchKindRefusal(w, seat, building, definition!.id, entry.kind);
+  if (locked) return locked;
   const player = w.players[seat];
   if (entry.tier && player.tier < entry.tier) return refusal('needs-tier', `Needs a Tier ${entry.tier} Keep`);
   if (isBuilderKind(entry.kind)) {
@@ -279,5 +303,9 @@ export function trainingInfo(w: World, unit: Unit): TrainingInfo {
 }
 
 /** True when a finished building of the seat could train this kind now, whatever it costs. */
-export const kingdomTrains = (w: World, seat: number, kind: string) => living(w, seat).some(u => isFinished(u) &&
-  !!definitionOf(u)?.trains?.some(entry => entry.kind === kind && (w.players[seat]?.tier ?? 0) >= (entry.tier ?? 1)));
+export const kingdomTrains = (w: World, seat: number, kind: string) => living(w, seat).some(u => {
+  const definition = isFinished(u) ? definitionOf(u) : undefined;
+  if (!definition) return false;
+  return !!definition.trains?.some(entry => entry.kind === kind && (w.players[seat]?.tier ?? 0) >= (entry.tier ?? 1)) ||
+    buildingLevel(u) >= 2 && branchKind(w, seat, definition.id) === kind;
+});

@@ -62,8 +62,8 @@ export type GameAction =
   | { type: 'train'; building: number; kind: string; count?: number }
   /** Kingdom: take the entry at `index` out of a building's queue, at full price back. */
   | { type: 'cancelTrain'; building: number; index: number }
-  /** Kingdom (ADR 0018): upgrade the own building whose Unit id is `building` to its next level, paid now. */
-  | { type: 'upgradeBuilding'; building: number }
+  /** Kingdom (ADR 0018): upgrade the own building whose Unit id is `building` to its next level, paid now. The first of its type to go to level 2 names the `branch`. */
+  | { type: 'upgradeBuilding'; building: number; branch?: string }
   /** Kingdom: take back a building's upgrade under way, at full price back. */
   | { type: 'cancelUpgrade'; building: number }
   /** Kingdom: the Regiment (0 based) the recruits of the troop building `id` join. */
@@ -83,7 +83,7 @@ export type GameAction =
  */
 export function actionRefusal(w: World, seat: number, input: unknown): ActionRefusal | null {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
-  const a = input as { type?: unknown; source?: unknown; point?: unknown; speed?: unknown; building?: unknown; yaw?: unknown; ids?: unknown; target?: unknown; material?: unknown; from?: unknown; to?: unknown; id?: unknown; kind?: unknown; count?: unknown; index?: unknown; sell?: unknown; unit?: unknown; regiment?: unknown; gate?: unknown };
+  const a = input as { type?: unknown; source?: unknown; point?: unknown; speed?: unknown; building?: unknown; yaw?: unknown; ids?: unknown; target?: unknown; material?: unknown; from?: unknown; to?: unknown; id?: unknown; kind?: unknown; count?: unknown; index?: unknown; sell?: unknown; unit?: unknown; regiment?: unknown; gate?: unknown; branch?: unknown };
   if (a.type === 'rallyPoint') return rallyPointRefusal(w, seat, a.source, a.point);
   if (a.type === 'gameSpeed') return gameSpeedRefusal(w, a.speed);
   if (a.type === 'build') return buildRefusal(w, seat, a.building, a.point, a.yaw, a.material);
@@ -93,7 +93,7 @@ export function actionRefusal(w: World, seat: number, input: unknown): ActionRef
   if (a.type === 'work') return workRefusal(w, seat, a.ids, a.target);
   if (a.type === 'train') return trainRefusal(w, seat, a.building, a.kind, a.count);
   if (a.type === 'cancelTrain') return cancelTrainRefusal(w, seat, a.building, a.index);
-  if (a.type === 'upgradeBuilding') return upgradeRefusal(w, seat, a.building);
+  if (a.type === 'upgradeBuilding') return upgradeRefusal(w, seat, a.building, a.branch);
   if (a.type === 'cancelUpgrade') return cancelUpgradeRefusal(w, seat, a.building);
   if (a.type === 'trade') return tradeRefusal(w, seat, a.building, a.sell);
   if (a.type === 'hireCart') return hireCartRefusal(w, seat, a.building);
@@ -277,7 +277,7 @@ function dispatchAction(w: World, seat: number, input: unknown, ai: boolean): bo
     case 'work': return selection(a.ids) && orderWork(w, seat, a.ids, a.target, a.called === true);
     case 'train': return train(w, seat, a.building, a.kind, a.count);
     case 'cancelTrain': return cancelTrain(w, seat, a.building, a.index);
-    case 'upgradeBuilding': return startUpgrade(w, seat, a.building);
+    case 'upgradeBuilding': return startUpgrade(w, seat, a.building, a.branch);
     case 'cancelUpgrade': return cancelUpgrade(w, seat, a.building);
     case 'buildingRegiment': return setBuildingRegiment(w, seat, a.id, a.index);
     case 'trade': return setTrade(w, seat, a.building, a.sell);

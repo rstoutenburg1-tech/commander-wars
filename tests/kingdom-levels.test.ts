@@ -14,7 +14,9 @@ import { kingdom, own, put, rich, stand, startOf } from './fixtures/kingdom-base
 
 const LEVELLED = ['barracks', 'archeryrange', 'gunsmith', 'stables'];
 const run = (w: World, seconds: number) => { for (let i = 0; i < Math.round(seconds / 0.05); i++) step(w, 0.05); };
-const up = (building: Unit): GameAction => ({ type: 'upgradeBuilding', building: building.id });
+/** Each building type's Branch in these tests; kingdom-branches.test.ts covers the choice. */
+const BRANCH: Record<string, string> = { barracks: 'pikeman', archeryrange: 'longbowman', gunsmith: 'sharpshooter', stables: 'lancer' };
+const up = (building: Unit): GameAction => ({ type: 'upgradeBuilding', building: building.id, ...building.kind in BRANCH && { branch: BRANCH[building.kind] } });
 const cancel = (building: Unit): GameAction => ({ type: 'cancelUpgrade', building: building.id });
 const stock = (w: World) => [w.players[0].gold, w.players[0].wood, w.players[0].ore];
 const give = (w: World, amount = 10000) => Object.assign(w.players[0], { gold: amount, wood: amount, ore: amount });
@@ -170,18 +172,18 @@ test('a full queue is refused while upgrading as always', () => {
 
 test('the card: Upgrade with price, Tier and what it gives; Cancel upgrade while it runs; the HUD says the level', () => {
   const { w, buildings: [barracks, other, siege] } = base(1, 'barracks', 'barracks', 'siegeworkshop');
-  const first = slot(w, 'upgradeBuilding', barracks)!;
+  const first = slot(w, 'upgradeBuilding:pikeman', barracks)!;
   const { cost, time } = w.balance.kingdom.levels.barracks['2'];
-  assert.deepEqual([first.key, first.icon, first.label, first.detail], ['s', 'command:upgradeBuilding', 'Upgrade to level 2', `${cost.gold}g / ${cost.wood}w / ${cost.ore}o · ${time}s`]);
-  assert.equal(first.description, 'Needs a Tier 2 Keep. Gives: Level 2. It trains nothing while it upgrades.');
+  assert.deepEqual([first.key, first.icon, first.label, first.detail], ['s', 'troop:pikeman', 'Upgrade: Pikeman', `${cost.gold}g / ${cost.wood}w / ${cost.ore}o · ${time}s`]);
+  assert.match(first.description!, /Needs a Tier 2 Keep\. It trains nothing while it upgrades\. The choice holds for the whole match\.$/);
   assert.equal(first.reason, 'Needs a Tier 2 Keep');
   assert.equal(slot(w, 'cancelUpgrade', barracks), undefined);
   assert.equal(slot(w, 'upgradeBuilding', siege), undefined);
 
   w.players[0].tier = 3;
-  assert.deepEqual(cardActions(w, 0, ctxOf(barracks, other), 'upgradeBuilding'), [up(barracks)]);
+  assert.deepEqual(cardActions(w, 0, ctxOf(barracks, other), 'upgradeBuilding:pikeman'), [up(barracks)]);
   doAction(w, up(barracks));
-  assert.deepEqual(cardActions(w, 0, ctxOf(barracks, other), 'upgradeBuilding'), [up(other)], 'the one that is not upgrading');
+  assert.deepEqual(cardActions(w, 0, ctxOf(barracks, other), 'upgradeBuilding'), [{ type: 'upgradeBuilding', building: other.id }], 'the one that is not upgrading');
   assert.deepEqual(cardActions(w, 0, ctxOf(barracks, other), 'cancelUpgrade'), [cancel(barracks)]);
   assert.deepEqual(cardActions(w, 0, ctxOf(barracks, other), 'train:footman'), [{ type: 'train', building: other.id, kind: 'footman' }], 'recruits go where they are made');
   const running = slot(w, 'cancelUpgrade', barracks)!;
