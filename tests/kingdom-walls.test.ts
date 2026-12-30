@@ -304,16 +304,19 @@ test('cancelling, demolishing and destroying open the ground, and a wall piece i
   const gate = put(w, 'gate', { x: c.x, z: c.z + 14 }, 0);
   doAction(w, { type: 'cancelBuild', id: gate.id });
   assert.equal(w.gates.length, 0);
-  for (const gone of ['demolish', 'destroy']) {
+  for (const gone of ['demolish', 'force']) {
     const another = put(w, 'gate', { x: c.x, z: c.z + 14 }, 0);
     finishAll(w);
     doAction(w, { type: 'gate', action: 'lock', gate: another.id });
     const post = { x: another.x + 3.5, z: another.z };
     assert.ok(!open(post) && blockingGate(w, { x: another.x, z: another.z - 2 }, { x: another.x, z: another.z + 2 }));
     if (gone === 'demolish') doAction(w, { type: 'demolish', id: another.id }); else damageUnit(w, another, unitOf(w, 1, 'hero'), 100000);
-    assert.equal(w.gates.length, 0, gone);
+    // Broken, a finished Gate is forced open and stays; demolished, it goes.
+    assert.equal(w.gates.length, gone === 'demolish' ? 0 : 1, gone);
+    assert.equal(!!another.forced, gone === 'force');
     run(w, 0.1);
-    assert.ok(open(post) && !blockingGate(w, { x: another.x, z: another.z - 2 }, { x: another.x, z: another.z + 2 }), gone);
+    // A forced Gate keeps its posts and opens its passage.
+    assert.ok(open(post) === (gone === 'demolish') && !blockingGate(w, { x: another.x, z: another.z - 2 }, { x: another.x, z: another.z + 2 }), gone);
   }
 });
 

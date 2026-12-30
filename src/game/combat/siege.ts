@@ -68,7 +68,7 @@ export function ramBlockers(w: World): Map<number, number[]> {
   const blockers = new Map<number, number[]>(), radius = w.balance.tuning.siege.ramPassageClearRadius;
   for (const ram of w.units) {
     if (ram.hp <= 0 || ram.garrison !== undefined || !hasUnitFlag(ram.kind, 'ram')) continue;
-    const gate = w.units.find(u => u.id === (ram.target ?? ram.autoTarget) && u.hp > 0 && hasUnitFlag(u.kind, 'gate'));
+    const gate = w.units.find(u => u.id === (ram.target ?? ram.autoTarget) && u.hp > 0 && !u.forced && hasUnitFlag(u.kind, 'gate'));
     if (!gate || gap(w, ram, gate) > ram.range + radius) continue;
     for (const defender of defendersAtPassage(w, ram, gate)) {
       const teams = blockers.get(defender.id);

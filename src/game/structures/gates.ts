@@ -114,7 +114,8 @@ export function setGateMode(w: World, site: number, mode: GateMode, team = local
 export const setGateModeById = (w: World, id: number, mode: GateMode, team = localPlayer(w)) => applyGateMode(w, w.gates.find(g => g.id === id), mode, team);
 function applyGateMode(w: World, g: Gate | undefined, mode: GateMode, team: number) {
   const p = w.players[team];
-  if (!g || !p || g.owner !== team || p.eliminated || !w.units.some(u => u.id === g.id && u.hp > 0)) return false;
+  // A forced Gate has no doors to set: it keeps its mode for when they are repaired.
+  if (!g || !p || g.owner !== team || p.eliminated || !w.units.some(u => u.id === g.id && u.hp > 0 && !u.forced)) return false;
   g.mode = mode; refreshGate(w, g);
   if (w.kingdom || team === 0) announceTo(w, [team], `Gate ${mode === 'locked' ? 'locked' : mode === 'heldOpen' ? 'held open' : 'on auto'}.`);
   return true;
@@ -140,7 +141,7 @@ function friendlyAtPassage(w: World, g: Gate, gate: Unit) {
 function refreshGate(w: World, g: Gate) {
   const gate = w.units.find(u => u.id === g.id && u.hp > 0);
   // A Kingdom Gate still being built is solid, whatever its mode.
-  g.open = !gate || !gate.build && (g.mode === 'heldOpen' ? true : g.mode === 'locked' ? false : friendlyAtPassage(w, g, gate));
+  g.open = !gate || !!gate.forced || !gate.build && (g.mode === 'heldOpen' ? true : g.mode === 'locked' ? false : friendlyAtPassage(w, g, gate));
 }
 export function towerReason(w: World, site: number, team = localPlayer(w)) {
   const g = w.gates.find(g => g.site === site);

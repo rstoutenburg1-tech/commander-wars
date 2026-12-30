@@ -462,10 +462,11 @@ function letOutSlot(w: World, team: number, key: GridKey, buildings: Unit[]): Co
 }
 
 function gateCard(w: World, team: number, ctx: CardContext, gates: Unit[]): CommandSlot[] {
-  const records = gates.flatMap(gate => w.gates.find(g => g.id === gate.id) ?? []);
+  // The reason shown is that of a Gate whose doors can be set, when one of them has.
+  const records = gates.flatMap(gate => w.gates.find(g => g.id === gate.id) ?? []), asked = gates.find(g => !g.forced) ?? gates[0];
   return [
     ...MODES.map(([key, action, mode, label, description]) => make(key, { type: 'kingdom', id: `gate:${action}`, actions: gates.map(g => ({ type: 'gate', action, gate: g.id })) }, label, `command:gate:${action}`,
-      { description, ...records.every(g => g.mode === mode) && { active: true }, ...reasonFor(w, team, { type: 'gate', action, gate: gates[0].id }) })),
+      { description, ...records.every(g => g.mode === mode) && { active: true }, ...reasonFor(w, team, { type: 'gate', action, gate: asked.id }) })),
     letOutSlot(w, team, 'r', gates),
     demolishSlot(w, team, ctx, gates),
   ];

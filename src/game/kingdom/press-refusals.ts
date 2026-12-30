@@ -15,7 +15,8 @@ export function pressRefusal(w: World, seat: number, a: { type?: unknown; id?: u
   if (a.type === 'gate') {
     if (a.action !== 'lock' && a.action !== 'holdOpen' && a.action !== 'auto') return { reason: 'invalid', message: 'A Gate takes Lock, Hold open or Auto' };
     const gate = own(a.gate);
-    return gate && isGate(gate) ? null : { reason: 'not-yours', message: 'That is not a Gate of yours' };
+    if (!gate || !isGate(gate)) return { reason: 'not-yours', message: 'That is not a Gate of yours' };
+    return gate.forced ? { reason: 'forced-open', message: 'The Gate is forced open: Builders must repair its doors first' } : null;
   }
   if (a.type === 'garrison') return garrisonRefusal(w, seat, a.tower, a.unit);
   if (a.type === 'dismount') return own(a.unit) ? null : { reason: 'not-yours', message: 'That is not a unit of yours' };
