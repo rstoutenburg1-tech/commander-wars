@@ -18,14 +18,14 @@ interface Place { unit: Unit; makes: Resource | 'food'; crew: number; have: numb
 export const crewOf = (t: Think, producer: Unit) => Math.min(maxWorkers(t.w), t.w.balance.kingdom.ai.difficulty[t.p.difficulty].workers[resourceMadeBy(producer.kind)!]);
 
 /**
- * Hires a Cart for each producer whose store is over half full: its first load pays for it. Not while one of its Carts finds no way or a
+ * Hires a Cart for each producer whose store is over half full, when there is the wood for it. Not while one of its Carts finds no way or a
  * lost one is still to come, for then more of them would bring home no more.
  */
 export function stepCarts(t: Think) {
   const { w, p } = t, rules = w.balance.kingdom.goods;
   for (const producer of t.own) {
     if (producer.hp <= 0 || !resourceMadeBy(producer.kind) || !isFinished(producer) || (producer.store ?? 0) <= rules.limit / 2 || producer.cartsDue?.length || fleetOf(w, producer) >= rules.cartLimit) continue;
-    if (t.own.some(u => u.producer === producer.id && u.cartRun?.blocked) || !canPay(p, { gold: rules.cartPrice, wood: 0, ore: 0 }, t.floor)) continue;
+    if (t.own.some(u => u.producer === producer.id && u.cartRun?.blocked) || !canPay(p, rules.cartPrice, t.floor)) continue;
     act(t, { type: 'hireCart', building: producer.id });
   }
 }
@@ -109,11 +109,12 @@ export function stepStaff(t: Think) {
     if (!post(idle.shift()!, place)) break;
     free--;
   }
-  // One where there are too many goes where there are too few, or is free to build; not more often than now and then.
-  const over = places.find(place => place.have > place.wanted), place = open();
-  if (over && (place || free < kept) && w.time >= (state.movedAt ?? -Infinity) + rules.moveSeconds) {
+  // One where there are too many goes where there are too few, or is free to build; not more often than now and then. A Farm with one
+  // more than it wants lets him go even when nowhere is short: he would stay there for good.
+  const place = open(), over = places.find(p => p.have > p.wanted && (place || free < kept || p.makes === 'food'));
+  if (over && w.time >= (state.movedAt ?? -Infinity) + rules.moveSeconds) {
     const last = workersOf(w, over.unit).sort((a, b) => Number(!!a.working) - Number(!!b.working) || b.id - a.id)[0];
-    if (free < kept ? act(t, { type: 'order', ids: [last.id], order: 'hold' }) : post(last, place!)) state.movedAt = w.time;
+    if (free < kept || !place ? act(t, { type: 'order', ids: [last.id], order: 'hold' }) : post(last, place)) state.movedAt = w.time;
   }
 
   if (!keep) return;

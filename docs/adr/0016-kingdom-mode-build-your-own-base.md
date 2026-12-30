@@ -78,7 +78,7 @@ Owner, after the first Riverlands playtest: "the lumbermill should be able to be
 
 ### Builders
 
-- A builder is an unarmed Unit that belongs to no Regiment. It builds, repairs, works at mines, quarries, mills and Farms, and can be killed. The Keep trains more, up to 30, for 50 gold and 12 s each; they do not count against the troop cap. (30, because fifty foot soldiers eat 400 a minute and a full Farm leaves 90 when its own workers have eaten: a full army with nine workers at the mines and the mill needs about 25.)
+- A builder is an unarmed Unit that belongs to no Regiment. It builds, repairs, works at mines, quarries, mills and Farms, and can be killed. The Keep trains more, up to 30, for 40 gold and 12 s each; they do not count against the troop cap. (30, because fifty foot soldiers eat 400 a minute and a full Farm leaves 90 when its own workers have eaten: a full army with nine workers at the mines and the mill needs about 25.)
 - **A seat with no builder, living or queued, can always train one:** his gold is then what the seat has, up to the price, and a cancelled one gives back only what was paid. Without workers nothing is made, so the seat could otherwise never recover.
 - Several builders on one building work faster, each adding less than the one before.
 
@@ -111,7 +111,7 @@ The owner, after playing (2026-12-24): "make it so you have to have peasants/bui
 
 The owner, after playing (2026-12-24): "Farm should have workers to. I want the economy to be very similar to the Scouring". The numbers are the Scouring's (Balance `kingdom.food`).
 
-- A seat starts with 400 gold (300 before builders had to work the mines), 300 wood and 100 ore: the first three builders cost 150.
+- A seat starts with 400 gold (300 before builders had to work the mines), 300 wood and 100 ore: the first three builders cost 120.
 - Every seat has food: it starts with 100 and holds at most 200. A Farm makes 60, 90 or 120 a minute with one, two or three builders at work, straight into the stock: no store and no Cart.
 - Living Units eat, a minute: a builder 10; a footman, archer or musketeer 8; a knight 12; a ram or catapult 16. The hero, Carts and Caravans eat nothing.
 - **Farms do not raise the troop cap any more.** The cap is 50 for everybody (`troops.max`); what an army may be is decided by who feeds it.
@@ -122,7 +122,7 @@ The owner, after playing (2026-12-24): "Farm should have workers to. I want the 
 ### Goods, Carts and Caravans
 
 - A mine, quarry or mill makes goods into its own store while builders work at it, which has a limit. When a load (50) is ready one of its Carts takes it to the Keep by road or open ground, unloads and goes back. Only then does the player own it. A longer way therefore earns less, and a Gate on Lock stops the player's own Carts.
-- **Carts are hired** (the owner, after playtest 5). Every mine, quarry and mill starts with one Cart, and *Hire a Cart* on its card adds one for 50 gold, a builder's price, at once. The most it may have is 8 (`goods.cartLimit`; the owner, 2026-12-27: "more than that will most likely be excessive"; 32 before). Eight carry all that a fully manned mine or mill makes from up to 182 m of way to the Keep, and a quarry's from up to 276 m. A seat's own Deposits and Woods (78 to 111 m) need 4 to 5. From a neighbour's (539 to 676 m) eight carry about a third of a mine's or mill's output and under half of a quarry's, and the store stands full most of the time. A hired Cart that is lost is replaced like the first.
+- **Carts are hired** (the owner, after playtest 5). Every mine, quarry and mill starts with one Cart, and *Hire a Cart* on its card adds one for 50 wood, at once (#260). The most it may have is 8 (`goods.cartLimit`; the owner, 2026-12-27: "more than that will most likely be excessive"; 32 before). Eight carry all that a fully manned mine or mill makes from up to 182 m of way to the Keep, and a quarry's from up to 276 m. A seat's own Deposits and Woods (78 to 111 m) need 4 to 5. From a neighbour's (539 to 676 m) eight carry about a third of a mine's or mill's output and under half of a quarry's, and the store stands full most of the time. A hired Cart that is lost is replaced like the first.
 - A full store is marked (`Unit.storeFull`, for the owner and his allies), because work has stopped; the owner is told once, and again only after the store has been under half full. Workers stay at their posts.
 - A Cart is a Unit: it can be attacked, it does not fight, and the player does not steer it. The routes of workers (builders, Carts, Caravans) are as wide as their bodies, so that a thin post does not stop one. A lost Cart is replaced after a delay at no cost. A Regiment can be told to escort one.
 - **Escort.** The order `follow` with a `target`, an own or allied Cart, Caravan, builder or hero. The Regiment walks round a hero as round its own; it trails a worker, at about 7 to 12 m, and waits where it is while the worker comes back toward it, so it does not shut a yard or a Gate. It goes at an enemy within 12 m of what it guards, or attacking it from within 25 m (Balance `kingdom.escort`), and comes back. When the guarded Unit is gone the Regiment holds and its owner is told once. Other seats see nothing of it.

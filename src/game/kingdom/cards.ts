@@ -380,7 +380,7 @@ function hireSlot(w: World, team: number, producers: Unit[]): CommandSlot {
   const to = [...open.length ? open : producers].sort((a, b) => (b.store ?? 0) - (a.store ?? 0) || a.id - b.id)[0];
   const action: GameAction = { type: 'hireCart', building: to.id };
   return make('e', { type: 'kingdom', id: 'hireCart', actions: [action] }, 'Hire a Cart', 'command:hireCart', {
-    detail: `${rules.cartPrice} gold · ${fleetOf(w, to)} of ${rules.cartLimit}`,
+    detail: `${priceText(rules.cartPrice)} · ${fleetOf(w, to)} of ${rules.cartLimit}`,
     description: `One more Cart, which takes ${rules.load} ${resourceMadeBy(to.kind)} at a time to the Keep. When the store is full work stops: the farther the Keep, the more Carts it takes.`,
     ...reasonFor(w, team, action),
   });
