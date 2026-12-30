@@ -328,10 +328,12 @@ test('nobody goes for an enemy wall, Gate or empty Tower unasked', () => {
   const defences = w.units.filter(u => u.team === 0 && /wall|gate|tower/.test(u.kind));
   run(w, 8);
   for (const u of defences) assert.equal(u.hp, u.maxHp, u.kind);
-  const target = defences.find(u => u.kind === 'timberwall')!;
+  // Soldiers hurt a timber Gate only; walls and Towers fall to a Catapult.
+  const target = defences.find(u => u.kind === 'timbergate')!;
   doAction(w, { type: 'order', ids: enemy.map(u => u.id), order: 'attack', point: { x: target.x, z: target.z }, target: target.id }, 1);
   run(w, 12);
   assert.ok(target.hp < target.maxHp, 'an ordered attack does damage');
+  assert.ok(defences.every(u => u === target || u.hp === u.maxHp));
 });
 
 test('a Tower takes four who shoot farther and harder, lets them out on the inner side, and they live when it falls', () => {
