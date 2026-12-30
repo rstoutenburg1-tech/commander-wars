@@ -1,5 +1,5 @@
 import type { Balance, ItemBonuses } from '../balance';
-import { hasUnitFlag, isTroopDefinition, unitDefinition } from './unit-registry';
+import { hasUnitFlag, isTroopDefinition, statsFor, unitDefinition } from './unit-registry';
 import { distance, home, type World } from '../core';
 import { dispatchSkillHooks, grantLevelPoints, type StatRefreshResult } from '../abilities';
 import { equipmentBonuses } from '../items';
@@ -41,7 +41,7 @@ export function refreshStats(w: World, team: number) {
   for (const u of w.units) {
     const definition = unitDefinition(u.kind);
     if (u.team !== team || definition.flags.gate) continue;
-    const s = w.balance.stats[definition.statsKey], { hp, damage } = definition.flags.hero ? start : s;
+    const s = statsFor(w, u.kind), { hp, damage } = definition.flags.hero ? start : s;
     // Keep tiers open technology; combat experience grows the hero. Army
     // upgrades stay small enough for composition and positioning to counter them.
     // A Kingdom building's health is its Balance number: it gains nothing from the Tier (the Keep does).

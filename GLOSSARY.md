@@ -21,7 +21,7 @@ A large crewed machine trained like a Troop once the Keep reaches the Tier it ne
 _Avoid_: Siege weapon, artillery unit (for both)
 
 **Ram**:
-The Siege engine that strikes Structures from reach: hardest against gates, less against the Keep, almost nothing against soldiers. It strikes a gate only while no defender stands at the gate's passage on its side; soldiers wreck it unless it is escorted.
+The Siege engine that strikes Structures from reach: hardest against gates, less against the Keep, almost nothing against soldiers. It strikes a gate only while no defender stands at the gate's passage on its side; soldiers wreck it unless it is escorted. In Kingdom it only forces Gates: it takes and damages nothing else, not the Keep, a building, a wall or a Tower, and it rolls very slowly. One Ram left undisturbed forces a timber Gate in about 20 seconds and a stone Gate in about a minute.
 _Avoid_: Battering ram, siege ram
 
 **Catapult**:

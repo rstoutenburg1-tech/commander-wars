@@ -8,7 +8,7 @@ import {
   type GameAction, type Point, type Unit, type World,
 } from '../src/game/core';
 import { blowStopped, buildingBox, canHurt, isDefence, sameGround, wallRefusal } from '../src/game/kingdom';
-import { trainableTroopKinds, unitDefinition, statsFor, type Kind } from '../src/game/units';
+import { refreshStats, trainableTroopKinds, unitDefinition, statsFor, type Kind } from '../src/game/units';
 import { SnapshotEncoder, SnapshotDecoder } from '../src/network/delta';
 
 // Kingdom mode (ADR 0016): what breaks timber and stone, and how troops get into a closed base.
@@ -69,12 +69,12 @@ test('timber falls to melee slowly and to engines at full strength, stone to eng
     const u = kind === 'hero' ? hero : spawn(w, 1, kind, { x: 60, z: 60 }, 1), engine = kind === 'ram' || kind === 'catapult', shoots = kind === 'archer' || kind === 'musketeer', melee = unitDefinition(kind).attack.style === 'melee';
     for (const role of ['wall', 'gate', 'tower']) for (const material of ['timber', 'stone']) {
       const victim = stand(w, 0, `${material}${role}` as Kind, { x: 40, z: 40 }), factor = ordinaryAttackModifier(w, u, victim, melee), table = (melee ? w.balance.attackModifiers.melee : w.balance.attackModifiers.normal)[kind][victim.kind];
-      assert.ok(Math.abs(factor - (engine ? table : shoots || material === 'stone' ? 0 : table * 0.2)) < 1e-9, `${kind} ${victim.kind} ${factor}`);
+      assert.ok(Math.abs(factor - (kind === 'ram' && role !== 'gate' ? 0 : engine ? table : shoots || material === 'stone' ? 0 : table * 0.2)) < 1e-9, `${kind} ${victim.kind} ${factor}`);
       assert.equal(canHurt(w, u, victim), factor > 0);
       victim.hp = 0;
     }
     lines.push(`${kind} ${ordinaryAttackModifier(w, u, { kind: 'timberwall' } as Unit, melee).toFixed(2)}/${ordinaryAttackModifier(w, u, { kind: 'stonewall' } as Unit, melee).toFixed(2)}`);
-    assert.ok(ordinaryAttackModifier(w, u, { kind: 'barracks' } as Unit, melee) > 0, 'an ordinary building as ever');
+    assert.equal(ordinaryAttackModifier(w, u, { kind: 'barracks' } as Unit, melee) > 0, kind !== 'ram', 'an ordinary building as ever, but for a Ram');
   }
   t.diagnostic(`share of strength against timber/stone: ${lines.join(', ')}`);
   w.players[1].siegeUntil = w.time + 100;
@@ -121,8 +121,9 @@ test('an Attack on a defence nobody named can hurt is refused, and when some can
   enemy.damage = 0; enemy.speed = 0;
   run(w, 6);
   assert.ok(!w.units.includes(enemy) || enemy.hp < enemy.maxHp, 'and fights');
-  const [ram] = men(w, 1, 'ram', 1, { x: c.x + 12, z: c.z - 12 });
-  assert.equal(refusedFor(w, 1, attack([...footmen, ram], stone)), null);
+  const [ram] = men(w, 1, 'ram', 1, { x: c.x + 12, z: c.z - 12 }), [catapult] = men(w, 1, 'catapult', 1, { x: c.x + 16, z: c.z - 12 });
+  assert.equal(refusedFor(w, 1, attack([...footmen, ram], stone)), 'needs-siege', 'a Ram breaks no wall');
+  assert.equal(refusedFor(w, 1, attack([...footmen, catapult], stone)), null);
 });
 
 test('no melee blow goes through a wall, a shut Gate or a Tower', () => {
@@ -216,7 +217,7 @@ test('a shut enemy Gate is broken like a piece, walked round when there is a gap
   }
 });
 
-test('stone with no engine: they hold outside, still fight, and the owner hears it once; a ram or a catapult gets them in', () => {
+test('stone with no engine: they hold outside, still fight, and the owner hears it once; a catapult gets them in, and a Ram through a Gate', () => {
   const w = field(), c = groundFor(w, RADIUS, 0), pieces = ring(w, 0, c, 0, () => 'stone'), troops = men(w, 1, 'footman', 10, outside(c, 0, 1, 40));
   order(w, troops, 'advance', c);
   run(w, 30);
@@ -231,21 +232,26 @@ test('stone with no engine: they hold outside, still fight, and the owner hears 
   run(w, 15);
   assert.ok(enemy.hp <= 0 || !w.units.includes(enemy), 'fights what it can reach');
   for (const engine of ['ram', 'catapult'] as const) for (const yaw of YAWS) {
+    // A Ram forces Gates only, so its ring has one.
     const w = field(), c = groundFor(w, RADIUS, yaw), pieces = ring(w, 0, c, yaw, () => 'stone'), troops = men(w, 1, 'footman', 8, outside(c, yaw, 1, 36));
+    if (engine === 'ram') { doAction(w, 0, { type: 'build', building: 'gate', material: 'stone', point: outside(c, yaw, 1, RADIUS / Math.SQRT2) }); finishAll(w); }
+    const gate = w.units.find(u => u.kind === 'stonegate'), standing = pieces.filter(p => p.hp > 0 && w.units.includes(p));
     // The engine is in a Regiment of its own, ordered with the others.
     const [siege] = men(w, 1, engine, 1, outside(c, yaw, 1, 42), 2);
     order(w, [...troops, siege], 'advance', c);
-    until(w, 120, () => troops.every(u => within(c, u)), `${engine} ${yaw}`);
-    assert.equal(fallen(pieces).length, 1, engine);
+    until(w, 150, () => troops.every(u => within(c, u)), `${engine} ${yaw}`);
+    if (gate) { assert.ok(gate.hp <= 0, 'the Gate'); assert.equal(fallen(standing).length, 0, 'no wall'); } else assert.equal(fallen(pieces).length, 1, engine);
   }
 });
 
-test('engines by themselves take the wall in the way before an ordinary building', () => {
+test('engines by themselves take the wall in the way before an ordinary building, a Ram only a Gate', () => {
   for (const engine of ['ram', 'catapult'] as const) {
     const w = field(), c = groundFor(w, RADIUS, 0), pieces = ring(w, 0, c, 0, () => 'stone'), at = outside(c, 0, 1, 36);
     const farm = stand(w, 0, 'farm', { x: outside(c, 0, 1, 28).x + 14, z: outside(c, 0, 1, 28).z }), [siege] = men(w, 1, engine, 1, at);
+    if (engine === 'ram') { doAction(w, 0, { type: 'build', building: 'gate', material: 'stone', point: outside(c, 0, 1, RADIUS / Math.SQRT2) }); finishAll(w); }
+    const gate = w.units.find(u => u.kind === 'stonegate');
     order(w, [siege], 'advance', c);
-    until(w, 100, () => fallen(pieces).length > 0, engine);
+    until(w, 140, () => gate ? gate.hp < gate.maxHp : fallen(pieces).length > 0, engine);
     assert.equal(farm.hp, farm.maxHp);
   }
 });
@@ -532,4 +538,92 @@ test('a man whose way grazes the post of his own Gate steps round it and goes th
     order(w, [u], 'advance', goal);
     until(w, 30, () => distance(u, goal) < 4, `${along} m from the middle`);
   }
+});
+
+/** A finished, shut Gate of seat 0 in open ground, with its Unit. */
+function shutGate(w: World, c: Point, material: 'timber' | 'stone') {
+  doAction(w, 0, { type: 'build', building: 'gate', material, point: c, yaw: 0 }); finishAll(w);
+  doAction(w, 0, { type: 'gate', action: 'lock', gate: w.gates[0].id });
+  return w.units.find(u => u.kind === `${material}gate`)!;
+}
+const gone = (w: World, u: Unit) => u.hp <= 0 || !w.units.includes(u);
+
+test('a Ram damages Gates only', () => {
+  const w = field(true), c = groundFor(w, RADIUS, 0), [ram] = men(w, 1, 'ram', 1, c);
+  for (const kind of ['base', 'farm', 'barracks', 'siegeworkshop', 'timberwall', 'stonewall', 'timbertower', 'stonetower', 'timbergate', 'stonegate'] as const) {
+    const victim = stand(w, 0, kind, { x: c.x, z: c.z + 6 }), gate = kind.endsWith('gate');
+    assert.equal(ordinaryAttackModifier(w, ram, victim, true) > 0, gate, kind);
+    assert.equal(canHurt(w, ram, victim), gate, kind);
+    victim.hp = 0;
+  }
+});
+
+test('a Ram takes no Keep, building, wall or Tower, ordered or not', () => {
+  for (const kind of ['base', 'barracks', 'timberwall', 'stonewall', 'timbertower', 'stonetower'] as const) {
+    const w = field(), c = groundFor(w, RADIUS, 0), victim = stand(w, 0, kind, { x: c.x, z: c.z + 6 });
+    const [ram] = men(w, 1, 'ram', 1, { x: c.x, z: c.z + 6 - (victim.footprint!.halfDepth + 3) });
+    const attack = { type: 'order' as const, ids: [ram.id], order: 'attack' as const, point: { x: victim.x, z: victim.z }, target: victim.id };
+    assert.equal(refusedFor(w, 1, attack), 'gates-only', kind);
+    assert.match(actionRefusal(w, 1, attack)!.message, /Ram can only strike Gates/);
+    assert.equal(applyAction(w, 1, attack), false, kind);
+    order(w, [ram], 'advance', victim);
+    run(w, 15);
+    assert.equal(victim.hp, victim.maxHp, kind);
+    assert.notEqual(ram.autoTarget, victim.id, kind);
+  }
+});
+
+test('a Ram ordered at a soldier is refused, and goes along when others are named with it', () => {
+  const w = field(), c = groundFor(w, RADIUS, 0), [ram] = men(w, 1, 'ram', 1, c), footmen = men(w, 1, 'footman', 3, { x: c.x + 5, z: c.z }, 2);
+  const [enemy] = men(w, 0, 'footman', 1, { x: c.x, z: c.z + 10 }), farm = stand(w, 0, 'farm', { x: c.x + 10, z: c.z + 14 });
+  const attack = (units: Unit[], target: Unit) => ({ type: 'order' as const, ids: units.map(u => u.id), order: 'attack' as const, point: { x: target.x, z: target.z }, target: target.id });
+  assert.equal(refusedFor(w, 1, attack([ram], enemy)), 'gates-only');
+  assert.equal(refusedFor(w, 1, attack([ram, ...footmen], enemy)), null);
+  assert.equal(refusedFor(w, 1, attack([ram, ...footmen], farm)), null);
+});
+
+test('a Kingdom Ram rolls at 1.0 m/s, the Classic one as before', () => {
+  const classic = createWorld(defaultSettings());
+  assert.equal(statsFor(classic, 'ram').speed, 1.5);
+  const w = field(), c = groundFor(w, RADIUS, 0), [ram] = men(w, 1, 'ram', 1, c);
+  assert.equal(statsFor(w, 'ram').speed, 1);
+  refreshStats(w, 1);
+  assert.equal(ram.speed, 1);
+  order(w, [ram], 'move', { x: c.x + 20, z: c.z });
+  run(w, 2);
+  const from = { x: ram.x, z: ram.z };
+  run(w, 10);
+  assert.ok(Math.abs(distance(from, ram) - 10) < 0.5, `${distance(from, ram)} m in 10 s`);
+});
+
+test('one Ram undisturbed forces a timber Gate in about 20 s and a stone Gate in about a minute', t => {
+  // A Ram is trained only from Tier 2, and its blows grow with the Tier.
+  for (const tier of [2, 3]) for (const [material, least, most] of [['timber', 18, 22], ['stone', 55, 65]] as const) {
+    const w = field(), c = groundFor(w, RADIUS, 0), gate = shutGate(w, c, material);
+    w.players[1].tier = tier;
+    const [ram] = men(w, 1, 'ram', 1, { x: c.x, z: c.z - 4 });
+    order(w, [ram], 'attack', gate, gate.id);
+    const seconds = until(w, 120, () => gone(w, gate), material);
+    t.diagnostic(`Tier ${tier}, ${material} Gate: ${seconds.toFixed(2)} s from the order`);
+    assert.ok(seconds >= least && seconds <= most, `Tier ${tier} ${material}: ${seconds}`);
+  }
+});
+
+test('a Kingdom Ram does not strike while a defender stands at the passage', () => {
+  const w = field(), c = groundFor(w, RADIUS, 0), gate = shutGate(w, c, 'timber'), [ram] = men(w, 1, 'ram', 1, { x: c.x, z: c.z - 4 });
+  const [defender] = men(w, 0, 'footman', 1, { x: c.x + 4, z: c.z - 3 });
+  defender.damage = 0; defender.speed = 0; defender.hp = defender.maxHp = 1e6;
+  order(w, [ram], 'attack', gate, gate.id);
+  run(w, 10);
+  assert.equal(gate.hp, gate.maxHp);
+  defender.hp = 0;
+  run(w, 5);
+  assert.ok(gate.hp < gate.maxHp);
+});
+
+test('soldiers wreck a Kingdom Ram with no escort', t => {
+  const w = field(), c = groundFor(w, RADIUS, 0), [ram] = men(w, 1, 'ram', 1, c), troops = men(w, 0, 'footman', 6, { x: c.x, z: c.z + 6 });
+  order(w, troops, 'advance', c);
+  t.diagnostic(`${until(w, 120, () => gone(w, ram), 'wrecked').toFixed(1)} s`);
+  assert.ok(troops.every(u => u.hp === u.maxHp));
 });
