@@ -34,9 +34,17 @@ export function ordinaryAttackModifier(w: World, attacker: Unit, victim: Unit, m
   const table = meleeAttack ? w.balance.attackModifiers.melee : w.balance.attackModifiers.normal;
   return (table[attacker.kind]?.[victim.kind] ?? 1) * material;
 }
-/** Frontline infantry who face a charging rider brace: the charge does nothing more than an ordinary blow (ADR 0015). Into their side or back, or while they rout, it has its full force. */
+/** Frontline infantry who face a charging rider brace, and those with `braceAllSides` whichever way he comes: the charge does nothing more than an ordinary blow (ADR 0015, 0018). Otherwise, or while they rout, it has its full force. */
 function bracedAgainst(w: World, victim: Unit, rider: Unit) {
-  return hasUnitFlag(victim.kind, 'frontline') && victim.garrison === undefined && !inRoutingRegiment(w, victim) && hitSide(w, victim, rider, victim.facing) === 'front';
+  if (victim.garrison !== undefined || inRoutingRegiment(w, victim)) return false;
+  return hasUnitFlag(victim.kind, 'braceAllSides') || hasUnitFlag(victim.kind, 'frontline') && hitSide(w, victim, rider, victim.facing) === 'front';
+}
+/** The share of an arrow or a shot that gets past a big shield: one that comes from the front of the man who carries it does less (ADR 0018). A thrown stone and a blow are not stopped. */
+function shieldFactor(w: World, victim: Unit, attacker: Unit) {
+  if (!hasUnitFlag(victim.kind, 'shield')) return 1;
+  const { projectile } = unitDefinition(attacker.kind).attack;
+  if (projectile !== 'arrow' && projectile !== 'shot') return 1;
+  return hitSide(w, victim, attacker, victim.facing) === 'front' ? w.balance.tuning.combat.shieldFactor : 1;
 }
 export function clampBoss(w: World, boss: Unit) {
   const center = w.map.boss, radius = center.radius - statsFor(w, boss.kind).radius, d = distance(boss, center);
@@ -49,6 +57,7 @@ export function damageUnit(w: World, victim: Unit, attacker: Unit, amount: numbe
   const r = w.regiments.find(r => r.team === victim.team && r.index === victim.regiment);
   // The Regiment loses Cohesion to blows on a soldier's flank and rear; a Routing one takes more damage from behind (#150).
   if (r && isTroopDefinition(victim.kind) && victim.garrison === undefined) amount *= regimentBlow(w, r, victim, attacker, !isGroundMelee(w, attacker));
+  amount *= shieldFactor(w, victim, attacker);
   if (victimDefinition.flags.hero) amount *= 1 - equipmentBonuses(w.players[victim.team], w.balance).mitigation;
   if (victim.garrison !== undefined) {
     // Kingdom: no blow on foot reaches a man of a Garrison, however it was begun or whatever it sweeps.

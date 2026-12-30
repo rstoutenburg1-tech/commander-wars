@@ -1,6 +1,6 @@
 # Troop buildings have levels, and a seat takes one Branch per building type for the match
 
-Status: Proposed, 2026-12-29. The points under "Decision" are the owner's answers of that day. Every number is a starting value for the harness and lives in Balance. The building levels and the choice of a Branch are built (see "Built: building levels" and "Built: Branches"); the eight kinds and the elite level are not, and the tickets of the series "Kingdom rebalance / R" build them. Kingdom only.
+Status: Proposed, 2026-12-29. The points under "Decision" are the owner's answers of that day. Every number is a starting value for the harness and lives in Balance. The building levels and the choice of a Branch are built (see "Built: building levels" and "Built: Branches"), and so are the two kinds of the Barracks ("Built: the Barracks kinds"); the other six kinds and the elite level are not, and the tickets of the series "Kingdom rebalance / R" build them. Kingdom only.
 
 Owner: "There should be upgrades to each type of building that let's you train more advanced troops with each keep level, and I want to create a mechanic that let's you choose different upgrade paths so all people don't simply have the same troops, so there's more strategy involved."
 
@@ -43,6 +43,15 @@ Owner: "There should be upgrades to each type of building that let's you train m
 - A seat's Branches are `Player.branches`: by building id, `{ branch, fixed? }`, absent while open. A seat and its allies are sent them; an enemy is not. The HUD's selected building carries `branch` (`id`, `name`, `fixed?`).
 - While the choice is open the Upgrade slot of a building is two slots, one for each Branch.
 - Computer players choose none and upgrade nothing (R21).
+
+## Built: the Barracks kinds (R19a, #283)
+
+- `pikeman` and `swordsman` are troop definitions that no Classic wave holds (`trainable` is false); a Kingdom building trains them by the seat's Branch. Stats, attack modifiers, price, time, food and sight are Balance.
+- Long reach is the Pikeman's `range`: more than a footman's, and short of the second rank, which is the level 3 trait's to give.
+- A charge is stopped from any side by the role flag `braceAllSides`; `frontline` alone braces to the front, as before.
+- The big shield is the role flag `shield`: an arrow or a shot from the front arc (the arc a brace and a flank blow are judged by, `frontalCosThreshold`) does `shieldFactor` of its damage. Thrown stones and blows are not stopped.
+- The faster hacking of a timber Gate is the Swordsman's number against `timbergate` in the melee attack modifiers, set so that he takes two thirds of a footman's time.
+- Level 3 and its traits are not built.
 
 ## Consequences
 

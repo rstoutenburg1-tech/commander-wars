@@ -13,7 +13,7 @@ One of the four sides in a match, named Azure, Crimson, Amber and Violet, each w
 _Avoid_: Seat colour, faction, Blue/Red/Green/Purple
 
 **Troop**:
-A trainable soldier: footman, archer, musketeer or knight, or a Siege engine.
+A trainable soldier: footman, archer, musketeer or knight, or a Siege engine. In Kingdom a seat's Branch of the Barracks adds one more: the pikeman, whose long pike stops a charge from any side, or the swordsman, whose big shield halves arrows and shot from the front and who hacks a timber Gate faster.
 _Avoid_: Soldier, minion
 
 **Siege engine**:
