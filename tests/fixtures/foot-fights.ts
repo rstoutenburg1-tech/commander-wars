@@ -64,9 +64,9 @@ export function duel(first: Kind, second: Kind, setUp: SetUp): Winner {
 }
 
 /** Wins of each over the twelve set-ups. */
-export function record(first: Kind, second: Kind): { first: number; second: number; neither: number } {
+export function record(first: Kind, second: Kind, setUps: readonly SetUp[] = SET_UPS): { first: number; second: number; neither: number } {
   const out = { first: 0, second: 0, neither: 0 };
-  for (const setUp of SET_UPS) out[duel(first, second, setUp)]++;
+  for (const setUp of setUps) out[duel(first, second, setUp)]++;
   return out;
 }
 

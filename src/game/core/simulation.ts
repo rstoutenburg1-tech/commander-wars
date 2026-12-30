@@ -41,7 +41,7 @@ export function step(w: World, dt: number) {
   progressHero(w, dt);
   stepObjectives(w, dt);
   w.effects = w.effects.filter(e => {
-    const projectileVisual = e.kind === 'arrow' || e.kind === 'shot' || e.kind === 'stone' || e.kind === 'impact';
+    const projectileVisual = e.kind === 'arrow' || e.kind === 'shot' || e.kind === 'stone' || e.kind === 'grenade' || e.kind === 'impact';
     return projectileVisual && !effectsAtStart.has(e) || (e.life -= dt) > 0;
   });
   // Fog of war (ADR 0016), last: what each alliance sees of the step's outcome. A client's picture of a match keeps none.

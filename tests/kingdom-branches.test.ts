@@ -146,13 +146,13 @@ test('a later building pays for its own levels, and level 3 needs no choice', ()
 
 test('with the default Balance the kinds are unknown: no Train slot, and train is refused as any unknown kind', () => {
   const w = lit(kingdom()); rich(w);
-  put(w, 'lumbermill');
-  const range = put(w, 'archeryrange');
+  put(w, 'farm');
+  const stables = put(w, 'stables');
   step(w, 0.05);
-  doAction(w, up(range, 'longbowman'));
-  run(w, w.balance.kingdom.levels.archeryrange['2'].time + 0.1);
-  refused(w, train(range, 'longbowman'), 'cannot-train', 'That is not trained there');
-  assert.deepEqual(card(w, range).map(s => commandId(s.command)).filter(id => id.startsWith('train:')), ['train:archer']);
+  doAction(w, up(stables, 'lancer'));
+  run(w, w.balance.kingdom.levels.stables['2'].time + 0.1);
+  refused(w, train(stables, 'lancer'), 'cannot-train', 'That is not trained there');
+  assert.deepEqual(card(w, stables).map(s => commandId(s.command)).filter(id => id.startsWith('train:')), ['train:knight']);
   run(w, 1);
 });
 

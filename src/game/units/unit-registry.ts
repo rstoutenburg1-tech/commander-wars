@@ -14,7 +14,7 @@ export interface UnitDefinition {
   trainable: boolean;
   /** What a Kingdom defence is made of (ADR 0016). */
   material?: 'timber' | 'stone';
-  attack: { style: AttackStyle; projectile?: 'arrow' | 'shot' | 'stone' };
+  attack: { style: AttackStyle; projectile?: 'arrow' | 'shot' | 'stone' | 'grenade' };
   model: {
     type: 'character' | 'keep' | 'gate' | 'building';
     asset: string;
@@ -51,6 +51,12 @@ export interface UnitDefinition {
     braceAllSides?: boolean;
     /** Carries a big shield: arrows and shot from his front arc do `tuning.combat.shieldFactor` of their damage (ADR 0018). */
     shield?: boolean;
+    /** The kinds of the Archery Range and Gunsmith Branches (ADR 0018). What they do is their numbers; a client tells them apart by these. */
+    longbow?: boolean;
+    heavyBolt?: boolean;
+    marksman?: boolean;
+    /** Throws an area hit at a place (Balance `tuning.siege.thrown`): it lands there after a flight and hurts every enemy whose body reaches into the area. */
+    thrown?: boolean;
     cavalry?: boolean;
     hero?: boolean;
     boss?: boolean;
@@ -88,6 +94,11 @@ export const UNIT_DEFINITION_DATA = {
   // The kinds of the Barracks Branches (ADR 0018), Kingdom only, in stand-in looks; a client can tell them apart by the `braceAllSides` and `shield` flags.
   pikeman: { id: 'pikeman', category: 'troop', statsKey: 'pikeman', trainable: false, attack: { style: 'melee' }, model: { type: 'character', asset: 'character_knight', props: ['2h_sword'], visibleProps: ['2H_Sword'], weapon: 'sword', twoHanded: true, discScale: 0.8, healthBarWidth: 1.75, attackDuration: 0.4, hitFrame: 0.2 }, hud: { name: 'Pikeman', noun: 'pikeman', plural: 'pikemen', portrait: '↑', role: 'Long reach, and stops a charge from any side. +{bonus:knight} damage to knights. Weak to arrows.' }, flags: { canGarrison: false, rangedTroop: false, frontline: true, braceAllSides: true } },
   swordsman: { id: 'swordsman', category: 'troop', statsKey: 'swordsman', trainable: false, attack: { style: 'melee' }, model: { type: 'character', asset: 'character_knight', scale: 1.05, props: ['sword', 'round_shield'], visibleProps: ['1H_Sword', 'Round_Shield'], weapon: 'sword', discScale: 0.8, healthBarWidth: 1.75, attackDuration: 0.4, hitFrame: 0.2 }, hud: { name: 'Swordsman', noun: 'swordsman', plural: 'swordsmen', portrait: '†', role: 'A big shield halves arrows and shot from the front. Beats other foot soldiers and hacks through timber Gates faster.' }, flags: { canGarrison: false, rangedTroop: false, frontline: true, shield: true } },
+  // The kinds of the Archery Range and Gunsmith Branches (ADR 0018), Kingdom only, in stand-in looks; a client can tell them apart by the `longbow`, `heavyBolt`, `marksman` and `thrown` flags.
+  longbowman: { id: 'longbowman', category: 'troop', statsKey: 'longbowman', trainable: false, attack: { style: 'ranged', projectile: 'arrow' }, model: { type: 'character', asset: 'character_rogue_hooded', props: ['crossbow'], visibleProps: ['1H_Crossbow'], weapon: 'bow', discScale: 0.8, healthBarWidth: 1.75 }, hud: { name: 'Longbowman', noun: 'longbowman', plural: 'longbowmen', portrait: '➳', role: 'Shoots half again as far as an archer. Weak against knights.' }, flags: { canGarrison: true, rangedTroop: true, aiGarrison: true, longbow: true } },
+  crossbowman: { id: 'crossbowman', category: 'troop', statsKey: 'crossbowman', trainable: false, attack: { style: 'ranged', projectile: 'arrow' }, model: { type: 'character', asset: 'character_rogue_hooded', props: ['crossbow'], visibleProps: ['1H_Crossbow'], weapon: 'bow', discScale: 0.8, healthBarWidth: 1.75 }, hud: { name: 'Crossbowman', noun: 'crossbowman', plural: 'crossbowmen', portrait: '✚', role: 'A slow, heavy bolt: +{bonus:knight} damage to knights, +{bonus:hero} to heroes.' }, flags: { canGarrison: true, rangedTroop: true, aiGarrison: true, heavyBolt: true } },
+  sharpshooter: { id: 'sharpshooter', category: 'troop', statsKey: 'sharpshooter', trainable: false, attack: { style: 'ranged', projectile: 'shot' }, model: { type: 'character', asset: 'character_rogue', props: ['procedural_musket'], visibleProps: [], weapon: 'musket', discScale: 0.8, healthBarWidth: 1.75 }, hud: { name: 'Sharpshooter', noun: 'sharpshooter', plural: 'sharpshooters', portrait: '◎', role: 'One hard shot from very far off, then a long reload. Weak once foot soldiers reach him.' }, flags: { canGarrison: true, rangedTroop: true, aiGarrison: true, marksman: true } },
+  grenadier: { id: 'grenadier', category: 'troop', statsKey: 'grenadier', trainable: false, attack: { style: 'ranged', projectile: 'grenade' }, model: { type: 'character', asset: 'character_rogue', props: ['procedural_musket'], visibleProps: [], weapon: 'musket', discScale: 0.8, healthBarWidth: 1.75 }, hud: { name: 'Grenadier', noun: 'grenadier', plural: 'grenadiers', portrait: '●', role: 'Throws a short way and hurts every enemy where it lands. Strong against crowds and buildings; nothing to walls.' }, flags: { canGarrison: true, rangedTroop: true, aiGarrison: true, thrown: true } },
   base: { id: 'base', category: 'structure-unit', statsKey: 'base', trainable: false, attack: { style: 'ranged', projectile: 'arrow' }, footprint: { halfWidth: 12, halfDepth: 12.6 }, model: { type: 'keep', asset: 'building_castle', shadowRadius: 5.9, healthBarWidth: 6 }, hud: { name: 'Keep', portrait: '♜', role: 'The Keep anchors the home base.', claimedTerritoryLabel: 'CLAIMED OUTPOST', claimedTerritoryLabelHeight: 5.85 }, flags: { canGarrison: false, rangedTroop: false, keep: true } },
   boss: { id: 'boss', category: 'boss', statsKey: 'boss', trainable: false, attack: { style: 'melee' }, model: { type: 'character', asset: 'character_knight', scale: 3, props: ['2h_sword'], visibleProps: [], weapon: 'sword', twoHanded: true, shadowRadius: 3.3, healthBarWidth: 5.7, attackDuration: 0.6, hitFrame: 0.3, bodyBob: 0.09, legSwing: 0.18, strikeLunge: 0.3, bossArmStrike: 1.8 }, hud: { name: 'Iron Golem', portrait: '☗', role: 'A powerful neutral boss guards the central arena.' }, flags: { canGarrison: false, rangedTroop: false, boss: true } },
   // Siege engines (#151). Placeholder character assets in the frozen browser view; the Unreal client picks their look by the siege, ram and artillery flags.

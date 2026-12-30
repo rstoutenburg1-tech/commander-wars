@@ -161,7 +161,7 @@ export interface Footprint { halfWidth: number; halfDepth: number; yaw: number }
 export interface ConstructionJob { to: number; remaining: number; total: number }
 export interface Effect extends Point {
   to?: Point; color: string; life: number; radius: number; duration?: number;
-  kind?: 'melee' | 'arrow' | 'shot' | 'stone' | 'impact' | 'charge' | 'boss-warning' | 'boss-smash' | 'plunder' | 'keg' | Ability;
+  kind?: 'melee' | 'arrow' | 'shot' | 'stone' | 'grenade' | 'impact' | 'charge' | 'boss-warning' | 'boss-smash' | 'plunder' | 'keg' | Ability;
   source?: number; target?: number; height?: number; toHeight?: number; flightTime?: number; projectileId?: number;
   /** An arcing shot (#151, kind `stone`): the apex of its flight above the straight line from launch to impact, in metres. */
   arc?: number;
