@@ -208,12 +208,16 @@ export function stepKegs(w: World, dt: number) {
   }
 }
 
-/** Before the dead are cleared away: a keg whose man has fallen is at once with the nearest man of foot of his Regiment, or lost. An enemy never gets it. */
+/** Before the dead are cleared away: a keg whose man has fallen is at once with the nearest man of foot of his Regiment, who goes on to the Gate the dead man was sent to; with none left it is lost. An enemy never gets it. */
 export function passKegs(w: World) {
   for (const u of w.units) {
     if (u.hp > 0 || !u.keg) continue;
     const heir = nearest(u, footOf(w, u.team, u.regiment).filter(man => !man.keg));
-    if (heir) heir.keg = u.keg;
+    if (heir) {
+      heir.keg = u.keg;
+      // He takes the dead man's errand on, and the seconds start again.
+      if (u.keg === 'carried' && u.kegTarget !== undefined) { takeOnErrand(w, heir); heir.kegTarget = u.kegTarget; heir.goal = copyPoint(heir); }
+    }
     else tellSeat(w, u.team, `The Powder keg is lost with the last foot soldier of Regiment ${u.regiment + 1}.`);
     delete u.keg; delete u.kegTarget; delete u.kegSetting;
   }

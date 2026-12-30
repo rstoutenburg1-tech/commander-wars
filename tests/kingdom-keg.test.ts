@@ -160,7 +160,7 @@ test('a keg takes a Gate under construction down as any damage would', () => {
   }
 });
 
-test('when the carrier dies the nearest foot soldier of his Regiment has the keg at once, and with none left it is lost', () => {
+test('when the carrier dies the nearest foot soldier of his Regiment has the keg at once and goes on to the Gate, and with none left it is lost', () => {
   const { w, gate, at } = scene(), squad = men(w, 'footman', at, 1);
   const carrier = armed(w, squad[0]);
   const near = put(w, 1, 'archer', at(-4, 32)), farther = put(w, 1, 'footman', at(10, 34)), rider = put(w, 1, 'knight', at(-4, 31));
@@ -169,7 +169,7 @@ test('when the carrier dies the nearest foot soldier of his Regiment has the keg
   carrier.hp = 0;
   run(w, 0.05);
   assert.equal(near.keg, 'carried');
-  assert.ok(near.kegTarget === undefined && !farther.keg && !rider.keg, 'the order was the dead man\'s');
+  assert.ok(near.kegTarget === gate.id && !near.kegSetting && !farther.keg && !rider.keg, 'he goes on to the Gate, and the seconds start again');
   assert.ok(!w.units.some(u => u.team === 0 && u.keg));
   near.hp = 0; farther.hp = 0;
   run(w, 0.05);

@@ -3579,7 +3579,7 @@ const defaultBalance = {
         "ore": 100
       },
       "setSeconds": 8,
-      "damage": 250,
+      "damage": 300,
       "radius": 4,
       "stoneShare": 0.5
     },
