@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { bodyFits, commandRegiment, createWorld, defaultSettings, spawn, step, type Unit, type World } from '../../src/game/core';
-import { statsFor, type Kind } from '../../src/game/units';
+import { hasUnitFlag, statsFor, type Kind } from '../../src/game/units';
 import { lit } from './lit';
 import { startPlaces, type Start } from './places';
 
@@ -39,7 +39,7 @@ export function formation(w: World, team: number, { kind, count }: Side, start: 
 }
 /** Riders charge: the order a player gives them. */
 export const chargeIfMounted = (w: World, team: number, kind: Kind) => {
-  if (kind === 'knight') w.regiments.find(r => r.team === team && r.index === 0)!.engagement = 'charge';
+  if (hasUnitFlag(kind, 'cavalry')) w.regiments.find(r => r.team === team && r.index === 0)!.engagement = 'charge';
 };
 
 export type Winner = 'first' | 'second' | 'neither';
@@ -71,22 +71,22 @@ export function record(first: Kind, second: Kind, setUps: readonly SetUp[] = SET
 }
 
 /**
- * Footmen or swordsmen who hold, looking north, and as much silver in knights who charge them from `from` metres off:
+ * Footmen or swordsmen who hold, looking north, and as much silver in horsemen (knights unless `rider` says) who charge them:
  * the side they come from is `bearing`, 0 the front, a right angle a flank, a half turn the rear.
  */
-export function chargeOnto(held: Kind, bearing: number, setUp: SetUp): Winner {
+export function chargeOnto(held: Kind, bearing: number, setUp: SetUp, rider: Kind = 'knight'): Winner {
   const w = field(), count = (kind: Kind) => Math.floor(PURSE / priceOf(w, kind)), end = setUp.swapped ? -1 : 1;
   const foot = formation(w, 0, { kind: held, count: count(held) }, setUp.start, CENTRE, 0);
   commandRegiment(w, 0, 0, 'advance', CENTRE);
   const toward = bearing * end, far = setUp.gap / 2 + 4, depth = -3;
   const at = { x: CENTRE.x + Math.sin(toward) * far + Math.cos(toward) * setUp.aside / 2, z: CENTRE.z + depth + Math.cos(toward) * far - Math.sin(toward) * setUp.aside / 2 };
-  const knights = formation(w, 1, { kind: 'knight', count: count('knight') }, setUp.start, at, toward + Math.PI);
-  chargeIfMounted(w, 1, 'knight');
+  const riders = formation(w, 1, { kind: rider, count: count(rider) }, setUp.start, at, toward + Math.PI);
+  chargeIfMounted(w, 1, rider);
   commandRegiment(w, 1, 0, 'advance', { x: CENTRE.x, z: CENTRE.z + depth });
-  return fightOut(w, foot, knights);
+  return fightOut(w, foot, riders);
 }
-export function chargeRecord(held: Kind, bearing: number) {
+export function chargeRecord(held: Kind, bearing: number, rider: Kind = 'knight') {
   const out = { first: 0, second: 0, neither: 0 };
-  for (const setUp of SET_UPS) out[chargeOnto(held, bearing, setUp)]++;
+  for (const setUp of SET_UPS) out[chargeOnto(held, bearing, setUp, rider)]++;
   return out;
 }

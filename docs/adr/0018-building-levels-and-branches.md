@@ -1,6 +1,6 @@
 # Troop buildings have levels, and a seat takes one Branch per building type for the match
 
-Status: Proposed, 2026-12-29. The points under "Decision" are the owner's answers of that day. Every number is a starting value for the harness and lives in Balance. The building levels and the choice of a Branch are built (see "Built: building levels" and "Built: Branches"), and so are the two kinds of the Barracks ("Built: the Barracks kinds") and the four shooters ("Built: the shooter kinds"); the two horse kinds and the elite level are not, and the tickets of the series "Kingdom rebalance / R" build them. Kingdom only.
+Status: Proposed, 2026-12-29. The points under "Decision" are the owner's answers of that day. Every number is a starting value for the harness and lives in Balance. The building levels and the choice of a Branch are built (see "Built: building levels" and "Built: Branches"), and so are the two kinds of the Barracks ("Built: the Barracks kinds"), the four shooters ("Built: the shooter kinds") and the two horse kinds ("Built: the Stables kinds"); the elite level is not, and the tickets of the series "Kingdom rebalance / R" build them. Kingdom only.
 
 Owner: "There should be upgrades to each type of building that let's you train more advanced troops with each keep level, and I want to create a mechanic that let's you choose different upgrade paths so all people don't simply have the same troops, so there's more strategy involved."
 
@@ -61,6 +61,14 @@ Owner: "There should be upgrades to each type of building that let's you train m
 - A man of a Garrison is spared from a grenade what he is spared from an arrow or a shot (`kingdom.garrison.cover`); a man of a Garrison who throws does so harder, as he would shoot harder.
 - On the wire the throw is an effect of kind `grenade`, shaped as a Catapult's `stone` (`to`, `arc`, `area`, `flightTime`, `projectileId`, `height`, `toHeight`), followed by an `impact` with `area` where it lands.
 - At equal price the Grenadier beats footmen and Pikemen and loses to every shooter and to knights. Level 3 and its traits are not built.
+
+## Built: the Stables kinds (R19c, #285)
+
+- `lancer` and `hussar` are troop definitions as the Barracks kinds are. Both are `mounted` (they carry no Powder keg) and `cavalry` (they charge, and computer players count them as horsemen). The role flags `lance` and `lightHorse` tell them apart, for a client and for the level 3 traits.
+- The Lancer's harder charge is a number of his kind, Balance `stats.lancer.chargeMultiplier`, used in place of `tuning.combat.chargeMultiplier`. A man who braces (footmen and Swordsmen to their front, Pikemen all round) still takes an ordinary blow.
+- The Hussar's double damage is in his rows of the attack modifier tables: Carts, Caravans, Builders, Catapults, and the archer, Longbowman and Crossbowman. Musketeers and the other Gunsmith kinds are not archers here.
+- A Hussar's reach is a little more than a knight's, so that his blows land on a Cart that is driving away.
+- At equal price charging Lancers beat knights, and footmen, Pikemen and Crossbowmen beat Lancers; knights beat Hussars. Level 3 and its traits are not built.
 
 ## Consequences
 

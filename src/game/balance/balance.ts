@@ -84,7 +84,7 @@ function normalizeBalance(source: SourceBalance): Omit<SourceBalance, 'upgrades'
 
 /** JSON-compatible numeric rules selected once when a match is created. */
 export type Balance = DeepMutable<Omit<ReturnType<typeof normalizeBalance>, 'stats' | 'troopCosts' | 'keepUpgrades' | 'territoryRules' | 'skills' | 'utility' | 'items' | 'shopTomes' | 'productionIntervals' | 'abilities'> & {
-  stats: Record<string, { hp: number; damage: number; range: number; speed: number; cooldown: number; cost: number; xp: number; radius: number }>;
+  stats: Record<string, { hp: number; damage: number; range: number; speed: number; cooldown: number; cost: number; xp: number; radius: number; chargeMultiplier?: number }>;
   troopCosts: Record<string, Cost>;
   keepUpgrades: Record<number, { cost: Cost; time: number; requiresTier: number }>;
   territoryRules: Record<'home' | 'captured', TerritoryRuleProfile>;
