@@ -21,8 +21,8 @@ export const defenceDefinition = (id: DefenceRole, material: unknown) => data.fi
 export const isWall = (u: { kind: string }) => unitDefinition(u.kind).flags.wall === true;
 export const isGate = (u: { kind: string }) => unitDefinition(u.kind).flags.gate === true;
 export const isTower = (u: { kind: string }) => unitDefinition(u.kind).flags.tower === true;
-/** What archers and musketeers can stand on: a Tower or a gatehouse, not a plain wall piece. */
-export const takesMen = (u: { kind: string }) => isTower(u) || isGate(u);
+/** What archers and musketeers can stand on: a Tower, a gatehouse or a stone wall piece, not a timber one. */
+export const takesMen = (u: { kind: string }) => isTower(u) || isGate(u) || isWall(u) && unitDefinition(u.kind).material === 'stone';
 export const isDefence = (u: { kind: string }) => isWall(u) || isGate(u) || isTower(u);
 
 /** What a full repair of this defence costs and how long it takes; a wall piece costs its length's share of the price per metre. */

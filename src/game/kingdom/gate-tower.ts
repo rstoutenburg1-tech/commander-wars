@@ -1,4 +1,4 @@
-import { boxDistance, clearRoute, distance, hasBody, home, placeUnit, spawn, stationUnit, bodyFits, boxOnBlockedGround, walkGrid, type ActionRefusal, type GroundBox, type Point, type Unit, type World } from '../core';
+import { allied, boxDistance, clearRoute, distance, hasBody, home, placeUnit, spawn, stationUnit, bodyFits, boxOnBlockedGround, walkGrid, type ActionRefusal, type GroundBox, type Point, type Unit, type World } from '../core';
 import { refreshStats, statsFor } from '../units';
 import { buildersFor, inTheWay, kingdomRefusal, lookersFor, outOfReach } from './build';
 import { bareMap, shareLeft, siteWork, treesToFell } from './trees';
@@ -6,7 +6,8 @@ import { beginPlan } from './plan';
 import { defenceDefinition, isDefenceRole, isGate, isWall, roundPoint, type DefenceRole, type Material } from './defences';
 import { along, boxOf, buildings, defenceNeeds, enemiesIn, joinerClashes, joints, offMap, offset, onPlace, facingIn, snap, uneven } from './defence-site';
 import { removeBuilding } from './demolish';
-import { groundInSight, knownUnits } from './knowledge';
+import { resettle } from './towers';
+import { groundInSight, inView, knownUnits } from './knowledge';
 import { sendTo } from './work';
 import type { Shape } from './preview';
 
@@ -120,11 +121,21 @@ export function forceOpen(w: World, gate: Unit) {
   gate.forced = true;
   const entry = w.gates.find(g => g.id === gate.id);
   if (entry) entry.open = true;
+  letGo(w, gate, () => true);
+}
+
+/** Those of the teams `who` accepts who were going for this Gate let it go. */
+function letGo(w: World, gate: Unit, who: (team: number) => boolean) {
   for (const u of w.units) {
-    if (u.target === gate.id) u.target = undefined;
-    if (u.autoTarget === gate.id) u.autoTarget = undefined;
+    if (u.target === gate.id && who(u.team)) u.target = undefined;
+    if (u.autoTarget === gate.id && who(u.team)) u.autoTarget = undefined;
   }
-  for (const r of w.regiments) if (r.target === gate.id) r.target = undefined;
+  for (const r of w.regiments) if (r.target === gate.id && who(r.team)) r.target = undefined;
+}
+
+/** A team that remembered an enemy Gate as whole may have ordered an Attack on it since it was forced: seeing it forced ends the order, as if it had fallen. */
+export function dropForcedTargets(w: World) {
+  for (const gate of w.units) if (gate.forced && gate.hp > 0) letGo(w, gate, team => !allied(w, team, gate.team) && inView(w, team, gate));
 }
 
 /** True for the building ids that are placed here and not as ordinary buildings. */
@@ -150,6 +161,7 @@ export function startJoiner(w: World, seat: number, role: DefenceRole, point: un
     }
     stationUnit(piece, keep.at);
     piece.footprint = { ...piece.footprint!, halfWidth: keep.halfWidth };
+    resettle(w, piece);
   }
   const inside = w.units.filter(u => hasBody(u) && boxDistance(u, box) < statsFor(w, u.kind).radius);
   const building = spawn(w, seat, defenceDefinition(role, found.material)!.kind, { x: box.x, z: box.z }, -1);

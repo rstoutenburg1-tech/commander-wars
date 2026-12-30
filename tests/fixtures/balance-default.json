@@ -3276,6 +3276,13 @@
       "groundShare": 0.25,
       "garrisonShare": 0.33
     },
+    "garrison": {
+      "wallPlaces": 2,
+      "reach": 8,
+      "strength": 2.5,
+      "cover": 0.92,
+      "stoneCover": 0.35
+    },
     "sweep": {
       "share": 0.8,
       "sharePerRank": 0.1

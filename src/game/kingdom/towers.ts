@@ -1,13 +1,13 @@
 import { boxDistance, clearRoute, distance, freeGroundNear, home, placeBeside, stationUnit, type ActionRefusal, type Point, type Unit, type World } from '../core';
 import { statsFor } from '../units';
 import { canGarrison } from '../structures';
-import { isDefence, isGate, takesMen } from './defences';
+import { isDefence, isGate, isWall, takesMen } from './defences';
 import { boxOf } from './defence-site';
 import { tellSeat } from './notice';
 
 /**
- * Troops on a Tower or a gatehouse (ADR 0016): the rules of a classic Gate tower, with no record of its own: a man is on the building his `garrison` names
- * (a Kingdom Gate's entry lists nobody). Both take the same number of men, Balance `kingdom.towers.capacity`.
+ * A Garrison (ADR 0016): troops on a Tower, a gatehouse or a stone wall piece, with no record of its own: a man is on the building his `garrison` names
+ * (a Kingdom Gate's entry lists nobody). A Tower and a gatehouse take Balance `kingdom.towers.capacity` men, a wall piece `kingdom.garrison.wallPlaces`.
  */
 
 /** Where the men stand on a Tower, in metres from its middle along x and z, however it is turned. */
@@ -15,39 +15,51 @@ const PLACES = [[-1.1, -1.1], [1.1, -1.1], [-1.1, 1.1], [1.1, 1.1]] as const;
 /** Where they stand on a gatehouse, in metres along its line from the middle: in a row on the deck over the passage, which is 4.1 m long and 0.9 m deep between the breastworks in stone and longer in timber. */
 const DECK = [-1.65, -0.55, 0.55, 1.65] as const;
 /** How high they stand, in metres: what the projectile effects say of either end of a shot. The deck of a gatehouse is lower than a Tower's platform. */
-const PLATFORM_HEIGHT = 6.5, DECK_HEIGHT = 4.5;
+const PLATFORM_HEIGHT = 6.5, DECK_HEIGHT = 4.5, WALL_HEIGHT = 4.5;
+/** How far from the middle of a wall piece its two places are at most, and at least however short it is, in metres. */
+const WALL_SPREAD = 1.5, WALL_APART = 0.55;
 
 /** A man who walked to a Tower goes in from this near its wall, in metres; to a gatehouse from a little farther, as he waits clear of its passage. */
 const AT_TOWER = 2.5, AT_GATE = 3.75;
 /** Metres from the line of a Gate at which men wait to go up and come down: nearer, one who stands there would keep it open. */
 const CLEAR_OF_GATE = 4;
 
-const nameOf = (building: Unit) => isGate(building) ? 'gatehouse' : 'Tower';
+const nameOf = (building: Unit) => isGate(building) ? 'gatehouse' : isWall(building) ? 'wall' : 'Tower';
+const roomOn = (w: World, building: Unit) => isWall(building) ? w.balance.kingdom.garrison.wallPlaces : w.balance.kingdom.towers.capacity;
+
+/** What a man gains by standing on something: added reach in metres, the factor on his damage and the share of a blow or a stone he is spared. Classic's gate towers keep `gates`. */
+export function garrisonRules(w: World): { reach: number; strength: number; cover: number; stoneCover: number } {
+  if (w.kingdom) return w.balance.kingdom.garrison;
+  const { rangeBonus, damageBonus, mitigation } = w.balance.gates;
+  return { reach: rangeBonus, strength: damageBonus, cover: mitigation, stoneCover: mitigation };
+}
 
 /** How high a unit stands because of what it is stationed on; 0 on the ground. */
 export function stationHeight(w: World, u: Unit): number {
   if (u.garrison === undefined) return 0;
-  return w.kingdom && w.gates.some(g => g.id === u.garrison) ? DECK_HEIGHT : PLATFORM_HEIGHT;
+  if (!w.kingdom) return PLATFORM_HEIGHT;
+  if (w.gates.some(g => g.id === u.garrison)) return DECK_HEIGHT;
+  return w.units.some(b => b.id === u.garrison && isWall(b)) ? WALL_HEIGHT : PLATFORM_HEIGHT;
 }
 
 function placesOn(building: Unit): Point[] {
-  if (!isGate(building)) return PLACES.map(([x, z]) => ({ x: building.x + x, z: building.z + z }));
-  const { yaw } = boxOf(building);
-  return DECK.map(along => ({ x: building.x + along * Math.cos(yaw), z: building.z - along * Math.sin(yaw) }));
+  if (!isGate(building) && !isWall(building)) return PLACES.map(([x, z]) => ({ x: building.x + x, z: building.z + z }));
+  const { yaw, halfWidth } = boxOf(building), end = Math.min(WALL_SPREAD, Math.max(WALL_APART, halfWidth / 2));
+  return (isWall(building) ? [-end, end] : DECK).map(along => ({ x: building.x + along * Math.cos(yaw), z: building.z - along * Math.sin(yaw) }));
 }
 
 const inTower = (w: World, tower: Unit) => w.units.filter(u => u.hp > 0 && u.garrison === tower.id);
 
 function assess(w: World, seat: number, towerId: unknown, unitId: unknown): { tower: Unit; u: Unit; men: Unit[] } | ActionRefusal {
   const tower = w.units.find(u => u.id === towerId && u.team === seat && u.hp > 0), u = w.units.find(u => u.id === unitId && u.team === seat && u.hp > 0);
-  if (!tower || !u || w.players[seat].eliminated || !isDefence(tower)) return { reason: 'not-yours', message: 'That needs a finished Tower or gatehouse and a unit of yours' };
-  if (!takesMen(tower)) return { reason: 'no-place', message: 'Nobody can stand on a wall: men go on a Tower or a gatehouse' };
+  if (!tower || !u || w.players[seat].eliminated || !isDefence(tower)) return { reason: 'not-yours', message: 'That needs a finished stone wall, Tower or gatehouse and a unit of yours' };
+  if (!takesMen(tower)) return { reason: 'no-place', message: 'Nobody can stand on a timber wall: men go on a stone wall, a Tower or a gatehouse' };
   if (tower.build) return { reason: 'unfinished', message: `The ${nameOf(tower)} is not finished` };
   if (!canGarrison(u)) return { reason: 'cannot-garrison', message: `Only archers and musketeers man a ${nameOf(tower)}` };
-  if (u.garrison !== undefined) return { reason: 'garrisoned', message: 'He is on a Tower or gatehouse already' };
+  if (u.garrison !== undefined) return { reason: 'garrisoned', message: 'He is up on a wall, Tower or gatehouse already' };
   const men = inTower(w, tower);
   // From afar he is sent to walk there: there may be room by the time he arrives.
-  if (men.length >= w.balance.kingdom.towers.capacity && distance(u, tower) <= w.balance.tuning.gates.garrisonDistance) return { reason: 'tower-full', message: `The ${nameOf(tower)} is full` };
+  if (men.length >= roomOn(w, tower) && distance(u, tower) <= w.balance.tuning.gates.garrisonDistance) return { reason: 'tower-full', message: `The ${nameOf(tower)} is full` };
   return { tower, u, men };
 }
 
@@ -78,11 +90,12 @@ function enter(w: World, tower: Unit, u: Unit, men: readonly Unit[]) {
 
 /** The place beside a Tower or gatehouse on its inner side, toward home (the men are spread along it), and open ground behind it to reach it from. */
 function insideOf(w: World, tower: Unit, u: Unit): { at: Point; from: Point } {
-  const base = home(w, u.team).base, gap = distance(tower, base) || 1, gate = isGate(tower), { yaw } = boxOf(tower);
-  // A Gate has two sides, and home may lie along its line: its inner side is square to it.
+  const base = home(w, u.team).base, gap = distance(tower, base) || 1, gate = isGate(tower), wall = isWall(tower), { yaw } = boxOf(tower);
+  // A Gate or a wall piece has two sides, and home may lie along its line: its inner side is square to it.
   const face = (base.x - tower.x) * Math.sin(yaw) + (base.z - tower.z) * Math.cos(yaw) < 0 ? -1 : 1;
-  const inward = gate ? { x: Math.sin(yaw) * face, z: Math.cos(yaw) * face } : { x: (base.x - tower.x) / gap, z: (base.z - tower.z) / gap };
-  const radius = statsFor(w, u.kind).radius, out = gate ? CLEAR_OF_GATE : w.balance.kingdom.towers.size / 2 + radius + 0.5, side = (u.id % 4 - 1.5) * radius * 2.2;
+  const inward = gate || wall ? { x: Math.sin(yaw) * face, z: Math.cos(yaw) * face } : { x: (base.x - tower.x) / gap, z: (base.z - tower.z) / gap };
+  const radius = statsFor(w, u.kind).radius, half = (wall ? w.balance.kingdom.walls.thickness : w.balance.kingdom.towers.size) / 2;
+  const out = gate ? CLEAR_OF_GATE : half + radius + 0.5, side = (u.id % 4 - 1.5) * radius * 2.2;
   const at = { x: tower.x + inward.x * out - inward.z * side, z: tower.z + inward.z * out + inward.x * side };
   const from = { x: tower.x + inward.x * (out + 3), z: tower.z + inward.z * (out + 3) };
   return { at, from: freeGroundNear(w, from, radius, from) ?? from };
@@ -108,13 +121,19 @@ export function stepBoarding(w: World) {
     const there = boxDistance(u, boxOf(tower)) <= (isGate(tower) ? AT_GATE : AT_TOWER) || u.order === 'hold' && distance(u, tower) <= w.balance.tuning.gates.garrisonDistance;
     if (!there) { if (u.order === 'hold') walkToTower(w, tower, u); continue; }
     const men = inTower(w, tower);
-    if (men.length < w.balance.kingdom.towers.capacity) { clearRoute(u); u.commitment = undefined; enter(w, tower, u, men); continue; }
+    if (men.length < roomOn(w, tower)) { clearRoute(u); u.commitment = undefined; enter(w, tower, u, men); continue; }
     standDown(u);
     if (!tower.turnedAway) { tower.turnedAway = true; tellSeat(w, u.team, `The ${nameOf(tower)} is full.`); }
   }
 }
 
-/** Puts a man of a Tower or gatehouse on free ground on its inner side, toward home. The caller clears his `garrison`. */
+/** A wall piece has been cut back to make way for a Gate: its men take their places on what is left of it. */
+export function resettle(w: World, piece: Unit) {
+  const places = placesOn(piece);
+  inTower(w, piece).forEach((u, i) => { stationUnit(u, places[i % places.length]); u.goal = { x: u.x, z: u.z }; });
+}
+
+/** Puts a man of a Garrison on free ground on its inner side, toward home. The caller clears his `garrison`. */
 export function stepOutOfTower(w: World, u: Unit) {
   const tower = w.units.find(entry => entry.id === u.garrison);
   if (!tower) return;

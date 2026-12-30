@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { lit } from './fixtures/lit';
+import { strikeNear } from '../src/game/behaviour';
 import { damageUnit } from '../src/game/combat';
 import {
-  actionRefusal, applyAction, bodyFits, boxDistance, createWorld, defaultSettings, distance, home, placeUnit, spawn, step,
+  actionRefusal, applyAction, bodyFits, boxDistance, cardSlot, createWorld, defaultSettings, distance, home, placeUnit, spawn, step,
   type GameAction, type Point, type Unit, type World,
 } from '../src/game/core';
 import { buildingBox, blowStopped, defenceRepairPrice, pictureOf, stationHeight, stepSight, wallRefusal } from '../src/game/kingdom';
@@ -267,7 +268,8 @@ test('every refusal says why: a wall piece, an unfinished gatehouse, the wrong t
   const why = (building: Unit, u: Unit, seat = 0) => { const action = enter(building, u), found = actionRefusal(w, seat, action); assert.equal(applyAction(w, seat, action), found === null); return found && [found.reason, found.message]; };
   assert.deepEqual(why(gate, archer), ['unfinished', 'The gatehouse is not finished']);
   finishAll(w);
-  assert.deepEqual(why(wall, archer), ['no-place', 'Nobody can stand on a wall: men go on a Tower or a gatehouse']);
+  wall.kind = 'timberwall';
+  assert.deepEqual(why(wall, archer), ['no-place', 'Nobody can stand on a timber wall: men go on a stone wall, a Tower or a gatehouse']);
   assert.deepEqual(why(gate, knight), ['cannot-garrison', 'Only archers and musketeers man a gatehouse']);
   assert.equal(why(gate, archer, 1)?.[0], 'not-yours');
   assert.equal(why(gate, put(w, 1, 'archer', at(0, -20)), 1)?.[0], 'not-yours');
@@ -285,4 +287,103 @@ test('the wire says who stands on which gatehouse and where, to the owner and to
     assert.equal(sent.garrison, gate.id);
     assert.ok(distance(sent, man) < 0.01);
   }
+});
+
+/** A stretch of stone wall on the ground of `scene`, clear of its Gate: its longest piece. */
+function walled() {
+  const s = scene(), piece = s.w.units.filter(u => u.kind === 'stonewall').sort((a, b) => b.footprint!.halfWidth - a.footprint!.halfWidth || a.id - b.id)[0];
+  const across = (piece.x - s.gate.x) * Math.cos(s.gate.footprint!.yaw!) - (piece.z - s.gate.z) * Math.sin(s.gate.footprint!.yaw!);
+  const inner = (u: Unit) => (u.x - piece.x) * Math.sin(s.gate.footprint!.yaw!) + (u.z - piece.z) * Math.cos(s.gate.footprint!.yaw!);
+  return { ...s, piece, across, inner };
+}
+
+test('a stone wall piece takes two archers or musketeers along its top; the wire says which piece and where', () => {
+  const { w, gate, at, piece, across } = walled(), men = [0, 1, 2].map(i => put(w, 0, i % 2 ? 'musketeer' : 'archer', at(across + i * 1.6, 6)));
+  for (const u of men.slice(0, 2)) doAction(w, enter(piece, u));
+  assert.deepEqual(actionRefusal(w, 0, enter(piece, men[2])), { reason: 'tower-full', message: 'The wall is full' });
+  run(w, 0.5);
+  const up = on(w, piece), box = buildingBox(w, piece)!;
+  assert.equal(up.length, 2);
+  assert.ok(distance(up[0], up[1]) >= 1.05);
+  for (const u of up) assert.ok(boxDistance(u, box) === 0 && stationHeight(w, u) === 4.5);
+  for (const seat of [0, 1]) {
+    const sent = seatSnapshot(w, seat).units.find(u => u.id === up[0].id);
+    if (sent) assert.ok(sent.garrison === piece.id && distance(sent, up[0]) < 0.01);
+    else assert.equal(seat, 1);
+  }
+  assert.ok(gate.hp > 0);
+});
+
+test('men sent from the far side of a wall or from afar go up on it; no blow on foot reaches them', () => {
+  const { w, at, piece, across } = walled(), man = put(w, 0, 'archer', at(across, 27));
+  doAction(w, enter(piece, man));
+  assert.equal(man.garrison, undefined);
+  run(w, 20);
+  assert.equal(man.garrison, piece.id);
+  const hero = put(w, 1, 'hero', at(across, -2), -1);
+  for (const foe of [hero, put(w, 1, 'footman', at(across, -2)), put(w, 1, 'knight', at(across + 2, -2)), put(w, 1, 'ram', at(across - 3, -5))]) damageUnit(w, man, foe, 1e6);
+  assert.equal(man.hp, man.maxHp);
+  damageUnit(w, man, put(w, 1, 'archer', at(across, -8)), 100);
+  assert.ok(Math.abs(man.maxHp - man.hp - 100 * (1 - w.balance.kingdom.garrison.cover)) < 1e-9);
+});
+
+test('men on a wall piece that is destroyed, demolished or replaced by a Gate stand unhurt on the inner side', () => {
+  for (const how of ['destroyed', 'demolished', 'gate'] as const) {
+    const { w, at, piece, across, inner } = walled(), men = [0, 1].map(i => put(w, 0, 'archer', at(across + i * 2, 6)));
+    for (const u of men) doAction(w, enter(piece, u));
+    if (how === 'destroyed') damageUnit(w, piece, put(w, 1, 'catapult', at(across, -30)), 1e9);
+    else if (how === 'demolished') doAction(w, { type: 'demolish', id: piece.id });
+    else doAction(w, { type: 'build', building: 'gate', material: 'stone', point: { x: piece.x, z: piece.z } });
+    run(w, 0.2);
+    for (const u of men) {
+      const still = u.garrison !== undefined;
+      if (how === 'gate' && still) { const left = w.units.find(b => b.id === u.garrison)!; assert.ok(boxDistance(u, buildingBox(w, left)!) < 0.5, 'on what is left of the piece'); continue; }
+      assert.ok(!still && u.hp === u.maxHp && bodyFits(u, 0.5, w.map, w.structures, w.units) && inner(u) > 0, `${how} ${inner(u)}`);
+    }
+    if (how !== 'gate') assert.ok(!w.units.includes(piece));
+  }
+});
+
+test('the card says Man the wall with a stone wall standing, and a stone piece lets its men out', () => {
+  const { w, at, piece, across } = walled(), man = put(w, 0, 'archer', at(across, 6));
+  const ctx = (id: number) => ({ ids: new Set([id]) });
+  const manSlot = () => cardSlot(w, 0, ctx(man.id), 'man')!;
+  assert.equal(manSlot().label, 'Man the wall');
+  const letOut = () => cardSlot(w, 0, ctx(piece.id), 'letOut')!;
+  assert.ok(letOut().reason);
+  doAction(w, enter(piece, man));
+  assert.ok(!letOut().reason);
+  doAction(w, { type: 'dismount', unit: man.id });
+  for (const u of w.units) if (u.kind === 'stonewall') u.kind = 'timberwall';
+  assert.equal(manSlot().label, 'Man the Tower');
+});
+
+test('an Attack on a Gate remembered as whole ends when it is seen to be forced', () => {
+  const balance = createWorld({ ...defaultSettings(), mode: 'kingdom' }).balance;
+  const { w, gate, at } = scene();
+  w.balance = balance;
+  const scout = put(w, 1, 'ram', at(0, -12)), far = { x: gate.x > 0 ? gate.x - 200 : gate.x + 200, z: gate.z };
+  const look = () => { w.step = (w.step ?? 0) + 1; w.time += 0.05; stepSight(w); };
+  w.players[1].controller = 'human';
+  look();
+  placeUnit(w, scout, far); scout.goal = { ...far };
+  w.time += 60; look();
+  force(w, gate, at);
+  doAction(w, { type: 'order', ids: [scout.id], order: 'attack', target: gate.id, point: { x: gate.x, z: gate.z } }, 1);
+  run(w, 0.1);
+  assert.equal(scout.target, gate.id, 'not yet seen');
+  placeUnit(w, scout, at(0, -10));
+  run(w, 0.2);
+  assert.ok(scout.target === undefined && scout.autoTarget !== gate.id);
+  assert.ok(w.regiments.every(r => r.team !== 1 || r.target !== gate.id));
+});
+
+test('a forced Gate is nothing to strike when a Regiment regroups', () => {
+  const { w, gate, at } = scene(), troop = put(w, 1, 'footman', at(0, -6), 1), r = w.regiments.find(r => r.team === 1 && r.index === 1)!;
+  const view = { troops: [troop] } as unknown as Parameters<typeof strikeNear>[2];
+  assert.equal(strikeNear(w, r, view), 1);
+  force(w, gate, at);
+  for (const u of w.units) if (u.team === 0 && u.id !== gate.id && u.kind.endsWith('wall')) u.hp = 0;
+  w.time += 1;
+  assert.equal(strikeNear(w, r, view), 0);
 });

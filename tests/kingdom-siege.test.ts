@@ -900,3 +900,38 @@ test('Classic keeps its catapult: it throws at once, at soldiers too, every 7 s'
   assert.equal(gun.cooldown, 7);
   assert.equal(gun.setUp, undefined);
 });
+
+test('two stones at most kill the two men of a stone wall piece, and the first leaves them alive', () => {
+  for (const kind of ['archer', 'musketeer'] as const) {
+    const { w, gun, target: wall } = battery(30, 'stonewall');
+    const garrison = men(w, 0, kind, 2, { x: wall.x, z: wall.z + 4 });
+    for (const u of garrison) doAction(w, 0, { type: 'garrison', tower: wall.id, unit: u.id });
+    assert.ok(garrison.every(u => u.garrison === wall.id));
+    for (const u of garrison) u.damage = 0;
+    order(w, [gun], 'attack', wall, wall.id);
+    const flying = new Set<number>(), full = garrison[0].maxHp;
+    until(w, 60, () => { for (const hit of w.projectileHits) flying.add(hit.projectileId); return garrison.some(u => u.hp < full); }, 'first stone');
+    assert.ok(garrison.every(u => !gone(w, u)));
+    until(w, 60, () => { for (const hit of w.projectileHits) flying.add(hit.projectileId); return garrison.every(u => gone(w, u)); }, 'second stone');
+    assert.ok(flying.size <= 2 && !gone(w, wall));
+  }
+});
+
+test('a Ram alone at a stone Gate with four men above it is destroyed before the Gate is forced; with none it forces it', t => {
+  const lines: string[] = [];
+  for (const kind of ['archer', 'musketeer', undefined] as const) {
+    const w = field(), c = groundFor(w, RADIUS, 0);
+    doAction(w, 0, { type: 'buildWall', from: { x: c.x - 15, z: c.z }, to: { x: c.x + 15, z: c.z }, material: 'stone' });
+    doAction(w, 0, { type: 'build', building: 'gate', material: 'stone', point: c }); finishAll(w);
+    const gate = w.units.find(u => u.kind === 'stonegate')!, out = -Math.cos(gate.footprint!.yaw!);
+    if (kind) for (const u of men(w, 0, kind, 4, { x: c.x, z: c.z - out * 6 })) doAction(w, 0, { type: 'garrison', tower: gate.id, unit: u.id });
+    doAction(w, 0, { type: 'gate', action: 'lock', gate: gate.id });
+    const [ram] = men(w, 1, 'ram', 1, { x: c.x, z: c.z + out * 25 });
+    order(w, [ram], 'attack', gate, gate.id);
+    const seconds = until(w, 300, () => ram.hp <= 0 || !!gate.forced, 'an end');
+    assert.equal(!!gate.forced, !kind, `${kind}`);
+    assert.equal(ram.hp > 0, !kind);
+    lines.push(`${kind ?? 'none'} ${seconds.toFixed(1)} s, ram ${Math.max(0, ram.hp).toFixed(0)}, gate ${gate.hp.toFixed(0)}`);
+  }
+  t.diagnostic(lines.join('; '));
+});
