@@ -27,6 +27,8 @@ Siege engines were built before #142 and joined onto it (renumbered from 0009 to
 
 Additive; the protocol version stays 1. New unit kinds `ram` and `catapult`; `production.counts` gains both keys. A ram's blow is an ordinary `melee` effect (source the ram, target the Structure) when the swing starts; the damage lands `model.hitFrame` (0.9 s) later. A catapult shot is an effect of kind `stone`: `x`, `z` launch point, `height` launch height (2.5 m), `to` impact point, `toHeight`, `flightTime` and `duration` (equal), `arc` (apex above the straight line, m), `area` (radius, m), `projectileId`, `source`, `target`. When it lands an `impact` effect with the same `projectileId` carries `radius` and `area` equal to the area and lasts 0.6 s. `projectileHits` entries of a shot in flight carry `area: { x, z, radius }`.
 
+Kingdom (ADR 0016, #263): a catapult Unit that is not packed carries `setUp` (`setting-up`, `set-up`, `packing-up`) and, while setting or packing up, `setUpLeft` (seconds). Both are absent on a packed one, on every other Unit and in Classic.
+
 ## Considered options
 
 - *A separate unit category for engines.* Rejected: production, regiments, orders, selection and the army cap would all need a second path; flags on troops reuse them.

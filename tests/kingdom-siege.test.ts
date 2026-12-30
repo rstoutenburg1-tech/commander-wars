@@ -627,3 +627,203 @@ test('soldiers wreck a Kingdom Ram with no escort', t => {
   t.diagnostic(`${until(w, 120, () => gone(w, ram), 'wrecked').toFixed(1)} s`);
   assert.ok(troops.every(u => u.hp === u.maxHp));
 });
+
+// The Catapult (ADR 0011, #263): it sets up, throws slowly and never aims at troops on the ground.
+
+/** Game seconds at which each stone left the catapults, while `seconds` pass. */
+function throwsIn(w: World, seconds: number) {
+  const at: number[] = [], seen = new Set<number>();
+  run(w, seconds, () => { for (const hit of w.projectileHits) if (hit.area && !seen.has(hit.projectileId)) { seen.add(hit.projectileId); at.push(w.time); } });
+  return at;
+}
+/** One catapult and a finished farm of seat 0 `gap` metres along +z of it. */
+function battery(gap = 30, kind: Kind = 'farm') {
+  const w = field(true), c = groundFor(w, RADIUS, 0);
+  for (const u of w.units) if (u.kind === 'builder') u.hp = 0;
+  const [gun] = men(w, 1, 'catapult', 1, { x: c.x, z: c.z - 20 });
+  const target = stand(w, 0, kind, { x: gun.x, z: gun.z + gap });
+  target.hp = target.maxHp = 1e6;
+  return { w, gun, target };
+}
+const near = (value: number, expected: number, what: string, slack = 0.11) => assert.ok(Math.abs(value - expected) <= slack, `${what}: ${value} for ${expected}`);
+const state = (u: Unit) => u.setUp ?? 'packed';
+/** What his side's difficulty makes of every number of damage: today's is measured with it too. */
+const boost = (w: World, u: Unit) => u.damage / statsFor(w, u.kind).damage;
+
+test('a Kingdom catapult in reach sets up for 8 s, neither moving nor throwing, and then throws every 15 s', () => {
+  const { w, gun, target } = battery();
+  assert.equal(state(gun), 'packed');
+  order(w, [gun], 'attack', target, target.id);
+  until(w, 1, () => state(gun) === 'setting-up');
+  const from = w.time, place = { x: gun.x, z: gun.z };
+  near(gun.setUpLeft!, 8, 'seconds left');
+  run(w, 4);
+  near(gun.setUpLeft!, 4, 'half way');
+  const stones = throwsIn(w, 40);
+  near(stones[0] - from, 8, 'first stone');
+  near(stones[1] - stones[0], 15, 'second stone');
+  near(stones[2] - stones[1], 15, 'third stone');
+  assert.ok(distance(gun, place) < 0.1, 'it stands');
+  assert.equal(state(gun), 'set-up'); assert.equal(gun.setUpLeft, undefined);
+});
+
+test('a Move order makes it pack up for 5 s and then move', () => {
+  const { w, gun, target } = battery();
+  order(w, [gun], 'attack', target, target.id);
+  until(w, 10, () => state(gun) === 'set-up');
+  const place = { x: gun.x, z: gun.z }, from = w.time;
+  order(w, [gun], 'move', { x: gun.x, z: gun.z - 30 });
+  until(w, 1, () => state(gun) === 'packing-up');
+  near(gun.setUpLeft!, 5, 'seconds left', 0.2);
+  until(w, 6, () => state(gun) === 'packed');
+  assert.ok(distance(gun, place) < 0.1, 'it has not moved meanwhile');
+  near(w.time - from, 5, 'packing', 0.2);
+  assert.equal(gun.setUpLeft, undefined);
+  assert.equal(throwsIn(w, 8).length, 0, 'under a Move it does not throw');
+  assert.ok(distance(gun, place) > 7, 'and it goes');
+  assert.equal(state(gun), 'packed');
+});
+
+test('a Move order while it is setting up packs it up too, and one given to a packed catapult starts it at once', () => {
+  const { w, gun, target } = battery();
+  order(w, [gun], 'attack', target, target.id);
+  run(w, 3);
+  order(w, [gun], 'move', { x: gun.x, z: gun.z - 30 });
+  until(w, 1, () => state(gun) === 'packing-up');
+  until(w, 6, () => state(gun) === 'packed');
+  run(w, 2);
+  assert.equal(state(gun), 'packed', 'the farm in reach does not stop a Move');
+  const fresh = battery();
+  order(fresh.w, [fresh.gun], 'move', { x: fresh.gun.x, z: fresh.gun.z - 20 });
+  const start = fresh.gun.z;
+  run(fresh.w, 2);
+  assert.ok(start - fresh.gun.z > 2);
+});
+
+test('an Attack on a target out of range packs up, moves and sets up again', () => {
+  const { w, gun, target } = battery();
+  order(w, [gun], 'attack', target, target.id);
+  until(w, 10, () => state(gun) === 'set-up');
+  const far = stand(w, 0, 'farm', { x: gun.x, z: gun.z - 80 }), place = { x: gun.x, z: gun.z };
+  far.hp = far.maxHp = 1e6;
+  order(w, [gun], 'attack', far, far.id);
+  until(w, 1, () => state(gun) === 'packing-up');
+  until(w, 6, () => state(gun) === 'packed');
+  assert.ok(distance(gun, place) < 0.1);
+  until(w, 90, () => state(gun) === 'setting-up', 'sets up again');
+  assert.ok(distance(gun, place) > 20 && boxDistance(gun, buildingBox(w, far)!) <= gun.range + 1e-6, 'in reach of the new one');
+  until(w, 10, () => state(gun) === 'set-up');
+});
+
+test('it never aims at a troop, hero, Builder, Cart or Caravan on the ground, and an order to is refused with a reason', () => {
+  for (const kind of ['footman', 'archer', 'catapult', 'hero', 'builder', 'cart', 'caravan'] as const) {
+    const w = field(true), c = groundFor(w, RADIUS, 0);
+    const victim = kind === 'hero' ? w.units.find(u => u.kind === 'hero' && u.team === 0)! : spawn(w, 0, kind, { x: c.x, z: c.z + 10 }, -1);
+    Object.assign(victim, { x: c.x, z: c.z + 10, goal: { x: c.x, z: c.z + 10 }, speed: 0, damage: 0, meleeDamage: 0, hp: 1e5, maxHp: 1e5 });
+    // A Caravan with no Market is taken off the field; its Market is far out of the catapult's reach.
+    if (kind === 'caravan') victim.market = stand(w, 0, 'market', { x: c.x, z: c.z + 150 }).id;
+    const [gun] = men(w, 1, 'catapult', 1, { x: c.x, z: c.z - 15 });
+    const action = { type: 'order' as const, ids: [gun.id], order: 'attack' as const, point: { x: victim.x, z: victim.z }, target: victim.id };
+    assert.deepEqual(actionRefusal(w, 1, action), { reason: 'no-ground-targets', message: 'A Catapult cannot aim at troops on the ground: order it at a building, a wall or a Tower' }, kind);
+    assert.equal(applyAction(w, 1, action), false);
+    run(w, 20);
+    assert.equal(state(gun), 'packed', kind);
+    assert.equal(gun.autoTarget, undefined, kind);
+    assert.equal(victim.hp, victim.maxHp, kind);
+  }
+  const w = field(), c = groundFor(w, RADIUS, 0), [gun] = men(w, 1, 'catapult', 1, c), footmen = men(w, 1, 'footman', 3, { x: c.x + 5, z: c.z }, 2), [ram] = men(w, 1, 'ram', 1, { x: c.x - 6, z: c.z });
+  const [enemy] = men(w, 0, 'footman', 1, { x: c.x, z: c.z + 20 });
+  const attack = (units: Unit[]) => ({ type: 'order' as const, ids: units.map(u => u.id), order: 'attack' as const, point: { x: enemy.x, z: enemy.z }, target: enemy.id });
+  assert.equal(refusedFor(w, 1, attack([gun, ...footmen])), null, 'the others go along');
+  assert.equal(refusedFor(w, 1, attack([gun, ram])), 'no-ground-targets');
+});
+
+test('a stone beside units on the ground does a quarter of what a stone did before', () => {
+  for (const kind of ['footman', 'archer', 'knight', 'hero', 'builder', 'cart'] as const) {
+    const { w, gun, target } = battery();
+    const victim = kind === 'hero' ? w.units.find(u => u.kind === 'hero' && u.team === 0)! : spawn(w, 0, kind, target, -1);
+    Object.assign(victim, { x: target.x, z: target.z - 8, goal: { x: target.x, z: target.z - 8 }, speed: 0, damage: 0, meleeDamage: 0, hp: 1e5, maxHp: 1e5 });
+    const modifier = ordinaryAttackModifier(w, gun, victim);
+    const before = victim.hp;
+    w.projectileHits.push({ projectileId: w.nextProjectileId++, attacker: structuredClone(gun), target: target.id, remaining: 0, damage: gun.damage, area: { x: victim.x, z: victim.z, radius: 3 } });
+    step(w, 0.05);
+    const dealt = before - victim.hp, today = w.balance.stats.catapult.damage * boost(w, gun) * modifier;
+    assert.ok(dealt > 0 && dealt <= today * 0.25 + 1e-6, `${kind} ${dealt} of ${today}`);
+    if (kind !== 'hero') near(dealt, today * 0.25, kind, 1e-6);
+  }
+});
+
+test('against the Keep and ordinary buildings, walls, Gates and Towers its damage a minute is what it was', t => {
+  const lines: string[] = [];
+  for (const kind of ['base', 'farm', 'barracks', 'timberwall', 'stonewall', 'timbertower', 'stonetower', 'timbergate', 'stonegate'] as const) {
+    const scene = battery(30, kind), { w, gun } = scene;
+    let { target } = scene;
+    // A Gate is built, so that it has its entry.
+    if (kind.endsWith('gate')) {
+      const at = { x: target.x, z: target.z };
+      target.hp = 0;
+      const builder = spawn(w, 0, 'builder', { x: at.x + 8, z: at.z }, -1);
+      doAction(w, 0, { type: 'build', building: 'gate', material: kind === 'timbergate' ? 'timber' : 'stone', point: at, yaw: 0 }); finishAll(w); builder.hp = 0;
+      target = w.units.find(u => u.kind === kind && u.hp > 0)!;
+      target.hp = target.maxHp = 1e6;
+    }
+    const old = w.balance.stats.catapult, today = old.damage * boost(w, gun) * ordinaryAttackModifier(w, gun, target) * 60 / old.cooldown;
+    // A Tower takes the stone twice over (`towerMultiplier`), as before.
+    const stone = gun.damage * ordinaryAttackModifier(w, gun, target), struck = stone * (kind.endsWith('tower') ? 2 : 1), now = stone * 60 / gun.cooldown;
+    near(now, today, kind, today * 0.001);
+    order(w, [gun], 'attack', target, target.id);
+    until(w, 15, () => target.hp < target.maxHp, `${kind} struck`);
+    near(target.maxHp - target.hp, struck, `${kind} one stone`, 1e-6);
+    lines.push(`${kind} ${today.toFixed(0)} -> ${now.toFixed(0)}`);
+  }
+  t.diagnostic(`damage a minute: ${lines.join(', ')}`);
+});
+
+test('two stones at most kill a Garrison of four archers or musketeers on a Tower', t => {
+  const lines: string[] = [];
+  for (const material of ['timber', 'stone'] as const) for (const kind of ['archer', 'musketeer'] as const) {
+    const { w, gun, target: tower } = battery(30, `${material}tower`);
+    const garrison = men(w, 0, kind, 4, { x: tower.x, z: tower.z + 4 });
+    for (const u of garrison) doAction(w, 0, { type: 'garrison', tower: tower.id, unit: u.id });
+    assert.ok(garrison.every(u => u.garrison === tower.id));
+    for (const u of garrison) u.damage = 0;
+    order(w, [gun], 'attack', tower, tower.id);
+    const flying = new Set<number>();
+    until(w, 60, () => { for (const hit of w.projectileHits) flying.add(hit.projectileId); return garrison.every(u => gone(w, u)); }, `${material} ${kind}`);
+    assert.ok(flying.size <= 2, `${material} ${kind}: ${flying.size}`);
+    lines.push(`${material} ${kind} ${flying.size}`);
+  }
+  t.diagnostic(`stones: ${lines.join(', ')}`);
+});
+
+test('the wire carries the state and the seconds left of a Kingdom catapult only', () => {
+  const { w, gun, target } = battery();
+  const encoder = new SnapshotEncoder(), decoder = new SnapshotDecoder();
+  const sent = () => {
+    encoder.next(w);
+    const body = encoder.delta(), message = body ? JSON.parse(body) : undefined;
+    const world = message ? decoder.delta(message.base + 1, message.base, message.patch, message.fx) : decoder.full(JSON.parse(encoder.full(w)), 1);
+    return world!.units.find(u => u.id === gun.id)!;
+  };
+  assert.ok(!('setUp' in sent()) && !('setUpLeft' in sent()), 'packed: neither field');
+  order(w, [gun], 'attack', target, target.id);
+  run(w, 2);
+  let seen = sent();
+  assert.equal(seen.setUp, 'setting-up'); near(seen.setUpLeft!, 6, 'left', 0.2);
+  until(w, 10, () => state(gun) === 'set-up');
+  seen = sent();
+  assert.equal(seen.setUp, 'set-up'); assert.ok(!('setUpLeft' in seen));
+  order(w, [gun], 'move', { x: gun.x, z: gun.z - 30 });
+  run(w, 1);
+  seen = sent();
+  assert.equal(seen.setUp, 'packing-up'); near(seen.setUpLeft!, 4, 'left', 0.2);
+  until(w, 10, () => state(gun) === 'packed');
+  assert.ok(!('setUp' in sent()) && !('setUpLeft' in sent()));
+});
+
+test('Classic keeps its catapult: it throws at once, at soldiers too, every 7 s', () => {
+  const w = lit(createWorld()), [gun] = men(w, 1, 'catapult', 1, { x: 60, z: 60 });
+  assert.equal(gun.damage, w.balance.stats.catapult.damage);
+  assert.equal(gun.cooldown, 7);
+  assert.equal(gun.setUp, undefined);
+});

@@ -169,3 +169,19 @@ test('the cards: the hero has Summon all and Summon Regiment with its page; no c
   assert.equal(cardSlot(w, 0, ctxOf([hero]), 'summon:all')!.reason, 'You have no troops to summon');
   assert.equal(cardSlot(w, 0, ctxOf([hero]), 'page:summon')!.reason, 'You have no troops to summon');
 });
+
+test('Summon all leaves a set-up Catapult, or one setting up, where it is', () => {
+  const { w, at } = field();
+  const farm = stand(w, 'farm', at(40, 30).x, at(40, 30).z, 1);
+  farm.hp = farm.maxHp = 1e6;
+  const [gun, other] = men(w, 0, 'catapult', 2, at(40), 0);
+  const own = men(w, 0, 'footman', 4, at(30), 0);
+  run(w, 1);
+  assert.equal(gun.setUp, 'setting-up');
+  const place = { x: gun.x, z: gun.z }, second = { x: other.x, z: other.z };
+  act(w, summonAll);
+  run(w, 20);
+  assert.equal(gun.setUp, 'set-up');
+  assert.ok(distance(gun, place) < 1.5 && distance(other, second) < 1.5, 'they stay, but for what their friends passing by shove them');
+  assert.ok(own.every(u => distance(u, at(30)) > 20), 'the others go');
+});

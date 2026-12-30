@@ -22,6 +22,9 @@ export interface Unit extends Point {
   turnedAway?: boolean;
   /** A recruit that joined its Regiment while it was Routing (#180, ADR 0010): not Routing itself, ordered on its own (tactical) and waiting at the Rally Point or muster point; a plain member again when the Regiment rallies. */
   waiting?: true;
+  /** A Kingdom Catapult that is not packed (ADR 0011): absent when it is, and on every other Unit. `setUpLeft` is the seconds left of setting up or packing up. */
+  setUp?: 'setting-up' | 'set-up' | 'packing-up';
+  setUpLeft?: number;
   /**
    * A melee soldier's commitment to the enemy it chose: `best` the least gap reached and `at` when it last got nearer (or struck), `left` the enemy it
    * came from, which it does not go back to, and the way round bodies it chose (`via`, the `side`, and the least distance to it),
