@@ -1,15 +1,17 @@
-import type { ActionRefusal, Unit, World } from '../core';
-import { hasUnitFlag, isArmyUnit, isRangedTroopDefinition, isSiegeEngine, isTroopDefinition, unitDefinition } from '../units';
+import { enemies, type ActionRefusal, type Unit, type World } from '../core';
+import { hasUnitFlag, isArmyUnit, isRangedTroopDefinition, isSiegeEngine, isStructureUnit, isTroopDefinition, unitDefinition } from '../units';
 import { isDefence, type Material } from './defences';
 import { orderTarget } from './knowledge';
 
-/** What breaks timber and stone (ADR 0016): siege engines break both, soldiers with a melee weapon and the hero cut timber slowly, arrows and shot do nothing to either. */
+/** What breaks timber and stone (ADR 0016): siege engines break both, soldiers with a melee weapon and the hero cut timber slowly, arrows and shot do nothing to either. A Ram, though an engine, strikes Gates only. */
 
 const fightsHandToHand = (kind: string) => hasUnitFlag(kind, 'hero') || isTroopDefinition(kind) && !isRangedTroopDefinition(kind) && !isSiegeEngine(kind);
 
-/** The share of its strength `attacker` has against `victim` because of what the victim is made of, 1 for everything but a Kingdom wall, Gate or Tower. */
+/** The share of its strength `attacker` has against `victim` because of what the victim is: 1 for everything but a Kingdom wall, Gate or Tower, and a Ram on any Structure. */
 export function materialFactor(w: World, attacker: Pick<Unit, 'kind'>, victim: Pick<Unit, 'kind'>): number {
-  if (!w.kingdom || !isDefence(victim)) return 1;
+  if (!w.kingdom) return 1;
+  if (hasUnitFlag(attacker.kind, 'ram') && isStructureUnit(victim.kind) && !hasUnitFlag(victim.kind, 'gate')) return 0;
+  if (!isDefence(victim)) return 1;
   const { material } = unitDefinition(victim.kind);
   if (!material || isSiegeEngine(attacker.kind)) return 1;
   return material === 'timber' && fightsHandToHand(attacker.kind) ? w.balance.kingdom.siege.timberMelee : 0;
@@ -20,13 +22,14 @@ const NEEDS: Record<Material, string> = {
   timber: 'Arrows and shot do nothing to timber: send soldiers who fight hand to hand, or siege engines',
   stone: 'Only siege engines can break stone',
 };
-/** An Attack order on a wall, Gate or Tower that none of those it names can hurt. */
+/** An Attack order that names Rams alone on an enemy that is no Gate, or one on a wall, Gate or Tower that none of those it names can hurt. */
 export function siegeRefusal(w: World, seat: number, a: { order?: unknown; ids?: unknown; regiments?: unknown; target?: unknown }): ActionRefusal | null {
   if (!w.kingdom || a.order !== 'attack' || a.target === undefined) return null;
   // What the seat does not know of is answered as if it were not there.
   const target = orderTarget(w, seat, a.target);
-  if (!target || !isDefence(target)) return null;
+  if (!target) return null;
   const ids = Array.isArray(a.ids) ? a.ids : [], regiments = Array.isArray(a.regiments) ? a.regiments : [];
   const units = w.units.filter(u => u.team === seat && u.hp > 0 && isArmyUnit(u.kind) && (ids.includes(u.id) || isTroopDefinition(u.kind) && u.garrison === undefined && regiments.includes(u.regiment)));
-  return units.length && !units.some(u => canHurt(w, u, target)) ? { reason: 'needs-siege', message: NEEDS[unitDefinition(target.kind).material!] } : null;
+  if (units.length && units.every(u => hasUnitFlag(u.kind, 'ram')) && !hasUnitFlag(target.kind, 'gate') && enemies(w, seat, target.team)) return { reason: 'gates-only', message: 'A Ram can only strike Gates' };
+  return isDefence(target) && units.length && !units.some(u => canHurt(w, u, target)) ? { reason: 'needs-siege', message: NEEDS[unitDefinition(target.kind).material!] } : null;
 }

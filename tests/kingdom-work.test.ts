@@ -236,14 +236,21 @@ test('footmen surround a turned building of every size and every one in the firs
   }
 });
 
-test('a ram and a catapult damage a building, and a cleave reaches its edge but not a finished Keep', () => {
-  for (const kind of ['ram', 'catapult'] as const) {
+test('a catapult damages a building, a Ram does not, and a cleave reaches its edge but not a finished Keep', () => {
+  {
+    const w = kingdom(), building = stand(w, 1, 'barracks', MIDDLE, Math.PI / 6, 100000), [ram] = troops(w, 0, 'ram', 1, { x: 25, z: 25 });
+    assert.equal(applyAction(w, 0, { type: 'order', ids: [ram.id], order: 'attack', point: { x: building.x, z: building.z }, target: building.id }), false);
+    assert.equal(applyAction(w, 0, { type: 'order', ids: [ram.id], order: 'advance', point: { x: building.x, z: building.z } }), true);
+    run(w, 60);
+    assert.equal(building.hp, building.maxHp, 'a Ram forces Gates only');
+  }
+  for (const kind of ['catapult'] as const) {
     const w = kingdom(), building = stand(w, 1, 'barracks', MIDDLE, Math.PI / 6, 100000);
     const [engine] = troops(w, 0, kind, 1, { x: 25, z: 25 });
     attack(w, 0, [engine], building);
     run(w, 60);
     assert.ok(building.hp < building.maxHp, kind);
-    assert.ok(boxDistance(engine, buildingBox(w, building)!) > (kind === 'ram' ? 1.5 : 1), `${kind} stays outside`);
+    assert.ok(boxDistance(engine, buildingBox(w, building)!) > 1, `${kind} stays outside`);
   }
   const w = kingdom(), barracks = stand(w, 1, 'barracks', MIDDLE), keep = stand(w, 1, 'base', { x: 60, z: 25 });
   const hero = unitOf(w, 0, 'hero'), player = w.players[0];

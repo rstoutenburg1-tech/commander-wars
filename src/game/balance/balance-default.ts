@@ -1625,8 +1625,8 @@ const defaultBalance = {
         "market": 2.5,
         "timberwall": 2.5,
         "stonewall": 2.5,
-        "timbergate": 6,
-        "stonegate": 6,
+        "timbergate": 1.35,
+        "stonegate": 1.35,
         "timbertower": 2.5,
         "stonetower": 2.5
       },
@@ -2587,8 +2587,8 @@ const defaultBalance = {
         "market": 2.5,
         "timberwall": 2.5,
         "stonewall": 2.5,
-        "timbergate": 6,
-        "stonegate": 6,
+        "timbergate": 1.35,
+        "stonegate": 1.35,
         "timbertower": 2.5,
         "stonetower": 2.5
       },
@@ -3532,6 +3532,9 @@ const defaultBalance = {
       "hp": 750,
       "damage": 40,
       "meleeDamageMultiplier": 2.5
+    },
+    "ram": {
+      "speed": 1
     },
     "sweep": {
       "share": 0.8,

@@ -11,6 +11,7 @@ import { damageUnit, ordinaryAttackModifier } from './combat';
  *
  * - A ram seeks only Structures (the Keep and gates), strikes them from reach and does nearly nothing to soldiers. It strikes
  *   a gate only while no defender stands at the gate's passage on the ram's side (Balance `tuning.siege.ramPassageClearRadius`).
+ * - In Kingdom a ram strikes gates only and is slower (Balance `kingdom.ram`, and its `timbergate` and `stonegate` modifiers).
  * - Artillery fires an arcing shot that lands where its target stood at launch, after a flight that grows with the range, and
  *   hits every enemy whose body reaches into the area there. It cannot fire inside its minimum range, and hits a gate with a
  *   tower harder. It targets only what the existing rules let anyone target: a closed gate hides what lies behind its line.
@@ -36,10 +37,10 @@ export function siegeShotTiming(spec: ArtillerySpec, range: number) {
 // Looked up when called: this file and `kingdom/` import each other, and which is loaded first depends on who asks.
 const gap: typeof targetGap = (w, from, to) => targetGap(w, from, to);
 
-/** Whether a siege engine may take `target` as its target at all: a ram only Structures, artillery nothing inside its minimum range. True for anything that is not a siege engine. */
+/** Whether a siege engine may take `target` as its target at all: a ram only Structures (in Kingdom only Gates), artillery nothing inside its minimum range. True for anything that is not a siege engine. */
 export function siegeTargetable(w: World, engine: Unit, target: Unit) {
   const flags = unitDefinition(engine.kind).flags;
-  if (flags.ram) return isStructureUnit(target.kind);
+  if (flags.ram) return w.kingdom ? hasUnitFlag(target.kind, 'gate') : isStructureUnit(target.kind);
   if (flags.artillery) return gap(w, engine, target) >= (artillerySpec(w, engine.kind)?.minRange ?? 0);
   return true;
 }
