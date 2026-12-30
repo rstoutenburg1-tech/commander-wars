@@ -87,11 +87,11 @@ const slot = (key: GridKey, command: Command, label: string, extra: Partial<Comm
 const priceText = (c: { gold: number; wood: number; ore: number }) => `${c.gold}g / ${c.wood}w / ${c.ore}o`;
 const afford = (p: World['players'][number], c: { gold: number; wood: number; ore: number }) => p.gold >= c.gold && p.wood >= c.wood && p.ore >= c.ore;
 
-function orderRow(): CommandSlot[] {
+function orderRow(kingdom: boolean): CommandSlot[] {
   return [
     slot('q', { type: 'move' }, 'Move', { description: 'Click the ground to move there. Hold Shift to keep giving move orders.' }),
     slot('w', { type: 'stop' }, 'Stop', { description: 'Halt where they stand. They still fight enemies that come close.' }),
-    slot('e', { type: 'hold' }, 'Hold', { description: 'Stand ground and fight only within weapon range. Holding the hero also stops its escorts.' }),
+    slot('e', { type: 'hold' }, 'Hold', { description: `Stand ground and fight only within weapon range.${kingdom ? '' : ' Holding the hero also stops its escorts.'}` }),
     slot('r', { type: 'attackMove' }, 'Attack-move', { description: 'Click the ground to advance and fight anything on the way, or click an enemy to attack it.' }),
   ];
 }
@@ -109,8 +109,9 @@ export function commandCard(w: World, team: number, ctx: CardContext): CommandSl
     const detached = w.units.some(u => ctx.ids.has(u.id) && u.team === team && u.hp > 0 && isTroopDefinition(u.kind) && u.tactical && u.garrison === undefined);
     const noRegiment = regiments.length ? undefined : 'Select troops first';
     return kingdomEscort(w, team, ctx, 'troops', [
-      ...orderRow(),
-      slot('z', { type: 'escort' }, 'Escort hero', { reason: hero ? undefined : 'Hero is down', description: 'The selected regiments follow and guard the hero until they get their own order.' }),
+      ...orderRow(!!w.kingdom),
+      // Kingdom: nobody follows the hero (ADR 0017); he calls with Summon.
+      ...w.kingdom ? [] : [slot('z', { type: 'escort' }, 'Escort hero', { reason: hero ? undefined : 'Hero is down', description: 'The selected regiments follow and guard the hero until they get their own order.' })],
       slot('x', { type: 'engagement', value: nextEngagement(engagement ?? 'charge') }, 'Engagement', { detail: engagement ? ENGAGEMENT_NAMES[engagement] : regiments.length ? 'Mixed' : undefined, reason: noRegiment, description: 'Cycle how far the regiment chases enemies: Aggressive, Defensive or Charge.' }),
       slot('c', { type: 'priority', value: nextPriority(priority ?? 'base') }, 'Target priority', { detail: priority ? targetPriorities()[priority] : regiments.length ? 'Mixed' : undefined, reason: noRegiment, description: 'Cycle which enemies the regiment attacks first.' }),
       // The grid has twelve keys: Retreat gives way to Rejoin while detached soldiers are selected.
@@ -122,11 +123,11 @@ export function commandCard(w: World, team: number, ctx: CardContext): CommandSl
     const learned = learnedAbilities(p), normal = learned.filter(a => abilityDefinition(a).hotkey.slot === 'normal');
     const abilityReason = (a: Ability) => !hero ? 'Hero is down' : w.paused ? 'Paused' : p.cooldowns[a] > 0 ? `Ready in ${Math.ceil(p.cooldowns[a])}s` : p.mana < w.balance.abilities[a].cost ? `Needs ${w.balance.abilities[a].cost} mana` : undefined;
     const ability = (key: GridKey, a: Ability) => slot(key, { type: 'ability', ability: a }, abilityDefinition(a).name, { detail: `${w.balance.abilities[a].cost} mana`, reason: abilityReason(a), description: `${skillDescription(a, w.balance, !!w.kingdom)} ${w.balance.abilities[a].cooldown}s cooldown.` });
-    const slots = orderRow();
+    const slots = orderRow(!!w.kingdom);
     (['a', 's', 'd', 'f', 'z', 'x'] as const).forEach((key, i) => { if (normal[i]) slots.push(ability(key, normal[i])); });
     const ultimate = learned.find(a => abilityDefinition(a).hotkey.slot === 'ultimate');
     if (ultimate) slots.push(ability('c', ultimate));
-    slots.push(slot('v', { type: 'panel', panel: 'hero' }, 'Hero menu', { detail: 'Skills & items', description: 'Open skills, training, combat style and escort settings.' }));
+    slots.push(slot('v', { type: 'panel', panel: 'hero' }, 'Hero menu', { detail: 'Skills & items', description: `Open skills, training, combat style${w.kingdom ? '' : ' and escort settings'}.` }));
     return kingdomEscort(w, team, ctx, 'hero', slots);
   }
   if (w.kingdom) return kingdomSlots(w, team, ctx, kind);

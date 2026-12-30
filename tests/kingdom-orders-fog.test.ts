@@ -460,13 +460,13 @@ test('a Regiment escorts a Cart through a Kingdom Gate and back, never in its wa
   assert.equal(w.players[0].notices!.filter(n => /escorting/.test(n)).length, 1, 'told once');
 });
 
-test('what may be escorted: own and allied workers and heroes, and nothing else', () => {
+test('what may be escorted: own and allied workers, and nothing else, no hero either', () => {
   const settings = { ...defaultSettings(), mode: 'kingdom' as const };
   settings.slots.forEach((slot, i) => { slot.alliance = i < 2 ? 0 : i; slot.controller = 'human'; });
   const w = createWorld(settings);
   men(w, 0, 'footman', 4, from(0));
-  const allied = [put(w, 1, 'hero', from(12)), put(w, 1, 'builder', from(14)), put(w, 0, 'cart', from(16)), put(w, 0, 'builder', from(18))];
-  const not = [put(w, 0, 'base', from(40)), put(w, 0, 'footman', from(10, 8), 1), put(w, 2, 'builder', from(8, -8)), put(w, 2, 'hero', darkSpot(w, 0))];
+  const allied = [put(w, 1, 'builder', from(14)), put(w, 0, 'cart', from(16)), put(w, 0, 'builder', from(18))];
+  const not = [put(w, 1, 'hero', from(12)), put(w, 0, 'base', from(40)), put(w, 0, 'footman', from(10, 8), 1), put(w, 2, 'builder', from(8, -8)), put(w, 2, 'hero', darkSpot(w, 0))];
   look(w);
   const order = (target: number): GameAction => ({ type: 'order', ids: [], regiments: [0], order: 'follow', target });
   for (const unit of allied) { act(w, order(unit.id)); assert.equal(w.regiments.find(r => r.team === 0 && r.index === 0)!.target, unit.id, unit.kind); }
@@ -474,13 +474,13 @@ test('what may be escorted: own and allied workers and heroes, and nothing else'
     assert.equal(applyAction(w, 0, order(id)), false);
     assert.equal(actionRefusal(w, 0, order(id))?.reason, 'cannot-escort');
   }
-  // Without a target it follows the hero, as before; stopping the hero's escorts leaves other escorts be.
-  act(w, order(allied[1].id));
+  // Without a target it would follow the hero, which nobody does (ADR 0017); stopping the hero's escorts leaves other escorts be.
+  act(w, order(allied[0].id));
   act(w, { type: 'stopEscorts' });
   const r = w.regiments.find(r => r.team === 0 && r.index === 0)!;
-  assert.deepEqual([r.movement, r.target], ['follow', allied[1].id]);
-  act(w, { type: 'order', ids: [], regiments: [0], order: 'follow' });
-  assert.deepEqual([r.movement, r.target], ['follow', undefined]);
+  assert.deepEqual([r.movement, r.target], ['follow', allied[0].id]);
+  assert.equal(applyAction(w, 0, { type: 'order', ids: [], regiments: [0], order: 'follow' }), false);
+  assert.deepEqual([r.movement, r.target], ['follow', allied[0].id]);
 });
 
 test('what was plundered is shown to the taker\'s side and the loser\'s alone', () => {

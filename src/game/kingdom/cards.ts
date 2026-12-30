@@ -11,6 +11,7 @@ import { buildingDefinition, isFinished, kingdomBuildings, type BuildingDefiniti
 import { buildingPrice, buildersFor } from './build';
 import { defenceDefinition, isGate, isTower, isWall, takesMen, type Material } from './defences';
 import { canGarrison } from '../structures';
+import { summonable } from '../combat';
 import { withKnownUnits } from './knowledge';
 import { NEEDS } from './tiers';
 import { isMarket, tradeInfo } from './trade';
@@ -261,10 +262,38 @@ function merchantPages(w: World, team: number, ctx: CardContext): CardPage[] {
   ];
 }
 
-/** The building pages of the builder card (every building is on one of them, once), or the merchant pages of the hero's. */
+/** The keys the two Summon slots take, the first that is free for each. */
+const SUMMON_KEYS = ['z', 'x', 'f', 'd', 's', 'a', 'c'] as const;
+const SUMMON = 'walk without fighting to where your hero stands now, then fight what is there and stay. They do not follow him.';
+/** The Regiments with living troops, for the Summon Regiment page. */
+const regimentsWithTroops = (w: World, team: number) => w.regiments.filter(r => r.team === team && w.units.some(u => u.team === team && u.hp > 0 && u.regiment === r.index && isTroopDefinition(u.kind)));
+
+/** The hero's card with Summon all and the slot that opens the Summon Regiment page. */
+function withSummon(w: World, team: number, slots: CommandSlot[]): CommandSlot[] {
+  const free = () => SUMMON_KEYS.find(k => !slots.some(slot => slot.key === k));
+  const all = free();
+  if (all) slots = [...slots, make(all, { type: 'kingdom', id: 'summon:all', actions: [{ type: 'summon' }] }, 'Summon all', 'command:summon', {
+    description: `All your Regiments ${SUMMON} Garrisons and Caravan escorts stay.`, ...reasonFor(w, team, { type: 'summon' }),
+  })];
+  const one = free();
+  // Open while any Regiment has troops: a Caravan escort can be called by name.
+  if (one) slots = [...slots, { ...openPage(one, 'summon', 'Summon Regiment', 'command:regiment', 'Choose one Regiment to call to your hero.'),
+    ...regimentsWithTroops(w, team).length ? {} : refused({ reason: 'no-troops', message: 'You have no troops to summon' }) }];
+  return slots;
+}
+
+function summonPage(w: World, team: number): CardPage {
+  return { id: 'summon', title: 'Summon Regiment', slots: regimentsWithTroops(w, team).map(r => {
+    const count = summonable(w, team, r.index).length;
+    return make(GRID_KEYS[r.index], { type: 'kingdom', id: `summon:${r.index}`, actions: [{ type: 'summon', regiment: r.index }] }, `Regiment ${r.index + 1}`, 'command:regiment',
+      { detail: `${count} troops`, description: `They ${SUMMON}`, ...reasonFor(w, team, { type: 'summon', regiment: r.index }) });
+  }) };
+}
+
+/** The building pages of the builder card (every building is on one of them, once), or the merchant and Summon pages of the hero's. */
 export function kingdomPages(w: World, team: number, ctx: CardContext): CardPage[] {
   const kind = kingdomCardKind(w, team, ctx);
-  if (kind === 'hero') return merchantPages(w, team, ctx);
+  if (kind === 'hero') return [...merchantPages(w, team, ctx), summonPage(w, team)];
   return kind === 'builder' ? withKnownUnits(w, team, () => builderPages(w, team, ctx)) : [];
 }
 function builderPages(w: World, team: number, ctx: CardContext): CardPage[] {
@@ -486,14 +515,15 @@ function withMan(w: World, team: number, units: readonly Unit[], slots: CommandS
   })];
 }
 
-/** The troop and hero cards with the Escort slot and, for shooters, Man the Tower; the hero's with the Merchant too. A classic card is returned as it is. */
+/** The troop and hero cards with the Escort slot and, for shooters, Man the Tower; the hero's with Summon and the Merchant too. A classic card is returned as it is. */
 export function kingdomEscort(w: World, team: number, ctx: CardContext, kind: 'troops' | 'hero', card: CommandSlot[]): CommandSlot[] {
   if (!w.kingdom) return card;
   const units = selected(w, team, ctx), troops = units.filter(u => isTroopDefinition(u.kind) && u.garrison === undefined);
   const regiments = [...new Set([...ctx.regiments ?? [], ...troops.map(u => u.regiment)])];
+  const called = kind === 'hero' ? withSummon(w, team, card) : card;
   // With troops selected and one key left, Escort has it: the merchant stays on the card of the hero alone.
-  const lastKey = !!regiments.length && ESCORT_KEYS.hero.filter(k => !card.some(slot => slot.key === k)).length === 1;
-  const slots = kind === 'hero' && !lastKey ? withMerchant(card) : card;
+  const lastKey = !!regiments.length && ESCORT_KEYS.hero.filter(k => !called.some(slot => slot.key === k)).length === 1;
+  const slots = kind === 'hero' && !lastKey ? withMerchant(called) : called;
   const key = ESCORT_KEYS[kind].find(k => !slots.some(slot => slot.key === k));
   // The hero's card has it only while there are troops to send.
   if (!key || kind === 'hero' && !regiments.length) return withMan(w, team, units, slots);
@@ -504,8 +534,8 @@ export function kingdomEscort(w: World, team: number, ctx: CardContext, kind: 't
     return withMan(w, team, units, [...slots, make(key, { type: 'kingdom', id: 'escortCaravan', actions: [action] }, 'Escort this Caravan', 'command:escort', { description: `The selected regiments guard this Market's Caravan. ${CONVOY}`, ...reasonFor(w, team, action) })]);
   }
   const ids = units.map(u => u.id), escort = make(key, { type: 'kingdom', id: 'guard', escort: { ids, regiments } }, 'Escort', 'command:escort', {
-    needsTarget: true, description: 'Click a Cart, Caravan, Market, builder or hero of your own or an ally\'s: the selected regiments guard it, for a Market its Caravan.',
-    ...regiments.length ? reasonFor(w, team, { type: 'order', order: 'follow', ids, regiments }) : refused({ reason: 'no-troops', message: 'Select troops first' }),
+    needsTarget: true, description: 'Click a Cart, Caravan, Market or builder of your own or an ally\'s: the selected regiments guard it, for a Market its Caravan.',
+    ...regiments.length ? {} : refused({ reason: 'no-troops', message: 'Select troops first' }),
   });
   return withMan(w, team, units, [...slots, escort]);
 }

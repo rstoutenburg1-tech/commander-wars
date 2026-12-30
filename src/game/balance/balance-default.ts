@@ -3553,6 +3553,7 @@ const defaultBalance = {
       "retreat": 20
     },
     "builderBeside": 3,
+    "summonReach": 16,
     "escort": {
       "gap": 7,
       "room": 4,
