@@ -15,3 +15,9 @@ export function targetPriorities(): Readonly<Record<Priority, string>> {
     ...unitDefinitions().filter(definition => definition.flags.keep).map(definition => [definition.id, 'Keeps'] as const),
   ]) as Record<Priority, string>);
 }
+
+/** The priorities a match offers: a Classic one leaves out the troops no Classic wave holds (ADR 0018). */
+export function priorityOptions(kingdom: boolean): [Priority, string][] {
+  const classicOnly = (id: string) => !unitDefinitions().some(definition => definition.id === id && definition.category === 'troop' && !definition.trainable);
+  return (Object.entries(targetPriorities()) as [Priority, string][]).filter(([id]) => kingdom || classicOnly(id));
+}

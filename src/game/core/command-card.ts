@@ -1,4 +1,4 @@
-import { selectedRegiments, targetPriorities, type Priority } from '../combat';
+import { priorityOptions, selectedRegiments, targetPriorities, type Priority } from '../combat';
 import { SUPPORT, keepUpgradeReason, structureUpgradeReason, structureUpgradeSpec, supportReason, unlocked, unlockRequirement, type Support } from '../economy';
 import { hasUnitFlag, isTroopDefinition, trainableTroopKinds, unitDefinition } from '../units';
 import { abilityDefinition, learnedAbilities, type Ability } from '../abilities';
@@ -52,7 +52,7 @@ export interface CardContext { ids: ReadonlySet<number>; regiments?: readonly nu
 const ENGAGEMENTS: Engagement[] = ['aggressive', 'defensive', 'charge'];
 const ENGAGEMENT_NAMES: Record<Engagement, string> = { aggressive: 'Aggressive', defensive: 'Defensive', charge: 'Charge' };
 export const nextEngagement = (e: Engagement) => ENGAGEMENTS[(ENGAGEMENTS.indexOf(e) + 1) % ENGAGEMENTS.length];
-export const nextPriority = (p: Priority) => { const all = Object.keys(targetPriorities()) as Priority[]; return all[(all.indexOf(p) + 1) % all.length]; };
+export const nextPriority = (p: Priority, kingdom = false) => { const all = priorityOptions(kingdom).map(([id]) => id); return all[(all.indexOf(p) + 1) % all.length]; };
 
 function upgradeTip(structure: StructureId, balance: World['balance']) {
   return (STRUCTURES[structure].upgradeTip ?? '').replace('{musketeerBarracksTier}', String(balance.tuning.economy.musketeerBarracksTier))
@@ -113,7 +113,7 @@ export function commandCard(w: World, team: number, ctx: CardContext): CommandSl
       // Kingdom: nobody follows the hero (ADR 0017); he calls with Summon.
       ...w.kingdom ? [] : [slot('z', { type: 'escort' }, 'Escort hero', { reason: hero ? undefined : 'Hero is down', description: 'The selected regiments follow and guard the hero until they get their own order.' })],
       slot('x', { type: 'engagement', value: nextEngagement(engagement ?? 'charge') }, 'Engagement', { detail: engagement ? ENGAGEMENT_NAMES[engagement] : regiments.length ? 'Mixed' : undefined, reason: noRegiment, description: 'Cycle how far the regiment chases enemies: Aggressive, Defensive or Charge.' }),
-      slot('c', { type: 'priority', value: nextPriority(priority ?? 'base') }, 'Target priority', { detail: priority ? targetPriorities()[priority] : regiments.length ? 'Mixed' : undefined, reason: noRegiment, description: 'Cycle which enemies the regiment attacks first.' }),
+      slot('c', { type: 'priority', value: nextPriority(priority ?? 'base', !!w.kingdom) }, 'Target priority', { detail: priority ? targetPriorities()[priority] : regiments.length ? 'Mixed' : undefined, reason: noRegiment, description: 'Cycle which enemies the regiment attacks first.' }),
       // The grid has twelve keys: Retreat gives way to Rejoin while detached soldiers are selected.
       detached ? slot('v', { type: 'rejoin' }, 'Rejoin', { description: "Send detached soldiers back to their regiment." })
         : slot('v', { type: 'retreat' }, 'Retreat', { description: 'Fall back toward your keep without stopping to fight.' }),

@@ -34,7 +34,7 @@ function base(count = 2) {
   step(w, 0.05);
   return { w, buildings };
 }
-/** The same, with the pikeman Branch giving the knight, which exists. */
+/** The same, with the pikeman Branch giving the knight in place of its own kind. */
 function armed(count = 2) {
   const made = base(count);
   made.w.balance = structuredClone(made.w.balance);
@@ -145,11 +145,14 @@ test('a later building pays for its own levels, and level 3 needs no choice', ()
 });
 
 test('with the default Balance the kinds are unknown: no Train slot, and train is refused as any unknown kind', () => {
-  const { w, buildings: [barracks] } = base(1);
-  doAction(w, up(barracks, 'pikeman'));
-  run(w, two(w));
-  refused(w, train(barracks, 'pikeman'), 'cannot-train', 'That is not trained there');
-  assert.deepEqual(card(w, barracks).map(s => commandId(s.command)).filter(id => id.startsWith('train:')), ['train:footman']);
+  const w = lit(kingdom()); rich(w);
+  put(w, 'lumbermill');
+  const range = put(w, 'archeryrange');
+  step(w, 0.05);
+  doAction(w, up(range, 'longbowman'));
+  run(w, w.balance.kingdom.levels.archeryrange['2'].time + 0.1);
+  refused(w, train(range, 'longbowman'), 'cannot-train', 'That is not trained there');
+  assert.deepEqual(card(w, range).map(s => commandId(s.command)).filter(id => id.startsWith('train:')), ['train:archer']);
   run(w, 1);
 });
 

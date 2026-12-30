@@ -75,8 +75,9 @@ export function startKeepUpgrade(w: World, team: number) {
 
 export const unlocked = (w: World, team: number, kind: string) => {
   const definition = unitDefinition(kind);
-  if (definition.category !== 'troop' || !definition.trainable) return false;
+  if (definition.category !== 'troop') return false;
   if (w.kingdom) return kingdomTrains(w, team, kind);
+  if (!definition.trainable) return false;
   const required = definition.unlock ? w.balance.tuning.economy[definition.unlock] : undefined;
   if (required === undefined) return true;
   // Siege engines (#151) wait for a Keep Tier; the others for a Barracks level.
