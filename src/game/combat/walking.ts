@@ -1,4 +1,4 @@
-import { clearRoute, clearWay, copyPoint, distance, moveUnit, navigationSignature, route, slotGround, walkable, type Point, type Regiment, type Unit, type World } from '../core';
+import { clearRoute, clearWay, copyPoint, distance, moveUnit, navigationSignature, projectWalkable, route, slotGround, walkable, type Point, type Regiment, type Unit, type World } from '../core';
 import { hasUnitFlag, isRangedTroopDefinition, isSiegeEngine, isWorkerKind, statsFor } from '../units';
 
 /**
@@ -76,6 +76,31 @@ export function standHere(u: Unit, r: Regiment | undefined) {
   if (u.breach?.goal) u.breach.goal = { x: u.x, z: u.z };
   else if (r && !u.tactical) u.spot = { x: u.x - r.goal.x, z: u.z - r.goal.z };
   u.navigationStuck = undefined; clearRoute(u);
+}
+
+/**
+ * Whether a Regiment's men stand where a fight leaves them (ADR 0017): under an Advance or a Move that has arrived, a Hold, and an Attack whose target is gone. An Advance that met the fight on its way
+ * goes on to its goal (ADR 0016), as a Move, Retreat or Follow does, and an Attack goes on while its target lives.
+ */
+export function staysPut(w: World, r: Regiment): boolean {
+  const order = r.order?.movement ?? r.movement, target = r.order?.target ?? r.target;
+  if (r.movement !== 'advance' && r.movement !== 'attack' && r.movement !== 'hold') return false;
+  if (order === 'advance' && r.order && !r.order.arrived || order === 'move' && !r.order?.stand || order === 'retreat' || order === 'follow') return false;
+  if (order === 'attack' && target !== undefined && w.units.some(u => u.id === target && u.hp > 0)) return false;
+  return true;
+}
+/** Metres from the middle of the fight beyond which a man who is still on his way was not in it, and how near his spot one who stands is. */
+const COMING_UP = 25, STANDS = 2;
+/**
+ * The fight is over: its place is the Regiment's goal from now on, for its order too, and every man's spot is where he stands. Only one who was still on his way to it from far off (a recruit) comes up.
+ */
+export function stayPut(w: World, r: Regiment, men: readonly Unit[]) {
+  const there = men.filter(u => distance(u, u.goal) <= STANDS), middle = there.length ? there : men;
+  r.goal = projectWalkable({ x: median(middle.map(u => u.x)), z: median(middle.map(u => u.z)) }, w.map, w.structures, w.units);
+  if (r.order) { r.order.goal = copyPoint(r.goal); delete r.order.aim; }
+  const coming = men.filter(u => distance(u, u.goal) > STANDS && distance(u, r.goal) > COMING_UP), settled = men.filter(u => !coming.includes(u));
+  for (const u of settled) standHere(u, r);
+  for (const u of coming) { u.spot = freeSpot(w, u, r.goal, settled); u.goal = spotGround(w, u, r.goal); settled.push(u); }
 }
 
 // ---- Ways ----

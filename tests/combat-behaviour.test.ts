@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createWorld, spawn, step } from '../src/game/core';
+import { foeInReach } from '../src/game/combat';
+import { createWorld, spawn, step, type Unit, type World } from '../src/game/core';
+import { engagementWorld } from './fixtures/engagement-scenario';
+import { STARTS } from './fixtures/places';
 
 function encounter(separation = 16) {
   const world = createWorld();
@@ -174,4 +177,35 @@ test('a cloned mid-battle World produces identical combat over the next 120 tick
   }
 
   assert.deepEqual(clone, original);
+});
+
+// ---- A fighting soldier keeps to his enemy (ADR 0017, #266) ----
+
+/** The enemy each soldier can strike from where he stands and has chosen. */
+const foes = (world: World, units: readonly Unit[]) => new Map(units.filter(u => u.hp > 0).flatMap(u => { const foe = foeInReach(world, u); return foe ? [[u.id, foe] as const] : []; }));
+/**
+ * Steps the World and checks that nobody whose enemy was alive and in reach when a step began has left him in it, but to spread the blows (ADR 0014 amendment 5): for one he can strike from where he stands and
+ * that fewer men are on. Returns how often that was looked at.
+ */
+function keepTheirs(world: World, units: readonly Unit[], seconds: number) {
+  let looked = 0;
+  for (let tick = 0; tick < seconds / 0.05; tick++) {
+    for (const r of world.regiments) r.cohesion = 100; // a rout is an order to run
+    const before = foes(world, units), on = (id: number) => units.filter(u => u.hp > 0 && (u.autoTarget ?? u.target) === id).length, crowds = new Map([...new Set([...before.values()].map(foe => foe.id))].map(id => [id, on(id)]));
+    step(world, 0.05);
+    for (const unit of units) {
+      const foe = before.get(unit.id);
+      if (!foe || foe.hp <= 0 || unit.hp <= 0) continue;
+      looked++;
+      const now = unit.autoTarget ?? unit.target;
+      if (now !== undefined && now !== foe.id && foeInReach(world, unit) && (crowds.get(now) ?? 0) + 2 <= crowds.get(foe.id)!) continue;
+      assert.equal(now, foe.id, `soldier ${unit.id} left his enemy at ${world.time.toFixed(2)} s`);
+    }
+  }
+  return looked;
+}
+
+for (const start of STARTS) for (const kind of ['footman', 'archer'] as const) test(`${start}, ${kind}: while places are dealt again on every beat nobody leaves a living enemy he has in reach`, () => {
+  const { world, sides } = engagementWorld(start, kind, 24, 30);
+  assert.ok(keepTheirs(world, sides.flat(), 25) > 1000);
 });

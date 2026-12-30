@@ -223,13 +223,15 @@ export interface StandingOrder {
   stand?: true;
   /** Kingdom: a Summon (ADR 0017): within `kingdom.summonReach` of the goal its men fight, on the way there they do not. */
   summon?: true;
+  /** An Advance that has arrived once (`regimentArrived`): after a fight its men stay where it ended. Without it they go on to `goal` (ADR 0016, 0017). */
+  arrived?: true;
   /** Kingdom: where the named enemy was last seen, for when he is out of sight (kingdom/quarry.ts). */
   lastSeen?: Point;
 }
 export interface Regiment {
   team: number; index: number; movement: Order;
   engagement: Engagement; priority: Priority; cohesion: number; facing: number; anchor: Point; goal: Point; target?: number;
-  /** Engagement (#140, ADR 0007): when the current fight began and until when the regiment stays engaged (refreshed while an enemy is within 25 m). */
+  /** Engagement (#140, ADR 0007): when the current fight began (absent when there is none) and until when the regiment stays engaged (refreshed while an enemy is within 25 m). */
   engagedSince?: number; engagedUntil?: number;
   /**
    * Routing (#150, ADR 0010): present (true) from the moment its cohesion reached zero until it rallies. A routing Regiment
