@@ -11,7 +11,7 @@ import { rememberedUnit } from '../kingdom';
 
 /** What a unit was doing ends with a new order: its enemies, its commitment and its way. */
 function forgetOldOrder(u: Unit) {
-  delete u.aim; delete u.breach; delete u.boarding; delete u.lastSeen;
+  delete u.aim; delete u.breach; delete u.boarding; delete u.lastSeen; delete u.answered;
   u.autoTarget = undefined; u.commitment = undefined; u.autoTargetAnchor = undefined; u.reacquireAfter = undefined; u.navigationStuck = undefined; clearRoute(u);
 }
 /** The orders that send troops to a point; two in a row to the same point leave everybody the spot he has. */
@@ -20,17 +20,17 @@ const SAME_POINT = 1;
 /** A living enemy, or in Kingdom an enemy building the side remembers, which may be gone. */
 const mayName = (w: World, team: number, target: number) => w.units.some(u => u.id === target && u.hp > 0 && enemies(w, team, u.team)) || !!w.kingdom && !!rememberedUnit(w, team, target);
 /** An order to a whole Regiment. A routing Regiment ignores it (#150): it runs until it rallies. */
-export function commandRegiment(w: World, team: number, index: number, order: Order, point?: Point, target?: number) {
+export function commandRegiment(w: World, team: number, index: number, order: Order, point?: Point, target?: number, stays?: (u: Unit) => boolean) {
   if (isRouting(w.regiments.find(r => r.team === team && r.index === index))) return;
-  orderRegiment(w, team, index, order, point, target);
+  orderRegiment(w, team, index, order, point, target, stays);
 }
 /** commandRegiment without the routing check: only the routing rule itself (combat/routing.ts) sends a rout and a rally this way. */
-export function orderRegiment(w: World, team: number, index: number, order: Order, point?: Point, target?: number) {
+export function orderRegiment(w: World, team: number, index: number, order: Order, point?: Point, target?: number, stays?: (u: Unit) => boolean) {
   const r = w.regiments.find(r => r.team === team && r.index === index);
   if (!r) return;
   const escort = order === 'follow' && !!w.kingdom && target !== undefined;
   if (target !== undefined && !escort && !mayName(w, team, target)) return;
-  const troops = w.units.filter(u => u.hp > 0 && u.team === team && u.regiment === index && isTroopDefinition(u.kind) && u.garrison === undefined);
+  const troops = w.units.filter(u => u.hp > 0 && u.team === team && u.regiment === index && isTroopDefinition(u.kind) && u.garrison === undefined && !stays?.(u));
   if (troops.length) r.anchor = centroid(troops);
   const before = { movement: r.movement, goal: r.goal };
   r.movement = order;

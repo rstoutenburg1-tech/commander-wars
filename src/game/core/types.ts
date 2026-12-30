@@ -120,6 +120,8 @@ export interface Unit extends Point {
   breach?: Breach;
   /** Kingdom: where the enemy he is ordered to attack was last seen (kingdom/quarry.ts). Server side: not sent to clients. */
   lastSeen?: Point;
+  /** Kingdom: summoned, and near enough to the place by now to fight what is there (ADR 0017). Server side: not sent to clients. */
+  answered?: true;
 }
 /** What a group shut out of its goal does about it: the `piece` it breaks, or none while it `wait`s, and where its men stand meanwhile. */
 export interface Breach {
@@ -219,6 +221,8 @@ export interface StandingOrder {
   aim?: Point;
   /** A Move that has arrived (ADR 0014 amendment 4): the Regiment stands guard at the goal, its effective order an Advance to it. A new order is a new object without it. */
   stand?: true;
+  /** Kingdom: a Summon (ADR 0017): within `kingdom.summonReach` of the goal its men fight, on the way there they do not. */
+  summon?: true;
   /** Kingdom: where the named enemy was last seen, for when he is out of sight (kingdom/quarry.ts). */
   lastSeen?: Point;
 }

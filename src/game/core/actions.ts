@@ -1,5 +1,5 @@
 import { hasAbilityDefinition, hasSkillDefinition, isShopTomeId, trainSkill, cast, type Ability, type ShopTomeId, type SkillId } from '../abilities';
-import { targetPriorities, gatherArmy, inRoutingRegiment, isRouting, type Priority } from '../combat';
+import { targetPriorities, gatherArmy, inRoutingRegiment, isRouting, summon, summonRefusal, type Priority } from '../combat';
 import { ITEMS, buyConsumable, buyItem, equipItem, sellItem, startCraft, trainHero, unequipItem, type ConsumableId, type ItemId, type ItemSlot, type Training } from '../items';
 import { SUPPORT, type Support, startKeepUpgrade, startStructureUpgrade, unlocked, useSupport } from '../economy';
 import { hasUnitFlag, isArmyUnit, isBuilderKind, isTroopDefinition, type TroopKind } from '../units';
@@ -10,13 +10,15 @@ import { enemies } from './match';
 import { clamp } from './math';
 import { rallyPointRefusal, setRallyPoint, type ActionRefusal } from './rally';
 import { gameSpeedRefusal, setGameSpeed } from './speed';
-import { besideRemembered, buildingRegimentRefusal, buildRefusal, buildWall, cancelBuild, cancelRefusal, cancelTrain, cancelTrainRefusal, demolish, demolishRefusal, escortRefusal, standDown, garrisonTower, hireCart, hireCartRefusal, orderEscort, orderTarget, orderWork, pressRefusal, selectionLimit, setBuildingRegiment, setTrade, siegeRefusal, startBuild, tierRefusal, tradeRefusal, shopRefusal, train, trainRefusal, wallRefusal, workRefusal } from '../kingdom';
+import { besideRemembered, buildingRegimentRefusal, followRefusal, buildRefusal, buildWall, cancelBuild, cancelRefusal, cancelTrain, cancelTrainRefusal, demolish, demolishRefusal, escortRefusal, standDown, garrisonTower, hireCart, hireCartRefusal, orderEscort, orderTarget, orderWork, pressRefusal, selectionLimit, setBuildingRegiment, setTrade, siegeRefusal, startBuild, tierRefusal, tradeRefusal, shopRefusal, train, trainRefusal, wallRefusal, workRefusal } from '../kingdom';
 export type GameAction =
   /** `facing` and `width` are from the time of formations (ADR 0015): an old client may send them, they are ignored. */
   | { type: 'order'; ids: number[]; regiments?: number[]; order: Order; point?: Point; target?: number; facing?: number; width?: number }
   | { type: 'assign'; ids: number[]; index: number }
   | { type: 'escort'; ids: number[]; regiments?: number[]; all?: boolean }
   | { type: 'stopEscorts' }
+  /** Kingdom (ADR 0017): the hero calls every Regiment, or the one `regiment` (0 based), to where he stands now. */
+  | { type: 'summon'; regiment?: number }
   | { type: 'rejoin'; ids: number[] }
   | { type: 'ability'; ability: Ability }
   | { type: 'upgradeStructure'; id: number }
@@ -90,6 +92,8 @@ export function actionRefusal(w: World, seat: number, input: unknown): ActionRef
   // A classic Keep upgrade has no coded reason.
   if (a.type === 'upgradeKeep' && w.kingdom) return tierRefusal(w, seat);
   if (routingOnly(w, seat, input as GameAction)) return ROUTING_REFUSAL;
+  if (a.type === 'summon') return summonRefusal(w, seat, (input as { regiment?: unknown }).regiment);
+  if (a.type === 'escort') return followRefusal(w);
   if (a.type === 'cancelBuild' || a.type === 'gate' || a.type === 'garrison' || a.type === 'dismount') return pressRefusal(w, seat, a);
   return a.type === 'order' ? escortRefusal(w, seat, input) ?? siegeRefusal(w, seat, input) : null;
 }
@@ -153,7 +157,10 @@ function dispatchAction(w: World, seat: number, input: unknown, ai: boolean): bo
       if (a.point && (typeof a.point !== 'object' || !Number.isFinite(a.point.x) || !Number.isFinite(a.point.z))) return false;
       if (['move', 'advance', 'attack'].includes(a.order) && !a.point) return false;
       if (a.target !== undefined && (!Number.isSafeInteger(a.target) || a.target <= 0)) return false;
-      if (w.kingdom && a.order === 'follow' && a.target !== undefined) return orderEscort(w, seat, a.ids, a.regiments ?? [], a.target);
+      if (w.kingdom && a.order === 'follow') {
+        if (a.target !== undefined) return orderEscort(w, seat, a.ids, a.regiments ?? [], a.target);
+        if (escortRefusal(w, seat, a)) return false;
+      }
       const target = a.target === undefined ? undefined : w.kingdom ? orderTarget(w, seat, a.target) : w.units.find(u => u.id === a.target && u.hp > 0);
       if (target && !enemies(w, seat, target.team) || siegeRefusal(w, seat, a)) return false;
       // Kingdom: a building no longer in sight is gone for where it was seen.
@@ -170,13 +177,14 @@ function dispatchAction(w: World, seat: number, input: unknown, ai: boolean): bo
       if (!troops.length) return false;
       const occupied = w.units.some(u => u.team === seat && u.regiment === a.index && u.hp > 0 && isTroopDefinition(u.kind) && !troops.includes(u));
       const r = w.regiments.find(r => r.team === seat && r.index === a.index)!;
-      const following = troops.every(u => u.order === 'follow') && (!occupied || r.movement === 'follow');
+      // Kingdom (ADR 0017): an empty Regiment follows nobody; escorts stay so only by joining a Regiment that escorts.
+      const following = troops.every(u => u.order === 'follow') && (occupied ? r.movement === 'follow' : !w.kingdom);
       for (const u of troops) { u.regiment = a.index; delete u.spot; delete u.boarding; u.tactical = !following; if (!following && u.order === 'follow') u.order = 'move'; }
       if (!occupied) { r.anchor = { x: troops.reduce((s, u) => s + u.x, 0) / troops.length, z: troops.reduce((s, u) => s + u.z, 0) / troops.length }; r.goal = { ...r.anchor }; r.movement = following ? 'follow' : 'hold'; r.target = undefined; recordStandingOrder(w, r); }
       return true;
     }
     case 'escort': {
-      if (!selection(a.ids) || !groups(a.regiments) || a.all !== undefined && typeof a.all !== 'boolean') return false;
+      if (followRefusal(w) || !selection(a.ids) || !groups(a.regiments) || a.all !== undefined && typeof a.all !== 'boolean') return false;
       if (!w.units.some(u => u.team === seat && hasUnitFlag(u.kind, 'hero') && u.hp > 0)) return false;
       if (a.all) gatherArmy(w, seat);
       else { const indices = new Set([...(a.regiments ?? []), ...w.units.filter(u => a.ids.includes(u.id) && u.team === seat && isTroopDefinition(u.kind)).map(u => u.regiment)]); for (const n of indices) commandRegiment(w, seat, n, 'follow'); }
@@ -187,6 +195,7 @@ function dispatchAction(w: World, seat: number, input: unknown, ai: boolean): bo
       if (hero) command(w, new Set([hero.id]), 'hold', undefined, undefined, [], seat);
       for (const r of w.regiments.filter(r => r.team === seat && r.movement === 'follow' && (!w.kingdom || r.target === undefined))) commandRegiment(w, seat, r.index, 'hold'); return true;
     }
+    case 'summon': return (a.regiment === undefined || index(a.regiment)) && summon(w, seat, a.regiment);
     case 'rejoin': return selection(a.ids) && rejoinRegiment(w, seat, new Set(a.ids));
     case 'ability': return hasAbilityDefinition(a.ability) && cast(w, seat, a.ability);
     case 'upgradeStructure': {
@@ -210,7 +219,7 @@ function dispatchAction(w: World, seat: number, input: unknown, ai: boolean): bo
     case 'heroSetting': {
       if (a.field === 'autoTracking') { if (typeof a.value !== 'boolean') return false; p.autoTracking = a.value; }
       else if (a.field === 'combatStyle' && (a.value === 'melee' || a.value === 'ranged')) p.combatStyle = a.value;
-      else if (a.field === 'escortLayout' && ['ring', 'vanguard', 'rearguard'].includes(a.value as string)) p.escortLayout = a.value as typeof p.escortLayout;
+      else if (a.field === 'escortLayout' && !w.kingdom && ['ring', 'vanguard', 'rearguard'].includes(a.value as string)) p.escortLayout = a.value as typeof p.escortLayout;
       else if (a.field === 'heroPriority' && ownKey(targetPriorities(), a.value)) p.heroPriority = a.value as Priority;
       else return false;
       for (const u of w.units.filter(u => u.team === seat && hasUnitFlag(u.kind, 'hero'))) { u.autoTarget = undefined; u.autoTargetAnchor = undefined; u.reacquireAfter = undefined; } return true;

@@ -52,7 +52,7 @@ export function commandActions(w: World, team: number, ctx: CardContext, command
     case 'stop': return orderGroups(w, team, selected, regiments).map(g => ({ type: 'order', ids: g.ids, order: 'advance', point: g.center, regiments: g.regiment === undefined ? [] : [g.regiment] }));
     case 'hold': {
       const heroSelected = w.units.some(u => selected.has(u.id) && u.team === team && hasUnitFlag(u.kind, 'hero'));
-      return [...order('hold'), ...heroSelected ? [{ type: 'stopEscorts' } as const] : []];
+      return [...order('hold'), ...heroSelected && !w.kingdom ? [{ type: 'stopEscorts' } as const] : []];
     }
     case 'retreat': return order('retreat');
     case 'escort': {

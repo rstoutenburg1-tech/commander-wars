@@ -154,7 +154,7 @@ test('every enabled slot is accepted by the rules, every disabled one refused wi
 test('troops and the hero have Escort beside what they had', () => {
   const { w } = base(), at = startOf(w);
   const footmen = [0, 1, 2].map(i => stand(w, 'footman', at.x + 20 + i * 2, at.z + 25)), cart = stand(w, 'cart', at.x + 40, at.z + 25), ctx = ctxOf(footmen);
-  assert.deepEqual(summary(card(w, ctx)).filter(s => /escort|guard/.test(s)), ['z:escort', 'a:guard']);
+  assert.deepEqual(summary(card(w, ctx)).filter(s => /escort|guard/.test(s)), ['a:guard'], 'nobody follows the hero (ADR 0017)');
   const guard = slotOf(w, ctx, 'guard');
   assert.equal(guard.needsTarget, true);
   const actions = cardActions(w, 0, ctx, 'guard', { target: cart.id });
@@ -196,12 +196,12 @@ test('Man the Tower is on the card while archers or musketeers are selected, and
 
 test('a full hero card keeps Escort: with troops selected the merchant gives it the last key', () => {
   const { w } = base(), at = startOf(w), hero = own(w, 'hero')[0], footman = stand(w, 'footman', at.x + 20, at.z + 25);
-  const all = abilityDefinitions(), normal = all.filter(a => a.hotkey.slot === 'normal').slice(0, 5), ultimate = all.find(a => a.hotkey.slot === 'ultimate')!;
+  const all = abilityDefinitions(), normal = all.filter(a => a.hotkey.slot === 'normal').slice(0, w.balance.tuning.skills.maxActiveAbilities), ultimate = all.find(a => a.hotkey.slot === 'ultimate')!;
   w.players[0].abilityOrder = normal.map(a => a.id);
   w.players[0].skills[ultimate.id as keyof World['players'][number]['skills']] = 1;
   const together = summary(card(w, ctxOf([hero, footman])));
   assert.equal(together.length, 12);
-  assert.ok(together.includes('x:guard') && !together.some(s => s.endsWith('page:merchant')), together.join(' '));
+  assert.ok(together.includes('z:summon:all') && together.includes('x:page:summon') && together.includes('f:guard') && !together.some(s => s.endsWith('page:merchant')), together.join(' '));
   assert.ok(summary(card(w, ctxOf([hero]))).some(s => s.endsWith('page:merchant')), 'alone he has the merchant');
 });
 

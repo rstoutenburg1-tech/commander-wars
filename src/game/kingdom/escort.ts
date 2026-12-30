@@ -1,7 +1,7 @@
-import { clumpRadius, escortOffset, regimentTroops } from '../combat';
+import { clumpRadius, regimentTroops } from '../combat';
 import { allied, clearWay, commandRegiment, copyPoint, distance, projectWalkable, route, slotGround, unitFootprint, walkable, type ActionRefusal, type Point, type Regiment, type Unit, type World } from '../core';
 import { inSafeArea, yardGround, type MerchantYard } from '../maps';
-import { hasUnitFlag, isHeroKind, isTroopDefinition, isWorkerKind, statsFor } from '../units';
+import { hasUnitFlag, isTroopDefinition, isWorkerKind, statsFor } from '../units';
 import { isFinished } from './buildings';
 import { inView } from './knowledge';
 import { besideGate, outsideMerchant, roundYard } from './merchant-ground';
@@ -10,9 +10,9 @@ import { isMarket } from './trade';
 import { wayOut } from './yard-way';
 
 /**
- * Escorts (ADR 0016): a Regiment under a `follow` order with a `target` goes with that worker or hero of its alliance. It walks
- * round a hero as it does round its own, and behind a worker, so that it is never in the worker's way; it goes at an enemy who
- * attacks or comes near what it guards, and then back. Numbers in Balance `kingdom.escort`.
+ * Escorts (ADR 0016): a Regiment under a `follow` order with a `target` goes with that worker of its alliance. It walks
+ * behind it, so that it is never in the worker's way; it goes at an enemy who attacks or comes near what it guards, and then
+ * back. Numbers in Balance `kingdom.escort`. Nobody escorts a hero (ADR 0017): he calls his troops with Summon.
  *
  * Who escorts a Caravan does so for good (#242): `Regiment.convoy` is its Market. A Caravan that is lost is waited for at the Market,
  * which is the target meanwhile, and the next one is escorted. An order may name the Market in place of its Caravan.
@@ -20,16 +20,28 @@ import { wayOut } from './yard-way';
 
 /** Metres an escort may be from its charge for the way between them to be looked for, when a straight line will not do. */
 const FIND_WAY = 40;
-export const escortable = (kind: string) => isWorkerKind(kind) || isHeroKind(kind);
+export const escortable = (kind: string) => isWorkerKind(kind);
 export const isEscorting = (w: World, r: Regiment) => !!w.kingdom && r.movement === 'follow' && r.target !== undefined;
 const chargeOf = (w: World, team: number, id: unknown) => w.units.find(u => u.id === id && u.hp > 0 && (escortable(u.kind) || isMarket(u) && isFinished(u)) && allied(w, team, u.team));
 /** What is guarded for a Market: the Caravan it has, else the Market itself until it has one. Undefined when there is neither. */
 const convoyOf = (w: World, team: number, market: number | undefined) => market === undefined ? undefined : w.units.find(u => u.market === market && u.hp > 0 && allied(w, team, u.team)) ?? chargeOf(w, team, market);
 
-/** Why a `follow` order with a target is refused; null when it is accepted, or is no such order. An enemy, or no Unit at all, answer alike. */
-export function escortRefusal(w: World, seat: number, a: { order?: unknown; target?: unknown }): ActionRefusal | null {
-  if (!w.kingdom || a.order !== 'follow' || a.target === undefined || chargeOf(w, seat, a.target)) return null;
-  return { reason: 'cannot-escort', message: 'Troops can escort your own or an ally\'s Carts, Caravans, builders and hero' };
+/** Why following a hero, by the order without a target or by the `escort` action, is refused (ADR 0017); null in Classic. */
+export const followRefusal = (w: World): ActionRefusal | null => w.kingdom ? { reason: 'cannot-follow', message: 'Troops do not follow the hero: Summon them to him' } : null;
+
+/**
+ * Why a `follow` order is refused; null when it is accepted, or is no such order. With a target: an enemy, a hero, or no Unit at all,
+ * answer alike. Without one it means the hero, which only builders, who do not follow anyway, may be sent.
+ */
+export function escortRefusal(w: World, seat: number, a: { order?: unknown; target?: unknown; ids?: unknown; regiments?: unknown }): ActionRefusal | null {
+  if (!w.kingdom || a.order !== 'follow') return null;
+  if (a.target === undefined) {
+    const ids = Array.isArray(a.ids) ? a.ids : [];
+    const army = Array.isArray(a.regiments) && a.regiments.length > 0 || w.units.some(u => u.team === seat && u.hp > 0 && ids.includes(u.id) && (isTroopDefinition(u.kind) || hasUnitFlag(u.kind, 'hero')));
+    return army ? followRefusal(w) : null;
+  }
+  if (chargeOf(w, seat, a.target)) return null;
+  return { reason: 'cannot-escort', message: 'Troops can escort your own or an ally\'s Carts, Caravans and builders' };
 }
 
 /** The Regiments listed, and those of the listed troops, escort the target, for a Market its Caravan. False when refused or there is no Regiment among them. */
@@ -43,6 +55,14 @@ export function orderEscort(w: World, seat: number, ids: readonly number[], regi
 
 /** What a Regiment has been told to escort: by its standing order, or by what it is doing. */
 const guarded = (r: Regiment) => r.order?.movement === 'follow' && r.order.target !== undefined ? r.order.target : r.movement === 'follow' ? r.target : undefined;
+
+/** True while the Regiment escorts a Caravan, or waits at its Market for the next one. */
+export function escortsCaravan(w: World, r: Regiment): boolean {
+  const id = guarded(r);
+  if (id === undefined) return false;
+  const charge = chargeOf(w, r.team, id);
+  return r.convoy !== undefined || !!charge && (isMarket(charge) || charge.market !== undefined);
+}
 
 /** Gives an escort another Unit to guard without a new order: what it is doing goes on, a rout too. */
 function regard(r: Regiment, id: number, to: number) {
@@ -132,10 +152,6 @@ export function escortGoal(w: World, r: Regiment, troops: readonly Unit[]): Poin
   if (enemy) return on(enemy);
   const together = w.regiments.filter(group => group.team === r.team && group.movement === 'follow' && group.target === r.target).map(group => ({ group, men: regimentTroops(w, group) })).filter(({ men }) => men.length);
   const at = Math.max(0, together.findIndex(({ group }) => group === r)), radii = together.map(({ men }) => clumpRadius(w, men));
-  if (hasUnitFlag(charge.kind, 'hero')) {
-    const offset = escortOffset(w.players[charge.team].escortLayout, at, together.length, charge.facing, radii);
-    return on({ x: charge.x + offset.x, z: charge.z + offset.z });
-  }
   // Behind a worker: the place is drawn after it and never pushed, so a Cart that waits, or turns round in a yard or a Gate, is left be.
   const rules = w.balance.kingdom.escort, box = isMarket(charge) ? unitFootprint(charge)! : undefined;
   // Two walk side by side, so that none trails far back; more follow in the same way behind them.

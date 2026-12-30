@@ -57,7 +57,7 @@ export function createWorld(settings?: MatchSettings, options: { obstacles?: Obs
       autoTracking: true, heroPriority: 'closest', escortLayout: 'ring', siegeUntil: 0, supportReady: { resupply: 0, siege: 0 } });
     const facing = territory.facingDegrees * Math.PI / 180;
     const anchor = kingdom ? kingdomHome(w, team).rally : territory.regimentAnchor;
-    for (let index = 0; index < balance.rules.regimentCount; index++) w.regiments.push({ team, index, movement: slot.controller === 'human' && index === 0 ? 'follow' : 'hold', engagement: 'aggressive', priority: 'closest', cohesion: 100, facing,
+    for (let index = 0; index < balance.rules.regimentCount; index++) w.regiments.push({ team, index, movement: !kingdom && slot.controller === 'human' && index === 0 ? 'follow' : 'hold', engagement: 'aggressive', priority: 'closest', cohesion: 100, facing,
       anchor: { ...anchor }, goal: { ...anchor } });
     if (slot.controller === 'closed') return;
     if (kingdom) { spawnKingdomSeat(w, team); return; }

@@ -1,6 +1,6 @@
 # Kingdom has no Routing and no Cohesion; troops move only on an order or at an enemy
 
-Status: 2026-12-29. The first three points under "Decision" (no Cohesion and no Routing; what goes with them; what stays) are built and Accepted (#265). The other points are Proposed: the tickets of the series "Kingdom rebalance / R" build them. The points are the owner's answers of that day.
+Status: 2026-12-29. The first three points under "Decision" (no Cohesion and no Routing; what goes with them; what stays) are built and Accepted (#265). The points on Summon, on following the hero and on escorts are built and Accepted (#267). The other points are Proposed: the tickets of the series "Kingdom rebalance / R" build them. The points are the owner's answers of that day.
 
 Owner, after playtest 5: "Combat mechanics are also not what they should be, troops still run around randomly some times, look at how The Scouring handles combat and clone it for this game." Asked when: "when it is escorting a caravan or when the hero calls army."
 
