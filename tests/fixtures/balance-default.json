@@ -3428,55 +3428,55 @@
     "training": {
       "footman": {
         "cost": {
-          "gold": 45,
-          "wood": 10,
+          "gold": 20,
+          "wood": 30,
           "ore": 0
         },
         "time": 12
       },
       "archer": {
         "cost": {
-          "gold": 45,
-          "wood": 30,
+          "gold": 15,
+          "wood": 45,
           "ore": 0
         },
         "time": 12
       },
       "musketeer": {
         "cost": {
-          "gold": 65,
-          "wood": 0,
-          "ore": 25
+          "gold": 25,
+          "wood": 10,
+          "ore": 45
         },
         "time": 15
       },
       "knight": {
         "cost": {
-          "gold": 110,
-          "wood": 0,
-          "ore": 20
+          "gold": 50,
+          "wood": 20,
+          "ore": 50
         },
         "time": 20
       },
       "ram": {
         "cost": {
-          "gold": 80,
-          "wood": 120,
+          "gold": 20,
+          "wood": 160,
           "ore": 0
         },
         "time": 25
       },
       "catapult": {
         "cost": {
-          "gold": 140,
-          "wood": 140,
-          "ore": 40
+          "gold": 40,
+          "wood": 160,
+          "ore": 80
         },
         "time": 35
       },
       "builder": {
         "cost": {
-          "gold": 50,
+          "gold": 30,
           "wood": 0,
           "ore": 0
         },
@@ -3653,7 +3653,11 @@
       "unloadSeconds": 2,
       "carts": 1,
       "cartLimit": 8,
-      "cartPrice": 50,
+      "cartPrice": {
+        "gold": 0,
+        "wood": 50,
+        "ore": 0
+      },
       "cartStagger": 3,
       "replaceSeconds": 30,
       "reach": 2.5,

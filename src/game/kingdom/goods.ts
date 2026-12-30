@@ -48,7 +48,6 @@ const HIRE_TEXT: Record<string, string> = {
   'not-yours': 'That is not a building of yours',
   'no-carts': 'That building has no Carts',
   unfinished: 'That building is not finished',
-  cost: 'Not enough gold',
 };
 /** The Carts a producer is to have: the first ones and those hired, also while a lost one is still to be replaced. */
 export const fleetOf = (w: World, producer: Unit) => producer.fleet ?? w.balance.kingdom.goods.carts;
@@ -63,14 +62,16 @@ export function hireCartRefusal(w: World, seat: number, id: unknown): ActionRefu
   if (!resourceMadeBy(building.kind)) return refused('no-carts');
   if (!isFinished(building)) return refused('unfinished');
   if (fleetOf(w, building) >= rules.cartLimit) return refused('cart-limit', `It has all ${rules.cartLimit} Carts it can have`);
-  return w.players[seat].gold < rules.cartPrice ? refused('cost') : null;
+  const player = w.players[seat], { gold, wood, ore } = rules.cartPrice;
+  return player.gold < gold || player.wood < wood || player.ore < ore ? refused('cost', `Need ${gold} gold, ${wood} wood and ${ore} ore`) : null;
 }
 
 /** One more Cart for the own producer, paid now; it comes out in the next step. */
 export function hireCart(w: World, seat: number, id: unknown): boolean {
   if (hireCartRefusal(w, seat, id)) return false;
   const producer = w.units.find(u => u.id === id)!;
-  w.players[seat].gold -= w.balance.kingdom.goods.cartPrice;
+  const player = w.players[seat], { gold, wood, ore } = w.balance.kingdom.goods.cartPrice;
+  player.gold -= gold; player.wood -= wood; player.ore -= ore;
   firstCarts(w, producer).unshift(w.time);
   producer.fleet = fleetOf(w, producer) + 1;
   return true;

@@ -3696,55 +3696,55 @@ const defaultBalance = {
     "training": {
       "footman": {
         "cost": {
-          "gold": 45,
-          "wood": 10,
+          "gold": 20,
+          "wood": 30,
           "ore": 0
         },
         "time": 12
       },
       "archer": {
         "cost": {
-          "gold": 45,
-          "wood": 30,
+          "gold": 15,
+          "wood": 45,
           "ore": 0
         },
         "time": 12
       },
       "musketeer": {
         "cost": {
-          "gold": 65,
-          "wood": 0,
-          "ore": 25
+          "gold": 25,
+          "wood": 10,
+          "ore": 45
         },
         "time": 15
       },
       "knight": {
         "cost": {
-          "gold": 110,
-          "wood": 0,
-          "ore": 20
+          "gold": 50,
+          "wood": 20,
+          "ore": 50
         },
         "time": 20
       },
       "ram": {
         "cost": {
-          "gold": 80,
-          "wood": 120,
+          "gold": 20,
+          "wood": 160,
           "ore": 0
         },
         "time": 25
       },
       "catapult": {
         "cost": {
-          "gold": 140,
-          "wood": 140,
-          "ore": 40
+          "gold": 40,
+          "wood": 160,
+          "ore": 80
         },
         "time": 35
       },
       "builder": {
         "cost": {
-          "gold": 50,
+          "gold": 30,
           "wood": 0,
           "ore": 0
         },
@@ -3911,14 +3911,18 @@ const defaultBalance = {
       "load": 50,
       "loadSeconds": 2,
       "unloadSeconds": 2,
-      // Those a producer starts with; the most it may have, the hired ones too; the gold for one more.
+      // Those a producer starts with; the most it may have, the hired ones too; the price of one more.
       // Eight are the owner's limit (2026-12-27). A round of a Cart at 3.4 m/s over a way of d metres is 2 x d / 3.4 + 2 + 2 s, and eight
       // bring 8 x 50 in it. So a fully manned mine or mill (3.6 a second) is carried from up to 182 m and a quarry (2.4) from up to 276 m;
       // farther out the store fills and work stops now and then. A seat's own Deposits and Woods (78 to 111 m on both Maps) are well within.
       // A neighbour's are 539 to 676 m off: there eight Carts carry 1.0 to 1.2 a second, 28 to 35% of the 3.6 and 42 to 50% of the 2.4.
       "carts": 1,
       "cartLimit": 8,
-      "cartPrice": 50,
+      "cartPrice": {
+        "gold": 0,
+        "wood": 50,
+        "ore": 0
+      },
       "cartStagger": 3,
       "replaceSeconds": 30,
       "reach": 2.5,

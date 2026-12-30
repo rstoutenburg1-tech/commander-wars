@@ -101,7 +101,7 @@ test('the start stock and the refusals of train, in order', () => {
   for (let i = 0; i < 3; i++) put(w, 'farm');
   refused(w, t(barracks.id, 'footman', 2), 'queue-full');
   refused(w, t(barracks.id, 'footman'), 'cost');
-  w.players[0].gold = 90; w.players[0].wood = 20;
+  w.players[0].gold = 40; w.players[0].wood = 60;
   delete barracks.queue; delete barracks.training;
   refused(w, t(barracks.id, 'footman', 3), 'cost');
   train(w, barracks, 'footman', 2);
@@ -114,6 +114,14 @@ test('the start stock and the refusals of train, in order', () => {
   refused(w, { type: 'buildingRegiment', id: barracks.id, index: 1 }, 'not-yours', 1);
   refused(w, { type: 'rallyPoint', source: put(w, 'farm').id, point: home(w, 0).rally }, 'not-production');
   refused(w, { type: 'rallyPoint', source: barracks.id, point: home(w, 0).rally }, 'not-owned', 1);
+});
+
+test('the prices lean on wood and ore: gold is about a third of an army (#260)', () => {
+  const { training, goods } = kingdom().balance.kingdom, price = (cost: { gold: number; wood: number; ore: number }) => [cost.gold, cost.wood, cost.ore];
+  assert.deepEqual(Object.fromEntries(Object.entries(training).map(([kind, entry]) => [kind, price(entry.cost)])), {
+    builder: [30, 0, 0], footman: [20, 30, 0], archer: [15, 45, 0], musketeer: [25, 10, 45], knight: [50, 20, 50], ram: [20, 160, 0], catapult: [40, 160, 80],
+  });
+  assert.deepEqual(price(goods.cartPrice), [0, 50, 0]);
 });
 
 test('each building trains its own kind and nothing else, and it comes out', () => {
@@ -150,7 +158,7 @@ test('the queue works one at a time in order; cancel and demolish pay back in fu
   w.players[0].tier = 3; w.players[0].gold = w.players[0].wood = w.players[0].ore = 1000;
   train(w, siege, 'ram'); train(w, siege, 'catapult', 2);
   assert.deepEqual(siege.queue, ['ram', 'catapult', 'catapult']);
-  assert.deepEqual(stock(w), [1000 - 80 - 280, 1000 - 120 - 280, 1000 - 80]);
+  assert.deepEqual(stock(w), [1000 - 20 - 80, 1000 - 160 - 320, 1000 - 160]);
   run(w, 10);
   assert.ok(Math.abs(siege.training!.done - 10) < 0.2);
   const hud = () => buildHud(w, 0, ownSelection(w, 0, { ids: [siege.id], regiments: [] })).selection.unit!;
@@ -159,10 +167,10 @@ test('the queue works one at a time in order; cancel and demolish pay back in fu
   // Cancelling a later one leaves the first at work; cancelling the first starts the next anew.
   doAction(w, { type: 'cancelTrain', building: siege.id, index: 2 });
   assert.ok(siege.training!.done > 9);
-  assert.deepEqual(stock(w), [1000 - 80 - 140, 1000 - 120 - 140, 960]);
+  assert.deepEqual(stock(w), [1000 - 20 - 40, 1000 - 160 - 160, 920]);
   doAction(w, { type: 'cancelTrain', building: siege.id, index: 0 });
   assert.deepEqual(siege.queue, ['catapult']); assert.deepEqual(siege.training, { done: 0, total: 35 });
-  assert.deepEqual(stock(w), [860, 860, 960]);
+  assert.deepEqual(stock(w), [960, 840, 920]);
   train(w, siege, 'ram');
   run(w, 35.2);
   assert.equal(troops(w, 0, 'catapult').length, 1); assert.equal(troops(w, 0, 'ram').length, 0);
@@ -170,7 +178,7 @@ test('the queue works one at a time in order; cancel and demolish pay back in fu
   train(w, siege, 'ram', 2);
   const before = stock(w);
   doAction(w, { type: 'demolish', id: siege.id });
-  assert.deepEqual(stock(w), [before[0] + 240, before[1] + 360, before[2]]);
+  assert.deepEqual(stock(w), [before[0] + 60, before[1] + 480, before[2]]);
   const barracks = put(w, 'barracks');
   train(w, barracks, 'footman', 3);
   const paid = stock(w), count = troops(w).length;

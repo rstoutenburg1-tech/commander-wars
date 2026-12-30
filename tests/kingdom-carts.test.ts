@@ -25,9 +25,9 @@ function stand(w: World, kind: Kind, at: Point, workers = true): Unit {
   if (workers) staff(w, unit);
   return unit;
 }
-function mining(gold = 0, workers = true) {
+function mining(wood = 0, workers = true) {
   const w = kingdom(), mine = stand(w, 'goldmine', depositOf(w, 0, 'gold'), workers);
-  w.players[0].gold = gold;
+  Object.assign(w.players[0], { gold: 0, wood });
   return { w, mine };
 }
 
@@ -40,17 +40,17 @@ test('mines, quarries and mills start with one Cart that carries 50', () => {
   assert.deepEqual([...loads], [50]);
 });
 
-test('a hired Cart is paid for, comes out at once and is replaced like the first; beyond the limit, or with too little gold, it is refused', () => {
+test('a hired Cart is paid for, comes out at once and is replaced like the first; beyond the limit, or with too little wood, it is refused', () => {
   const { w, mine } = mining(149);
   const { cartPrice, cartLimit, replaceSeconds } = w.balance.kingdom.goods;
-  assert.equal(cartPrice, w.balance.kingdom.training.builder.cost.gold);
+  assert.deepEqual(cartPrice, { gold: 0, wood: 50, ore: 0 });
   run(w, 0.05);
   assert.equal(applyAction(w, 0, hire(mine.id)), true);
   assert.equal(applyAction(w, 0, hire(mine.id)), true);
-  assert.equal(w.players[0].gold, 49);
-  assert.equal(reason(w, hire(mine.id)), 'cost');
+  assert.deepEqual([w.players[0].gold, w.players[0].wood], [0, 49], 'paid in wood alone');
+  assert.deepEqual(actionRefusal(w, 0, hire(mine.id)), { reason: 'cost', message: 'Need 0 gold, 50 wood and 0 ore' });
   assert.equal(applyAction(w, 0, hire(mine.id)), false);
-  assert.equal(w.players[0].gold, 49);
+  assert.equal(w.players[0].wood, 49);
   run(w, 0.1);
   assert.equal(cartsOf(w, mine).length, 3);
   cartsOf(w, mine)[0].hp = 0;
@@ -58,10 +58,10 @@ test('a hired Cart is paid for, comes out at once and is replaced like the first
   assert.equal(cartsOf(w, mine).length, 2);
   run(w, 2);
   assert.equal(cartsOf(w, mine).length, 3);
-  w.players[0].gold = 100000;
-  const gold = w.players[0].gold;
+  w.players[0].wood = 100000;
+  const wood = w.players[0].wood;
   for (let i = 3; i < cartLimit; i++) assert.equal(applyAction(w, 0, hire(mine.id)), true, `Cart ${i + 1}`);
-  assert.equal(w.players[0].gold, gold - (cartLimit - 3) * cartPrice);
+  assert.equal(w.players[0].wood, wood - (cartLimit - 3) * cartPrice.wood);
   assert.equal(reason(w, hire(mine.id)), 'cart-limit');
   assert.equal(applyAction(w, 0, hire(mine.id)), false);
   run(w, 0.1);
@@ -97,7 +97,7 @@ test('a full store is on the wire for its owner, who is told once, and for no en
   assert.equal('fullTold' in sent(0), false);
   for (const key of ['storeFull', 'fullTold', 'fleet', 'store']) assert.equal(key in sent(1), false, key);
   // Another Cart takes a load: work goes on, and the store fills again without another word while it has not been half empty.
-  cart.speed = speed; w.players[0].gold = 50; w.players[0].notices = [];
+  cart.speed = speed; w.players[0].wood = 50; w.players[0].notices = [];
   assert.equal(applyAction(w, 0, hire(mine.id)), true);
   run(w, 1);
   assert.equal(mine.storeFull, undefined);
@@ -111,7 +111,7 @@ test('the card of a mine, quarry or mill has Hire a Cart, with its price and how
   const { w, mine } = mining(60);
   run(w, 0.1);
   const slot = () => cardSlot(w, 0, { ids: new Set([mine.id]) }, 'hireCart')!;
-  assert.deepEqual([slot().key, slot().label, slot().detail, slot().reason], ['e', 'Hire a Cart', '50 gold · 1 of 8', undefined]);
+  assert.deepEqual([slot().key, slot().label, slot().detail, slot().reason], ['e', 'Hire a Cart', '0g / 50w / 0o · 1 of 8', undefined]);
   assert.deepEqual((slot().command as { actions?: GameAction[] }).actions, [hire(mine.id)]);
   assert.equal(applyAction(w, 0, hire(mine.id)), true);
   assert.equal(slot().refusal?.reason, 'cost');
@@ -126,7 +126,7 @@ test('eight Carts carry all that a fully manned Gold Mine on an own Deposit make
     // The own one, or that of the start opposite: no Deposit of the Map is farther from this Keep.
     const [near, ...others] = w.kingdom!.deposits.filter(d => d.resource === 'gold').sort((a, b) => Math.hypot(a.x - keep.x, a.z - keep.z) - Math.hypot(b.x - keep.x, b.z - keep.z));
     const mine = stand(w, 'goldmine', own ? near : others.at(-1)!), { cartLimit, limit } = w.balance.kingdom.goods;
-    w.players[0].gold = 100000;
+    w.players[0].wood = 100000;
     if (all) while (fleetOf(w, mine) < cartLimit) assert.equal(applyAction(w, 0, hire(mine.id)), true);
     w.players[0].gold = 0;
     run(w, 0.05);
