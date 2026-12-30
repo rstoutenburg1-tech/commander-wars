@@ -6,8 +6,8 @@ import { eatenBy } from '../food';
 import { FREE } from './state';
 import { troopCap } from '../troops';
 import { act, canPay, finishedKeep, heroOf, type Think } from './act';
-import { stepDefence, stepTowerMen } from './defend';
-import { foesOf, lacks, middleOf, noteFoes, walledIn } from './foes';
+import { stepDefence, stepGateRepair, stepTowerMen } from './defend';
+import { forcedOpen, foesOf, guarded, lacks, middleOf, noteFoes, shutGate, walledIn } from './foes';
 import { armyHero, armyMen, ATTACK, homeMen } from './groups';
 import { stepParty } from './party';
 import { stepShop } from './shop';
@@ -55,8 +55,10 @@ export function stepArmy(t: Think) {
   // The town it is after, or would be; what opens its ring is trained first, and one more Ram against a ring with a Gate.
   const foe = state.war.phase === 'home' ? chooseSeat(t, home(w, p.id).rally) : state.war.target;
   const lack = foe === undefined ? undefined : lacks(t, foe, [...homeMen(t), ...armyMen(t), ...hero ? [hero] : []]);
-  const needed = (kind: Kind) => !!lack && hasUnitFlag(kind, lack) && !have.get(kind);
-  const walled = foe !== undefined && walledIn(t, foe) && lack !== 'artillery', engines = difficulty.rams + (walled ? 1 : 0);
+  // Against a Gate with men above it a Catapult is wanted, whatever else can open it.
+  const gate = foe === undefined ? undefined : shutGate(t, foe, home(w, p.id).rally), manned = !!gate && guarded(t, gate);
+  const needed = (kind: Kind) => (!!lack && hasUnitFlag(kind, lack) || manned && hasUnitFlag(kind, 'artillery')) && !have.get(kind);
+  const walled = foe !== undefined && walledIn(t, foe) && !forcedOpen(t, foe) && lack !== 'artillery', engines = difficulty.rams + (walled ? 1 : 0);
   // The engines an attack needs are trained even when the army is otherwise full.
   const cap = troopCap(w), most = Math.floor(cap * difficulty.army), weights = [...trainable].reduce((sum, kind) => sum + (mix[kind] ?? 0), 0);
   let total = troopCount(t), food = foodToSpare(t);
@@ -101,6 +103,7 @@ export function stepTroops(t: Think) {
   stepWar(t, danger);
   stepParty(t, danger);
   stepTowerMen(t);
+  stepGateRepair(t);
   if (!stepShop(t, danger) && hero && !state.party?.hero && !(danger && !state.resting)) {
     const away = distance(hero, at.heroSpawn);
     if (state.resting) { if (away > rules.hurtFar && hero.order !== 'retreat') act(t, { type: 'order', ids: [hero.id], order: 'retreat' }); }

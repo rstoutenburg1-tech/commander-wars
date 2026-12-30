@@ -3887,7 +3887,9 @@
         "finishSeconds": 240,
         "towerMen": 4,
         "perTower": 2,
-        "towerSpare": 3
+        "towerSpare": 3,
+        "besideGate": 14,
+        "menders": 2
       },
       "party": {
         "scoutLead": 240,
@@ -3941,6 +3943,12 @@
         "marchSeconds": 120,
         "fightSeconds": 480,
         "setUpWait": 30,
+        "clearWait": 90,
+        "holdOff": 32,
+        "kegWorth": 30,
+        "kegFrom": 60,
+        "kegStand": 10,
+        "kegSeconds": 90,
         "gunReach": 60,
         "gateTower": 14,
         "stuck": 60,

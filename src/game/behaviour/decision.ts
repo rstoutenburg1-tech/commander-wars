@@ -39,7 +39,7 @@ import { invalidateDecisionPass, baseIntruders, beatenEnemyNear, garrisonTroops,
  *  - `pursue`: effective `advance` at the nearest Routing enemy troop, held within `utility.pursueLimit` of where the pursuit began (`Regiment.pursuit`); at the limit it scores 0 and `march` takes the Regiment back to its
  *    order. The pursuit is not begun again (`spent`) until no beaten enemy is near. A change to or from `pursue` is not held while Engaged: a Regiment that has just broken its enemy is Engaged by definition.
  * Regrouping and the gate tower (#190), both allowed under an Advance only.
- *  - `regroup`: with the Team's hero far (Hero far) and nothing urgent (no enemy near, no threat to the base, nothing in reach to strike: Strike near), only once the standing order is done (Order done), and only for an AI player's Regiment (#218). The standing goal becomes the point half `routing.heroRadius` short of the hero and the Regiment marches there and stays; it does not Join the hero (ADR 0008).
+ *  - `regroup`: with the Team's hero far (Hero far) and nothing urgent (no enemy near, no threat to the base, nothing in reach to strike: Strike near), only once the standing order is done (Order done), and only for an AI player's Regiment (#218), never in Kingdom (#278). The standing goal becomes the point half `routing.heroRadius` short of the hero and the Regiment marches there and stays; it does not Join the hero (ADR 0008).
  *    Changes to or from it are not held while Engaged, since a Move's troops fight nothing.
  *  - `garrison`: troops of the kinds flagged `aiGarrison` within `tuning.gates.garrisonDistance` of an open gate tower go up with `garrisonUnit` (up to `gates.capacity`) when the base is threatened. The Regiment keeps the
  *    Behaviour it had (going up is done once, not a way of standing); the troops put up are in `Regiment.garrisoned` and come down with `leaveTower`, and rejoin the Regiment, `utility.garrisonQuiet` seconds after
@@ -228,6 +228,7 @@ function decideRegimentNow(w: World, r: Regiment, slot: number) {
   if (!routingNow) standGuard(r, view);
   // A Routing Regiment scores `rout` and `rally` only: it is left by `rally` alone (ADR 0014).
   // `regroup` is for AI players' Regiments only (owner decision of 2026-12-20, #218): a human player's Regiment stays at its standing goal.
+  // Not in Kingdom: there the computer player orders its Regiments itself, and one that waits at a Gate keeps to that order wherever the hero goes (#278).
   const controller = w.players.find(p => p.id === r.team)?.controller;
   const aiRegiment = controller === 'ai', human = controller === 'human';
   // A human player's Regiment does not leave its order on its own (ADR 0014 amendment 4); a Retreat's forced `fallback` is the order itself.
@@ -236,7 +237,7 @@ function decideRegimentNow(w: World, r: Regiment, slot: number) {
   const scoredFor = (id: BehaviourId) => !human || (!ownDiscretion(id) || id === 'fallback' && standing.movement === 'retreat') && (id !== 'engage' || !untracked && enemyAtHand(w, r, view));
   // A Kingdom Regiment never routs or rallies (ADR 0017).
   const exists = (id: BehaviourId) => !w.kingdom || id !== 'rout' && id !== 'rally';
-  const table: UtilityBalance = { ...utility, behaviours: utility.behaviours.filter(b => isScored(b.id) && exists(b.id) && (b.id !== 'regroup' || aiRegiment) && scoredFor(b.id) && (!routingNow || b.id === 'rout' || b.id === 'rally')) };
+  const table: UtilityBalance = { ...utility, behaviours: utility.behaviours.filter(b => isScored(b.id) && exists(b.id) && (b.id !== 'regroup' || aiRegiment && !w.kingdom) && scoredFor(b.id) && (!routingNow || b.id === 'rout' || b.id === 'rally')) };
   const names = new Set(table.behaviours.flatMap(b => b.considerations.map(use => use.consideration)));
   const considerations = evaluateConsiderations(w, r, r.peak, view, names);
   const order = routingNow ? 'advance' : stanceOrder(w, r, utility);
