@@ -109,11 +109,12 @@ export function stepStaff(t: Think) {
     if (!post(idle.shift()!, place)) break;
     free--;
   }
-  // One where there are too many goes where there are too few, or is free to build; not more often than now and then.
-  const over = places.find(place => place.have > place.wanted), place = open();
-  if (over && (place || free < kept) && w.time >= (state.movedAt ?? -Infinity) + rules.moveSeconds) {
+  // One where there are too many goes where there are too few, or is free to build; not more often than now and then. A Farm with one
+  // more than it wants lets him go even when nowhere is short: he would stay there for good.
+  const place = open(), over = places.find(p => p.have > p.wanted && (place || free < kept || p.makes === 'food'));
+  if (over && w.time >= (state.movedAt ?? -Infinity) + rules.moveSeconds) {
     const last = workersOf(w, over.unit).sort((a, b) => Number(!!a.working) - Number(!!b.working) || b.id - a.id)[0];
-    if (free < kept ? act(t, { type: 'order', ids: [last.id], order: 'hold' }) : post(last, place!)) state.movedAt = w.time;
+    if (free < kept || !place ? act(t, { type: 'order', ids: [last.id], order: 'hold' }) : post(last, place)) state.movedAt = w.time;
   }
 
   if (!keep) return;

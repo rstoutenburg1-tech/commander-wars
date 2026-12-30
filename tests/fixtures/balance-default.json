@@ -3428,24 +3428,24 @@
     "training": {
       "footman": {
         "cost": {
-          "gold": 20,
-          "wood": 30,
+          "gold": 35,
+          "wood": 15,
           "ore": 0
         },
         "time": 12
       },
       "archer": {
         "cost": {
-          "gold": 15,
-          "wood": 45,
+          "gold": 30,
+          "wood": 30,
           "ore": 0
         },
         "time": 12
       },
       "musketeer": {
         "cost": {
-          "gold": 25,
-          "wood": 10,
+          "gold": 35,
+          "wood": 0,
           "ore": 45
         },
         "time": 15
@@ -3476,7 +3476,7 @@
       },
       "builder": {
         "cost": {
-          "gold": 30,
+          "gold": 40,
           "wood": 0,
           "ore": 0
         },
@@ -4026,10 +4026,10 @@
           "count": 1
         },
         {
-          "troops": 6
+          "count": 1
         },
         {
-          "count": 1
+          "troops": 6
         },
         {
           "builders": 3

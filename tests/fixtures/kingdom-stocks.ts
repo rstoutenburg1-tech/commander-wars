@@ -15,12 +15,57 @@ export const STOCK_MINUTES = [15, 30];
 /** `peace`: nobody attacks or raids, so that the towns still stand at minute 30. */
 export interface KingdomJob { map: string; alliance: number[]; limitSeconds: number; peace?: boolean }
 export interface SeatStock { seat: number; gold: number; wood: number; ore: number }
+/** Gold, wood and ore. */
+export type Goods = [number, number, number];
+/** Summed over the seats from the start of the match: what came in, and what went out by what it was spent on. A refund counts against its
+ * spending; what the Caravans take away to sell is `sold`, what is plundered from a seat is `lost`. */
+export interface Ledger { income: Goods; spend: Record<string, Goods> }
+
 export interface KingdomResult extends KingdomJob {
+  /** For each of STOCK_MINUTES, the ledger up to then (up to the end when the match was over before). */
+  ledgers: Ledger[];
   /** For each of STOCK_MINUTES, the stocks of the seats still in the match then (none when the match was over). */
   stocks: SeatStock[][];
   /** Per seat the minute at which it first had Tier 3, and a finished Siege Workshop; null when never. */
   tier3: (number | null)[]; siege: (number | null)[];
   length: number;
+}
+
+const GOODS = ['gold', 'wood', 'ore'] as const;
+/** What a change of stock was for, by the file of the rules that made it. */
+const SPENT_IN: Record<string, string> = { 'build.ts': 'buildings', 'cards.ts': 'buildings', 'walls.ts': 'walls, Gates, Towers', 'gate-tower.ts': 'walls, Gates, Towers', 'tiers.ts': 'Tiers', 'goods.ts': 'Carts', 'work.ts': 'repairs', 'items.ts': 'merchant', 'trade.ts': 'sold', 'plunder.ts': 'lost' };
+
+/** Watches every write of the three goods of every seat, and books it by the file of the rules it came from. */
+function watchStocks(w: World): Ledger {
+  const ledger: Ledger = { income: [0, 0, 0], spend: {} };
+  Error.stackTraceLimit = 6;
+  for (const p of w.players) {
+    const value = { gold: p.gold, wood: p.wood, ore: p.ore };
+    let training: number[] = [];
+    const book = (category: string, i: number, amount: number) => { (ledger.spend[category] ??= [0, 0, 0])[i] += amount; };
+    GOODS.forEach((good, i) => Object.defineProperty(p, good, {
+      enumerable: true, configurable: true, get: () => value[good],
+      set(next: number) {
+        const change = next - value[good];
+        value[good] = next;
+        const file = new Error().stack!.split('\n').slice(2).map(line => /([a-z-]+\.ts):\d+/.exec(line)?.[1]).find(Boolean)!;
+        // The rules take or give the three of a recruit together, gold first: his kind is told by the price.
+        if (file === 'training.ts') {
+          training[i] = -change;
+          if (i < 2) return;
+          const price = training.map(Math.abs), prices = Object.entries(w.balance.kingdom.training);
+          const kind = prices.find(([, entry]) => GOODS.every((g, j) => entry.cost[g] === price[j]))?.[0] ?? (!price[1] && !price[2] ? 'builder' : 'unknown');
+          training.forEach((amount, j) => book(kind, j, amount));
+          training = [];
+          return;
+        }
+        if (!change) return;
+        if (change > 0 && (file === 'goods.ts' || file === 'trade.ts' || file === 'plunder.ts')) ledger.income[i] += change;
+        else book(SPENT_IN[file] ?? file, i, -change);
+      },
+    }));
+  }
+  return ledger;
 }
 
 export function runKingdomMatch(job: KingdomJob): KingdomResult {
@@ -37,6 +82,7 @@ export function runKingdomMatch(job: KingdomJob): KingdomResult {
   if (job.peace) for (const { attack, raid } of Object.values(w.balance.kingdom.ai.difficulty) as { attack: { first: number }; raid: { from: number } }[]) attack.first = raid.from = Infinity;
   const stocks: SeatStock[][] = STOCK_MINUTES.map(() => []), tier3: (number | null)[] = [null, null, null, null], siege: (number | null)[] = [null, null, null, null];
   let taken = 0;
+  const ledger = watchStocks(w), ledgers: Ledger[] = [];
   for (let tick = 1; tick <= 20 * job.limitSeconds && w.winner === null; tick++) {
     step(w, 0.05);
     if (tick % 20) continue;
@@ -46,10 +92,12 @@ export function runKingdomMatch(job: KingdomJob): KingdomResult {
       if (siege[seat] === null && w.units.some(u => u.team === seat && u.hp > 0 && u.kind === 'siegeworkshop' && isFinished(u))) siege[seat] = minute;
     });
     if (taken < STOCK_MINUTES.length && minute >= STOCK_MINUTES[taken]) {
+      ledgers[taken] = structuredClone(ledger);
       stocks[taken++] = w.players.flatMap((p, seat) => p.eliminated ? [] : [{ seat, gold: Math.floor(p.gold), wood: Math.floor(p.wood), ore: Math.floor(p.ore) }]);
     }
   }
-  return { ...job, stocks, tier3, siege, length: w.time };
+  for (let i = taken; i < STOCK_MINUTES.length; i++) ledgers[i] = structuredClone(ledger);
+  return { ...job, ledgers, stocks, tier3, siege, length: w.time };
 }
 
 const median = (values: number[]) => {
@@ -69,6 +117,17 @@ export function summariseKingdom(results: KingdomResult[]): string {
       const times = of.flatMap(r => r[key]).filter(t => t !== null);
       lines.push(`${map} ${name}: median ${median(times).toFixed(1)} min, ${Math.min(...times).toFixed(1)} to ${Math.max(...times).toFixed(1)} (${times.length} of ${of.length * 4} seats)`);
     }
+    STOCK_MINUTES.forEach((minute, i) => {
+      const income: Goods = [0, 0, 0], spend: Record<string, Goods> = {}, spent: Goods = [0, 0, 0];
+      for (const { ledgers } of of) {
+        ledgers[i].income.forEach((n, g) => income[g] += n);
+        for (const [category, amounts] of Object.entries(ledgers[i].spend)) amounts.forEach((n, g) => (spend[category] ??= [0, 0, 0])[g] += n);
+      }
+      for (const [category, amounts] of Object.entries(spend)) if (category !== 'sold' && category !== 'lost') amounts.forEach((n, g) => spent[g] += n);
+      const share = (goods: Goods) => goods.map(n => Math.round(100 * n / goods.reduce((a, b) => a + b, 0))).join('/');
+      lines.push(`${map} first ${minute} minutes: income ${income.map(Math.round).join('/')} (${share(income)}%), spending ${spent.map(Math.round).join('/')} (${share(spent)}%)`);
+      lines.push(`  by category: ${Object.entries(spend).map(([category, amounts]) => `${category} ${amounts.map(Math.round).join('/')}`).join('; ')}`);
+    });
     return lines;
   }).join('\n');
 }

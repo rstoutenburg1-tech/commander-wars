@@ -77,7 +77,7 @@ Owner, after the first Riverlands playtest: "the lumbermill should be able to be
 
 ### Builders
 
-- A builder is an unarmed Unit that belongs to no Regiment. It builds, repairs, works at mines, quarries, mills and Farms, and can be killed. The Keep trains more, up to 30, for 30 gold and 12 s each; they do not count against the troop cap. (30, because fifty foot soldiers eat 400 a minute and a full Farm leaves 90 when its own workers have eaten: a full army with nine workers at the mines and the mill needs about 25.)
+- A builder is an unarmed Unit that belongs to no Regiment. It builds, repairs, works at mines, quarries, mills and Farms, and can be killed. The Keep trains more, up to 30, for 40 gold and 12 s each; they do not count against the troop cap. (30, because fifty foot soldiers eat 400 a minute and a full Farm leaves 90 when its own workers have eaten: a full army with nine workers at the mines and the mill needs about 25.)
 - **A seat with no builder, living or queued, can always train one:** his gold is then what the seat has, up to the price, and a cancelled one gives back only what was paid. Without workers nothing is made, so the seat could otherwise never recover.
 - Several builders on one building work faster, each adding less than the one before.
 
@@ -110,7 +110,7 @@ The owner, after playing (2026-12-24): "make it so you have to have peasants/bui
 
 The owner, after playing (2026-12-24): "Farm should have workers to. I want the economy to be very similar to the Scouring". The numbers are the Scouring's (Balance `kingdom.food`).
 
-- A seat starts with 400 gold (300 before builders had to work the mines), 300 wood and 100 ore: the first three builders cost 90.
+- A seat starts with 400 gold (300 before builders had to work the mines), 300 wood and 100 ore: the first three builders cost 120.
 - Every seat has food: it starts with 100 and holds at most 200. A Farm makes 60, 90 or 120 a minute with one, two or three builders at work, straight into the stock: no store and no Cart.
 - Living Units eat, a minute: a builder 10; a footman, archer or musketeer 8; a knight 12; a ram or catapult 16. The hero, Carts and Caravans eat nothing.
 - **Farms do not raise the troop cap any more.** The cap is 50 for everybody (`troops.max`); what an army may be is decided by who feeds it.

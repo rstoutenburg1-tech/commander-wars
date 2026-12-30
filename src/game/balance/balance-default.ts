@@ -3696,24 +3696,24 @@ const defaultBalance = {
     "training": {
       "footman": {
         "cost": {
-          "gold": 20,
-          "wood": 30,
+          "gold": 35,
+          "wood": 15,
           "ore": 0
         },
         "time": 12
       },
       "archer": {
         "cost": {
-          "gold": 15,
-          "wood": 45,
+          "gold": 30,
+          "wood": 30,
           "ore": 0
         },
         "time": 12
       },
       "musketeer": {
         "cost": {
-          "gold": 25,
-          "wood": 10,
+          "gold": 35,
+          "wood": 0,
           "ore": 45
         },
         "time": 15
@@ -3744,7 +3744,7 @@ const defaultBalance = {
       },
       "builder": {
         "cost": {
-          "gold": 30,
+          "gold": 40,
           "wood": 0,
           "ore": 0
         },
@@ -4019,8 +4019,8 @@ const defaultBalance = {
         { "builders": 2 },
         { "build": "barracks", "count": 1 },
         { "build": "farm", "count": 1 },
-        { "troops": 6 },
         { "build": "quarry", "count": 1 },
+        { "troops": 6 },
         { "builders": 3 },
         { "tier": 2, "keep": true },
         { "build": "market", "count": 1, "keep": true },

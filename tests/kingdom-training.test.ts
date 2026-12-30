@@ -101,7 +101,7 @@ test('the start stock and the refusals of train, in order', () => {
   for (let i = 0; i < 3; i++) put(w, 'farm');
   refused(w, t(barracks.id, 'footman', 2), 'queue-full');
   refused(w, t(barracks.id, 'footman'), 'cost');
-  w.players[0].gold = 40; w.players[0].wood = 60;
+  w.players[0].gold = 70; w.players[0].wood = 30;
   delete barracks.queue; delete barracks.training;
   refused(w, t(barracks.id, 'footman', 3), 'cost');
   train(w, barracks, 'footman', 2);
@@ -116,10 +116,10 @@ test('the start stock and the refusals of train, in order', () => {
   refused(w, { type: 'rallyPoint', source: barracks.id, point: home(w, 0).rally }, 'not-owned', 1);
 });
 
-test('the prices lean on wood and ore: gold is about a third of an army (#260)', () => {
+test('the prices lean on wood and ore: gold is under half of an army (#260)', () => {
   const { training, goods } = kingdom().balance.kingdom, price = (cost: { gold: number; wood: number; ore: number }) => [cost.gold, cost.wood, cost.ore];
   assert.deepEqual(Object.fromEntries(Object.entries(training).map(([kind, entry]) => [kind, price(entry.cost)])), {
-    builder: [30, 0, 0], footman: [20, 30, 0], archer: [15, 45, 0], musketeer: [25, 10, 45], knight: [50, 20, 50], ram: [20, 160, 0], catapult: [40, 160, 80],
+    builder: [40, 0, 0], footman: [35, 15, 0], archer: [30, 30, 0], musketeer: [35, 0, 45], knight: [50, 20, 50], ram: [20, 160, 0], catapult: [40, 160, 80],
   });
   assert.deepEqual(price(goods.cartPrice), [0, 50, 0]);
 });
