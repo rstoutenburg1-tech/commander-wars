@@ -170,10 +170,10 @@ function wallIn(w: World, target: Unit, material: 'timber' | 'stone' = 'timber',
 const standing = (pieces: readonly Unit[]) => pieces.filter(u => u.hp > 0).length;
 /** It has ordered nothing the rules would not take. */
 const nothingRefused = (w: World) => assert.equal(w.kingdomAi![0].worstRefused, 0, `refused: ${w.kingdomAi![0].refused?.key}`);
-/** Until the Keep falls; how many wall pieces stood, and whether the Gate did, when last looked at. A seat that is out loses everything at once. */
+/** Until the Keep falls; how many wall pieces stood, and whether the Gate still held (a Gate is forced open, not removed, #272), when last looked at. A seat that is out loses everything at once. */
 function keepFalls(w: World, target: Unit, ring: { pieces: Unit[]; gate?: Unit }, limit: number) {
   const last = { pieces: ring.pieces.length, gate: !!ring.gate };
-  until(w, limit, () => target.hp <= 0, 'the Keep fallen', () => { if (target.hp > 0) { last.pieces = standing(ring.pieces); last.gate = !!ring.gate && ring.gate.hp > 0; } });
+  until(w, limit, () => target.hp <= 0, 'the Keep fallen', () => { if (target.hp > 0) { last.pieces = standing(ring.pieces); last.gate = !!ring.gate && ring.gate.hp > 0 && !ring.gate.forced; } });
   nothingRefused(w);
   return last;
 }
