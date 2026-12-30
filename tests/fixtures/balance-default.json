@@ -3889,7 +3889,7 @@
         "reorder": 12
       },
       "war": {
-        "siegeWorth": 0.25,
+        "siegeWorth": 0,
         "forget": 420,
         "body": 45,
         "perMetres": 50,
@@ -3898,7 +3898,7 @@
         "perFailure": 2.5,
         "failures": 2,
         "perTurn": 0.5,
-        "walled": 2,
+        "walled": 10,
         "same": 4,
         "keepTo": 900,
         "patience": 100,
@@ -3922,6 +3922,9 @@
         "planSeconds": 20,
         "marchSeconds": 120,
         "fightSeconds": 480,
+        "setUpWait": 30,
+        "gunReach": 60,
+        "gateTower": 14,
         "stuck": 60,
         "arrive": 40,
         "backWithin": 45,
