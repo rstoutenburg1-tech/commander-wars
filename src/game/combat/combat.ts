@@ -4,7 +4,7 @@ import { isTroopDefinition, refreshStats, hasUnitFlag, isRangedTroopDefinition, 
 import { inMerchantZone, equipmentBonuses } from '../items';
 import { blockingGate, gateInTheWay, moveWithGates, shutGateBetween, leaveTower, captureTerritory } from '../structures';
 import { skillDefinition, dispatchSkillHooks, type AuraTickResult } from '../abilities';
-import { announceTo, blowStopped, breachTarget, buildingBox, canGetAt, canHurt, cartAttacked, cornerPassed, firingPlace, forceOpen, inTheirReach, inView, isDefence, isKingdom, materialFactor, plunder, revealAttacker, sameGround, shotStopped, sideGround, stationHeight, stepHeroReturn, targetGap, tellSeat, throughOwnGate, walkAs, type SideGround } from '../kingdom';
+import { announceTo, blowStopped, breachTarget, buildingBox, canGetAt, canHurt, cartAttacked, cornerPassed, firingPlace, forceOpen, inTheirReach, inView, isDefence, isKingdom, materialFactor, plunder, revealAttacker, sameGround, shotStopped, sideGround, stationHeight, garrisonRules, stepHeroReturn, targetGap, tellSeat, throughOwnGate, walkAs, type SideGround } from '../kingdom';
 import { isUnitTarget, regimentArrived, releaseDeadTarget } from './regiment-movement';
 import { launchSiegeShot, ramBlockers, resolveSiegeImpact, siegeMayStrike, siegeTargetable, stepSetUp } from './siege';
 import { PROJECTILE_IMPACT_DURATION, projectileTiming } from './projectiles';
@@ -50,7 +50,12 @@ export function damageUnit(w: World, victim: Unit, attacker: Unit, amount: numbe
   // The Regiment loses Cohesion to blows on a soldier's flank and rear; a Routing one takes more damage from behind (#150).
   if (r && isTroopDefinition(victim.kind) && victim.garrison === undefined) amount *= regimentBlow(w, r, victim, attacker, !isGroundMelee(w, attacker));
   if (victimDefinition.flags.hero) amount *= 1 - equipmentBonuses(w.players[victim.team], w.balance).mitigation;
-  if (victim.garrison !== undefined) amount *= 1 - w.balance.gates.mitigation;
+  if (victim.garrison !== undefined) {
+    // Kingdom: no blow on foot reaches a man of a Garrison, however it was begun or whatever it sweeps.
+    if (w.kingdom && isGroundMelee(w, attacker)) return;
+    const { cover, stoneCover } = garrisonRules(w);
+    amount *= 1 - (hasUnitFlag(attacker.kind, 'artillery') ? stoneCover : cover);
+  }
   dispatchSkillHooks('damageModifier', (id, hook) => {
     if (!skillDefinition(id).auraChannels?.includes('damageTaken')) return;
     const modifier = hook(w, victim, attacker, amount);
@@ -83,7 +88,7 @@ export function kill(w: World, victim: Unit, attacker: Unit) {
   const regiment = w.regiments.find(r => r.team === victim.team && r.index === victim.regiment);
   if (regiment && isTroopDefinition(victim.kind)) changeCohesion(w, regiment, 'casualty', { by: -w.balance.cohesion.casualtyLoss });
   // Those on a Tower or a Kingdom gatehouse come out alive.
-  if (definition.flags.tower || w.kingdom && definition.flags.gate) for (const u of w.units) if (u.garrison === victim.id) leaveTower(w, u);
+  if (definition.flags.tower || w.kingdom && (definition.flags.gate || definition.flags.wall)) for (const u of w.units) if (u.garrison === victim.id) leaveTower(w, u);
   if (definition.flags.gate) {
     const gate = w.gates.find(g => g.id === victim.id);
     if (gate) { gate.open = true; gate.tower = false; gate.towerRemaining = 0; for (const id of [...gate.garrison]) { const u = w.units.find(u => u.id === id); if (u) leaveTower(w, u); } }
@@ -254,7 +259,7 @@ function targetSpatialHash(w: World, units: readonly Unit[]): TargetSpatialHash 
   for (const unit of units) {
     const box = buildingBox(w, unit);
     maxRadius = Math.max(maxRadius, box ? Math.hypot(box.halfWidth, box.halfDepth) : statsFor(w, unit.kind).radius);
-    maxWeaponRange = Math.max(maxWeaponRange, unit.range + w.balance.gates.rangeBonus + tune.garrisonAwarenessBonus, unit.range + tune.holdAwarenessBonus);
+    maxWeaponRange = Math.max(maxWeaponRange, unit.range + garrisonRules(w).reach + tune.garrisonAwarenessBonus, unit.range + tune.holdAwarenessBonus);
   }
   const maxDoctrineAggro = Math.max(...Object.values(w.balance.doctrine).map(doctrine => doctrine.aggro));
   const maxAcquireRange = Math.max(maxWeaponRange, Math.max(maxDoctrineAggro, tune.defaultAwareness, tune.bossAwareness, maxWeaponRange) + tune.acquireRangeMargin);
@@ -438,7 +443,7 @@ export function stepCombat(w: World, dt: number) {
     const hero = heroByTeam.get(u.team);
     const rally = activeAura(w, u, 'movement');
     const groundMelee = isGroundMelee(w, u);
-    const attackRange = isHero ? w.balance.tuning.combat.meleeReach : u.range + (u.garrison !== undefined ? w.balance.gates.rangeBonus : 0);
+    const attackRange = isHero ? w.balance.tuning.combat.meleeReach : u.range + (u.garrison !== undefined ? garrisonRules(w).reach : 0);
     const movingAnchor = r && u.order !== 'hold' && distance(u, u.goal) > w.balance.cohesion.separationDistance ? { x: u.x, z: u.z } : u.goal;
     // A siege engine (#151) keeps its own targets and its place when its Regiment is engaged.
     const siege = isSiegeEngine(u.kind);
@@ -485,7 +490,7 @@ export function stepCombat(w: World, dt: number) {
     // Nor do shooters for a line of fire, whether the Gate is on the straight line or not.
     const outdoors = (t: Unit) => { if (!w.kingdom || !groundMelee && !shoots || !w.gates.length || gapTo(t) <= attackRange) return false; if (shoots) return throughOwnGate(w, u.team, u, t); const gate = shutGateBetween(w, u, t); return !!gate && allied(w, u.team, gate.team); };
     let explicit = !inMerchantZone(u, w.map) && explicitTarget && targetValid(explicitTarget) && !beyond(explicitTarget) ? explicitTarget : undefined;
-    const awareness = u.garrison !== undefined ? u.range + w.balance.gates.rangeBonus + w.balance.tuning.combat.garrisonAwarenessBonus : definition.flags.keep ? u.range : definition.flags.boss ? w.balance.tuning.combat.bossAwareness : u.order === 'hold' ? u.range + w.balance.tuning.combat.holdAwarenessBonus : r ? w.balance.doctrine[r.engagement].aggro : w.balance.tuning.combat.defaultAwareness;
+    const awareness = u.garrison !== undefined ? u.range + garrisonRules(w).reach + w.balance.tuning.combat.garrisonAwarenessBonus : definition.flags.keep ? u.range : definition.flags.boss ? w.balance.tuning.combat.bossAwareness : u.order === 'hold' ? u.range + w.balance.tuning.combat.holdAwarenessBonus : r ? w.balance.doctrine[r.engagement].aggro : w.balance.tuning.combat.defaultAwareness;
     // Defensive doctrine must still notice enemies already within firing range.
     const aggro = Math.max(attackRange, (ranged ? Math.max(awareness, attackRange) : awareness) + w.balance.tuning.combat.acquireRangeMargin, fighting && u.order !== 'hold' ? ENGAGEMENT_RANGE : 0);
     // Kingdom: on an Attack-move, until he is there, a man fights whatever the tracking switch says (ADR 0016).
@@ -1032,7 +1037,7 @@ export function stepCombat(w: World, dt: number) {
         const warcry = activeAura(w, u, 'attackDamage');
         const aura = hero && isTroopDefinition(u.kind) && distance(u, hero) < w.balance.tuning.combat.commandAuraRadius ? 1 + w.players[u.team].training.command * w.balance.tuning.combat.commandAuraDamagePerRank : 1;
         const meleeAttack = definition.attack.style === 'melee';
-        const damage = (definition.flags.hero ? u.meleeDamage : u.damage) * ordinaryAttackModifier(w, u, enemy, meleeAttack) * (charge ? w.balance.tuning.combat.chargeMultiplier : 1) * (warcry?.attackDamage ?? 1) * aura * (u.garrison !== undefined ? w.balance.gates.damageBonus : 1);
+        const damage = (definition.flags.hero ? u.meleeDamage : u.damage) * ordinaryAttackModifier(w, u, enemy, meleeAttack) * (charge ? w.balance.tuning.combat.chargeMultiplier : 1) * (warcry?.attackDamage ?? 1) * aura * (u.garrison !== undefined ? garrisonRules(w).strength : 1);
         const kind = meleeAttack ? 'melee' : definition.attack.projectile ?? 'arrow';
         if (kind === 'melee') w.meleeHits.push({ attacker: u.id, target: enemy.id, remaining: meleeHitDelay(u.kind), damage, reach: attackRange,
           // A charge shakes its target by chargeLoss in all, shared over the charging Regiment's riders (#150: 22 a blow broke a whole Regiment at first contact).

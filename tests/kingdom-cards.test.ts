@@ -172,7 +172,7 @@ test('troops and the hero have Escort beside what they had', () => {
 test('Man the Tower is on the card while archers or musketeers are selected, and sends them to a Tower or a gatehouse', () => {
   const { w } = base(), at = startOf(w), hero = own(w, 'hero')[0], archers = [0, 1].map(i => stand(w, 'archer', at.x + 20 + i * 2, at.z + 25)), footman = stand(w, 'footman', at.x + 26, at.z + 25);
   const all = [...archers, footman];
-  assert.equal(slotOf(w, ctxOf(all), 'man').reason, 'You have no finished Tower or gatehouse');
+  assert.equal(slotOf(w, ctxOf(all), 'man').reason, 'You have no finished stone wall, Tower or gatehouse');
   applyAction(w, 0, { type: 'build', building: 'gate', point: { x: at.x + 30, z: at.z - 40 } });
   const gate = own(w, 'timbergate')[0];
   assert.ok(slotOf(w, ctxOf(all), 'man').reason, 'not while it is built');

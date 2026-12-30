@@ -227,7 +227,8 @@ function strikeTargets(w: World, team: number): { living: Set<number>; structure
   for (const e of w.units) {
     if (e.hp <= 0 || !(hostile[e.team] ??= enemies(w, team, e.team)) || !inView(w, team, e)) continue;
     living.add(e.id);
-    if (isStructureUnit(e.kind)) structures.push(e);
+    // A forced Gate is nothing to strike.
+    if (isStructureUnit(e.kind) && !e.forced) structures.push(e);
   }
   const found = { living, structures };
   pass?.strike.set(team, found);

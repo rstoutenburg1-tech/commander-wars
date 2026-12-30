@@ -445,7 +445,8 @@ function wallCard(w: World, team: number, ctx: CardContext, pieces: Unit[]): Com
     return make(key, { type: 'kingdom', id: `replace:${role}`, actions: [action] }, `${nameOf(kind)} here`, `building:${role}:${material}`,
       { detail: priceText((role === 'gate' ? rules.gates : rules.towers)[material].cost), description: `Build a ${nameOf(kind)} on this wall. ${roleOf(kind)}`, ...reasonFor(w, team, action) });
   };
-  return [{ ...demolishSlot(w, team, ctx, pieces), key: 'q' }, replace('w', 'gate'), replace('e', 'tower')];
+  const stone = pieces.filter(takesMen);
+  return [{ ...demolishSlot(w, team, ctx, pieces), key: 'q' }, replace('w', 'gate'), replace('e', 'tower'), ...stone.length ? [letOutSlot(w, team, 'r', stone)] : []];
 }
 
 const MODES = [
@@ -454,9 +455,9 @@ const MODES = [
   ['e', 'auto', 'auto', 'Auto', 'Opens for your troops, workers, hero and allies as they come to it, and shuts behind them.'],
 ] as const;
 
-/** Those on these Towers or gatehouses come down. */
+/** Those on these walls, Towers or gatehouses come down. */
 function letOutSlot(w: World, team: number, key: GridKey, buildings: Unit[]): CommandSlot {
-  const ids = new Set(buildings.map(b => b.id)), men = w.units.filter(u => u.team === team && u.hp > 0 && u.garrison !== undefined && ids.has(u.garrison)), name = isGate(buildings[0]) ? 'gatehouse' : 'Tower';
+  const ids = new Set(buildings.map(b => b.id)), men = w.units.filter(u => u.team === team && u.hp > 0 && u.garrison !== undefined && ids.has(u.garrison)), name = isGate(buildings[0]) ? 'gatehouse' : isWall(buildings[0]) ? 'wall' : 'Tower';
   return make(key, { type: 'kingdom', id: 'letOut', actions: men.map(u => ({ type: 'dismount', unit: u.id })) }, 'Let the men out', 'command:dismount',
     { detail: `${men.length} inside`, description: `Those on the ${name} come down on its inner side.`, ...men.length ? {} : refused({ reason: 'empty', message: `Nobody is on this ${name}` }) });
 }
@@ -509,10 +510,11 @@ const MAN_KEYS = ['s', 'd', 'f', 'a', 'z', 'c', 'x'] as const;
 function withMan(w: World, team: number, units: readonly Unit[], slots: CommandSlot[]): CommandSlot[] {
   const men = units.filter(u => canGarrison(u) && u.garrison === undefined).map(u => u.id), key = MAN_KEYS.find(k => !slots.some(slot => slot.key === k));
   if (!men.length || !key) return slots;
-  const places = w.units.some(u => u.team === team && u.hp > 0 && !u.build && takesMen(u));
-  return [...slots, make(key, { type: 'kingdom', id: 'man', man: men }, 'Man the Tower', 'command:garrison', {
-    needsTarget: true, description: `Click a Tower or gatehouse of your own: the selected archers and musketeers go up, at most ${w.balance.kingdom.towers.capacity} on each.`,
-    ...places ? {} : refused({ reason: 'no-tower', message: 'You have no finished Tower or gatehouse' }),
+  const places = w.units.filter(u => u.team === team && u.hp > 0 && !u.build && takesMen(u)), label = places.some(isWall) ? 'Man the wall' : 'Man the Tower';
+  const { towers, garrison } = w.balance.kingdom;
+  return [...slots, make(key, { type: 'kingdom', id: 'man', man: men }, label, 'command:garrison', {
+    needsTarget: true, description: `Click a stone wall, Tower or gatehouse of your own: the selected archers and musketeers go up, at most ${garrison.wallPlaces} on a wall piece and ${towers.capacity} on the others.`,
+    ...places.length ? {} : refused({ reason: 'no-tower', message: 'You have no finished stone wall, Tower or gatehouse' }),
   })];
 }
 
