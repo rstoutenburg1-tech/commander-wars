@@ -221,6 +221,11 @@ export interface Player {
   caravanHome?: true;
   /** Kingdom: all this seat has plundered, and all that has been plundered from it. Absent means nothing yet. */
   plundered?: Record<Resource, number>; lostGoods?: Record<Resource, number>;
+  /**
+   * Kingdom (ADR 0018): the seat's Branch of each building type it has chosen one for, by building id. `fixed` once a building of
+   * the type has reached level 2; without it the choice is held only while one upgrades to it. A type that is absent is open.
+   */
+  branches?: Record<string, { branch: string; fixed?: true }>;
   /** The planner's state (#199); only an AI player under the planner Balance switch has one. */
   planner?: AiPlannerState;
 }

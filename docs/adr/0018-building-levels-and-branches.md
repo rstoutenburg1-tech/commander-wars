@@ -1,6 +1,6 @@
 # Troop buildings have levels, and a seat takes one Branch per building type for the match
 
-Status: Proposed, 2026-12-29. The points under "Decision" are the owner's answers of that day. Every number is a starting value for the harness and lives in Balance. The building levels are built (see "Built: building levels"); the Branches, the eight kinds and the elite level are not, and the tickets of the series "Kingdom rebalance / R" build them. Kingdom only.
+Status: Proposed, 2026-12-29. The points under "Decision" are the owner's answers of that day. Every number is a starting value for the harness and lives in Balance. The building levels and the choice of a Branch are built (see "Built: building levels" and "Built: Branches"); the eight kinds and the elite level are not, and the tickets of the series "Kingdom rebalance / R" build them. Kingdom only.
 
 Owner: "There should be upgrades to each type of building that let's you train more advanced troops with each keep level, and I want to create a mechanic that let's you choose different upgrade paths so all people don't simply have the same troops, so there's more strategy involved."
 
@@ -33,6 +33,16 @@ Owner: "There should be upgrades to each type of building that let's you train m
 - While it upgrades it trains nothing. Orders still join its queue, up to the usual limit, and training goes on afterwards from where it stopped. The Gunsmith still sells Powder kegs.
 - On the wire a building carries `level`, and while it upgrades `upgrade` (`to`, `remaining`, `total`). An enemy who sees it gets both, and remembers them as last seen.
 - A level gives nothing in play yet.
+
+## Built: Branches (R18, #282)
+
+- Which Branches a type has, and the kind each gives, is Balance `kingdom.branches`; a Branch's id is its kind's id. The name and role a card shows are with the card texts.
+- The first upgrade of a type to level 2 names its Branch: `upgradeBuilding` takes `branch`. It is refused without one (`needs-branch`), with one that is not the type's (`no-such-branch`), and, once the seat has one, with the other (`other-branch`).
+- The choice is stored when the upgrade is ordered and held while a living building of the type upgrades to level 2; a further one ordered meanwhile takes it. If every such upgrade ends unfinished (cancelled, demolished or destroyed) the choice is open again. It is fixed once a building of the type reaches level 2, and stays fixed for a seat with none left.
+- The Branch's kind is ordered only in a building of its type at level 2 or more (`no-branch`, `other-branch`, `needs-level`). A kind with no unit definition or no `kingdom.training` row is refused like any unknown kind. What is queued goes on through a level 3 upgrade.
+- A seat's Branches are `Player.branches`: by building id, `{ branch, fixed? }`, absent while open. A seat and its allies are sent them; an enemy is not. The HUD's selected building carries `branch` (`id`, `name`, `fixed?`).
+- While the choice is open the Upgrade slot of a building is two slots, one for each Branch.
+- Computer players choose none and upgrade nothing (R21).
 
 ## Consequences
 

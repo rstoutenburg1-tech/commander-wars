@@ -18,8 +18,8 @@ import { isMarket, tradeInfo } from './trade';
 import { isFootTroop, kegCostRefusal } from './keg';
 import { shareLeft } from './trees';
 import { fleetOf, resourceMadeBy } from './goods';
-import { buildingLevel, levelSpec, upgradeRefusal } from './levels';
-import { musterRegimentOf, trainingPrice } from './training';
+import { branchesOf, buildingLevel, levelSpec, seatBranch, upgradeRefusal } from './levels';
+import { branchKind, musterRegimentOf, trainingPrice } from './training';
 import { freePlaces, isIdle, maxWorkers, workersOf } from './workers';
 
 /**
@@ -329,18 +329,43 @@ const rallySlot = (key: GridKey, buildings: Unit[]): CommandSlot => make(key, { 
 /** The building of these whose queue is shortest (`sign` 1) or longest (-1); a finished one, the lowest id on a tie. */
 const byQueue = (buildings: Unit[], sign: 1 | -1) => [...buildings].sort((a, b) => sign * ((a.queue?.length ?? 0) - (b.queue?.length ?? 0)) || a.id - b.id)[0];
 
+/** How a card names a Branch (ADR 0018) and says its role. */
+const BRANCH_TEXT: Record<string, { name: string; role: string }> = {
+  pikeman: { name: 'Pikeman', role: 'Long reach; stops a charge from any side; the answer to horsemen. Weak to arrows.' },
+  swordsman: { name: 'Swordsman', role: 'Big shield: half damage from arrows and shot from the front; beats other foot; hacks timber Gates faster.' },
+  longbowman: { name: 'Longbowman', role: "Half again the archer's reach; the best Garrison." },
+  crossbowman: { name: 'Crossbowman', role: 'Slow, heavy bolt; strong against knights and heroes.' },
+  sharpshooter: { name: 'Sharpshooter', role: 'Very long reach, slow reload, one hard shot.' },
+  grenadier: { name: 'Grenadier', role: 'Short throw, small area; strong against massed foot and buildings.' },
+  lancer: { name: 'Lancer', role: 'Heavier and slower knight with a harder charge.' },
+  hussar: { name: 'Hussar', role: 'Fast, cheap, light; double damage to Carts, Caravans, Builders, Catapults and archers.' },
+};
+export const branchName = (branch: string): string => BRANCH_TEXT[branch]?.name ?? branch;
+
 /**
  * Upgrade and, while one runs, Cancel upgrade, one building a press. Upgrade goes to one that can be upgraded now, else one that is
- * not upgrading, the lowest level first.
+ * not upgrading, the lowest level first. While the seat's Branch of the type is open, the upgrade to level 2 is two slots, one for
+ * each Branch.
  */
 function levelSlots(w: World, team: number, buildings: Unit[], definition: BuildingDefinition): CommandSlot[] {
-  const rank = (b: Unit) => !upgradeRefusal(w, team, b.id) ? 0 : b.upgrade ? 2 : 1;
+  // A building that lacks only the choice of a Branch can be upgraded now.
+  const rank = (b: Unit) => { const why = upgradeRefusal(w, team, b.id)?.reason; return !why || why === 'needs-branch' ? 0 : b.upgrade ? 2 : 1; };
   const to = [...buildings].sort((a, b) => rank(a) - rank(b) || buildingLevel(a) - buildingLevel(b) || a.id - b.id)[0];
   const next = buildingLevel(to) + 1, spec = levelSpec(w, to, next);
-  const slots = [make('s', { type: 'kingdom', id: 'upgradeBuilding', actions: [{ type: 'upgradeBuilding', building: to.id }] }, spec ? `Upgrade to level ${next}` : 'Maximum level', 'command:upgradeBuilding', {
-    ...spec && { detail: `${priceText(spec.cost)} · ${spec.time}s`, description: `Needs a Tier ${next} Keep. Gives: ${definition.levels![next]}. It trains nothing while it upgrades.` },
-    ...reasonFor(w, team, { type: 'upgradeBuilding', building: to.id }),
-  })];
+  const chosen = seatBranch(w, team, definition.id)?.branch, branches = Object.entries(branchesOf(w, definition.id));
+  const detail = spec && `${priceText(spec.cost)} · ${spec.time}s`, needs = `Needs a Tier ${next} Keep.`, idle = 'It trains nothing while it upgrades.';
+  const action: GameAction = { type: 'upgradeBuilding', building: to.id };
+  const slots = spec && next === 2 && !chosen && branches.length
+    ? branches.map(([branch, { kind }], i) => {
+      const choice: GameAction = { ...action, branch };
+      return make((['s', 'd'] as const)[i], { type: 'kingdom', id: `upgradeBuilding:${branch}`, actions: [choice] }, `Upgrade: ${branchName(branch)}`, `troop:${kind}`, {
+        detail, description: [BRANCH_TEXT[branch]?.role, needs, idle, 'The choice holds for the whole match.'].filter(Boolean).join(' '), ...reasonFor(w, team, choice),
+      });
+    })
+    : [make('s', { type: 'kingdom', id: 'upgradeBuilding', actions: [action] }, spec ? `Upgrade to level ${next}` : 'Maximum level', 'command:upgradeBuilding', {
+      ...spec && { detail, description: `${needs} Gives: ${next === 2 && chosen ? branchName(chosen) : definition.levels![next]}. ${idle}` },
+      ...reasonFor(w, team, action),
+    })];
   // The one with the most time left, which loses the least.
   const running = buildings.filter(b => b.upgrade).sort((a, b) => b.upgrade!.remaining - a.upgrade!.remaining || a.id - b.id)[0];
   if (running) {
@@ -440,8 +465,11 @@ function buildingCard(w: World, team: number, ctx: CardContext, definition: Buil
     const last = byQueue(buildings, -1), index = Math.max(0, (last.queue?.length ?? 0) - 1);
     const cancel: GameAction = { type: 'cancelTrain', building: last.id, index };
     const regiment = musterRegimentOf(first)!, next = (regiment + 1) % w.balance.rules.regimentCount;
+    // The Branch's kind is ordered where the level for it is, if one of those selected has it.
+    const kind = branchKind(w, team, definition.id), able = buildings.filter(b => buildingLevel(b) >= 2);
     return [
       ...definition.trains.map((entry, i) => trainSlot(w, team, GRID_KEYS[i], buildings, entry.kind)),
+      ...kind ? [trainSlot(w, team, 'z', able.length ? able : buildings, kind)] : [],
       make('e', { type: 'kingdom', id: 'cancelTrain', actions: [cancel] }, 'Cancel last', 'command:cancelTrain', { description: 'Take the last recruit out of the queue, at full price back.', ...reasonFor(w, team, cancel) }),
       rallySlot('r', buildings),
       ...definition.id === 'gunsmith' ? [kegSlot(w, team, first)] : [],

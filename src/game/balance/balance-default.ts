@@ -3723,6 +3723,12 @@ const defaultBalance = {
         "work": 40
       }
     },
+    "branches": {
+      "barracks": { "pikeman": { "kind": "pikeman" }, "swordsman": { "kind": "swordsman" } },
+      "archeryrange": { "longbowman": { "kind": "longbowman" }, "crossbowman": { "kind": "crossbowman" } },
+      "gunsmith": { "sharpshooter": { "kind": "sharpshooter" }, "grenadier": { "kind": "grenadier" } },
+      "stables": { "lancer": { "kind": "lancer" }, "hussar": { "kind": "hussar" } }
+    },
     "training": {
       "footman": {
         "cost": {

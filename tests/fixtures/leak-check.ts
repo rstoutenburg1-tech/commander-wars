@@ -121,7 +121,7 @@ export class LeakCheck {
       const at = `client.players[${i}]`;
       for (const key of ['gold', 'wood', 'ore', 'xp', 'mana', 'bankedXP', 'aiTimer', 'respawn', 'siegeUntil'] as const) if (p[key]) leaks.push(`${at}.${key}: ${p[key]}`);
       for (const key of ['notices', 'rally', 'rallyWork', 'food', 'foodTold', 'keepUpgrade', 'craft', 'planner'] as const) if (p[key] !== undefined) leaks.push(`${at}.${key}`);
-      for (const key of ['plundered', 'lostGoods', 'cartWarnedAt'] as const) if (p[key] !== undefined) leaks.push(`${at}.${key}`);
+      for (const key of ['plundered', 'lostGoods', 'cartWarnedAt', 'branches'] as const) if (p[key] !== undefined) leaks.push(`${at}.${key}`);
       if (Object.values(p.cooldowns).some(Boolean) || Object.values(p.auraTimers).some(Boolean)) leaks.push(`${at}.cooldowns`);
       if (Object.keys(p.production.counts).length || Object.keys(p.items).length) leaks.push(`${at}.production or items`);
       const keep = client.units.some(u => u.team === i && u.kind === 'base');
