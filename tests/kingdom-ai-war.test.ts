@@ -561,3 +561,17 @@ test('with men above the Gate the others wait out of their reach while the Catap
   assert.ok(nearest > 15, `${nearest}`);
   nothingRefused(w);
 });
+
+test('with defenders on the ground beside the Gate the man with the keg is left to his errand while the others fight, and the Gate is forced', t => {
+  const { w, ring } = kegScene(), gate = ring.gate!, keep_ = keep(w, FOE)!, out = distance(gate, keep_);
+  // Some who stay, to one side of the doors and off the carrier's way: they stand fast, hard to kill and doing little harm, so the army always has somebody near to be ordered at.
+  const side = { x: (gate.z - keep_.z) / out, z: -(gate.x - keep_.x) / out }, outward = { x: (gate.x - keep_.x) / out, z: (gate.z - keep_.z) / out };
+  const at = { x: gate.x - side.x * 20 + outward.x * 3, z: gate.z - side.z * 20 + outward.z * 3 };
+  for (const u of men(w, FOE, 'footman', 6, at)) { u.hp = u.maxHp = 100_000; u.damage = u.meleeDamage = 1; u.speed = 0; }
+  let blasts = 0;
+  const seen = new Set<object>();
+  until(w, 500, () => { for (const e of w.effects) if (e.kind === 'keg' && !seen.has(e)) { seen.add(e); blasts++; } return !!gate.forced; }, 'the Gate forced');
+  t.diagnostic(`forced at ${w.time.toFixed(0)} s`);
+  assert.ok(blasts >= 1, 'by a keg');
+  nothingRefused(w);
+});

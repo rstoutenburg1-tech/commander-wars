@@ -8,7 +8,7 @@ import { troopCap } from '../troops';
 import { act, finishedKeep, type Think } from './act';
 import { keepInDanger } from './defend';
 import { behindWall, bodyOf, centreOf, enemySeats, foesOf, guarded, keepOfSeat, knownStrength, lacks, lateWar, menOn, middleOf, near, roundTo, shutGate, strength, townOf } from './foes';
-import { armyHero, armyMen, bringHome, freeHero, handOver, homeMen, intoArmy, orderMen, ATTACK } from './groups';
+import { armyHero, armyMen, bringHome, freeHero, handOver, homeMen, intoArmy, onKegErrand, orderMen, ATTACK } from './groups';
 import type { WarPhase } from './state';
 
 /**
@@ -148,6 +148,8 @@ function goHome(t: Think, failed: boolean) {
       war.need[war.target] = Math.max(war.need[war.target] ?? 0, strength(w, near(foesOf(t).soldiers, at, rules.look).filter(u => u.team === war.target)) * rules.stronger);
     } else { delete war.failed[war.target]; delete war.need[war.target]; }
   }
+  // Whoever is on his way with a keg comes home with the rest.
+  delete war.blow;
   // It runs only from what is stronger than it; past anything less it walks, and fights what stands in its way.
   if (men.length || hero) orderMen(t, men, hero, strength(w, near(foesOf(t).soldiers, at, rules.look)) > own ? 'retreat' : 'move', rally);
   war.next = w.time + plan.rest;
@@ -194,7 +196,8 @@ function buyKegs(t: Think, men: readonly Unit[]) {
   if (timber ? hackSeconds(t, men, gate) <= rules.kegWorth : gun) return;
   const have = t.own.filter(u => u.hp > 0 && u.keg);
   const wanted = (timber ? 1 : Math.ceil(gate.hp / (gate.maxHp * keg.stoneShare) - 1e-9)) - have.length;
-  const carriers = [ATTACK.melee, ATTACK.ranged].filter(index => !have.some(u => u.regiment === index))
+  // The back rank carries first: men of the front fall in every fight on the way, and their keg with the last of them.
+  const carriers = [ATTACK.ranged, ATTACK.melee].filter(index => !have.some(u => u.regiment === index))
     .flatMap(index => men.find(u => u.regiment === index && isFootTroop(u.kind)) ?? []);
   // Half of what a stone Gate needs is wasted: all of them or none.
   if (wanted <= 0 || carriers.length < wanted || p.gold < keg.price.gold * wanted || p.wood < keg.price.wood * wanted || p.ore < keg.price.ore * wanted || kegCostRefusal(w, p.id)) return;
@@ -204,15 +207,15 @@ function buyKegs(t: Think, men: readonly Unit[]) {
 
 /**
  * With a keg in the army and the Gate before it, the army waits a little way off and one man at a time takes his keg to the doors, for
- * so long at the most. True while the army is to leave it at that.
+ * so long at the most; `busy` with enemies near, the others fight them meanwhile. True while the army is to leave it at that.
  */
-function blowWay(t: Think, men: readonly Unit[], hero: Unit | undefined, gate: Unit, at: Point): boolean {
+function blowWay(t: Think, men: readonly Unit[], hero: Unit | undefined, gate: Unit, at: Point, busy: boolean): boolean {
   const { w, state } = t, { war } = state, rules = rulesOf(t), carriers = men.filter(u => u.keg);
-  if (!carriers.length || distance(at, gate) > rules.kegFrom) return false;
+  if (!carriers.length || distance(at, gate) > rules.kegFrom && !carriers.some(u => onKegErrand(t, u))) return false;
   if (war.blow?.gate !== gate.id) { war.blow = { gate: gate.id, until: w.time + rules.kegSeconds }; delete war.aim; }
   if (w.time > war.blow.until) return false;
   war.won = w.time;
-  waitAt(t, men, hero, before(t, gate, rules.kegStand));
+  if (!busy) waitAt(t, men, hero, before(t, gate, rules.kegStand));
   if (carriers.some(u => u.kegTarget === gate.id)) return true;
   // The rules take the first of a Regiment's carriers, so he must be the one who has his keg.
   const next = carriers.filter(u => u.keg === 'carried' && t.own.find(o => o.hp > 0 && o.keg && o.regiment === u.regiment) === u)
@@ -224,12 +227,12 @@ function blowWay(t: Think, men: readonly Unit[], hero: Unit | undefined, gate: U
 /**
  * With men above the Gate in the way and a Catapult to clear them, the others wait out of their reach, for so long at the most.
  */
-function holdBack(t: Think, rest: readonly Unit[], hero: Unit | undefined, gate: Unit): boolean {
+function holdBack(t: Think, rest: readonly Unit[], hero: Unit | undefined, gate: Unit, busy: boolean): boolean {
   const { w, state } = t, { war } = state, rules = rulesOf(t);
   if (!guarded(t, gate)) return false;
   if (w.time - (war.held ??= w.time) >= rules.clearWait) return false;
   war.won = w.time;
-  waitAt(t, rest, hero, before(t, gate, rules.holdOff));
+  if (!busy) waitAt(t, rest, hero, before(t, gate, rules.holdOff));
   return true;
 }
 
@@ -326,9 +329,10 @@ function stepFight(t: Think) {
   const waiting = !!keep && guns.length > 0 && !guns.some(u => u.setUp === 'set-up') && w.time - war.since < rules.setUpWait && !!lacks(t, target, withHero(foot, hero));
   const mark = guns.length ? gunMark(t, at) ?? (waiting ? keep : undefined) : undefined, rest = mark ? foot : men;
   aimGuns(t, guns, mark);
-  // The Gate still between the army and his town.
-  const gate = behindWall(t, at, keep ?? centreOf(t, target)) ? shutGate(t, target, at) : undefined;
-  const atGate = !!gate && w.time <= war.limit && (guns.length > 0 && guarded(t, gate) && w.time - (war.held ?? w.time) < rules.clearWait ||
+  // The Gate still between the army and his town; a man already on his way to it with a keg keeps it in mind wherever the army drifts.
+  const errand = men.find(u => onKegErrand(t, u));
+  const gate = errand || behindWall(t, at, keep ?? centreOf(t, target)) ? shutGate(t, target, errand ? foesOf(t).buildings.find(u => u.id === errand.kegTarget) ?? at : at) : undefined;
+  const atGate = !!gate && w.time <= war.limit && (!!errand || guns.length > 0 && guarded(t, gate) && w.time - (war.held ?? w.time) < rules.clearWait ||
     foot.some(u => u.keg) && distance(at, gate) <= rules.kegFrom && !(war.blow?.gate === gate.id && w.time > war.blow.until));
   const storm = !waiting && !atGate && w.time <= war.limit ? keepToStorm(t, men, hero, at) : undefined;
   if (storm) { war.weak = 0; war.won = w.time; aim(t, rest, hero, 'attack', storm, storm.id); return; }
@@ -342,8 +346,9 @@ function stepFight(t: Think) {
   if (w.time > war.limit || w.time - war.won > rules.stuck) return goHome(t, true);
   if (!enemySeats(t).includes(target)) return onward(t, men, at, own);
   if (gate && atGate) {
-    if (takeNear(t, rest, hero, at, own)) return;
-    if (guns.length && holdBack(t, rest, hero, gate) || blowWay(t, rest, hero, gate, at)) return;
+    // Those without a keg's errand fight what is near; the errand goes on beside that.
+    const busy = takeNear(t, rest, hero, at, own);
+    if (guns.length && holdBack(t, rest, hero, gate, busy) || blowWay(t, rest, hero, gate, at, busy) || busy) return;
   }
   // His Keep is what matters: not seen yet, they go to where it stands, and fight on the way there.
   if (!keep) { aim(t, rest, hero, 'advance', centreOf(t, target)); return; }
