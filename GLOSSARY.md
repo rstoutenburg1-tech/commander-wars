@@ -109,7 +109,7 @@ The level, 1 to 3, of one Barracks, Archery Range, Gunsmith or Stables. Level 2 
 _Avoid_: Building tier, building rank
 
 **Branch**:
-One of the two kinds of advanced troop a building type can lead to, chosen by a seat when its first building of that type reaches level 2. The choice holds for the match and for every building of that type.
+One of the two kinds of advanced troop a building type can lead to, chosen by a seat when it orders its first building of that type to level 2. Once a building of the type reaches level 2 the choice holds for the match and for every building of that type.
 _Avoid_: Upgrade path, tech path, specialisation
 
 **Garrison**:
