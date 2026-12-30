@@ -53,6 +53,8 @@ export interface WarState {
   chase?: { seat: number; until: number };
   /** What it was last ordered to do, and when. */
   aim?: Aim;
+  /** What its Catapults were last ordered at, while that is not what the army is after. */
+  guns?: Aim;
   /** Thinks in a row at which it was too weak. */
   weak: number;
 }

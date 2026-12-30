@@ -23,9 +23,13 @@ export const partyMen = (t: Think) => troops(t, u => u.regiment === PARTY);
 
 /** One order for all of them, whole Regiments by their number; false when nobody could take it. */
 export function orderMen(t: Think, men: readonly Unit[], hero: Unit | undefined, order: 'move' | 'advance' | 'attack' | 'retreat' | 'follow', point: Point, target?: number): boolean {
-  const regiments = [...new Set(men.map(u => u.regiment))].sort((a, b) => a - b);
+  let regiments = [...new Set(men.map(u => u.regiment))].sort((a, b) => a - b);
   if (!regiments.length && !hero) return false;
-  const action: GameAction = { type: 'order', ids: hero ? [hero.id] : [], regiments, order, point: { x: point.x, z: point.z }, ...target !== undefined && { target } };
+  // Catapults may be sent apart from the Rams of their Regiment: then those meant are named one by one.
+  const split = regiments.includes(ATTACK.siege) && armyMen(t).some(u => u.regiment === ATTACK.siege && !men.includes(u));
+  const named = split ? men.filter(u => u.regiment === ATTACK.siege).map(u => u.id) : [];
+  if (split) regiments = regiments.filter(index => index !== ATTACK.siege);
+  const action: GameAction = { type: 'order', ids: [...hero ? [hero.id] : [], ...named], regiments, order, point: { x: point.x, z: point.z }, ...target !== undefined && { target } };
   t.ordered = true;
   return act(t, action);
 }

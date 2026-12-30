@@ -2,6 +2,7 @@ import { boxCorners, distance, unitFootprint, type Point, type Unit, type World 
 import { inMerchantZone } from '../../items';
 import { hasUnitFlag, isArmyUnit, isSiegeEngine, isStructureUnit, isTroopDefinition, isWorkerKind } from '../../units';
 import { isDefence, isGate, isWall } from '../defences';
+import { canHurt } from '../material';
 import { pictureOf } from '../sight';
 import { troopCap } from '../troops';
 import { keepOf, type Think } from './act';
@@ -15,23 +16,25 @@ export interface Foes {
   workers: Unit[];
   /** Buildings in sight or remembered. */
   buildings: Unit[];
+  /** The Towers and gatehouses in which men are seen. */
+  manned: ReadonlySet<number>;
   seen: ReadonlySet<number>;
 }
 
 export function foesOf(t: Think): Foes {
   if (t.foes) return t.foes;
-  const { w, p } = t, picture = pictureOf(w, p.id), foes: Foes = { soldiers: [], workers: [], buildings: [], seen: picture.seen };
+  const { w, p } = t, picture = pictureOf(w, p.id), manned = new Set<number>(), foes: Foes = { soldiers: [], workers: [], buildings: [], manned, seen: picture.seen };
   for (const u of picture.units) {
     const owner = w.players[u.team];
     if (!owner || owner.alliance === p.alliance || owner.eliminated) continue;
     if (isStructureUnit(u.kind)) foes.buildings.push(u);
-    else if (isArmyUnit(u.kind)) { if (u.garrison === undefined) foes.soldiers.push(u); }
+    else if (isArmyUnit(u.kind)) { if (u.garrison === undefined) foes.soldiers.push(u); else manned.add(u.garrison); }
     else if (isWorkerKind(u.kind) && !inMerchantZone(u, w.map)) foes.workers.push(u);
   }
   return t.foes = foes;
 }
 
-/** Fighting strength in healthy footmen: by the root of health and damage, so that it adds up. */
+/** Fighting strength against troops, in healthy footmen: by the root of health and damage, so that it adds up. Rams and Catapults hurt nobody on the ground. */
 export function strength(w: World, units: readonly Unit[]): number {
   const man = w.balance.stats.footman, one = Math.sqrt(man.hp * man.damage / man.cooldown);
   return units.reduce((sum, u) => sum + Math.sqrt(Math.max(0, u.hp) * u.damage / (u.cooldown || 1)) / one * (isSiegeEngine(u.kind) ? w.balance.kingdom.ai.war.siegeWorth : 1), 0);
@@ -57,6 +60,16 @@ export const centreOf = (t: Think, seat: number): Point => startOf(t.w, seat);
 /** Its Keep, once seen. */
 export const keepOfSeat = (t: Think, seat: number) => foesOf(t).buildings.find(u => u.team === seat && hasUnitFlag(u.kind, 'keep'));
 export const walledIn = (t: Think, seat: number) => foesOf(t).buildings.some(u => u.team === seat && (isWall(u) || isGate(u)));
+/**
+ * What these men lack to open the ring known round a seat's town: nothing where there is none or one of them can open it. A Catapult
+ * opens any ring; without one the way is a Gate, which some can hack (timber) and a Ram forces. With no Gate known only a Catapult will do.
+ */
+export function lacks(t: Think, seat: number, men: readonly Unit[]): 'ram' | 'artillery' | undefined {
+  if (!walledIn(t, seat) || men.some(u => hasUnitFlag(u.kind, 'artillery'))) return undefined;
+  const gates = foesOf(t).buildings.filter(u => u.team === seat && isGate(u));
+  if (!gates.length) return 'artillery';
+  return gates.some(gate => men.some(u => canHurt(t.w, u, gate))) ? undefined : 'ram';
+}
 
 /** Whether the straight way between two points goes through a known enemy wall or Gate. */
 export function behindWall(t: Think, from: Point, to: Point): boolean {

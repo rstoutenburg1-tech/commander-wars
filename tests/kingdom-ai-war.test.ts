@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { observeAiActions } from '../src/game/ai';
 import { applyAction, createWorld, defaultSettings, distance, home, placeUnit, spawn, step, type Point, type Unit, type World } from '../src/game/core';
-import { canSee, isDefence, isFinished } from '../src/game/kingdom';
+import { canSee, isDefence, isFinished, isGate } from '../src/game/kingdom';
 import { isTroopDefinition, type Kind } from '../src/game/units';
 import { worldSnapshot } from '../src/network/delta';
 import { put } from './fixtures/kingdom-base';
@@ -58,11 +58,19 @@ const army = (w: World) => troops(w).filter(inArmy);
 const middle = (units: readonly Point[]) => ({ x: units.reduce((s, u) => s + u.x, 0) / units.length, z: units.reduce((s, u) => s + u.z, 0) / units.length });
 const keep = (w: World, team: number) => w.units.find(u => u.team === team && u.hp > 0 && u.kind === 'base');
 const war = (w: World) => w.kingdomAi![0].war;
-/** Seat 0 has once looked at this place, and remembers the buildings there. */
-function glimpse(w: World, at: Point) {
-  const scout = spawn(w, 0, 'hero', at, -1);
+/**
+ * Seat 0 without its hero. With one away scouting, a computer's Regiments that wait at the Gate walk off after him (the rules'
+ * `regroup`, ADR 0014), which is not what is looked at here.
+ */
+function heroless(w: World) {
+  w.units.splice(w.units.findIndex(u => u.team === 0 && u.kind === 'hero'), 1);
+  w.players[0].respawn = 0;
+}
+/** Seat 0 has once looked at these places, all at the same moment, and remembers the buildings there. */
+function glimpse(w: World, ...places: Point[]) {
+  const scouts = places.map(at => spawn(w, 0, 'hero', at, -1));
   step(w, 0.05);
-  w.units.splice(w.units.indexOf(scout), 1);
+  for (const scout of scouts) w.units.splice(w.units.indexOf(scout), 1);
 }
 const beside = (at: Point, dx: number, dz: number): Point => ({ x: at.x + dx, z: at.z + dz });
 /** The enemy's hero and builder out of the way. */
@@ -135,32 +143,63 @@ test('an army that is outmatched goes home, and comes back larger', () => {
   assert.equal(war(w).attacks, 2);
 });
 
-/** A closed ring of timber round this Keep of seat 1; how many pieces it has. */
-function wallIn(w: World, target: Unit): number {
-  const corners = Array.from({ length: 8 }, (_, i) => ({ x: target.x + Math.cos((i + 0.5) / 8 * Math.PI * 2) * 34, z: target.z + Math.sin((i + 0.5) / 8 * Math.PI * 2) * 34 }));
-  Object.assign(w.players[FOE], { wood: 5000 });
+/** Wider than a Catapult throws from outside: the Keep is out of its reach until a piece is open. */
+const WIDE = 60;
+/** A closed ring round this Keep of seat 1, with a shut Gate toward seat 0's town when asked for; its wall pieces and Gate. */
+function wallIn(w: World, target: Unit, material: 'timber' | 'stone' = 'timber', gate?: 'timber' | 'stone', radius = 34): { pieces: Unit[]; gate?: Unit; corners: Point[] } {
+  const corners = Array.from({ length: 8 }, (_, i) => ({ x: target.x + Math.cos((i + 0.5) / 8 * Math.PI * 2) * radius, z: target.z + Math.sin((i + 0.5) / 8 * Math.PI * 2) * radius }));
+  Object.assign(w.players[FOE], { gold: 5000, wood: 5000, ore: 5000 });
   const worker = spawn(w, FOE, 'builder', beside(target, 20, 0), -1);
-  corners.forEach((from, i) => assert.ok(applyAction(w, FOE, { type: 'buildWall', from, to: corners[(i + 1) % 8], ids: [worker.id] })));
-  w.players[FOE].wood = 0;
-  w.units.splice(w.units.indexOf(worker), 1);
-  for (const u of w.units) if (u.build) { delete u.build; u.hp = u.maxHp; }
-  const pieces = w.units.filter(u => u.team === FOE && isDefence(u)).length;
-  assert.ok(pieces >= 16);
-  return pieces;
+  // A wide ring lies partly out of the Keep's sight: somebody looks at each stretch while it is put up.
+  const lookers = radius > 34 ? corners.map((from, i) => spawn(w, FOE, 'builder', middle([from, corners[(i + 1) % 8]]), -1)) : [];
+  if (lookers.length) step(w, 0.05);
+  corners.forEach((from, i) => assert.ok(applyAction(w, FOE, { type: 'buildWall', from, to: corners[(i + 1) % 8], material, ids: [worker.id] })));
+  const finish = () => { for (const u of w.units) if (u.build) { delete u.build; u.hp = u.maxHp; } };
+  finish();
+  if (gate) {
+    const sides = corners.map((from, i) => middle([from, corners[(i + 1) % 8]])), door = sides.sort((a, b) => distance(a, home(w, 0).rally) - distance(b, home(w, 0).rally))[0];
+    assert.ok(applyAction(w, FOE, { type: 'build', building: 'gate', material: gate, point: door, ids: [worker.id] }), 'a Gate');
+    finish();
+  }
+  Object.assign(w.players[FOE], { gold: 0, wood: 0, ore: 0 });
+  for (const u of [worker, ...lookers]) w.units.splice(w.units.indexOf(u), 1);
+  const pieces = w.units.filter(u => u.team === FOE && isDefence(u) && u.hp > 0);
+  assert.ok(pieces.length >= 16);
+  return { pieces: pieces.filter(u => !isGate(u)), gate: pieces.find(isGate), corners };
+}
+const standing = (pieces: readonly Unit[]) => pieces.filter(u => u.hp > 0).length;
+/** It has ordered nothing the rules would not take. */
+const nothingRefused = (w: World) => assert.equal(w.kingdomAi![0].worstRefused, 0, `refused: ${w.kingdomAi![0].refused?.key}`);
+/** Until the Keep falls; how many wall pieces stood, and whether the Gate did, when last looked at. A seat that is out loses everything at once. */
+function keepFalls(w: World, target: Unit, ring: { pieces: Unit[]; gate?: Unit }, limit: number) {
+  const last = { pieces: ring.pieces.length, gate: !!ring.gate };
+  until(w, limit, () => target.hp <= 0, 'the Keep fallen', () => { if (target.hp > 0) { last.pieces = standing(ring.pieces); last.gate = !!ring.gate && ring.gate.hp > 0; } });
+  nothingRefused(w);
+  return last;
 }
 
-test('a walled town is attacked with Rams, and its Keep falls', () => {
+test('a walled town is attacked with Rams, which force its stone Gate, and its Keep falls', () => {
   const w = scene(5), at = home(w, 0).rally, target = keep(w, FOE)!;
   alone(w);
-  const pieces = wallIn(w, target);
+  const ring = wallIn(w, target, 'timber', 'stone');
   men(w, 0, 'footman', 14, at); men(w, 0, 'archer', 6, beside(at, 0, 8)); men(w, 0, 'ram', 2, beside(at, 8, 0));
-  glimpse(w, beside(target, 40, 0));
+  glimpse(w, beside(target, 40, 0), beside(ring.gate!, -12, 0));
   until(w, 150, () => war(w).phase === 'march', 'the march');
   assert.equal(army(w).filter(u => u.kind === 'ram').length, 2);
-  // A seat that is out loses everything at once: the walls are counted while its Keep stands.
-  let left = pieces;
-  until(w, 700, () => target.hp <= 0, 'the Keep fallen', () => { left = w.units.filter(u => u.team === FOE && u.hp > 0 && isDefence(u)).length || left; });
-  assert.ok(left < pieces && left >= pieces - 8, `${left} of ${pieces} pieces stand: a hole, not the whole wall`);
+  const last = keepFalls(w, target, ring, 700);
+  assert.equal(last.gate, false, 'the Gate forced');
+  assert.equal(last.pieces, ring.pieces.length, 'no wall piece touched');
+});
+
+test('a timber Gate is hacked down by those who fight hand to hand, with no engine', () => {
+  const w = scene(5), at = home(w, 0).rally, target = keep(w, FOE)!;
+  alone(w);
+  const ring = wallIn(w, target, 'timber', 'timber');
+  men(w, 0, 'footman', 24, at); men(w, 0, 'archer', 6, beside(at, 0, 12));
+  glimpse(w, beside(target, 40, 0), beside(ring.gate!, -12, 0));
+  const last = keepFalls(w, target, ring, 900);
+  assert.equal(last.gate, false, 'the Gate hacked down');
+  assert.equal(last.pieces, ring.pieces.length);
 });
 
 test('an attack on a walled town waits for a Ram the computer trains itself, and brings it', t => {
@@ -171,12 +210,85 @@ test('an attack on a walled town waits for a Ram the computer trains itself, and
   Object.assign(w.players[0], { gold: 600, wood: 600, ore: 200 });
   // Farms that feed them all, though nobody eats here: it trains nobody they could not feed.
   staff(w, put(w, 'farm'));
-  wallIn(w, target);
+  const ring = wallIn(w, target, 'timber', 'stone');
   men(w, 0, 'footman', 14, at); men(w, 0, 'archer', 6, beside(at, 0, 8));
-  glimpse(w, beside(target, 40, 0));
+  glimpse(w, beside(target, 40, 0), beside(ring.gate!, -12, 0));
   until(w, 400, () => war(w).phase === 'march', 'the march');
   t.diagnostic(`marches at ${w.time.toFixed(0)} s with ${army(w).length}`);
   assert.ok(army(w).filter(u => u.kind === 'ram').length >= 1, 'a Ram goes with it');
+  nothingRefused(w);
+});
+
+test('a ring with no Gate is left alone while there is another town to go for', () => {
+  const w = scene(5), at = home(w, 0).rally, target = keep(w, FOE)!, other = 2;
+  alone(w);
+  wallIn(w, target);
+  men(w, 0, 'footman', 14, at); men(w, 0, 'archer', 6, beside(at, 0, 8)); men(w, 0, 'ram', 2, beside(at, 8, 0));
+  glimpse(w, beside(target, 40, 0));
+  glimpse(w, beside(keep(w, other)!, 30, 0));
+  until(w, 150, () => war(w).phase === 'march', 'the march');
+  assert.equal(war(w).target, other);
+});
+
+test('against a ring with no Gate it trains a Catapult, and does not march without it', t => {
+  const w = scene(5), at = home(w, 0).rally, target = keep(w, FOE)!;
+  alone(w);
+  w.players[0].tier = 3;
+  for (const building of ['barracks', 'siegeworkshop']) put(w, building);
+  staff(w, put(w, 'farm'));
+  wallIn(w, target);
+  men(w, 0, 'footman', 14, at); men(w, 0, 'archer', 6, beside(at, 0, 8)); men(w, 0, 'ram', 1, beside(at, 8, 0));
+  glimpse(w, beside(target, 40, 0));
+  run(w, 90);
+  assert.equal(war(w).phase, 'home', 'it waits');
+  Object.assign(w.players[0], { gold: 600, wood: 600, ore: 200 });
+  until(w, 100, () => war(w).phase === 'march', 'the march');
+  t.diagnostic(`marches at ${w.time.toFixed(0)} s with ${army(w).length}`);
+  assert.ok(army(w).some(u => u.kind === 'catapult'), 'a Catapult goes with it');
+});
+
+test('a Catapult opens a ring with no Gate, and the Keep falls', t => {
+  const w = scene(5), at = home(w, 0).rally, target = keep(w, FOE)!;
+  alone(w);
+  heroless(w);
+  const ring = wallIn(w, target, 'timber', undefined, WIDE);
+  men(w, 0, 'footman', 16, at); men(w, 0, 'archer', 6, beside(at, 0, 8)); men(w, 0, 'catapult', 2, beside(at, 8, 0));
+  glimpse(w, beside(target, 20, 0), beside(target, WIDE + 6, 0));
+  const last = keepFalls(w, target, ring, 900);
+  t.diagnostic(`the Keep fell at ${w.time.toFixed(0)} s, ${last.pieces} of ${ring.pieces.length} pieces standing`);
+  assert.ok(last.pieces < ring.pieces.length && last.pieces >= ring.pieces.length - 8, `${last.pieces} of ${ring.pieces.length}: a hole, not the whole wall`);
+});
+
+test('a Catapult working on a stone wall for minutes is not taken for stuck', t => {
+  const w = scene(5), at = home(w, 0).rally, target = keep(w, FOE)!;
+  alone(w);
+  heroless(w);
+  const ring = wallIn(w, target, 'stone', undefined, WIDE);
+  men(w, 0, 'footman', 16, at); men(w, 0, 'catapult', 1, beside(at, 8, 0));
+  glimpse(w, beside(target, 20, 0), beside(target, WIDE + 6, 0));
+  until(w, 500, () => war(w).phase === 'fight', 'the fight');
+  const began = w.time;
+  until(w, 400, () => standing(ring.pieces) < ring.pieces.length, 'a piece down', () => assert.equal(war(w).phase, 'fight'));
+  t.diagnostic(`a stone piece down after ${(w.time - began).toFixed(0)} s`);
+  assert.ok(w.time - began > w.balance.kingdom.ai.war.stuck * 2);
+  nothingRefused(w);
+});
+
+test('Catapults throw at a manned Tower by the Gate first, and the others wait for them to set up', () => {
+  const w = scene(5), at = home(w, 0).rally, target = keep(w, FOE)!;
+  alone(w);
+  const ring = wallIn(w, target, 'timber', 'timber'), gate = ring.gate!, out = distance(gate, target);
+  const place = { x: gate.x + (gate.x - target.x) / out * 6 + (gate.z - target.z) / out * 8, z: gate.z + (gate.z - target.z) / out * 6 - (gate.x - target.x) / out * 8 };
+  const tower = spawn(w, FOE, 'stonetower', place, -1);
+  tower.footprint = { halfWidth: 2.5, halfDepth: 2.5, yaw: 0 };
+  const [archer] = men(w, FOE, 'archer', 1, beside(place, 0, 3));
+  archer.garrison = tower.id;
+  men(w, 0, 'footman', 16, at); const [gun] = men(w, 0, 'catapult', 1, beside(at, 8, 0));
+  glimpse(w, beside(target, 40, 0), beside(gate, -12, 0));
+  until(w, 500, () => war(w).guns?.id === tower.id, 'the Tower chosen');
+  until(w, 60, () => gun.setUp === 'set-up', 'set up');
+  assert.equal(gun.target, tower.id);
+  nothingRefused(w);
 });
 
 test('late in the match it does not send half an army against one it does not know to be weaker', () => {
