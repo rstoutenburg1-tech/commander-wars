@@ -575,3 +575,17 @@ test('with defenders on the ground beside the Gate the man with the keg is left 
   assert.ok(blasts >= 1, 'by a keg');
   nothingRefused(w);
 });
+
+test('the computer forces a Gate with defenders at its doors: the man with the keg walks through them to set it', t => {
+  const { w, ring } = kegScene(), gate = ring.gate!, keep_ = keep(w, FOE)!, out = distance(gate, keep_);
+  const outward = { x: (gate.x - keep_.x) / out, z: (gate.z - keep_.z) / out };
+  // They stand fast, hard to kill and doing little harm.
+  const foes = [-1.5, 0, 1.5].flatMap(across => men(w, FOE, 'footman', 1, { x: gate.x + outward.x * 1.7 + outward.z * across, z: gate.z + outward.z * 1.7 - outward.x * across }));
+  for (const u of foes) { u.hp = u.maxHp = 100_000; u.damage = u.meleeDamage = 1; u.speed = 0; }
+  let blasts = 0;
+  const seen = new Set<object>();
+  until(w, 500, () => { for (const e of w.effects) if (e.kind === 'keg' && !seen.has(e)) { seen.add(e); blasts++; } return !!gate.forced; }, 'the Gate forced');
+  t.diagnostic(`forced at ${w.time.toFixed(0)} s`);
+  assert.ok(blasts >= 1, 'by a keg');
+  nothingRefused(w);
+});
