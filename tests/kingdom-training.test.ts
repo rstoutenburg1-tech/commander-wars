@@ -119,7 +119,7 @@ test('the start stock and the refusals of train, in order', () => {
 test('the prices lean on wood and ore: gold is under half of an army (#260)', () => {
   const { training, goods } = kingdom().balance.kingdom, price = (cost: { gold: number; wood: number; ore: number }) => [cost.gold, cost.wood, cost.ore];
   assert.deepEqual(Object.fromEntries(Object.entries(training).map(([kind, entry]) => [kind, price(entry.cost)])), {
-    builder: [40, 0, 0], footman: [35, 15, 0], archer: [30, 30, 0], musketeer: [35, 0, 45], knight: [50, 20, 50], pikeman: [25, 55, 0], swordsman: [30, 10, 60], ram: [20, 160, 0], catapult: [40, 160, 80],
+    builder: [40, 0, 0], footman: [35, 15, 0], archer: [30, 30, 0], musketeer: [35, 0, 45], knight: [50, 20, 50], pikeman: [25, 55, 0], swordsman: [30, 10, 60], longbowman: [25, 55, 0], crossbowman: [30, 70, 0], sharpshooter: [30, 0, 70], grenadier: [30, 0, 70], ram: [20, 160, 0], catapult: [40, 160, 80],
   });
   assert.deepEqual(price(goods.cartPrice), [0, 50, 0]);
 });

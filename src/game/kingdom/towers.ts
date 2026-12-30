@@ -55,7 +55,7 @@ function assess(w: World, seat: number, towerId: unknown, unitId: unknown): { to
   if (!tower || !u || w.players[seat].eliminated || !isDefence(tower)) return { reason: 'not-yours', message: 'That needs a finished stone wall, Tower or gatehouse and a unit of yours' };
   if (!takesMen(tower)) return { reason: 'no-place', message: 'Nobody can stand on a timber wall: men go on a stone wall, a Tower or a gatehouse' };
   if (tower.build) return { reason: 'unfinished', message: `The ${nameOf(tower)} is not finished` };
-  if (!canGarrison(u)) return { reason: 'cannot-garrison', message: `Only archers and musketeers man a ${nameOf(tower)}` };
+  if (!canGarrison(u)) return { reason: 'cannot-garrison', message: `Only shooters man a ${nameOf(tower)}` };
   if (u.garrison !== undefined) return { reason: 'garrisoned', message: 'He is up on a wall, Tower or gatehouse already' };
   const men = inTower(w, tower);
   // From afar he is sent to walk there: there may be room by the time he arrives.

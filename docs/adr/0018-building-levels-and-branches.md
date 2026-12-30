@@ -1,6 +1,6 @@
 # Troop buildings have levels, and a seat takes one Branch per building type for the match
 
-Status: Proposed, 2026-12-29. The points under "Decision" are the owner's answers of that day. Every number is a starting value for the harness and lives in Balance. The building levels and the choice of a Branch are built (see "Built: building levels" and "Built: Branches"), and so are the two kinds of the Barracks ("Built: the Barracks kinds"); the other six kinds and the elite level are not, and the tickets of the series "Kingdom rebalance / R" build them. Kingdom only.
+Status: Proposed, 2026-12-29. The points under "Decision" are the owner's answers of that day. Every number is a starting value for the harness and lives in Balance. The building levels and the choice of a Branch are built (see "Built: building levels" and "Built: Branches"), and so are the two kinds of the Barracks ("Built: the Barracks kinds") and the four shooters ("Built: the shooter kinds"); the two horse kinds and the elite level are not, and the tickets of the series "Kingdom rebalance / R" build them. Kingdom only.
 
 Owner: "There should be upgrades to each type of building that let's you train more advanced troops with each keep level, and I want to create a mechanic that let's you choose different upgrade paths so all people don't simply have the same troops, so there's more strategy involved."
 
@@ -52,6 +52,15 @@ Owner: "There should be upgrades to each type of building that let's you train m
 - The big shield is the role flag `shield`: an arrow or a shot from the front arc (the arc a brace and a flank blow are judged by, `frontalCosThreshold`) does `shieldFactor` of its damage. Thrown stones and blows are not stopped.
 - The faster hacking of a timber Gate is the Swordsman's number against `timbergate` in the melee attack modifiers, set so that he takes two thirds of a footman's time.
 - Level 3 and its traits are not built.
+
+## Built: the shooter kinds (R19b, #284)
+
+- `longbowman`, `crossbowman`, `sharpshooter` and `grenadier` are troop definitions as the Barracks kinds are. All four are `rangedTroop`, so they need a line of fire, and may man a Garrison. The role flags `longbow`, `heavyBolt`, `marksman` and `thrown` tell them apart, for a client and for the level 3 traits.
+- The long reach, the slow heavy bolt and the hard shot are numbers in Balance (`stats`, `attackModifiers`). The bolt is an `arrow` on the wire and the Sharpshooter's shot a `shot`: a big shield halves both from the front.
+- The Grenadier's throw is an area hit on the point where his target stood (Balance `tuning.siege.thrown`: radius and flight). It hurts every enemy whose body reaches into the area and no friend. A wall, Tower or shut Gate between that point and a man shields him. Walls, Towers and Gates take nothing from it, and a big shield does not stop it.
+- A man of a Garrison is spared from a grenade what he is spared from an arrow or a shot (`kingdom.garrison.cover`); a man of a Garrison who throws does so harder, as he would shoot harder.
+- On the wire the throw is an effect of kind `grenade`, shaped as a Catapult's `stone` (`to`, `arc`, `area`, `flightTime`, `projectileId`, `height`, `toHeight`), followed by an `impact` with `area` where it lands.
+- At equal price the Grenadier beats footmen and Pikemen and loses to every shooter and to knights. Level 3 and its traits are not built.
 
 ## Consequences
 

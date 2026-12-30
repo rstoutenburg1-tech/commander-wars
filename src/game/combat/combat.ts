@@ -7,7 +7,7 @@ import { skillDefinition, dispatchSkillHooks, type AuraTickResult } from '../abi
 import { announceTo, blowStopped, breachTarget, buildingBox, canGetAt, canHurt, cartAttacked, cornerPassed, firingPlace, forceOpen, inTheirReach, inView, isDefence, isKingdom, materialFactor, passKegs, plunder, revealAttacker, sameGround, shotStopped, sideGround, stationHeight, garrisonRules, stepHeroReturn, targetGap, tellSeat, throughOwnGate, walkAs, type SideGround } from '../kingdom';
 import { isUnitTarget, regimentArrived, releaseDeadTarget } from './regiment-movement';
 import { launchSiegeShot, ramBlockers, resolveSiegeImpact, siegeMayStrike, siegeTargetable, stepSetUp } from './siege';
-import { PROJECTILE_IMPACT_DURATION, projectileTiming } from './projectiles';
+import { PROJECTILE_IMPACT_DURATION, launchThrown, projectileTiming, resolveThrownImpact } from './projectiles';
 import { meleeHitDelay } from './melee';
 import { SlotBook, ringCount, ringRadius, ringZeroCapacity, slotPoint, placesToSwing, type Slot, type SlotTarget, type SlotTuning } from './slots';
 import { hasRoom, separateUnits, workersPass } from './separation';
@@ -348,8 +348,8 @@ export function stepCombat(w: World, dt: number) {
   }
   w.projectileHits = pendingHits;
   for (const hit of dueHits) {
-    // An artillery shot (#151) lands on its fixed point and hits everyone there.
-    if (hit.area) { resolveSiegeImpact(w, hit); continue; }
+    // An artillery shot (#151) or a thrown hit lands on its fixed point and hits everyone there.
+    if (hit.area) { (hasUnitFlag(hit.attacker.kind, 'thrown') ? resolveThrownImpact : resolveSiegeImpact)(w, hit); continue; }
     const effect = w.effects.find(candidate => candidate.projectileId === hit.projectileId);
     const source = hit.attacker, target = unitById.get(hit.target);
     const point = target?.hp && target.hp > 0 ? target : effect?.to ?? { x: 0, z: 0 };
@@ -1061,6 +1061,8 @@ export function stepCombat(w: World, dt: number) {
         u.attackTimer = u.cooldown / (rally?.attackSpeed ?? 1);
         // An artillery shot (#151) carries its strength before the modifier: it is worked out for each victim where it lands.
         if (definition.flags.artillery) launchSiegeShot(w, u, enemy, u.damage * (warcry?.attackDamage ?? 1) * aura);
+        // A thrown hit likewise; a man of a Garrison throws harder, as he shoots harder.
+        else if (definition.flags.thrown) launchThrown(w, u, enemy, u.damage * (warcry?.attackDamage ?? 1) * aura * (u.garrison !== undefined ? garrisonRules(w).strength : 1));
         else if (kind !== 'melee') {
           const { flightTime, duration } = projectileTiming(kind);
           const projectileId = w.nextProjectileId++;
