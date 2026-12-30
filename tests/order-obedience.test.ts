@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { decisionHistory, enableDecisionLog } from '../src/game/behaviour';
-import { isEngaged, isRouting } from '../src/game/combat';
+import { isEngaged, isRouting, regimentArrived } from '../src/game/combat';
 import { applyAction, commandRegiment, createWorld, defaultSettings, distance, placeUnit, spawn, step, type Point, type Regiment, type Unit, type World } from '../src/game/core';
 import { engagementWorld, inReach } from './fixtures/engagement-scenario';
 import { lit } from './fixtures/lit';
@@ -263,8 +263,8 @@ for (const start of [...STARTS, 'deep' as const]) {
 
 // ---- After a fight, and a Move out of one (ADR 0017, #266), in both modes ----
 
-type Order = 'advance' | 'stand' | 'attack';
-/** 30 footmen of a player's fight 20, under an Advance that leads on past them, a finished Move or an Attack on one of them; four seconds past contact. */
+type Order = 'way' | 'advance' | 'stand' | 'hold' | 'attack';
+/** 30 footmen of a player's fight 20, under an Advance that leads on past them, an Advance or a Move that has arrived, a Hold or an Attack on one of them; four seconds past contact. */
 function battle(mode: 'classic' | 'kingdom', start: Start, order: Order = 'advance') {
   const w = mode === 'classic' ? createWorld() : lit(createWorld({ ...defaultSettings(), mode: 'kingdom' })), at = mode === 'classic' ? { x: -40, z: 0 } : { x: 60, z: 60 };
   w.aiEnabled = false;
@@ -275,7 +275,9 @@ function battle(mode: 'classic' | 'kingdom', start: Start, order: Order = 'advan
   const keep = () => { for (const each of w.regiments) each.cohesion = 100; };
   if (order === 'stand') { commandRegiment(w, 0, 0, 'move', centre(mine)); run(w, 0.5); assert.ok(r.order!.stand); }
   commandRegiment(w, 1, 0, 'advance', centre(mine));
-  if (order === 'advance') commandRegiment(w, 0, 0, 'advance', { x: at.x, z: at.z + 40 });
+  if (order === 'way') commandRegiment(w, 0, 0, 'advance', { x: at.x, z: at.z + 40 });
+  if (order === 'advance') { commandRegiment(w, 0, 0, 'advance', centre(mine)); assert.ok(regimentArrived(mine)); }
+  if (order === 'hold') commandRegiment(w, 0, 0, 'hold');
   if (order === 'attack') commandRegiment(w, 0, 0, 'attack', theirs[3], theirs[3].id);
   untilContact(w, mine);
   run(w, 4, keep);
@@ -285,8 +287,8 @@ function battle(mode: 'classic' | 'kingdom', start: Start, order: Order = 'advan
 const places = (units: Unit[]) => new Map(living(units).map(u => [u.id, { x: u.x, z: u.z }]));
 const furthest = (units: Unit[], from: ReadonlyMap<number, Point>) => Math.max(...living(units).map(u => distance(u, from.get(u.id)!)));
 
-for (const mode of ['classic', 'kingdom'] as const) for (const start of STARTS) for (const order of ['advance', 'stand', 'attack'] as const) {
-  test(`${mode}, ${start}: when a fight under ${order === 'stand' ? 'a finished Move' : `an ${order === 'attack' ? 'Attack' : 'Advance'}`} is over nobody walks until a new order`, t => {
+for (const mode of ['classic', 'kingdom'] as const) for (const start of STARTS) for (const order of ['advance', 'stand', 'hold', 'attack'] as const) {
+  test(`${mode}, ${start}: when a fight under ${{ advance: 'a finished Advance', stand: 'a finished Move', hold: 'a Hold', attack: 'an Attack' }[order]} is over nobody walks until a new order`, t => {
     const { w, r, mine, theirs, at } = battle(mode, start, order);
     for (const u of theirs) u.hp = 0;
     const fell = places(mine);
@@ -303,6 +305,19 @@ for (const mode of ['classic', 'kingdom'] as const) for (const start of STARTS) 
     assert.ok(distance(centre(mine), { x: at.x, z: at.z + 40 }) < 4, `${distance(centre(mine), { x: at.x, z: at.z + 40 }).toFixed(1)} m from the new goal`);
   });
 }
+
+for (const mode of ['classic', 'kingdom'] as const) for (const start of STARTS) test(`${mode}, ${start}: an Advance that meets enemies on its way kills them and goes on to its goal without a new order`, t => {
+  const { w, r, mine, theirs, at, keep } = battle(mode, start, 'way'), goal = { x: at.x, z: at.z + 40 }, order = r.order;
+  assert.ok(distance(centre(mine), goal) > 20, 'the fight is on the way');
+  for (let i = 0; i < 90 / DT && living(theirs).length; i++) { step(w, DT); keep(); }
+  assert.equal(living(theirs).length, 0, 'the enemies die');
+  for (let i = 0; i < 60 / DT && !(r.order!.arrived && regimentArrived(living(mine))); i++) step(w, DT);
+  t.diagnostic(`${living(mine).length} left, their middle ${distance(centre(mine), goal).toFixed(1)} m from the goal`);
+  assert.ok(regimentArrived(living(mine)));
+  assert.ok(distance(centre(mine), goal) < 4);
+  assert.equal(r.order, order, 'no new order');
+  assert.ok(distance(r.order!.goal, goal) < 1);
+});
 
 for (const mode of ['classic', 'kingdom'] as const) {
   test(`${mode}: an Advance given in the middle of a fight is carried out when the fight is over`, () => {

@@ -5,7 +5,7 @@ import { inMerchantZone, equipmentBonuses } from '../items';
 import { blockingGate, gateInTheWay, moveWithGates, shutGateBetween, leaveTower, captureTerritory } from '../structures';
 import { skillDefinition, dispatchSkillHooks, type AuraTickResult } from '../abilities';
 import { announceTo, blowStopped, breachTarget, buildingBox, canGetAt, canHurt, cartAttacked, cornerPassed, firingPlace, inTheirReach, inView, isDefence, isKingdom, materialFactor, plunder, revealAttacker, sameGround, shotStopped, sideGround, stationHeight, stepHeroReturn, targetGap, tellSeat, throughOwnGate, walkAs, type SideGround } from '../kingdom';
-import { isUnitTarget, releaseDeadTarget } from './regiment-movement';
+import { isUnitTarget, regimentArrived, releaseDeadTarget } from './regiment-movement';
 import { launchSiegeShot, ramBlockers, resolveSiegeImpact, siegeMayStrike, siegeTargetable } from './siege';
 import { PROJECTILE_IMPACT_DURATION, projectileTiming } from './projectiles';
 import { meleeHitDelay } from './melee';
@@ -360,7 +360,7 @@ export function stepCombat(w: World, dt: number) {
     const key = `${u.team}:${u.regiment}`, list = troopsByRegiment.get(key);
     if (list) list.push(u); else troopsByRegiment.set(key, [u]);
   }
-  /** Regiments in a fight whose men stand where they are when they have no enemy left. An order given since it began is carried out first. */
+  /** Regiments in a fight whose men stand where they are when they have no enemy left. */
   const staying = new Set<Regiment>();
   for (const regiment of w.regiments) {
     const troops = troopsByRegiment.get(`${regiment.team}:${regiment.index}`);
@@ -382,10 +382,11 @@ export function stepCombat(w: World, dt: number) {
       });
       if (near && contact) break;
     }
-    const members = troops.filter(u => !u.tactical), aim = regiment.order?.aim;
-    // Kingdom: a fight before the wall that shuts them out does not end the order to get in, also when the wall falls in the middle of it.
-    if (w.kingdom && regiment.engagedSince !== undefined && members.length && (members.some(u => u.breach) || aim && !sameGround(w, regiment.team, members[0], aim))) delete regiment.engagedSince;
-    // The fight is over: its men stay where it ended (ADR 0017).
+    const members = troops.filter(u => !u.tactical), order = regiment.order;
+    // Kingdom: one that waits before a wall for a way in has not arrived.
+    if (order?.movement === 'advance' && !order.arrived && distance(regiment.goal, order.goal) <= 1 && regimentArrived(members) &&
+      !(w.kingdom && (members.some(u => u.breach) || order.aim && !sameGround(w, regiment.team, members[0], order.aim)))) order.arrived = true;
+    // The fight is over: its men stay where it ended, unless they were on their way (ADR 0017).
     if (updateEngagement(regiment, w.time, contact, near) && members.length && staysPut(w, regiment)) stayPut(w, regiment, members);
     else if (regiment.engagedSince !== undefined && staysPut(w, regiment)) staying.add(regiment);
   }

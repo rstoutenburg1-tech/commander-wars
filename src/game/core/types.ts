@@ -219,13 +219,15 @@ export interface StandingOrder {
   aim?: Point;
   /** A Move that has arrived (ADR 0014 amendment 4): the Regiment stands guard at the goal, its effective order an Advance to it. A new order is a new object without it. */
   stand?: true;
+  /** An Advance that has arrived once (`regimentArrived`): after a fight its men stay where it ended. Without it they go on to `goal` (ADR 0016, 0017). */
+  arrived?: true;
   /** Kingdom: where the named enemy was last seen, for when he is out of sight (kingdom/quarry.ts). */
   lastSeen?: Point;
 }
 export interface Regiment {
   team: number; index: number; movement: Order;
   engagement: Engagement; priority: Priority; cohesion: number; facing: number; anchor: Point; goal: Point; target?: number;
-  /** Engagement (#140, ADR 0007): when the current fight began (absent when there is none, or there is an order to carry out after it, given since or held up by a wall: ADR 0017) and until when the regiment stays engaged (refreshed while an enemy is within 25 m). */
+  /** Engagement (#140, ADR 0007): when the current fight began (absent when there is none) and until when the regiment stays engaged (refreshed while an enemy is within 25 m). */
   engagedSince?: number; engagedUntil?: number;
   /**
    * Routing (#150, ADR 0010): present (true) from the moment its cohesion reached zero until it rallies. A routing Regiment

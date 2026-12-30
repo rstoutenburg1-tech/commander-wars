@@ -79,13 +79,13 @@ export function standHere(u: Unit, r: Regiment | undefined) {
 }
 
 /**
- * Whether a Regiment's men stand where a fight leaves them (ADR 0017): under an Advance, an Attack whose target is gone and a Move that has arrived. A Move, Retreat or Follow is walked to its end,
- * a Hold stands anyway, and an Attack goes on while its target lives.
+ * Whether a Regiment's men stand where a fight leaves them (ADR 0017): under an Advance or a Move that has arrived, a Hold, and an Attack whose target is gone. An Advance that met the fight on its way
+ * goes on to its goal (ADR 0016), as a Move, Retreat or Follow does, and an Attack goes on while its target lives.
  */
 export function staysPut(w: World, r: Regiment): boolean {
   const order = r.order?.movement ?? r.movement, target = r.order?.target ?? r.target;
   if (r.movement !== 'advance' && r.movement !== 'attack' && r.movement !== 'hold') return false;
-  if (order !== 'advance' && order !== 'attack' && !(order === 'move' && r.order!.stand)) return false;
+  if (order === 'advance' && r.order && !r.order.arrived || order === 'move' && !r.order?.stand || order === 'retreat' || order === 'follow') return false;
   if (order === 'attack' && target !== undefined && w.units.some(u => u.id === target && u.hp > 0)) return false;
   return true;
 }

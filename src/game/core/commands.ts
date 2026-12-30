@@ -1,7 +1,7 @@
 import type { Order, Point, Regiment, StandingOrder, Unit, World } from './types';
 import { hasUnitFlag, isArmyUnit, isBuilderKind, isTroopDefinition } from '../units';
 import { leaveTower } from '../structures';
-import { centroid, clumpRadius, dealSpots, foeInReach, inRoutingRegiment, isRouting, isUnitTarget, looseSpots, regimentTroops, updateRegimentGoals } from '../combat';
+import { centroid, clumpRadius, dealSpots, foeInReach, inRoutingRegiment, isRouting, isUnitTarget, looseSpots, regimentTroops, staysPut, updateRegimentGoals } from '../combat';
 import { clearRoute, projectWalkable } from './navigation';
 import { copyPoint, distance } from './math';
 import { slotGround } from './placement';
@@ -36,16 +36,14 @@ export function orderRegiment(w: World, team: number, index: number, order: Orde
   if (target !== undefined && !escort && !mayName(w, team, target)) return;
   const troops = w.units.filter(u => u.hp > 0 && u.team === team && u.regiment === index && isTroopDefinition(u.kind) && u.garrison === undefined);
   if (troops.length) r.anchor = centroid(troops);
-  const before = { movement: r.movement, goal: r.goal };
+  const before = { movement: r.movement, goal: r.goal }, settled = r.engagedSince !== undefined && staysPut(w, r);
   r.movement = order;
   r.target = target;
   if (point) r.goal = projectWalkable(point, w.map, w.structures, w.units, troops[0]);
   if (order === 'hold' || escort) r.goal = { ...r.anchor };
   if (order === 'retreat') r.goal = { ...home(w, team).rally };
   face(r);
-  const sameWay = walks(order) && walks(before.movement) && distance(before.goal, r.goal) <= SAME_POINT && troops.every(u => u.spot && !u.tactical && Math.hypot(u.spot.x, u.spot.z) <= clumpRadius(w, troops) + STRAYED);
-  // What is ordered in a fight is carried out when it is over: the men do not stay where it ends.
-  delete r.engagedSince;
+  const sameWay = walks(order) && walks(before.movement) && distance(before.goal, r.goal) <= SAME_POINT && troops.every(u => u.spot && !u.tactical && !(settled && Math.hypot(u.spot.x, u.spot.z) > clumpRadius(w, troops) + STRAYED));
   for (const u of troops) { const foe = fightsOn(order) ? foeInReach(w, u) : undefined; u.tactical = false; u.order = order; u.target = target; forgetOldOrder(u, foe); }
   // An order to the place where they stand (a Stop) leaves everybody standing.
   if (order === 'hold' || walks(order) && distance(r.anchor, r.goal) <= SAME_POINT) holdSpots(r, troops);
