@@ -51,6 +51,8 @@ Owner's request: "I want to create a new scheme where the game is closer to a Ci
 | Market | Tier 2 | Sends trade Caravans |
 | Wall, Gate, Tower | Keep | Defence. Timber, then stone from Tier 2 |
 
+A Barracks, Archery Range, Gunsmith and Stables have levels 1 to 3, level N needing Keep Tier N; each is upgraded on its own ([ADR 0018](0018-building-levels-and-branches.md)).
+
 ### Trees and the Lumber Mill
 
 Owner, after playtest 5: "You should be able to demolish trees to place walls/buildings."

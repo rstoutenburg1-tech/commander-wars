@@ -10,7 +10,7 @@ import { enemies } from './match';
 import { clamp } from './math';
 import { rallyPointRefusal, setRallyPoint, type ActionRefusal } from './rally';
 import { gameSpeedRefusal, setGameSpeed } from './speed';
-import { besideRemembered, blowGate, blowGateRefusal, buildingRegimentRefusal, buyKeg, buyKegRefusal, followRefusal, buildRefusal, buildWall, cancelBuild, cancelRefusal, cancelTrain, cancelTrainRefusal, demolish, demolishRefusal, escortRefusal, standDown, garrisonTower, hireCart, hireCartRefusal, orderEscort, orderTarget, orderWork, pressRefusal, selectionLimit, setBuildingRegiment, setTrade, siegeRefusal, startBuild, tierRefusal, tradeRefusal, shopRefusal, train, trainRefusal, wallRefusal, workRefusal } from '../kingdom';
+import { besideRemembered, blowGate, blowGateRefusal, buildingRegimentRefusal, buyKeg, buyKegRefusal, followRefusal, buildRefusal, buildWall, cancelBuild, cancelRefusal, cancelUpgrade, cancelUpgradeRefusal, startUpgrade, upgradeRefusal, cancelTrain, cancelTrainRefusal, demolish, demolishRefusal, escortRefusal, standDown, garrisonTower, hireCart, hireCartRefusal, orderEscort, orderTarget, orderWork, pressRefusal, selectionLimit, setBuildingRegiment, setTrade, siegeRefusal, startBuild, tierRefusal, tradeRefusal, shopRefusal, train, trainRefusal, wallRefusal, workRefusal } from '../kingdom';
 export type GameAction =
   /** `facing` and `width` are from the time of formations (ADR 0015): an old client may send them, they are ignored. */
   | { type: 'order'; ids: number[]; regiments?: number[]; order: Order; point?: Point; target?: number; facing?: number; width?: number }
@@ -62,6 +62,10 @@ export type GameAction =
   | { type: 'train'; building: number; kind: string; count?: number }
   /** Kingdom: take the entry at `index` out of a building's queue, at full price back. */
   | { type: 'cancelTrain'; building: number; index: number }
+  /** Kingdom (ADR 0018): upgrade the own building whose Unit id is `building` to its next level, paid now. */
+  | { type: 'upgradeBuilding'; building: number }
+  /** Kingdom: take back a building's upgrade under way, at full price back. */
+  | { type: 'cancelUpgrade'; building: number }
   /** Kingdom: the Regiment (0 based) the recruits of the troop building `id` join. */
   | { type: 'buildingRegiment'; id: number; index: number }
   /** Kingdom: what the own Market whose Unit id is `building` sells from its next loading on. */
@@ -89,6 +93,8 @@ export function actionRefusal(w: World, seat: number, input: unknown): ActionRef
   if (a.type === 'work') return workRefusal(w, seat, a.ids, a.target);
   if (a.type === 'train') return trainRefusal(w, seat, a.building, a.kind, a.count);
   if (a.type === 'cancelTrain') return cancelTrainRefusal(w, seat, a.building, a.index);
+  if (a.type === 'upgradeBuilding') return upgradeRefusal(w, seat, a.building);
+  if (a.type === 'cancelUpgrade') return cancelUpgradeRefusal(w, seat, a.building);
   if (a.type === 'trade') return tradeRefusal(w, seat, a.building, a.sell);
   if (a.type === 'hireCart') return hireCartRefusal(w, seat, a.building);
   if (a.type === 'buyKeg') return buyKegRefusal(w, seat, a.building, a.unit);
@@ -271,6 +277,8 @@ function dispatchAction(w: World, seat: number, input: unknown, ai: boolean): bo
     case 'work': return selection(a.ids) && orderWork(w, seat, a.ids, a.target, a.called === true);
     case 'train': return train(w, seat, a.building, a.kind, a.count);
     case 'cancelTrain': return cancelTrain(w, seat, a.building, a.index);
+    case 'upgradeBuilding': return startUpgrade(w, seat, a.building);
+    case 'cancelUpgrade': return cancelUpgrade(w, seat, a.building);
     case 'buildingRegiment': return setBuildingRegiment(w, seat, a.id, a.index);
     case 'trade': return setTrade(w, seat, a.building, a.sell);
     case 'hireCart': return hireCart(w, seat, a.building);

@@ -24,6 +24,7 @@ export * from './firing-place';
 export * from './breach';
 export * from './training';
 export * from './tiers';
+export * from './levels';
 export * from './sight';
 export * from './knowledge';
 export * from './quarry';

@@ -157,6 +157,8 @@ function asSeen(u: Unit): Unit {
   if (u.footprint) seen.footprint = { ...u.footprint };
   if (u.opening !== undefined) seen.opening = u.opening;
   if (u.forced) seen.forced = true;
+  // A building's level and its upgrade are seen (ADR 0018); the Keep has no `level`, and its Tier goes with the player.
+  if (u.level !== undefined) { seen.level = u.level; if (u.upgrade) seen.upgrade = { ...u.upgrade }; }
   // A Powder keg is seen on its carrier.
   if (u.keg) seen.keg = u.keg;
   if (u.build) seen.build = { done: u.build.done, need: u.build.need, ...u.build.clearing && { clearing: u.build.clearing }, paid: { gold: 0, wood: 0, ore: 0 } };

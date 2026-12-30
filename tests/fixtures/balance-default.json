@@ -3513,6 +3513,80 @@
         "time": 12
       }
     },
+    "levels": {
+      "barracks": {
+        "2": {
+          "cost": {
+            "gold": 10,
+            "wood": 60,
+            "ore": 20
+          },
+          "time": 30
+        },
+        "3": {
+          "cost": {
+            "gold": 20,
+            "wood": 120,
+            "ore": 40
+          },
+          "time": 45
+        }
+      },
+      "archeryrange": {
+        "2": {
+          "cost": {
+            "gold": 10,
+            "wood": 70,
+            "ore": 30
+          },
+          "time": 30
+        },
+        "3": {
+          "cost": {
+            "gold": 20,
+            "wood": 140,
+            "ore": 60
+          },
+          "time": 45
+        }
+      },
+      "gunsmith": {
+        "2": {
+          "cost": {
+            "gold": 20,
+            "wood": 50,
+            "ore": 80
+          },
+          "time": 30
+        },
+        "3": {
+          "cost": {
+            "gold": 40,
+            "wood": 100,
+            "ore": 160
+          },
+          "time": 45
+        }
+      },
+      "stables": {
+        "2": {
+          "cost": {
+            "gold": 20,
+            "wood": 70,
+            "ore": 50
+          },
+          "time": 30
+        },
+        "3": {
+          "cost": {
+            "gold": 40,
+            "wood": 140,
+            "ore": 100
+          },
+          "time": 45
+        }
+      }
+    },
     "tiers": {
       "2": {
         "cost": {
