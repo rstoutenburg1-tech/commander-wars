@@ -4005,7 +4005,7 @@ const defaultBalance = {
       "defend": {
         "near": 28, "reach": 150, "party": 35, "value": { "keep": 3, "worker": 2, "building": 2, "defence": 1 },
         "keepReach": 60, "keepForce": 4, "keepOdds": 1, "quiet": 8, "odds": 0.5, "stand": 50, "moved": 10, "again": 15,
-        "army": 6, "chaseOdds": 0.5, "chaseSeconds": 90, "finishSeconds": 240, "towerMen": 4, "perTower": 2, "towerSpare": 3
+        "army": 6, "chaseOdds": 0.5, "chaseSeconds": 90, "finishSeconds": 240, "towerMen": 4, "perTower": 2, "towerSpare": 3, "besideGate": 14, "menders": 2
       },
       "party": {
         "scoutLead": 240, "scouts": 2, "lookFrom": 48, "seenFrom": 25, "stay": 30, "again": 60, "escort": 3, "escortFor": 180, "escortSeconds": 180,
@@ -4014,7 +4014,7 @@ const defaultBalance = {
       "war": {
         "siegeWorth": 0, "forget": 420, "body": 45, "perMetres": 50, "perStrength": 0.25, "perBuilding": 0.1, "perFailure": 2.5, "failures": 2, "perTurn": 0.5, "walled": 10, "same": 4, "keepTo": 900,
         "patience": 100, "fullPatience": 240, "half": 0.35, "whole": 0.65, "assumed": 0.5, "asideSeconds": 45, "many": 0.35, "most": 0.75, "few": 0.1, "least": 0.7, "fewest": 7, "leg": 32, "legSeconds": 15, "slack": 1.6, "together": 15, "before": 78, "gatherAt": 66, "gatherSeconds": 40,
-        "planSeconds": 20, "marchSeconds": 120, "fightSeconds": 480, "setUpWait": 30, "gunReach": 60, "gateTower": 14, "stuck": 60, "arrive": 40, "backWithin": 45, "homeWithin": 90, "heroNear": 90, "heroWell": 0.7,
+        "planSeconds": 20, "marchSeconds": 120, "fightSeconds": 480, "setUpWait": 30, "clearWait": 90, "holdOff": 32, "kegWorth": 30, "kegFrom": 60, "kegStand": 10, "kegSeconds": 90, "gunReach": 60, "gateTower": 14, "stuck": 60, "arrive": 40, "backWithin": 45, "homeWithin": 90, "heroNear": 90, "heroWell": 0.7,
         "look": 55, "meet": 38, "notice": 0.12, "hunt": 40, "chase": 15, "moved": 10, "again": 15, "town": 125, "retreat": 0.5, "spent": 0.3, "sure": 2, "stronger": 1.4,
         "inTown": { "hunt": 10, "notice": 0.3 }, "breach": 20, "lateStorm": 1.5, "quickStorm": 15, "keepWorth": 3, "goOn": 0.45, "rank": { "shutKeep": 60, "producer": 10, "troops": 15, "other": 30, "shut": 40, "noWay": 90, "same": 15 }
       },

@@ -224,7 +224,8 @@ function repair(t: Think) {
   const free = builders(t).filter(u => u.job === undefined && !u.plan && u.post === undefined);
   if (!free.length) return;
   const rank = (u: Unit) => hasUnitFlag(u.kind, 'keep') ? 0 : isGate(u) ? 1 : 2;
-  const damaged = t.own.filter(u => u.hp > 0 && !u.build && isStructureUnit(u.kind) && u.hp < u.maxHp - 1 &&
+  // A forced Gate waits until no enemy is near (`stepGateRepair`).
+  const damaged = t.own.filter(u => u.hp > 0 && !u.build && !u.forced && isStructureUnit(u.kind) && u.hp < u.maxHp - 1 &&
     (u.damagedAt === undefined || w.time - u.damagedAt >= w.balance.kingdom.work.repairQuiet));
   if (!damaged.length || p.wood + p.gold + p.ore < 1) return;
   damaged.sort((a, b) => rank(a) - rank(b) || a.hp / a.maxHp - b.hp / b.maxHp || a.id - b.id);

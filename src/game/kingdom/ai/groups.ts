@@ -21,14 +21,22 @@ export const homeMen = (t: Think) => troops(t, u => u.regiment < ATTACK.melee);
 export const armyMen = (t: Think) => troops(t, u => ARMY.includes(u.regiment));
 export const partyMen = (t: Think) => troops(t, u => u.regiment === PARTY);
 
-/** One order for all of them, whole Regiments by their number; false when nobody could take it. */
-export function orderMen(t: Think, men: readonly Unit[], hero: Unit | undefined, order: 'move' | 'advance' | 'attack' | 'retreat' | 'follow', point: Point, target?: number): boolean {
+/** Whether this man is on his way to set a Powder keg, or setting it, and is still waited for. */
+export function onKegErrand(t: Think, u: Unit): boolean {
+  const { blow } = t.state.war;
+  return u.kegTarget !== undefined && blow?.gate === u.kegTarget && t.w.time <= blow.until;
+}
+
+/** One order for all of them, whole Regiments by their number; false when nobody could take it. A man on a keg errand is left out: any order calls him off it. */
+export function orderMen(t: Think, all: readonly Unit[], hero: Unit | undefined, order: 'move' | 'advance' | 'attack' | 'retreat' | 'follow', point: Point, target?: number): boolean {
+  const men = all.filter(u => !onKegErrand(t, u));
   let regiments = [...new Set(men.map(u => u.regiment))].sort((a, b) => a - b);
   if (!regiments.length && !hero) return false;
-  // Catapults may be sent apart from the Rams of their Regiment: then those meant are named one by one.
-  const split = regiments.includes(ATTACK.siege) && armyMen(t).some(u => u.regiment === ATTACK.siege && !men.includes(u));
-  const named = split ? men.filter(u => u.regiment === ATTACK.siege).map(u => u.id) : [];
-  if (split) regiments = regiments.filter(index => index !== ATTACK.siege);
+  // Catapults may be sent apart from the Rams of their Regiment, and a keg's man from his: then those meant are named one by one.
+  const split = regiments.filter(index => t.own.some(u => u.regiment === index && onKegErrand(t, u)) ||
+    index === ATTACK.siege && armyMen(t).some(u => u.regiment === ATTACK.siege && !men.includes(u)));
+  const named = men.filter(u => split.includes(u.regiment)).map(u => u.id);
+  regiments = regiments.filter(index => !split.includes(index));
   const action: GameAction = { type: 'order', ids: [...hero ? [hero.id] : [], ...named], regiments, order, point: { x: point.x, z: point.z }, ...target !== undefined && { target } };
   t.ordered = true;
   return act(t, action);

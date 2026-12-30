@@ -4,6 +4,7 @@ import test from 'node:test';
 import { observeAiActions } from '../src/game/ai';
 import { applyAction, createWorld, defaultSettings, distance, home, placeUnit, spawn, step, type Point, type Unit, type World } from '../src/game/core';
 import { canSee, isDefence, isFinished, isGate } from '../src/game/kingdom';
+import { forceOpen } from '../src/game/kingdom/gate-tower';
 import { isTroopDefinition, type Kind } from '../src/game/units';
 import { worldSnapshot } from '../src/network/delta';
 import { put } from './fixtures/kingdom-base';
@@ -58,14 +59,6 @@ const army = (w: World) => troops(w).filter(inArmy);
 const middle = (units: readonly Point[]) => ({ x: units.reduce((s, u) => s + u.x, 0) / units.length, z: units.reduce((s, u) => s + u.z, 0) / units.length });
 const keep = (w: World, team: number) => w.units.find(u => u.team === team && u.hp > 0 && u.kind === 'base');
 const war = (w: World) => w.kingdomAi![0].war;
-/**
- * Seat 0 without its hero. With one away scouting, a computer's Regiments that wait at the Gate walk off after him (the rules'
- * `regroup`, ADR 0014), which is not what is looked at here.
- */
-function heroless(w: World) {
-  w.units.splice(w.units.findIndex(u => u.team === 0 && u.kind === 'hero'), 1);
-  w.players[0].respawn = 0;
-}
 /** Seat 0 has once looked at these places, all at the same moment, and remembers the buildings there. */
 function glimpse(w: World, ...places: Point[]) {
   const scouts = places.map(at => spawn(w, 0, 'hero', at, -1));
@@ -250,7 +243,6 @@ test('against a ring with no Gate it trains a Catapult, and does not march witho
 test('a Catapult opens a ring with no Gate, and the Keep falls', t => {
   const w = scene(5), at = home(w, 0).rally, target = keep(w, FOE)!;
   alone(w);
-  heroless(w);
   const ring = wallIn(w, target, 'timber', undefined, WIDE);
   men(w, 0, 'footman', 16, at); men(w, 0, 'archer', 6, beside(at, 0, 8)); men(w, 0, 'catapult', 2, beside(at, 8, 0));
   glimpse(w, beside(target, 20, 0), beside(target, WIDE + 6, 0));
@@ -262,7 +254,6 @@ test('a Catapult opens a ring with no Gate, and the Keep falls', t => {
 test('a Catapult working on a stone wall for minutes is not taken for stuck', t => {
   const w = scene(5), at = home(w, 0).rally, target = keep(w, FOE)!;
   alone(w);
-  heroless(w);
   const ring = wallIn(w, target, 'stone', undefined, WIDE);
   men(w, 0, 'footman', 16, at); men(w, 0, 'catapult', 1, beside(at, 8, 0));
   glimpse(w, beside(target, 20, 0), beside(target, WIDE + 6, 0));
@@ -431,4 +422,170 @@ test('four alike computer players each look at another start first, and no seat 
   });
   assert.deepEqual([...looked.values()].sort(), [0, 1, 2, 3], JSON.stringify([...looked]));
   assert.deepEqual([...chosen.values()].sort(), [0, 1, 2, 3], JSON.stringify([...chosen]));
+});
+
+/** A finished Gate or wall piece of seat 0, facing down the Map. */
+function defence(w: World, kind: Kind, at: Point): Unit {
+  const unit = spawn(w, 0, kind, at, -1);
+  unit.footprint = { halfWidth: kind.endsWith('wall') ? 3 : 4, halfDepth: 0.75, yaw: Math.PI }; unit.facing = Math.PI;
+  if (isGate(unit)) {
+    unit.opening = 3;
+    w.gates.push({ id: unit.id, site: -1, owner: 0, mode: 'auto', open: false, tower: false, towerRemaining: 0, garrison: [], x: unit.x, z: unit.z, facing: Math.PI, openingHalf: 3, lineHalf: 4, passageHalf: 3 });
+  }
+  return unit;
+}
+
+test('it mans the gatehouse and the Tower before the wall beside the Gate, and no wall far from a Gate', () => {
+  const w = scene(), at = home(w, 0).rally, gate = defence(w, 'stonegate', beside(at, 0, 34));
+  const tower = spawn(w, 0, 'stonetower', beside(at, 30, 0), -1);
+  tower.footprint = { halfWidth: 2.5, halfDepth: 2.5, yaw: 0 };
+  const near = defence(w, 'stonewall', beside(gate, 7, 0)), far = defence(w, 'stonewall', beside(at, -34, 0));
+  men(w, 0, 'archer', 12, at);
+  const on = (building: Unit) => w.units.filter(u => u.garrison === building.id).length;
+  until(w, 150, () => on(gate) === 2 && on(tower) === 2, 'two men on each', () => assert.equal(on(near), 0, 'the wall only after them'));
+  run(w, 20);
+  assert.equal(on(near) + on(far), 0, 'no more than its set number go up');
+  (w.balance.kingdom.ai.defend as { towerMen: number }).towerMen = 8;
+  until(w, 150, () => on(near) === 2, 'two men on the wall beside the Gate');
+  run(w, 20);
+  assert.equal(on(far), 0);
+  nothingRefused(w);
+});
+
+test('its forced Gate is repaired once the enemy near it has gone', () => {
+  const w = scene(), gate = defence(w, 'timbergate', beside(home(w, 0).rally, 0, 34));
+  Object.assign(w.players[0], { gold: 600, wood: 600, ore: 200 });
+  forceOpen(w, gate);
+  const foes = men(w, FOE, 'footman', 2, beside(gate, 0, 18));
+  for (const u of foes) u.damage = u.meleeDamage = 0;
+  const hero = w.units.find(u => u.team === 0 && u.kind === 'hero')!;
+  hero.damage = hero.meleeDamage = 0;
+  run(w, 40, () => { for (const u of foes) u.hp = u.maxHp; });
+  assert.ok(gate.forced && gate.hp === 1, `nobody sent while they are there: ${gate.hp}`);
+  for (const u of foes) w.units.splice(w.units.indexOf(u), 1);
+  until(w, 400, () => !gate.forced, 'repaired');
+  nothingRefused(w);
+});
+
+test('an army goes in through a forced Gate without attacking it, and the Keep falls', () => {
+  const w = scene(5), at = home(w, 0).rally, target = keep(w, FOE)!;
+  alone(w);
+  const ring = wallIn(w, target, 'timber', 'stone');
+  forceOpen(w, ring.gate!);
+  men(w, 0, 'footman', 16, at); men(w, 0, 'archer', 6, beside(at, 0, 8));
+  glimpse(w, beside(target, 40, 0), beside(ring.gate!, -12, 0));
+  const last = keepFalls(w, target, ring, 500);
+  assert.equal(last.pieces, ring.pieces.length, 'no wall piece touched');
+});
+
+/** A stone Gate in a timber ring, and a town with a Gunsmith, the price of two Powder kegs and no Siege Workshop. */
+function kegScene() {
+  const w = scene(5), at = home(w, 0).rally, target = keep(w, FOE)!;
+  alone(w);
+  spawn(w, 0, 'gunsmith' as Kind, beside(at, -24, 0), -1);
+  // Gold for the workers it trains meanwhile, ore for two kegs and no more.
+  Object.assign(w.players[0], { gold: 500, ore: 2 * w.balance.kingdom.keg.price.ore });
+  const ring = wallIn(w, target, 'timber', 'stone');
+  men(w, 0, 'footman', 14, at); men(w, 0, 'archer', 6, beside(at, 0, 8));
+  glimpse(w, beside(target, 40, 0), beside(ring.gate!, -12, 0));
+  return { w, target, ring };
+}
+
+test('with no Ram and no Siege Workshop it buys two Powder kegs for a stone Gate, the Gate is forced and the Keep falls', t => {
+  const { w, target, ring } = kegScene();
+  until(w, 200, () => war(w).phase === 'march', 'the march');
+  assert.equal(w.players[0].ore, 0, 'two kegs bought');
+  assert.equal(troops(w).filter(u => u.keg === 'carried').length, 2);
+  assert.equal(new Set(troops(w).filter(u => u.keg).map(u => u.regiment)).size, 2);
+  until(w, 400, () => !!ring.gate!.forced, 'the Gate forced');
+  t.diagnostic(`forced at ${w.time.toFixed(0)} s, ${troops(w).length} men left`);
+  const last = keepFalls(w, target, ring, 500);
+  assert.equal(last.pieces, ring.pieces.length);
+});
+
+test('it buys no keg against a full Garrison without a Catapult', () => {
+  const { w, ring } = kegScene();
+  const up = men(w, FOE, 'archer', 4, beside(ring.gate!, 0, 3));
+  for (const u of up) { u.garrison = ring.gate!.id; u.x = ring.gate!.x; u.z = ring.gate!.z; }
+  const before = w.players[0].ore;
+  for (const u of up) u.damage = u.meleeDamage = 0;
+  // Looked at once, and remembered while the army gathers out of sight of it.
+  const scout = spawn(w, 0, 'hero', beside(ring.gate!, -12, 0), -1);
+  run(w, 4);
+  w.units.splice(w.units.indexOf(scout), 1);
+  assert.equal(w.kingdomAi![0].garrisons[ring.gate!.id]?.men, 4);
+  until(w, 200, () => war(w).phase === 'march', 'the march');
+  assert.equal(w.players[0].ore, before);
+});
+
+test('a computer player\'s Regiments keep to their order while their hero is far away', () => {
+  const w = scene(), at = home(w, 0).rally, hero = w.units.find(u => u.team === 0 && u.kind === 'hero')!;
+  (w.balance.kingdom.ai.raid as { heroFar: number; regimentFar: number }).heroFar = 1000;
+  (w.balance.kingdom.ai.raid as { regimentFar: number }).regimentFar = 1000;
+  const squad = men(w, 0, 'footman', 8, at), place = beside(at, 0, 20);
+  placeUnit(w, hero, beside(at, 80, 0)); hero.goal = { x: hero.x, z: hero.z };
+  assert.ok(applyAction(w, 0, { type: 'order', ids: [], regiments: [0], order: 'move', point: place }));
+  run(w, 45, () => { placeUnit(w, hero, beside(at, 80, 0)); hero.goal = { x: hero.x, z: hero.z }; });
+  assert.ok(distance(middle(squad), place) < 10, `${distance(middle(squad), place)}`);
+});
+
+test('one Powder keg for a timber Gate it could hack, since that is quicker', () => {
+  const w = scene(5), at = home(w, 0).rally, target = keep(w, FOE)!;
+  alone(w);
+  spawn(w, 0, 'gunsmith' as Kind, beside(at, -24, 0), -1);
+  Object.assign(w.players[0], { gold: 500, ore: 2 * w.balance.kingdom.keg.price.ore });
+  const ring = wallIn(w, target, 'timber', 'timber');
+  men(w, 0, 'footman', 14, at); men(w, 0, 'archer', 6, beside(at, 0, 8));
+  glimpse(w, beside(target, 40, 0), beside(ring.gate!, -12, 0));
+  until(w, 200, () => war(w).phase === 'march', 'the march');
+  assert.equal(w.players[0].ore, w.balance.kingdom.keg.price.ore);
+  until(w, 250, () => !!ring.gate!.forced, 'the Gate forced');
+  nothingRefused(w);
+});
+
+test('with men above the Gate the others wait out of their reach while the Catapult clears them', t => {
+  const w = scene(5), at = home(w, 0).rally, target = keep(w, FOE)!;
+  alone(w);
+  const ring = wallIn(w, target, 'timber', 'timber'), gate = ring.gate!;
+  const up = men(w, FOE, 'archer', 4, beside(gate, 0, 3));
+  for (const u of up) { u.garrison = gate.id; u.x = gate.x; u.z = gate.z; }
+  men(w, 0, 'footman', 16, at); men(w, 0, 'ram', 1, beside(at, -8, 0)); men(w, 0, 'catapult', 2, beside(at, 8, 0));
+  glimpse(w, beside(target, 40, 0), beside(gate, -12, 0));
+  until(w, 500, () => war(w).held !== undefined, 'held back');
+  const since = w.time;
+  let nearest = Infinity;
+  until(w, 150, () => up.every(u => u.hp <= 0) || w.time - since > w.balance.kingdom.ai.war.clearWait, 'cleared, or waited long enough', () => {
+    for (const u of army(w)) if (u.kind !== 'catapult' && w.time - since > 15) nearest = Math.min(nearest, distance(u, gate));
+  });
+  t.diagnostic(`${up.filter(u => u.hp > 0).length} left up after ${(w.time - since).toFixed(0)} s, nearest ${nearest.toFixed(0)} m`);
+  assert.ok(nearest > 15, `${nearest}`);
+  nothingRefused(w);
+});
+
+test('with defenders on the ground beside the Gate the man with the keg is left to his errand while the others fight, and the Gate is forced', t => {
+  const { w, ring } = kegScene(), gate = ring.gate!, keep_ = keep(w, FOE)!, out = distance(gate, keep_);
+  // Some who stay, to one side of the doors and off the carrier's way: they stand fast, hard to kill and doing little harm, so the army always has somebody near to be ordered at.
+  const side = { x: (gate.z - keep_.z) / out, z: -(gate.x - keep_.x) / out }, outward = { x: (gate.x - keep_.x) / out, z: (gate.z - keep_.z) / out };
+  const at = { x: gate.x - side.x * 20 + outward.x * 3, z: gate.z - side.z * 20 + outward.z * 3 };
+  for (const u of men(w, FOE, 'footman', 6, at)) { u.hp = u.maxHp = 100_000; u.damage = u.meleeDamage = 1; u.speed = 0; }
+  let blasts = 0;
+  const seen = new Set<object>();
+  until(w, 500, () => { for (const e of w.effects) if (e.kind === 'keg' && !seen.has(e)) { seen.add(e); blasts++; } return !!gate.forced; }, 'the Gate forced');
+  t.diagnostic(`forced at ${w.time.toFixed(0)} s`);
+  assert.ok(blasts >= 1, 'by a keg');
+  nothingRefused(w);
+});
+
+test('the computer forces a Gate with defenders at its doors: the man with the keg walks through them to set it', t => {
+  const { w, ring } = kegScene(), gate = ring.gate!, keep_ = keep(w, FOE)!, out = distance(gate, keep_);
+  const outward = { x: (gate.x - keep_.x) / out, z: (gate.z - keep_.z) / out };
+  // They stand fast, hard to kill and doing little harm.
+  const foes = [-1.5, 0, 1.5].flatMap(across => men(w, FOE, 'footman', 1, { x: gate.x + outward.x * 1.7 + outward.z * across, z: gate.z + outward.z * 1.7 - outward.x * across }));
+  for (const u of foes) { u.hp = u.maxHp = 100_000; u.damage = u.meleeDamage = 1; u.speed = 0; }
+  let blasts = 0;
+  const seen = new Set<object>();
+  until(w, 500, () => { for (const e of w.effects) if (e.kind === 'keg' && !seen.has(e)) { seen.add(e); blasts++; } return !!gate.forced; }, 'the Gate forced');
+  t.diagnostic(`forced at ${w.time.toFixed(0)} s`);
+  assert.ok(blasts >= 1, 'by a keg');
+  nothingRefused(w);
 });
