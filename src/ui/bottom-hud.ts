@@ -292,7 +292,7 @@ export class HUD {
         const r = w.regiments.find(r => r.team === this.team && r.index === u.regiment);
         setText('info-name', `${unitName(u.kind)} · Regiment ${u.regiment + 1}${u.tactical ? ' (detached)' : ''}`);
         setText('info-stats', `Damage ${Math.round(u.damage)} · Range ${u.range} · Speed ${u.speed.toFixed(1)}${u.garrison !== undefined ? ' · on a gate tower' : ''}`);
-        setText('info-extra', r ? `Cohesion ${Math.round(r.cohesion)}% · ${r.engagement} · targets ${targetPriorities()[r.priority].toLowerCase()}` : troopRoleDescription(u.kind as TroopKind, w.balance) ?? '');
+        setText('info-extra', r ? `${w.kingdom ? '' : `Cohesion ${Math.round(r.cohesion)}% · `}${r.engagement} · targets ${targetPriorities()[r.priority].toLowerCase()}` : troopRoleDescription(u.kind as TroopKind, w.balance) ?? '');
         this.editingRegiment = u.regiment;
       }
     } else if (units.length) {
@@ -300,7 +300,7 @@ export class HUD {
       const regiments = [...new Set(units.filter(u => isTroopDefinition(u.kind)).map(u => u.regiment))].sort((a, b) => a - b);
       setText('info-name', `${units.length} selected · ${[...counts].map(([k, n]) => `${n} ${n === 1 ? unitName(k).toLowerCase() : unitPlural(k)}`).join(', ')}`);
       const r = regiments.length === 1 ? w.regiments.find(r => r.team === this.team && r.index === regiments[0]) : undefined;
-      setText('info-stats', r ? `Regiment ${r.index + 1} · Cohesion ${Math.round(r.cohesion)}% · ${r.engagement}` : regiments.length ? `Regiments ${regiments.map(i => i + 1).join(', ')}` : '');
+      setText('info-stats', r ? `Regiment ${r.index + 1}${w.kingdom ? '' : ` · Cohesion ${Math.round(r.cohesion)}%`} · ${r.engagement}` : regiments.length ? `Regiments ${regiments.map(i => i + 1).join(', ')}` : '');
       if (regiments.length === 1) this.editingRegiment = regiments[0];
       document.querySelectorAll<HTMLElement>('#info-panel [data-hp]').forEach(b => {
         const u = units.find(u => u.id === Number(b.dataset.hp));
@@ -392,7 +392,7 @@ export class HUD {
     if (panel === 'regiment') {
       const r = w.regiments.find(r => r.team === this.team && r.index === this.editingRegiment)!;
       const count = w.units.filter(u => u.team === this.team && u.hp > 0 && isTroopDefinition(u.kind) && u.regiment === r.index).length;
-      setText('regiment-status', `${count} troops · Cohesion ${Math.round(r.cohesion)}%`);
+      setText('regiment-status', `${count} troops${w.kingdom ? '' : ` · Cohesion ${Math.round(r.cohesion)}%`}`);
       this.field('edit-regiment', r.index); for (const k of ['movement', 'engagement', 'priority'] as const) this.field(k, r[k]);
       const title = `Regiment ${r.index + 1} settings`; setText('panel-title', title);
     }
