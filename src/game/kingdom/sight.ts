@@ -157,6 +157,8 @@ function asSeen(u: Unit): Unit {
   if (u.footprint) seen.footprint = { ...u.footprint };
   if (u.opening !== undefined) seen.opening = u.opening;
   if (u.forced) seen.forced = true;
+  // A Powder keg is seen on its carrier.
+  if (u.keg) seen.keg = u.keg;
   if (u.build) seen.build = { done: u.build.done, need: u.build.need, ...u.build.clearing && { clearing: u.build.clearing }, paid: { gold: 0, wood: 0, ore: 0 } };
   if (u.deposit !== undefined) seen.deposit = u.deposit;
   if (u.working) seen.working = true;
@@ -252,6 +254,7 @@ export function pictureOf(w: World, seat: number): Picture {
       if (unit.target !== undefined && known.has(unit.target)) copy.target = unit.target;
       if (unit.autoTarget !== undefined && known.has(unit.autoTarget)) copy.autoTarget = unit.autoTarget;
       if (unit.garrison !== undefined && known.has(unit.garrison)) copy.garrison = unit.garrison;
+      if (unit.kegSetting && known.has(unit.kegSetting.gate)) copy.kegSetting = { ...unit.kegSetting };
     }
   }
   return { units, gates, seen, tiers };

@@ -3304,6 +3304,17 @@
     },
     "builderBeside": 3,
     "summonReach": 16,
+    "keg": {
+      "price": {
+        "gold": 20,
+        "wood": 0,
+        "ore": 100
+      },
+      "setSeconds": 8,
+      "damage": 300,
+      "radius": 4,
+      "stoneShare": 0.5
+    },
     "escort": {
       "gap": 7,
       "room": 4,

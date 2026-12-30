@@ -74,6 +74,7 @@ export function garrisonTower(w: World, seat: number, towerId: number, unitId: n
   if ('reason' in found) return false;
   const { tower, u, men } = found;
   if (distance(u, tower) <= w.balance.tuning.gates.garrisonDistance) { enter(w, tower, u, men); return true; }
+  delete u.kegTarget; delete u.kegSetting;
   delete tower.turnedAway;
   u.boarding = tower.id; u.tactical = true; delete u.spot; delete u.aim; delete u.breach; u.target = undefined; u.autoTarget = undefined; u.autoTargetAnchor = undefined; u.reacquireAfter = undefined; u.commitment = undefined;
   walkToTower(w, tower, u);
@@ -81,7 +82,7 @@ export function garrisonTower(w: World, seat: number, towerId: number, unitId: n
 }
 
 function enter(w: World, tower: Unit, u: Unit, men: readonly Unit[]) {
-  delete u.boarding;
+  delete u.boarding; delete u.kegTarget; delete u.kegSetting;
   const places = placesOn(tower), place = places.find(p => !men.some(man => distance(man, p) < 0.1)) ?? places[0];
   u.garrison = tower.id; u.order = 'hold'; u.target = undefined; u.autoTarget = undefined; u.autoTargetAnchor = undefined; u.reacquireAfter = undefined; u.commitment = undefined; u.tactical = true;
   clearRoute(u);
