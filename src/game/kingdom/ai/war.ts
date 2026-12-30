@@ -1,11 +1,12 @@
 import { distance, home, route, type Point, type Unit } from '../../core';
 import { hasUnitFlag, isBuilderKind, isSiegeEngine, isTroopDefinition } from '../../units';
 import { isFinished, kingdomBuildings } from '../buildings';
-import { isDefence, isTower } from '../defences';
+import { isDefence, isGate, isTower, takesMen } from '../defences';
+import { materialFactor, siegeRefusal } from '../material';
 import { troopCap } from '../troops';
 import { finishedKeep, type Think } from './act';
 import { keepInDanger } from './defend';
-import { behindWall, bodyOf, centreOf, enemySeats, foesOf, keepOfSeat, knownStrength, lateWar, middleOf, near, roundTo, strength, townOf, walledIn } from './foes';
+import { behindWall, bodyOf, centreOf, enemySeats, foesOf, keepOfSeat, knownStrength, lacks, lateWar, middleOf, near, roundTo, strength, townOf } from './foes';
 import { armyHero, armyMen, bringHome, freeHero, handOver, homeMen, intoArmy, orderMen, ATTACK } from './groups';
 import type { WarPhase } from './state';
 
@@ -20,7 +21,7 @@ const plansOf = (t: Think) => t.w.balance.kingdom.ai.difficulty[t.p.difficulty].
 function enter(t: Think, phase: WarPhase, seconds = Infinity) {
   const { war } = t.state;
   war.phase = phase; war.since = t.w.time; war.limit = t.w.time + seconds; war.weak = 0;
-  delete war.aim;
+  delete war.aim; delete war.guns;
 }
 /** The army that is out: its men and the hero, where most of them are, and how strong they are there. */
 function field(t: Think) {
@@ -30,20 +31,22 @@ function field(t: Think) {
   return { men, hero, at, own };
 }
 const seconds = (t: Think, men: readonly Unit[], metres: number) => metres / Math.min(...men.map(u => u.speed || 1), 5);
-const siegeIn = (men: readonly Unit[]) => men.some(u => isSiegeEngine(u.kind));
+const withHero = (men: readonly Unit[], hero: Unit | undefined) => hero ? [...men, hero] : men;
+/** Whether it has a building that trains an engine with this flag now. */
+const canTrain = (t: Think, flag: 'ram' | 'artillery') => t.own.some(u => isFinished(u) && kingdomBuildings().some(b => b.kind === u.kind && b.trains?.some(entry => hasUnitFlag(entry.kind, flag) && (entry.tier ?? 1) <= t.p.tier)));
 
 /**
  * The enemy to go for: known, near and weak, the same one for a while, and not one who has just thrown it back; of two alike the next
  * in the round, so that not everybody goes for the same. */
 export function chooseSeat(t: Think, from: Point, any = false): number | undefined {
-  const { war } = t.state, rules = rulesOf(t), engines = siegeIn(homeMen(t)) || siegeIn(armyMen(t));
+  const { war } = t.state, rules = rulesOf(t), all = withHero([...homeMen(t), ...armyMen(t)], freeHero(t));
   let best: number | undefined, least = Infinity;
   for (const seat of enemySeats(t)) {
     const town = townOf(t, seat);
     if (!town.length && !any) continue;
     const towers = foesOf(t).buildings.filter(u => u.team === seat && isTower(u)).length;
     const score = distance(from, centreOf(t, seat)) / rules.perMetres + knownStrength(t, seat) * rules.perStrength + towers + town.length * rules.perBuilding +
-      Math.min(war.failed[seat] ?? 0, rules.failures) * rules.perFailure + roundTo(t, seat) * rules.perTurn + (walledIn(t, seat) && !engines ? rules.walled : 0) - (seat === war.chase?.seat && t.w.time <= war.chase.until ? rules.same : 0) - (seat === war.target && t.w.time - war.chosen < rules.keepTo ? rules.same : 0);
+      Math.min(war.failed[seat] ?? 0, rules.failures) * rules.perFailure + roundTo(t, seat) * rules.perTurn + (lacks(t, seat, all) ? rules.walled : 0) - (seat === war.chase?.seat && t.w.time <= war.chase.until ? rules.same : 0) - (seat === war.target && t.w.time - war.chosen < rules.keepTo ? rules.same : 0);
     if (score < least - 1e-9) { least = score; best = seat; }
   }
   return best;
@@ -76,7 +79,7 @@ function ready(t: Think): boolean {
     const foe = chooseSeat(t, home(w, p.id).rally), long = w.time - Math.max(from, plan.late), force = strength(w, [...men, ...hero ? [hero] : []]);
     if (foe === undefined ? long <= rules.patience : men.length < Math.max(plan.size, long <= rules.fullPatience ? all * rules.whole : 0) || !hero && long <= rules.fullPatience) return false;
     if (foe === undefined || long > 2 * rules.fullPatience) return true;
-    if (walledIn(t, foe) && !siegeIn(men) && long <= rules.fullPatience) return false;
+    if (lacks(t, foe, withHero(men, hero)) && long <= rules.fullPatience) return false;
     // Even an empty town has its Keep, and a hero may be there; one that has thrown it back wants more each time.
     const foes = knownStrength(t, foe) + rules.keepWorth * (1 + (war.failed[foe] ?? 0));
     return all >= most - 3 || men.length >= most * rules.half && force >= foes * rules.stronger || long > rules.fullPatience && force >= foes;
@@ -84,12 +87,14 @@ function ready(t: Think): boolean {
   if (chase && men.length >= plan.size * rules.least) return true;
   if (men.length < (waited > rules.patience ? Math.max(rules.fewest, wanted * rules.least) : wanted)) return false;
   const force = strength(w, [...men, ...hero ? [hero] : []]), foe = chooseSeat(t, home(w, p.id).rally);
+  // Against a ring it cannot open it waits for the engine it can train; with no Gate to go for, longer.
+  const lack = foe === undefined ? undefined : lacks(t, foe, withHero(men, hero));
+  if (lack && canTrain(t, lack) && waited <= (lack === 'artillery' ? 2 : 1) * rules.patience) return false;
   // Thrown back before, it waits to be stronger, but not when the town feeds no more than it has.
   if (waited > rules.patience) return waited > 2 * rules.patience || all >= most - 2 || foe === undefined || force >= (war.need[foe] ?? 0) * rules.least;
-  // With the hero, and with engines against walls, unless they take too long to come.
+  // With the hero, unless he takes too long to come.
   if (!hero) return false;
   if (foe === undefined) return false;
-  if (walledIn(t, foe) && !siegeIn(men) && t.own.some(u => isFinished(u) && kingdomBuildings().some(b => b.kind === u.kind && b.trains?.some(entry => isSiegeEngine(entry.kind) && (entry.tier ?? 1) <= p.tier)))) return false;
   return force >= (war.need[foe] ?? 0);
 }
 
@@ -143,6 +148,8 @@ function goHome(t: Think, failed: boolean) {
 /** Orders the army at something, again only when it is something else, somewhere else, or long ago. */
 function aim(t: Think, men: readonly Unit[], hero: Unit | undefined, order: 'advance' | 'attack', point: Point, id?: number) {
   const { war } = t.state, rules = rulesOf(t), last = war.aim, { time } = t.w;
+  // Rams strike nothing but Gates, and a Catapult aims at nobody on the ground: such men alone are sent to the place instead.
+  if (order === 'attack' && siegeRefusal(t.w, t.p.id, { order, ids: [...men.map(u => u.id), ...hero ? [hero.id] : []], target: id })) { order = 'advance'; id = undefined; }
   if (last && last.id === id && distance(last.point, point) <= rules.moved && time - last.at < rules.again) return;
   if (!orderMen(t, men, hero, order, point, id)) return;
   war.aim = { id, point: { x: point.x, z: point.z }, at: time, since: last && last.id === id ? last.since : time };
@@ -156,7 +163,7 @@ function takeNear(t: Think, men: readonly Unit[], hero: Unit | undefined, at: Po
   // On the march it turns aside for a while only, unless they are many: an army led about by a few men never arrives.
   const late = war.phase === 'march' && lateWar(t) && w.time > (war.aside ?? Infinity);
   const defenders = near(foes.soldiers, at, rules.meet), force = strength(w, defenders);
-  if (force >= own * (late ? rules.many : notice)) {
+  if (defenders.length && force >= own * (late ? rules.many : notice)) {
     const nearest = [...defenders].sort((a, b) => distance(a, at) - distance(b, at) || a.id - b.id)[0];
     aim(t, men, hero, 'advance', middleOf(near(defenders, nearest, 12)));
     return true;
@@ -172,16 +179,35 @@ function takeNear(t: Think, men: readonly Unit[], hero: Unit | undefined, at: Po
   return true;
 }
 
-/** The building to break next: the Keep, with which the seat falls. Only shut off by walls with no engine to break them does what is near and open come first, producers before the rest. */
+/** What the Catapults throw at before anything else: a manned Tower or gatehouse in reach, then, while the Keep is shut off, a Tower of the Gate in the way. */
+function gunMark(t: Think, at: Point): Unit | undefined {
+  const { war } = t.state, rules = rulesOf(t), foes = foesOf(t), theirs = foes.buildings.filter(u => u.team === war.target && isDefence(u));
+  const pick = (list: Unit[]) => list.find(u => u.id === war.guns?.id) ?? list.sort((a, b) => distance(a, at) - distance(b, at) || a.id - b.id)[0];
+  const inReach = theirs.filter(u => distance(u, at) <= rules.gunReach);
+  const manned = inReach.filter(u => takesMen(u) && foes.manned.has(u.id));
+  if (manned.length) return pick(manned);
+  const keep = keepOfSeat(t, war.target!), gate = theirs.filter(isGate).sort((a, b) => distance(a, at) - distance(b, at) || a.id - b.id)[0];
+  if (!gate || !keep || !behindWall(t, at, keep)) return undefined;
+  return pick(inReach.filter(u => isTower(u) && distance(u, gate) <= rules.gateTower));
+}
+/** Orders the Catapults at their own mark, again only when it is another one or long ago; with none they go with the army again. */
+function aimGuns(t: Think, guns: readonly Unit[], mark: Unit | undefined) {
+  const { war } = t.state, rules = rulesOf(t), last = war.guns, { time } = t.w;
+  if (!mark) { if (last) { delete war.guns; delete war.aim; } return; }
+  if (last && last.id === mark.id && time - last.at < rules.again) return;
+  if (orderMen(t, guns, undefined, 'attack', mark, mark.id)) war.guns = { id: mark.id, point: { x: mark.x, z: mark.z }, at: time, since: last && last.id === mark.id ? last.since : time };
+}
+
+/** The building to break next: the Keep, with which the seat falls. Only shut off by walls these men cannot open does what is near and open come first, producers before the rest. */
 function nextBuilding(t: Think, at: Point, men: readonly Unit[]): Unit | undefined {
-  const { war } = t.state, rules = rulesOf(t), engines = siegeIn(men), centre = centreOf(t, war.target!), keep = keepOfSeat(t, war.target!);
-  if (keep && (engines || !behindWall(t, at, keep))) return keep;
+  const { war } = t.state, rules = rulesOf(t), open = !lacks(t, war.target!, men), centre = centreOf(t, war.target!), keep = keepOfSeat(t, war.target!);
+  if (keep && (open || !behindWall(t, at, keep))) return keep;
   let best: Unit | undefined, least = Infinity;
   for (const u of foesOf(t).buildings) {
     if (isDefence(u) || (u.team === war.target ? distance(u, centre) > rules.town && distance(u, at) > rules.meet : distance(u, at) > rules.meet)) continue;
     const kind = kingdomBuildings().find(b => b.kind === u.kind), shut = behindWall(t, at, u);
     const rank = hasUnitFlag(u.kind, 'keep') ? rules.rank.shutKeep : kind?.makes ? rules.rank.producer : kind?.trains ? rules.rank.troops : rules.rank.other;
-    const score = distance(u, at) + rank + (shut ? engines ? rules.rank.shut : rules.rank.noWay : 0) - (u.id === war.aim?.id ? rules.rank.same : 0);
+    const score = distance(u, at) + rank + (shut ? open ? rules.rank.shut : rules.rank.noWay : 0) - (u.id === war.aim?.id ? rules.rank.same : 0);
     if (score < least) { least = score; best = u; }
   }
   return best;
@@ -205,10 +231,10 @@ function keepToStorm(t: Think, men: readonly Unit[], hero: Unit | undefined, at:
   const { w, state } = t, rules = rulesOf(t), foes = foesOf(t), keep = keepOfSeat(t, state.war.target!);
   if (!keep) return undefined;
   const walls = behindWall(t, at, keep), army = [...near(men, at, rules.body), ...hero && distance(hero, at) <= rules.body ? [hero] : []];
-  if (!army.length || walls && !siegeIn(army)) return undefined;
+  if (!army.length || walls && lacks(t, state.war.target!, army)) return undefined;
   const against = w.balance.attackModifiers.normal as Record<string, Record<string, number>>, blows = (u: Unit) => u.damage / (u.cooldown || 1);
-  const ours = army.reduce((sum, u) => sum + blows(u) * (against[u.kind]?.[keep.kind] ?? 1), 0), health = army.reduce((sum, u) => sum + u.hp, 0);
-  const theirs = blows(keep) + foes.soldiers.filter(u => distance(u, keep) <= rules.look || distance(u, at) <= rules.look).reduce((sum, u) => sum + blows(u), 0);
+  const ours = army.reduce((sum, u) => sum + blows(u) * (against[u.kind]?.[keep.kind] ?? 1) * materialFactor(w, u, keep), 0), health = army.reduce((sum, u) => sum + (isSiegeEngine(u.kind) ? 0 : u.hp), 0);
+  const theirs = blows(keep) + foes.soldiers.filter(u => !isSiegeEngine(u.kind)).filter(u => distance(u, keep) <= rules.look || distance(u, at) <= rules.look).reduce((sum, u) => sum + blows(u), 0);
   const foot = army.filter(u => !isSiegeEngine(u.kind)), way = foot.length ? seconds(t, foot, Math.max(0, distance(at, keep) - rules.together)) : 0;
   // One that falls in seconds is worth the army.
   if (lateWar(t) && keep.hp / ours <= rules.quickStorm) return keep;
@@ -217,20 +243,27 @@ function keepToStorm(t: Think, men: readonly Unit[], hero: Unit | undefined, at:
 
 function stepFight(t: Think) {
   const { w, state } = t, { war } = state, rules = rulesOf(t), { men, hero, at, own } = field(t), target = war.target!;
-  const storm = w.time <= war.limit ? keepToStorm(t, men, hero, at) : undefined;
-  if (storm) { war.weak = 0; war.won = w.time; aim(t, men, hero, 'attack', storm, storm.id); return; }
+  // Catapults have marks of their own. Where only they can open the way, the rest wait a while for them to set up.
+  const guns = men.filter(u => hasUnitFlag(u.kind, 'artillery')), foot = men.filter(u => !guns.includes(u)), keep = keepOfSeat(t, target);
+  const waiting = !!keep && guns.length > 0 && !guns.some(u => u.setUp === 'set-up') && w.time - war.since < rules.setUpWait && !!lacks(t, target, withHero(foot, hero));
+  const mark = guns.length ? gunMark(t, at) ?? (waiting ? keep : undefined) : undefined, rest = mark ? foot : men;
+  aimGuns(t, guns, mark);
+  const storm = !waiting && w.time <= war.limit ? keepToStorm(t, men, hero, at) : undefined;
+  if (storm) { war.weak = 0; war.won = w.time; aim(t, rest, hero, 'attack', storm, storm.id); return; }
   if (beaten(t, at, own, men)) return goHome(t, true);
   // Anything that stood here and has lost health since the last look is something won.
   const standing = near(foesOf(t).buildings, at, rules.town).reduce((sum, u) => sum + u.hp, 0);
   if (standing < war.standing - 1) war.won = w.time;
   war.standing = standing;
+  // An engine still coming up is not a standstill: a Ram rolls far behind the rest. The fight's own limit holds all the same.
+  if (men.some(u => isSiegeEngine(u.kind) && distance(u, at) > rules.together)) war.won = w.time;
   if (w.time > war.limit || w.time - war.won > rules.stuck) return goHome(t, true);
   if (!enemySeats(t).includes(target)) return onward(t, men, at, own);
   // His Keep is what matters: not seen yet, they go to where it stands, and fight on the way there.
-  if (!keepOfSeat(t, target)) { aim(t, men, hero, 'advance', centreOf(t, target)); return; }
-  if (takeNear(t, men, hero, at, own)) return;
-  const building = nextBuilding(t, at, men);
-  if (building) aim(t, men, hero, 'attack', building, building.id);
+  if (!keep) { aim(t, rest, hero, 'advance', centreOf(t, target)); return; }
+  if (takeNear(t, rest, hero, at, own) || waiting) return;
+  const building = nextBuilding(t, at, withHero(men, hero));
+  if (building) aim(t, rest, hero, 'attack', building, building.id);
 }
 
 /** The town is broken: on to the next while the army is strong, to a start where no town is known yet if need be; else home. */

@@ -7,12 +7,12 @@ import { FREE } from './state';
 import { troopCap } from '../troops';
 import { act, canPay, finishedKeep, heroOf, type Think } from './act';
 import { stepDefence, stepTowerMen } from './defend';
-import { foesOf, middleOf, noteFoes, walledIn } from './foes';
-import { armyHero, ATTACK, homeMen } from './groups';
+import { foesOf, lacks, middleOf, noteFoes, walledIn } from './foes';
+import { armyHero, armyMen, ATTACK, homeMen } from './groups';
 import { stepParty } from './party';
 import { stepShop } from './shop';
 import { foodToSpare } from './staff';
-import { stepWar } from './war';
+import { chooseSeat, stepWar } from './war';
 
 /** The computer player's troops and hero: training beside the list, and what they all do at a think. */
 
@@ -51,9 +51,12 @@ export function stepArmy(t: Think) {
     }
   }
   if (!sources.size) return;
-  const have = counted(t), rams = [...trainable].filter(kind => hasUnitFlag(kind, 'ram'));
-  // One more against walls.
-  const walled = state.war.target !== undefined && walledIn(t, state.war.target), engines = difficulty.rams + (walled ? 1 : 0);
+  const have = counted(t), hero = heroOf(t), rams = [...trainable].filter(kind => hasUnitFlag(kind, 'ram'));
+  // The town it is after, or would be; what opens its ring is trained first, and one more Ram against a ring with a Gate.
+  const foe = state.war.phase === 'home' ? chooseSeat(t, home(w, p.id).rally) : state.war.target;
+  const lack = foe === undefined ? undefined : lacks(t, foe, [...homeMen(t), ...armyMen(t), ...hero ? [hero] : []]);
+  const needed = (kind: Kind) => !!lack && hasUnitFlag(kind, lack) && !have.get(kind);
+  const walled = foe !== undefined && walledIn(t, foe) && lack !== 'artillery', engines = difficulty.rams + (walled ? 1 : 0);
   // The engines an attack needs are trained even when the army is otherwise full.
   const cap = troopCap(w), most = Math.floor(cap * difficulty.army), weights = [...trainable].reduce((sum, kind) => sum + (mix[kind] ?? 0), 0);
   let total = troopCount(t), food = foodToSpare(t);
@@ -61,19 +64,19 @@ export function stepArmy(t: Think) {
   const next = p.tier < 3 && !finishedKeep(t)!.upgrade ? w.balance.kingdom.tiers[String(p.tier + 1) as '2'].cost : FREE;
   const saving = { gold: Math.max(state.saving.gold, next.gold), wood: Math.max(state.saving.wood, next.wood), ore: Math.max(state.saving.ore, next.ore) };
   const least = rules.minArmy[Math.min(p.tier, rules.minArmy.length) - 1] * difficulty.army, used = new Set<number>();
-  const rank = (kind: Kind) => rams.includes(kind) ? (have.get(kind) ?? 0) < engines ? -1 : Infinity : (have.get(kind) ?? 0) / (mix[kind] || 0.5);
+  const rank = (kind: Kind) => needed(kind) ? -2 : rams.includes(kind) ? (have.get(kind) ?? 0) < engines ? -1 : Infinity : (have.get(kind) ?? 0) / (mix[kind] || 0.5);
   for (const kind of [...sources.keys()].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))) {
-    const building = sources.get(kind)!, ram = rams.includes(kind), count = have.get(kind) ?? 0;
+    const building = sources.get(kind)!, ram = rams.includes(kind), must = needed(kind), count = have.get(kind) ?? 0;
     // None is trained whom the Farms could not feed.
     if (food < eatenBy(w, kind)) continue;
-    if (used.has(building.id) || total >= (ram ? cap : most) || rank(kind) === Infinity) continue;
+    if (used.has(building.id) || total >= (ram || must ? cap : most) || rank(kind) === Infinity) continue;
     // No kind takes much more than its share of the army, so that room is left for the others.
-    if (!ram && count > Math.ceil(most * (mix[kind] ?? 0) / Math.max(1, weights))) continue;
+    if (!ram && !must && count > Math.ceil(most * (mix[kind] ?? 0) / Math.max(1, weights))) continue;
     const cost = w.balance.kingdom.training[kind as 'footman'].cost;
     // While the army is small it takes what it needs, but no large part of the price of a step that comes first.
     const first = (of: 'gold' | 'wood' | 'ore') => state.keeps && total >= rules.minArmy[0] * difficulty.army && cost[of] > state.saving[of] * rules.smallShare ? state.saving[of] : 0;
     // An engine for walls it knows is not put off for the list: without one the next attack is wasted.
-    const keeps = (of: 'gold' | 'wood' | 'ore') => cost[of] + (!cost[of] || ram && walled ? 0 : total >= least ? saving[of] * rules.saveShare : first(of)), kept = { gold: keeps('gold'), wood: keeps('wood'), ore: keeps('ore') };
+    const keeps = (of: 'gold' | 'wood' | 'ore') => cost[of] + (!cost[of] || must || ram && walled ? 0 : total >= least ? saving[of] * rules.saveShare : first(of)), kept = { gold: keeps('gold'), wood: keeps('wood'), ore: keeps('ore') };
     if (!canPay(p, kept, t.floor)) continue;
     if (!act(t, { type: 'train', building: building.id, kind, count: 1 })) continue;
     used.add(building.id); have.set(kind, count + 1); total++; food -= eatenBy(w, kind);
