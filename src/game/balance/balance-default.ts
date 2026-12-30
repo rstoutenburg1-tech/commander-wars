@@ -1655,12 +1655,12 @@ const defaultBalance = {
         "siegeworkshop": 3,
         "smithy": 3,
         "market": 3,
-        "timberwall": 3,
-        "stonewall": 3,
+        "timberwall": 0.275,
+        "stonewall": 0.323,
         "timbergate": 1.5,
         "stonegate": 1.5,
-        "timbertower": 3,
-        "stonetower": 3
+        "timbertower": 0.163,
+        "stonetower": 0.195
       },
       "builder": {
         "hero": 1,
@@ -3541,7 +3541,8 @@ const defaultBalance = {
       "cooldown": 15,
       "setUp": 8,
       "packUp": 5,
-      "groundShare": 0.25
+      "groundShare": 0.25,
+      "garrisonShare": 0.33
     },
     "sweep": {
       "share": 0.8,
@@ -3890,7 +3891,7 @@ const defaultBalance = {
       }
     },
     "siege": {
-      "timberMelee": 0.2,
+      "timberMelee": 0.032,
       "searchSeconds": 0.5,
       "rethinkSeconds": 2.5,
       "betterWay": 0.7,

@@ -123,7 +123,7 @@ function lineRefusal(w: World, team: number, material: Material): ActionRefusal 
 }
 
 const nameOf = (kind: string) => unitDefinition(kind).hud.name;
-const roleOf = (kind: string) => unitDefinition(kind).hud.role;
+const roleOf = (kind: string) => unitDefinition(kind).hud.kingdomRole ?? unitDefinition(kind).hud.role;
 
 /** What a building needs, in words, for its tooltip and the selection panel. */
 export function buildingNeeds(definition: BuildingDefinition): string[] {

@@ -25,7 +25,7 @@ The Siege engine that strikes Structures from reach: hardest against gates, less
 _Avoid_: Battering ram, siege ram
 
 **Catapult**:
-The Siege engine that throws a stone in an arc over long range: it lands after a flight on where its target stood and hits everyone in a small area there, hardest the Keep and gate towers. It cannot fire inside its minimum range. In Kingdom it sets up for 8 s before it throws and packs up for 5 s before it moves, throws one stone every 15 s that hits Structures and Garrisons as hard a minute as before, never aims at a troop, hero or worker on the ground, and does those a stone lands beside a quarter of the old damage.
+The Siege engine that throws a stone in an arc over long range: it lands after a flight on where its target stood and hits everyone in a small area there, hardest the Keep and gate towers. It cannot fire inside its minimum range. In Kingdom it sets up for 8 s before it throws and packs up for 5 s before it moves, throws one stone every 15 s that hits the Keep, buildings and Gates as hard a minute as before, is the only thing that damages a wall piece or Tower (slowly), leaves a full Garrison alive with its first stone and kills it with the second, never aims at a troop, hero or worker on the ground, and does those a stone lands beside a quarter of the old damage.
 _Avoid_: Trebuchet, artillery (for the unit)
 
 **Regiment**:

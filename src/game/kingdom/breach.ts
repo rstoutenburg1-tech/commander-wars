@@ -68,7 +68,8 @@ function pricer(w: World, group: Group): (piece: Piece) => number {
     }
     // No more can strike at once than stand side by side along it.
     const abreast = Math.max(1, Math.floor(2 * box.halfWidth / pitch)), each = sum.engines + sum.shots + sum.blows.slice(0, abreast).reduce((all, blow) => all + blow, 0);
-    if (each <= 0) return 2 * BARRED;
+    // With no way through, a Gate is still where they wait: a Ram may come.
+    if (each <= 0) return (gate ? 1.5 : 2) * BARRED;
     const narrow = 2 * box.halfWidth < 2 * widest + 1.5 ? NARROW : 1;
     return Math.min(BARRED / 2, 2 + unit.hp / each * pace * narrow);
   };
@@ -87,7 +88,8 @@ function standBefore(side: SideGround, way: WayIn, region: number, back: number)
 const message = (w: World, team: number, barred: Piece): string => {
   const { unit } = barred, name = unitDefinition(unit.kind).hud.name.toLowerCase();
   if (allied(w, team, unit.team)) return isGate(unit) ? 'Your troops wait at a locked Gate' : 'Your troops are shut in or out by your own walls and need a Gate';
-  if (unitDefinition(unit.kind).material === 'stone') return `They cannot get through the ${name} without siege engines`;
+  if (!isGate(unit)) return `They cannot get through the ${name} without a Catapult`;
+  if (unitDefinition(unit.kind).material === 'stone') return `They cannot get through the ${name} without a Ram or a Catapult`;
   return `They cannot get through the ${name}: arrows and shot do nothing to it`;
 };
 

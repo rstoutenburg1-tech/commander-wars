@@ -16,7 +16,8 @@ import { damageUnit, ordinaryAttackModifier } from './combat';
  *   hits every enemy whose body reaches into the area there. It cannot fire inside its minimum range, and hits a gate with a
  *   tower harder. It targets only what the existing rules let anyone target: a closed gate hides what lies behind its line.
  * - A Kingdom Catapult (Balance `kingdom.catapult`) sets up before it throws and packs up before it moves (`stepSetUp`), throws
- *   slower and harder, never aims at a troop, hero or worker on the ground, and does them a share of what a stone did before.
+ *   slower and harder, never aims at a troop, hero or worker on the ground, and does them a share of what a stone did before. Men on a
+ *   Tower or gatehouse take a share of the stone too (`garrisonShare`), so that the first leaves a full Garrison alive.
  */
 
 /** How long the dust of a siege impact shows, in seconds. Presentation only. */
@@ -145,7 +146,8 @@ export function resolveSiegeImpact(w: World, hit: PendingProjectileHit) {
   const share = w.kingdom ? w.balance.kingdom.catapult.groundShare * w.balance.stats[unitDefinition(attacker.kind).statsKey].damage / statsFor(w, attacker.kind).damage : 1;
   // Kingdom: a Garrison is hit before what it stands on, so that a Tower felled by the same stone does not put its men out of the stone's way.
   if (w.kingdom) victims.sort((a, b) => Number(b.garrison !== undefined) - Number(a.garrison !== undefined));
-  for (const victim of victims) if (victim.hp > 0) damageUnit(w, victim, attacker, hit.damage * ordinaryAttackModifier(w, attacker, victim) * towerFactor(w, attacker, victim) * (onGround(victim) ? share : 1));
+  const garrisonShare = w.kingdom ? w.balance.kingdom.catapult.garrisonShare : 1;
+  for (const victim of victims) if (victim.hp > 0) damageUnit(w, victim, attacker, hit.damage * ordinaryAttackModifier(w, attacker, victim) * towerFactor(w, attacker, victim) * (onGround(victim) ? share : victim.garrison !== undefined ? garrisonShare : 1));
   w.effects.push({ x: area.x, z: area.z, height: 0, life: SIEGE_IMPACT_DURATION, duration: SIEGE_IMPACT_DURATION, radius: area.radius, area: area.radius,
     color: TEAMS[attacker.team]?.color ?? '#ffc872', kind: 'impact', projectileId: hit.projectileId, source: attacker.id, target: hit.target });
 }

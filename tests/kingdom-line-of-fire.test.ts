@@ -118,7 +118,11 @@ test('archers ordered at a man behind a wall go round its end to a line of fire 
 test('archers ordered at a man in a ring go in by the breach, and with footmen follow through the hole these make', t => {
   for (const breached of [true, false]) {
     const w = field(), c = ground(w), points = corners(c, 18), shots = watchShots(w);
-    points.forEach((from, k) => doAction(w, 0, { type: 'buildWall', from, to: points[(k + 1) % 4], material: breached ? 'stone' : 'timber' })); finishAll(w);
+    points.forEach((from, k) => doAction(w, 0, { type: 'buildWall', from, to: points[(k + 1) % 4], material: breached ? 'stone' : 'timber' }));
+    // Soldiers get in by a timber Gate only; this one is nearly forced.
+    if (!breached) doAction(w, 0, { type: 'build', building: 'gate', material: 'timber', point: { x: (points[0].x + points[1].x) / 2, z: (points[0].z + points[1].z) / 2 } });
+    finishAll(w);
+    for (const u of w.units) if (u.kind === 'timbergate') u.hp = 40;
     const pieces = w.units.filter(isDefence), out = { x: c.x + 22, z: c.z + 22 };
     // The hole is on the far side of the ring.
     if (breached) damageUnit(w, [...pieces].sort((a, b) => distance(b, out) - distance(a, out))[0], { ...pieces[0], team: 1, kind: 'ram' }, 1e6);
@@ -165,6 +169,8 @@ test('in a fight for a ring with a Gate no shot goes through a wall, and nobody 
   const w = field(), c = ground(w), points = corners(c, 18), shots = watchShots(w);
   points.forEach((from, k) => doAction(w, 0, { type: 'buildWall', from, to: points[(k + 1) % 4], material: 'timber' }));
   doAction(w, 0, { type: 'build', building: 'gate', material: 'timber', point: { x: (points[0].x + points[1].x) / 2, z: (points[0].z + points[1].z) / 2 } }); finishAll(w);
+  // Nearly forced: a whole one holds the footmen longer than this test watches.
+  for (const u of w.units) if (u.kind === 'timbergate') u.hp = 80;
   const inside = [...men(w, 0, 'archer', 9, { x: c.x, z: c.z - 3 }, 1), ...men(w, 0, 'footman', 9, { x: c.x, z: c.z + 3 }, 2)];
   const outside = [...men(w, 1, 'archer', 12, { x: c.x + 24, z: c.z + 22 }, 1), ...men(w, 1, 'footman', 18, { x: c.x + 20, z: c.z + 18 }, 2)];
   order(w, outside, 'advance', c);

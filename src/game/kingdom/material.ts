@@ -3,7 +3,7 @@ import { hasUnitFlag, isArmyUnit, isRangedTroopDefinition, isSiegeEngine, isStru
 import { isDefence, type Material } from './defences';
 import { orderTarget } from './knowledge';
 
-/** What breaks timber and stone (ADR 0016): siege engines break both, soldiers with a melee weapon and the hero cut timber slowly, arrows and shot do nothing to either. A Ram, though an engine, strikes Gates only. */
+/** What breaks a defence (ADR 0016): a wall piece or Tower only a Catapult; a timber Gate a Catapult, a Ram, or slowly soldiers with a melee weapon and the hero; a stone Gate a Ram or a Catapult. Arrows and shot do nothing to any. A Ram strikes Gates only. */
 
 const fightsHandToHand = (kind: string) => hasUnitFlag(kind, 'hero') || isTroopDefinition(kind) && !isRangedTroopDefinition(kind) && !isSiegeEngine(kind);
 
@@ -14,17 +14,18 @@ export function materialFactor(w: World, attacker: Pick<Unit, 'kind'>, victim: P
   if (!isDefence(victim)) return 1;
   const { material } = unitDefinition(victim.kind);
   if (!material || isSiegeEngine(attacker.kind)) return 1;
-  return material === 'timber' && fightsHandToHand(attacker.kind) ? w.balance.kingdom.siege.timberMelee : 0;
+  return material === 'timber' && hasUnitFlag(victim.kind, 'gate') && fightsHandToHand(attacker.kind) ? w.balance.kingdom.siege.timberMelee : 0;
 }
 export const canHurt = (w: World, attacker: Pick<Unit, 'kind'>, victim: Pick<Unit, 'kind'>) => materialFactor(w, attacker, victim) > 0;
 
 /** A troop, hero, Builder, Cart or Caravan that stands on the ground: what a Kingdom Catapult never aims at. One on a Tower or gatehouse is not. */
 export const onGround = (u: Pick<Unit, 'kind' | 'garrison'>) => u.garrison === undefined && (isArmyUnit(u.kind) || isWorkerKind(u.kind));
 
-const NEEDS: Record<Material, string> = {
-  timber: 'Arrows and shot do nothing to timber: send soldiers who fight hand to hand, or siege engines',
-  stone: 'Only siege engines can break stone',
+const NEEDS_AT_GATE: Record<Material, string> = {
+  timber: 'Arrows and shot do nothing to a Gate: send soldiers who fight hand to hand, a Ram or a Catapult',
+  stone: 'Only a Ram or a Catapult can break a stone Gate',
 };
+const needs = (kind: string) => hasUnitFlag(kind, 'gate') ? NEEDS_AT_GATE[unitDefinition(kind).material!] : 'Only a Catapult can break walls and Towers';
 /** An Attack order that names Rams alone on an enemy that is no Gate, siege engines with a Catapult on an enemy on the ground, or one on a wall, Gate or Tower that none of those it names can hurt. */
 export function siegeRefusal(w: World, seat: number, a: { order?: unknown; ids?: unknown; regiments?: unknown; target?: unknown }): ActionRefusal | null {
   if (!w.kingdom || a.order !== 'attack' || a.target === undefined) return null;
@@ -36,5 +37,5 @@ export function siegeRefusal(w: World, seat: number, a: { order?: unknown; ids?:
   if (units.length && units.every(u => hasUnitFlag(u.kind, 'ram')) && !hasUnitFlag(target.kind, 'gate') && enemies(w, seat, target.team)) return { reason: 'gates-only', message: 'A Ram can only strike Gates' };
   if (onGround(target) && units.some(u => hasUnitFlag(u.kind, 'artillery')) && units.every(u => isSiegeEngine(u.kind)) && enemies(w, seat, target.team))
     return { reason: 'no-ground-targets', message: 'A Catapult cannot aim at troops on the ground: order it at a building, a wall or a Tower' };
-  return isDefence(target) && units.length && !units.some(u => canHurt(w, u, target)) ? { reason: 'needs-siege', message: NEEDS[unitDefinition(target.kind).material!] } : null;
+  return isDefence(target) && units.length && !units.some(u => canHurt(w, u, target)) ? { reason: 'needs-siege', message: needs(target.kind) } : null;
 }
