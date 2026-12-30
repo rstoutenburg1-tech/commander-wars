@@ -29,7 +29,8 @@ test('the merchant is on the hero\'s card in Kingdom only, and its pages fit bes
   const { w, ctx } = set();
   assert.equal(slotOf(w, ctx, 'page:merchant').clientOnly, true);
   const pages = kingdomPages(w, 0, ctx);
-  assert.deepEqual(pages.map(page => page.id), ['merchant', 'weapons', 'armour', 'charms', 'sell']);
+  // The hero's card has the Summon page too (#267).
+  assert.deepEqual(pages.map(page => page.id), ['merchant', 'weapons', 'armour', 'charms', 'sell', 'summon']);
   assert.deepEqual(pageSlots(w, ctx, 'merchant').map(s => commandId(s.command)),
     ['merchant:go', 'consumable:healing', 'consumable:mana', 'page:weapons', 'page:armour', 'page:charms', 'page:sell']);
   w.players[0].items = Object.fromEntries(Object.keys(w.balance.items).map(id => [id, true]));
