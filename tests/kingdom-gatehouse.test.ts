@@ -270,7 +270,7 @@ test('every refusal says why: a wall piece, an unfinished gatehouse, the wrong t
   finishAll(w);
   wall.kind = 'timberwall';
   assert.deepEqual(why(wall, archer), ['no-place', 'Nobody can stand on a timber wall: men go on a stone wall, a Tower or a gatehouse']);
-  assert.deepEqual(why(gate, knight), ['cannot-garrison', 'Only archers and musketeers man a gatehouse']);
+  assert.deepEqual(why(gate, knight), ['cannot-garrison', 'Only shooters man a gatehouse']);
   assert.equal(why(gate, archer, 1)?.[0], 'not-yours');
   assert.equal(why(gate, put(w, 1, 'archer', at(0, -20)), 1)?.[0], 'not-yours');
   assert.equal(why(gate, archer), null);
