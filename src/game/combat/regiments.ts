@@ -15,8 +15,8 @@ export function gatherArmy(w: World, team = localPlayer(w)) {
   }
   for (const r of w.regiments.filter(r => r.team === team && r.movement === 'follow')) updateRegimentGoals(w, r);
 }
-/** A Catapult that is set up does not answer a Summon. There is no set-up state yet: R5 (#263) fills this in. */
-export const isSetUp = (_unit: Unit) => false;
+/** A Catapult that is set up, or setting up, does not answer a Summon. */
+export const isSetUp = (unit: Unit) => unit.setUp === 'set-up' || unit.setUp === 'setting-up';
 /** Who does not answer a Summon though his Regiment does: a man of a Garrison, or on his way up to one, and a set-up Catapult. */
 const staysAtSummon = (u: Unit) => u.garrison !== undefined || u.boarding !== undefined || isSetUp(u);
 /** The soldiers of Regiment `index` who would answer a Summon, detached ones too. */
@@ -44,7 +44,11 @@ export function summon(w: World, team: number, index?: number): boolean {
   const place = copyPoint(heroOf(w, team)!), called = summoned(w, team, index);
   for (const r of called) {
     // Those who stay are detached first, so that the Regiment's order passes them by.
-    for (const u of w.units) if (u.team === team && u.regiment === r.index && isTroopDefinition(u.kind) && u.garrison === undefined && staysAtSummon(u)) u.tactical = true;
+    for (const u of w.units) if (u.team === team && u.regiment === r.index && isTroopDefinition(u.kind) && u.garrison === undefined && staysAtSummon(u)) {
+      u.tactical = true;
+      // A set-up Catapult gives up the march it was on: it stays when its target falls, too.
+      if (isSetUp(u)) u.goal = { x: u.x, z: u.z };
+    }
     commandRegiment(w, team, r.index, 'move', place, undefined, staysAtSummon);
     r.order!.summon = true;
   }

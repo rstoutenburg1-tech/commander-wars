@@ -6,7 +6,7 @@ import { blockingGate, gateInTheWay, moveWithGates, shutGateBetween, leaveTower,
 import { skillDefinition, dispatchSkillHooks, type AuraTickResult } from '../abilities';
 import { announceTo, blowStopped, breachTarget, buildingBox, canGetAt, canHurt, cartAttacked, cornerPassed, firingPlace, inTheirReach, inView, isDefence, isKingdom, materialFactor, plunder, revealAttacker, sameGround, shotStopped, sideGround, stationHeight, stepHeroReturn, targetGap, tellSeat, throughOwnGate, walkAs, type SideGround } from '../kingdom';
 import { isUnitTarget, releaseDeadTarget } from './regiment-movement';
-import { launchSiegeShot, ramBlockers, resolveSiegeImpact, siegeMayStrike, siegeTargetable } from './siege';
+import { launchSiegeShot, ramBlockers, resolveSiegeImpact, siegeMayStrike, siegeTargetable, stepSetUp } from './siege';
 import { PROJECTILE_IMPACT_DURATION, projectileTiming } from './projectiles';
 import { meleeHitDelay } from './melee';
 import { SlotBook, ringCount, ringRadius, ringZeroCapacity, slotPoint, placesToSwing, type Slot, type SlotTarget, type SlotTuning } from './slots';
@@ -585,6 +585,8 @@ export function stepCombat(w: World, dt: number) {
         enemy = other; u.autoTarget = other.id;
       }
     }
+    // Kingdom: a Catapult under a Move goes; it does not stop for what it could throw at (`stepSetUp`).
+    if (w.kingdom && definition.flags.artillery && retiring && distance(u, u.goal) > w.balance.tuning.regiments.movingDestinationThreshold) { enemy = undefined; u.autoTarget = undefined; }
     const d = enemy ? gapTo(enemy) : Infinity;
     const slotted = groundMelee && !!enemy && u.speed > 0 && !definition.flags.boss && u.order !== 'hold' && u.order !== 'move' && u.order !== 'retreat';
     if (groundMelee) setClaim(u, enemy?.id);
@@ -982,6 +984,10 @@ export function stepCombat(w: World, dt: number) {
   for (const p of plans) {
     const { u, definition, r, hero, rally, attackRange, enemy, d, slot } = p;
     if (u.hp <= 0) continue;
+    // A Kingdom Catapult that is setting up, set up with nothing in reach, or packing up, stands.
+    const gun = w.kingdom && definition.flags.artillery && u.speed > 0 ? stepSetUp(w, u, enemy, attackRange, dt) : undefined;
+    if (gun && gun !== 'walk') holding.add(u.id);
+    if (gun === 'stay') { if (enemy) u.facing = turnToward(u.facing, Math.atan2(enemy.x - u.x, enemy.z - u.z), turnLimit); continue; }
     // An engaged soldier strikes whatever it can reach, from any rank; the slot only says where it walks to (#140).
     if (enemy && d <= attackRange + 1e-6 && (!slot || slot.ring === 0 || w.kingdom && isStructureUnit(enemy.kind) || p.fighting || p.isHero)) {
       holding.add(u.id);

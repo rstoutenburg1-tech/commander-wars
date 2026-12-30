@@ -147,7 +147,7 @@ const CASES: { name: string; kind: Kind; count: number; ordered: number; away: n
   { name: 'a Regiment', kind: 'footman', count: 6, ordered: 6, away: 32 },
   { name: 'a lone soldier', kind: 'footman', count: 6, ordered: 1, away: 32 },
   { name: 'the hero', kind: 'hero', count: 1, ordered: 1, away: 36 },
-  { name: 'a siege engine', kind: 'catapult', count: 2, ordered: 2, away: 46 },
+  // No siege engine here: none can be ordered after somebody who walks (a Ram strikes Gates, a Catapult nobody on the ground, #263).
   { name: 'archers', kind: 'archer', count: 6, ordered: 6, away: 32 },
 ];
 
@@ -184,7 +184,7 @@ for (const c of CASES) test(`${c.name} goes on to where the enemy was last seen,
   }
   assert.ok(done(), 'gave the chase up');
   const reached = centre(a.ordered);
-  assert.ok(distance(reached, a.seen) < (c.name === 'a siege engine' ? 12 : 9), `stands where he was last seen: ${distance(reached, a.seen).toFixed(1)} m`);
+  assert.ok(distance(reached, a.seen) < 9, `stands where he was last seen: ${distance(reached, a.seen).toFixed(1)} m`);
   if (!lone) assert.equal(a.w.regiments.find(r => r.team === 0 && r.index === 0)!.movement, 'advance');
   run(a.w, 5);
   assert.ok(distance(centre(a.ordered), reached) < 4, 'and stays');

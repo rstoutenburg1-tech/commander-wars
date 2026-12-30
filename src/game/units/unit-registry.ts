@@ -159,10 +159,11 @@ export const isWorkerKind = (kind: string) => definitions.get(kind)?.category ==
 export const isCommandable = (kind: string) => isArmyUnit(kind) || isBuilderKind(kind);
 /** A siege engine (#151): a ram or artillery. */
 export const isSiegeEngine = (kind: string) => definitions.get(kind)?.flags.siege === true;
-/** A kind's numbers. Given a Kingdom World, a ram has those of Balance `kingdom.ram` in place of its own. */
+/** A kind's numbers. Given a Kingdom World, a ram has those of Balance `kingdom.ram` in place of its own, and artillery the damage and cooldown of `kingdom.catapult`. */
 export function statsFor(worldOrBalance: Pick<World, 'balance' | 'kingdom'> | Balance, kind: string) {
   const world = 'balance' in worldOrBalance ? worldOrBalance : undefined, balance = world ? world.balance : worldOrBalance as Balance;
   const definition = unitDefinition(kind), stats = balance.stats[definition.statsKey];
+  if (world?.kingdom && definition.flags.artillery) return { ...stats, damage: balance.kingdom.catapult.damage, cooldown: balance.kingdom.catapult.cooldown };
   return world?.kingdom && definition.flags.ram ? { ...stats, ...balance.kingdom.ram } : stats;
 }
 

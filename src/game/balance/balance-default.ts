@@ -3536,6 +3536,13 @@ const defaultBalance = {
     "ram": {
       "speed": 1
     },
+    "catapult": {
+      "damage": 235.7,
+      "cooldown": 15,
+      "setUp": 8,
+      "packUp": 5,
+      "groundShare": 0.25
+    },
     "sweep": {
       "share": 0.8,
       "sharePerRank": 0.1

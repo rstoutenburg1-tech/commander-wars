@@ -1,7 +1,7 @@
 import { TEAMS, distance, enemies, type PendingProjectileHit, type Point, type Unit, type World } from '../core';
 import { hasUnitFlag, isStructureUnit, isTroopDefinition, statsFor, unitDefinition } from '../units';
 import { sideOfGate } from '../structures';
-import { isTower, stationHeight, targetGap } from '../kingdom';
+import { isTower, onGround, stationHeight, targetGap } from '../kingdom';
 import { damageUnit, ordinaryAttackModifier } from './combat';
 
 /**
@@ -15,6 +15,8 @@ import { damageUnit, ordinaryAttackModifier } from './combat';
  * - Artillery fires an arcing shot that lands where its target stood at launch, after a flight that grows with the range, and
  *   hits every enemy whose body reaches into the area there. It cannot fire inside its minimum range, and hits a gate with a
  *   tower harder. It targets only what the existing rules let anyone target: a closed gate hides what lies behind its line.
+ * - A Kingdom Catapult (Balance `kingdom.catapult`) sets up before it throws and packs up before it moves (`stepSetUp`), throws
+ *   slower and harder, never aims at a troop, hero or worker on the ground, and does them a share of what a stone did before.
  */
 
 /** How long the dust of a siege impact shows, in seconds. Presentation only. */
@@ -37,11 +39,11 @@ export function siegeShotTiming(spec: ArtillerySpec, range: number) {
 // Looked up when called: this file and `kingdom/` import each other, and which is loaded first depends on who asks.
 const gap: typeof targetGap = (w, from, to) => targetGap(w, from, to);
 
-/** Whether a siege engine may take `target` as its target at all: a ram only Structures (in Kingdom only Gates), artillery nothing inside its minimum range. True for anything that is not a siege engine. */
+/** Whether a siege engine may take `target` as its target at all: a ram only Structures (in Kingdom only Gates), artillery nothing inside its minimum range (in Kingdom no troop, hero or worker on the ground). True for anything that is not a siege engine. */
 export function siegeTargetable(w: World, engine: Unit, target: Unit) {
   const flags = unitDefinition(engine.kind).flags;
   if (flags.ram) return w.kingdom ? hasUnitFlag(target.kind, 'gate') : isStructureUnit(target.kind);
-  if (flags.artillery) return gap(w, engine, target) >= (artillerySpec(w, engine.kind)?.minRange ?? 0);
+  if (flags.artillery) return !(w.kingdom && onGround(target)) && gap(w, engine, target) >= (artillerySpec(w, engine.kind)?.minRange ?? 0);
   return true;
 }
 
@@ -83,6 +85,33 @@ export function siegeMayStrike(w: World, engine: Unit, enemy: Unit) {
   return true;
 }
 
+/** Whether a Kingdom Catapult is to go somewhere: under a Move or a retreat away from its goal, after a target out of reach (never on Hold), or with nothing to aim at and a way to walk. */
+export function wantsToMove(w: World, u: Unit, target: Unit | undefined, reach: number) {
+  if (u.order === 'hold') return false;
+  const away = distance(u, u.goal) > w.balance.tuning.regiments.movingDestinationThreshold, short = !!target && gap(w, u, target) > reach + 1e-6;
+  if (u.order === 'move' || u.order === 'retreat') return away || short;
+  return target ? short : away;
+}
+
+/**
+ * One step of a Kingdom Catapult's setting up and packing up, given the enemy it has chosen. `stay`: it neither moves nor throws this step;
+ * `walk`: it is packed and goes its way; `throw`: it is set up and its target is in reach.
+ */
+export function stepSetUp(w: World, u: Unit, target: Unit | undefined, reach: number, dt: number): 'stay' | 'walk' | 'throw' {
+  const rules = w.balance.kingdom.catapult, moving = wantsToMove(w, u, target, reach), aiming = !moving && !!target && gap(w, u, target) <= reach + 1e-6;
+  const start = (state: 'setting-up' | 'packing-up', seconds: number) => { u.setUp = state; u.setUpLeft = seconds; return 'stay' as const; };
+  if (u.setUp === undefined) return aiming ? start('setting-up', rules.setUp) : 'walk';
+  if (u.setUp !== 'packing-up' && moving) return start('packing-up', rules.packUp);
+  if (u.setUp !== 'set-up') {
+    u.setUpLeft! -= dt;
+    if (u.setUpLeft! > 1e-9) return 'stay';
+    delete u.setUpLeft;
+    if (u.setUp === 'packing-up') { delete u.setUp; return 'stay'; }
+    u.setUp = 'set-up';
+  }
+  return aiming ? 'throw' : 'stay';
+}
+
 /**
  * Launches an artillery shot at where `target` stands now. `strength` is the shot's damage before each victim's attack
  * modifier. The `stone` effect carries what a view needs to draw the arc: launch point and height, impact point, flight
@@ -112,7 +141,11 @@ function towerFactor(w: World, attacker: Unit, victim: Unit) {
 export function resolveSiegeImpact(w: World, hit: PendingProjectileHit) {
   const area = hit.area!, attacker = hit.attacker;
   const victims = w.units.filter(u => u.hp > 0 && enemies(w, attacker.team, u.team) && gap(w, area, u) <= area.radius);
-  for (const victim of victims) if (victim.hp > 0) damageUnit(w, victim, attacker, hit.damage * ordinaryAttackModifier(w, attacker, victim) * towerFactor(w, attacker, victim));
+  // Kingdom: those on the ground take a share of what a stone did before it was made slower and heavier (`statsFor`).
+  const share = w.kingdom ? w.balance.kingdom.catapult.groundShare * w.balance.stats[unitDefinition(attacker.kind).statsKey].damage / statsFor(w, attacker.kind).damage : 1;
+  // Kingdom: a Garrison is hit before what it stands on, so that a Tower felled by the same stone does not put its men out of the stone's way.
+  if (w.kingdom) victims.sort((a, b) => Number(b.garrison !== undefined) - Number(a.garrison !== undefined));
+  for (const victim of victims) if (victim.hp > 0) damageUnit(w, victim, attacker, hit.damage * ordinaryAttackModifier(w, attacker, victim) * towerFactor(w, attacker, victim) * (onGround(victim) ? share : 1));
   w.effects.push({ x: area.x, z: area.z, height: 0, life: SIEGE_IMPACT_DURATION, duration: SIEGE_IMPACT_DURATION, radius: area.radius, area: area.radius,
     color: TEAMS[attacker.team]?.color ?? '#ffc872', kind: 'impact', projectileId: hit.projectileId, source: attacker.id, target: hit.target });
 }
