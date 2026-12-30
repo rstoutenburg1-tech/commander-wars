@@ -25,6 +25,12 @@ export interface Unit extends Point {
   /** A Kingdom Catapult that is not packed (ADR 0011): absent when it is, and on every other Unit. `setUpLeft` is the seconds left of setting up or packing up. */
   setUp?: 'setting-up' | 'set-up' | 'packing-up';
   setUpLeft?: number;
+  /** Kingdom (ADR 0016, "Powder keg"): he is on his way to fetch a Powder keg from a Gunsmith, or carries one. Absent otherwise. */
+  keg?: 'fetching' | 'carried';
+  /** While he sets it: at which Gate (Unit id), and the seconds left. */
+  kegSetting?: { gate: number; left: number };
+  /** The Gate (Unit id) he was told to blow open; any other order ends it. Server side: not sent to clients. */
+  kegTarget?: number;
   /**
    * A melee soldier's commitment to the enemy it chose: `best` the least gap reached and `at` when it last got nearer (or struck), `left` the enemy it
    * came from, which it does not go back to, and the way round bodies it chose (`via`, the `side`, and the least distance to it),
@@ -153,7 +159,7 @@ export interface Footprint { halfWidth: number; halfDepth: number; yaw: number }
 export interface ConstructionJob { to: number; remaining: number; total: number }
 export interface Effect extends Point {
   to?: Point; color: string; life: number; radius: number; duration?: number;
-  kind?: 'melee' | 'arrow' | 'shot' | 'stone' | 'impact' | 'charge' | 'boss-warning' | 'boss-smash' | 'plunder' | Ability;
+  kind?: 'melee' | 'arrow' | 'shot' | 'stone' | 'impact' | 'charge' | 'boss-warning' | 'boss-smash' | 'plunder' | 'keg' | Ability;
   source?: number; target?: number; height?: number; toHeight?: number; flightTime?: number; projectileId?: number;
   /** An arcing shot (#151, kind `stone`): the apex of its flight above the straight line from launch to impact, in metres. */
   arc?: number;

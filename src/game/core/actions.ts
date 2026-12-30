@@ -10,7 +10,7 @@ import { enemies } from './match';
 import { clamp } from './math';
 import { rallyPointRefusal, setRallyPoint, type ActionRefusal } from './rally';
 import { gameSpeedRefusal, setGameSpeed } from './speed';
-import { besideRemembered, buildingRegimentRefusal, followRefusal, buildRefusal, buildWall, cancelBuild, cancelRefusal, cancelTrain, cancelTrainRefusal, demolish, demolishRefusal, escortRefusal, standDown, garrisonTower, hireCart, hireCartRefusal, orderEscort, orderTarget, orderWork, pressRefusal, selectionLimit, setBuildingRegiment, setTrade, siegeRefusal, startBuild, tierRefusal, tradeRefusal, shopRefusal, train, trainRefusal, wallRefusal, workRefusal } from '../kingdom';
+import { besideRemembered, blowGate, blowGateRefusal, buildingRegimentRefusal, buyKeg, buyKegRefusal, followRefusal, buildRefusal, buildWall, cancelBuild, cancelRefusal, cancelTrain, cancelTrainRefusal, demolish, demolishRefusal, escortRefusal, standDown, garrisonTower, hireCart, hireCartRefusal, orderEscort, orderTarget, orderWork, pressRefusal, selectionLimit, setBuildingRegiment, setTrade, siegeRefusal, startBuild, tierRefusal, tradeRefusal, shopRefusal, train, trainRefusal, wallRefusal, workRefusal } from '../kingdom';
 export type GameAction =
   /** `facing` and `width` are from the time of formations (ADR 0015): an old client may send them, they are ignored. */
   | { type: 'order'; ids: number[]; regiments?: number[]; order: Order; point?: Point; target?: number; facing?: number; width?: number }
@@ -67,7 +67,11 @@ export type GameAction =
   /** Kingdom: what the own Market whose Unit id is `building` sells from its next loading on. */
   | { type: 'trade'; building: number; sell: TradeGood }
   /** Kingdom: one more Cart for the own mine, quarry or mill whose Unit id is `building`, paid now. */
-  | { type: 'hireCart'; building: number };
+  | { type: 'hireCart'; building: number }
+  /** Kingdom: a Powder keg from the own finished Gunsmith `building` for the Regiment of the own troop `unit`, paid now. */
+  | { type: 'buyKeg'; building: number; unit: number }
+  /** Kingdom: the Regiment (0 based) that carries a keg takes it to the enemy Gate whose Unit id is `gate`. */
+  | { type: 'blowGate'; regiment: number; gate: number };
 
 /**
  * The machine-readable reason a `rallyPoint`, `gameSpeed`, `build` or `work` action is refused (or a `cancelBuild` in a classic
@@ -75,7 +79,7 @@ export type GameAction =
  */
 export function actionRefusal(w: World, seat: number, input: unknown): ActionRefusal | null {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
-  const a = input as { type?: unknown; source?: unknown; point?: unknown; speed?: unknown; building?: unknown; yaw?: unknown; ids?: unknown; target?: unknown; material?: unknown; from?: unknown; to?: unknown; id?: unknown; kind?: unknown; count?: unknown; index?: unknown; sell?: unknown };
+  const a = input as { type?: unknown; source?: unknown; point?: unknown; speed?: unknown; building?: unknown; yaw?: unknown; ids?: unknown; target?: unknown; material?: unknown; from?: unknown; to?: unknown; id?: unknown; kind?: unknown; count?: unknown; index?: unknown; sell?: unknown; unit?: unknown; regiment?: unknown; gate?: unknown };
   if (a.type === 'rallyPoint') return rallyPointRefusal(w, seat, a.source, a.point);
   if (a.type === 'gameSpeed') return gameSpeedRefusal(w, a.speed);
   if (a.type === 'build') return buildRefusal(w, seat, a.building, a.point, a.yaw, a.material);
@@ -87,6 +91,8 @@ export function actionRefusal(w: World, seat: number, input: unknown): ActionRef
   if (a.type === 'cancelTrain') return cancelTrainRefusal(w, seat, a.building, a.index);
   if (a.type === 'trade') return tradeRefusal(w, seat, a.building, a.sell);
   if (a.type === 'hireCart') return hireCartRefusal(w, seat, a.building);
+  if (a.type === 'buyKeg') return buyKegRefusal(w, seat, a.building, a.unit);
+  if (a.type === 'blowGate') return blowGateRefusal(w, seat, a.regiment, a.gate);
   if (a.type === 'buy' || a.type === 'sell' || a.type === 'consumable') return shopRefusal(w, seat, input);
   if (a.type === 'buildingRegiment') return buildingRegimentRefusal(w, seat, a.id, a.index);
   // A classic Keep upgrade has no coded reason.
@@ -268,6 +274,8 @@ function dispatchAction(w: World, seat: number, input: unknown, ai: boolean): bo
     case 'buildingRegiment': return setBuildingRegiment(w, seat, a.id, a.index);
     case 'trade': return setTrade(w, seat, a.building, a.sell);
     case 'hireCart': return hireCart(w, seat, a.building);
+    case 'buyKeg': return buyKeg(w, seat, a.building, a.unit);
+    case 'blowGate': return index(a.regiment) && blowGate(w, seat, a.regiment, a.gate);
     default: return false;
   }
 }

@@ -15,6 +15,7 @@ import { summonable } from '../combat';
 import { withKnownUnits } from './knowledge';
 import { NEEDS } from './tiers';
 import { isMarket, tradeInfo } from './trade';
+import { isFootTroop, kegCostRefusal } from './keg';
 import { shareLeft } from './trees';
 import { fleetOf, resourceMadeBy } from './goods';
 import { musterRegimentOf, trainingPrice } from './training';
@@ -47,6 +48,10 @@ export interface KingdomCommand {
   man?: number[];
   /** With a `target`, one of the seat's troops: his Regiment escorts the Caravan of this Market. */
   convoy?: number;
+  /** With a `target`, one of the seat's troops: his Regiment gets a Powder keg from this Gunsmith. */
+  keg?: number;
+  /** With a `target`, an enemy Gate: these Regiments, which carry kegs, blow it open. */
+  blow?: number[];
   /** Acts only on a second press (`CardContext.armed`). */
   confirm?: true;
 }
@@ -62,6 +67,8 @@ export function kingdomPressActions(command: KingdomCommand, invocation: CardInv
   if (command.escort) return target !== undefined ? [{ type: 'order', order: 'follow', ...command.escort, target }] : [];
   if (command.man) return target !== undefined ? command.man.map(unit => ({ type: 'garrison', unit, tower: target })) : [];
   if (command.convoy !== undefined) return target !== undefined ? [{ type: 'order', order: 'follow', ids: [target], target: command.convoy }] : [];
+  if (command.keg !== undefined) return target !== undefined ? [{ type: 'buyKeg', building: command.keg, unit: target }] : [];
+  if (command.blow) return target !== undefined ? command.blow.map(regiment => ({ type: 'blowGate', regiment, gate: target })) : [];
   return command.actions ?? [];
 }
 
@@ -374,6 +381,17 @@ function convoySlot(w: World, team: number, market: Unit): CommandSlot {
   });
 }
 
+/** The Gunsmith's Powder keg: the client asks for one of the seat's troops. */
+function kegSlot(w: World, team: number, gunsmith: Unit): CommandSlot {
+  const { price, setSeconds } = w.balance.kingdom.keg;
+  const troops = w.units.some(u => u.team === team && u.hp > 0 && isFootTroop(u.kind));
+  return make('w', { type: 'kingdom', id: 'powderKeg', keg: gunsmith.id }, 'Powder keg', 'command:powderKeg', {
+    detail: priceText(price), needsTarget: true,
+    description: `Click one of your foot troops: one man of his Regiment fetches a keg here, and can then set it at an enemy Gate in ${setSeconds} seconds.`,
+    ...refused(troops ? kegCostRefusal(w, team) : { reason: 'no-foot-troops', message: 'You have no foot troops' }),
+  });
+}
+
 /** One more Cart, for the one of these producers whose store is fullest and that may still have one. */
 function hireSlot(w: World, team: number, producers: Unit[]): CommandSlot {
   const rules = w.balance.kingdom.goods, open = producers.filter(p => fleetOf(w, p) < rules.cartLimit);
@@ -396,6 +414,7 @@ function buildingCard(w: World, team: number, ctx: CardContext, definition: Buil
       ...definition.trains.map((entry, i) => trainSlot(w, team, GRID_KEYS[i], buildings, entry.kind)),
       make('e', { type: 'kingdom', id: 'cancelTrain', actions: [cancel] }, 'Cancel last', 'command:cancelTrain', { description: 'Take the last recruit out of the queue, at full price back.', ...reasonFor(w, team, cancel) }),
       rallySlot('r', buildings),
+      ...definition.id === 'gunsmith' ? [kegSlot(w, team, first)] : [],
       make('a', { type: 'kingdom', id: 'regiment', actions: buildings.map(b => ({ type: 'buildingRegiment', id: b.id, index: next })) }, 'Regiment', 'command:regiment',
         { detail: `Regiment ${regiment + 1}`, description: 'Cycle which Regiment the recruits join.', ...reasonFor(w, team, { type: 'buildingRegiment', id: first.id, index: next }) }),
       demolish,
@@ -518,6 +537,18 @@ function withMan(w: World, team: number, units: readonly Unit[], slots: CommandS
   })];
 }
 
+/** The keys the Blow open a Gate slot takes, the first that is free. */
+const BLOW_KEYS = ['d', 'f', 'z', 'a', 's', 'c', 'x'] as const;
+/** The card with Blow open a Gate on it while a selected Regiment carries a Powder keg and a key is free. */
+function withBlow(w: World, team: number, regiments: readonly number[], slots: CommandSlot[]): CommandSlot[] {
+  const carrying = [...new Set(w.units.filter(u => u.team === team && u.hp > 0 && u.keg === 'carried' && regiments.includes(u.regiment)).map(u => u.regiment))];
+  const key = BLOW_KEYS.find(k => !slots.some(slot => slot.key === k));
+  if (!carrying.length || !key) return slots;
+  return [...slots, make(key, { type: 'kingdom', id: 'blowGate', blow: carrying }, 'Blow open a Gate', 'command:blowGate', {
+    needsTarget: true, description: `Click an enemy Gate: the man with the Powder keg takes it there and needs ${w.balance.kingdom.keg.setSeconds} seconds to set it. The blast hurts everyone near, your own too.`,
+  })];
+}
+
 /** The troop and hero cards with the Escort slot and, for shooters, Man the Tower; the hero's with Summon and the Merchant too. A classic card is returned as it is. */
 export function kingdomEscort(w: World, team: number, ctx: CardContext, kind: 'troops' | 'hero', card: CommandSlot[]): CommandSlot[] {
   if (!w.kingdom) return card;
@@ -529,16 +560,18 @@ export function kingdomEscort(w: World, team: number, ctx: CardContext, kind: 't
   const slots = kind === 'hero' && !lastKey ? withMerchant(called) : called;
   const key = ESCORT_KEYS[kind].find(k => !slots.some(slot => slot.key === k));
   // The hero's card has it only while there are troops to send.
-  if (!key || kind === 'hero' && !regiments.length) return withMan(w, team, units, slots);
+  const held = [...new Set([...ctx.regiments ?? [], ...units.filter(u => isTroopDefinition(u.kind)).map(u => u.regiment)])];
+  const finish = (card: CommandSlot[]) => withBlow(w, team, held, withMan(w, team, units, card));
+  if (!key || kind === 'hero' && !regiments.length) return finish(slots);
   // With a Market selected beside the troops there is nothing left to click.
   const market = units.find(u => isMarket(u) && isFinished(u));
   if (market && regiments.length) {
     const action: GameAction = { type: 'order', order: 'follow', ids: troops.map(u => u.id), regiments, target: market.id };
-    return withMan(w, team, units, [...slots, make(key, { type: 'kingdom', id: 'escortCaravan', actions: [action] }, 'Escort this Caravan', 'command:escort', { description: `The selected regiments guard this Market's Caravan. ${CONVOY}`, ...reasonFor(w, team, action) })]);
+    return finish([...slots, make(key, { type: 'kingdom', id: 'escortCaravan', actions: [action] }, 'Escort this Caravan', 'command:escort', { description: `The selected regiments guard this Market's Caravan. ${CONVOY}`, ...reasonFor(w, team, action) })]);
   }
   const ids = units.map(u => u.id), escort = make(key, { type: 'kingdom', id: 'guard', escort: { ids, regiments } }, 'Escort', 'command:escort', {
     needsTarget: true, description: 'Click a Cart, Caravan, Market or builder of your own or an ally\'s: the selected regiments guard it, for a Market its Caravan.',
     ...regiments.length ? {} : refused({ reason: 'no-troops', message: 'Select troops first' }),
   });
-  return withMan(w, team, units, [...slots, escort]);
+  return finish([...slots, escort]);
 }

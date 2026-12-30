@@ -4,7 +4,7 @@ import { isTroopDefinition, refreshStats, hasUnitFlag, isRangedTroopDefinition, 
 import { inMerchantZone, equipmentBonuses } from '../items';
 import { blockingGate, gateInTheWay, moveWithGates, shutGateBetween, leaveTower, captureTerritory } from '../structures';
 import { skillDefinition, dispatchSkillHooks, type AuraTickResult } from '../abilities';
-import { announceTo, blowStopped, breachTarget, buildingBox, canGetAt, canHurt, cartAttacked, cornerPassed, firingPlace, forceOpen, inTheirReach, inView, isDefence, isKingdom, materialFactor, plunder, revealAttacker, sameGround, shotStopped, sideGround, stationHeight, garrisonRules, stepHeroReturn, targetGap, tellSeat, throughOwnGate, walkAs, type SideGround } from '../kingdom';
+import { announceTo, blowStopped, breachTarget, buildingBox, canGetAt, canHurt, cartAttacked, cornerPassed, firingPlace, forceOpen, inTheirReach, inView, isDefence, isKingdom, materialFactor, passKegs, plunder, revealAttacker, sameGround, shotStopped, sideGround, stationHeight, garrisonRules, stepHeroReturn, targetGap, tellSeat, throughOwnGate, walkAs, type SideGround } from '../kingdom';
 import { isUnitTarget, regimentArrived, releaseDeadTarget } from './regiment-movement';
 import { launchSiegeShot, ramBlockers, resolveSiegeImpact, siegeMayStrike, siegeTargetable, stepSetUp } from './siege';
 import { PROJECTILE_IMPACT_DURATION, projectileTiming } from './projectiles';
@@ -68,8 +68,9 @@ export function damageUnit(w: World, victim: Unit, attacker: Unit, amount: numbe
   if (victimDefinition.flags.boss && w.players[attacker.team]) w.players[attacker.team].xp += Math.min(amount, victim.hp + amount) * w.balance.tuning.combat.bossXpFraction;
   if (victim.hp <= 0) kill(w, victim, attacker);
 }
-export function kill(w: World, victim: Unit, attacker: Unit) {
-  if (!enemies(w, attacker.team, victim.team)) return;
+/** `friendly`: a Powder keg fells its own side too, who give no XP and no plunder. */
+export function kill(w: World, victim: Unit, attacker: Unit, friendly = false) {
+  if (!friendly && !enemies(w, attacker.team, victim.team)) return;
   // Kingdom: a finished Gate is forced open, never removed. It pays no plunder; the XP is that of a Gate broken.
   if (w.kingdom && unitDefinition(victim.kind).flags.gate && !victim.build) {
     forceOpen(w, victim);
@@ -79,9 +80,9 @@ export function kill(w: World, victim: Unit, attacker: Unit) {
     return;
   }
   victim.hp = 0;
-  if (isKingdom(w)) plunder(w, victim, attacker);
+  if (isKingdom(w) && !friendly) plunder(w, victim, attacker);
   leaveTower(w, victim);
-  const p = w.players[attacker.team];
+  const p = friendly ? undefined : w.players[attacker.team];
   const definition = unitDefinition(victim.kind);
   // A Kingdom kill pays no gold (ADR 0016: plunder replaces bounties); the XP stays.
   if (p && attacker.team !== victim.team) { if (!isKingdom(w)) p.gold += w.balance.stats[definition.statsKey].cost * w.balance.rules.killBounty; p.xp += w.balance.stats[definition.statsKey].xp; }
@@ -108,7 +109,7 @@ export function kill(w: World, victim: Unit, attacker: Unit) {
     // Kingdom: how long he is away says what Tier his side is, which the enemy is not told.
     const fell = `${TEAMS[victim.team].name} commander fell.`, respawning = `${fell} Respawning in ${owner.respawn}s.`;
     if (!w.kingdom) announceTo(w, [victim.team, attacker.team], respawning);
-    else { tellSeat(w, victim.team, respawning); tellSeat(w, attacker.team, fell); }
+    else { tellSeat(w, victim.team, respawning); if (!friendly) tellSeat(w, attacker.team, fell); }
   }
   const box = buildingBox(w, victim);
   // Kingdom (ADR 0016): a building that falls, the Keep too, is a building lost and nothing more. Its ground is open from the next step.
@@ -429,7 +430,8 @@ export function stepCombat(w: World, dt: number) {
   for (const u of living) {
     const definition = unitDefinition(u.kind);
     // A builder or a Cart has no weapon and seeks nobody: it only walks, stands and is pushed about like anyone.
-    if (u.hp > 0 && definition.category === 'worker') {
+    // Nor does a man who is setting a Powder keg.
+    if (u.hp > 0 && (definition.category === 'worker' || u.kegSetting)) {
       plans.push({ u, definition, r: undefined, hero: undefined, isHero: false, rally: undefined, ranged: false, attackRange: 0, enemy: undefined, d: Infinity, slotted: false, fighting: false, beyond: () => false, resting: distance(u, u.goal) <= AT_REST });
       continue;
     }
@@ -1105,6 +1107,7 @@ export function stepCombat(w: World, dt: number) {
     } else u.navigationStuck = { goal: copyPoint(intent.goal), ticks };
   }
   for (const regiment of w.regiments) if (regiment.target !== undefined) releaseDeadTarget(w, regiment, unitById.get(regiment.target));
+  passKegs(w);
   for (let index = w.units.length - 1; index >= 0; index--) if (w.units[index].hp <= 0) w.units.splice(index, 1);
   for (const boss of w.units.filter(u => hasUnitFlag(u.kind, 'boss'))) clampBoss(w, boss);
   for (const p of w.players) {

@@ -11,7 +11,7 @@ import { rememberedUnit } from '../kingdom';
 
 /** What a unit was doing ends with a new order: its enemies, its commitment and its way. A soldier told to advance or attack keeps the enemy he is striking (ADR 0017); call `foeInReach` before his target changes. */
 function forgetOldOrder(u: Unit, foe?: Unit) {
-  delete u.aim; delete u.breach; delete u.boarding; delete u.lastSeen; delete u.answered;
+  delete u.aim; delete u.breach; delete u.boarding; delete u.lastSeen; delete u.answered; delete u.kegTarget; delete u.kegSetting;
   u.autoTarget = undefined; u.commitment = undefined; u.autoTargetAnchor = undefined; u.reacquireAfter = undefined; u.navigationStuck = undefined; clearRoute(u);
   if (foe) u.autoTarget = foe.id;
 }
