@@ -42,6 +42,8 @@ export interface Unit extends Point {
   footprint?: Footprint;
   /** A Kingdom Gate (ADR 0016): half the width of its opening. Once it is finished only the two parts of its footprint beside the opening block the ground; the rule of the opening is its `Gate` entry. */
   opening?: number;
+  /** A Kingdom Gate whose doors are broken (ADR 0016, "Forced open"): it stands with 1 health, open to all, and takes no damage until Builders have repaired it to full health. Absent otherwise. */
+  forced?: true;
   /** A Kingdom building still being built (ADR 0016); absent once it is finished, and on every other Unit. */
   build?: BuildSite;
   /** The id of the Kingdom Deposit a mine or quarry stands on: taken while that Unit is alive. */

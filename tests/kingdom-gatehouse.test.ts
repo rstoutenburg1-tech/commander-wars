@@ -6,7 +6,9 @@ import {
   actionRefusal, applyAction, bodyFits, boxDistance, createWorld, defaultSettings, distance, home, placeUnit, spawn, step,
   type GameAction, type Point, type Unit, type World,
 } from '../src/game/core';
-import { buildingBox, stationHeight, wallRefusal } from '../src/game/kingdom';
+import { buildingBox, blowStopped, defenceRepairPrice, pictureOf, stationHeight, stepSight, wallRefusal } from '../src/game/kingdom';
+import { blockingGate } from '../src/game/structures';
+import { SnapshotDecoder, SnapshotEncoder } from '../src/network/delta';
 import type { Kind } from '../src/game/units';
 import { seatSnapshot } from '../src/network/seat-snapshot';
 
@@ -99,15 +101,165 @@ test('from a gatehouse they shoot farther and harder, over the wall and the shut
   assert.ok(man.hp < man.maxHp, 'shot at from the ground');
 });
 
-test('when the gatehouse falls or is demolished its men stand on the ground inside, unhurt', () => {
-  for (const how of ['falls', 'demolished'] as const) {
-    const { w, gate, at } = scene(), men = [0, 1, 2, 3].map(i => put(w, 0, 'archer', at(-3 + i * 2, 6))), ram = put(w, 1, 'ram', at(0, -8));
+test('when the gatehouse is demolished, or its seat is out, its men stand on the ground inside, unhurt, and it goes', () => {
+  for (const forced of [false, true]) {
+    const { w, gate, at } = scene(), men = [0, 1, 2, 3].map(i => put(w, 0, 'archer', at(-3 + i * 2, 6))), ram = put(w, 1, 'ram', at(0, -30));
     for (const u of men) doAction(w, enter(gate, u));
-    if (how === 'falls') damageUnit(w, gate, ram, 1e6); else doAction(w, { type: 'demolish', id: gate.id });
-    for (const u of men) assert.ok(u.hp === u.maxHp && u.garrison === undefined && bodyFits(u, 0.5, w.map, w.structures, w.units) && (u.x - gate.x) * Math.sin(gate.facing) + (u.z - gate.z) * Math.cos(gate.facing) > 0, how);
+    if (forced) damageUnit(w, gate, ram, 1e6);
+    doAction(w, { type: 'demolish', id: gate.id });
+    for (const u of men) assert.ok(u.hp === u.maxHp && u.garrison === undefined && bodyFits(u, 0.5, w.map, w.structures, w.units) && (u.x - gate.x) * Math.sin(gate.facing) + (u.z - gate.z) * Math.cos(gate.facing) > 0, `forced ${forced}`);
     run(w, 0.5);
     assert.ok(!w.units.includes(gate) && !w.gates.length && men.every(u => u.garrison === undefined));
   }
+  const { w, gate, at } = scene();
+  damageUnit(w, gate, put(w, 1, 'ram', at(0, -30)), 1e6);
+  w.units.find(u => u.team === 0 && u.kind === 'base')!.hp = 0;
+  run(w, 0.1);
+  assert.ok(w.players[0].eliminated && !w.units.includes(gate) && !w.gates.length);
+});
+
+/** The gate broken by an enemy Ram that is then taken off the field. */
+function force(w: World, gate: Unit, at: (across: number, out: number) => Point) {
+  const ram = put(w, 1, 'ram', at(0, -30));
+  damageUnit(w, gate, ram, 1e6);
+  w.units.splice(w.units.indexOf(ram), 1);
+}
+
+test('a Gate at no health is forced open: it stays, open to all, takes no more damage, pays no plunder and keeps its Garrison', () => {
+  const { w, gate, at } = scene(), man = put(w, 0, 'archer', at(0, 6)), ram = put(w, 1, 'ram', at(0, -30));
+  doAction(w, { type: 'gate', action: 'lock', gate: gate.id });
+  doAction(w, enter(gate, man));
+  const shut = () => [!!blockingGate(w, at(0, -3), at(0, 3)), blowStopped(w, at(0, -3), put(w, 0, 'footman', at(0, 3)))];
+  assert.deepEqual(shut(), [true, true]);
+  const xp = w.players[1].xp, stock = () => w.players.slice(0, 2).map(p => [p.gold, p.wood, p.ore]), before = stock();
+  damageUnit(w, gate, ram, 1e6);
+  w.units.splice(w.units.indexOf(ram), 1);
+  assert.ok(w.units.includes(gate) && gate.forced && gate.hp === 1);
+  assert.equal(w.gates[0].open, true);
+  assert.equal(w.gates[0].mode, 'locked', 'the setting is kept');
+  assert.deepEqual(stock(), before);
+  assert.equal(w.players[1].xp, xp + w.balance.stats.stonegate.xp);
+  assert.equal(man.garrison, gate.id);
+  run(w, 0.5);
+  assert.ok(w.units.includes(gate) && gate.forced && w.gates[0].open && man.garrison === gate.id);
+  assert.deepEqual(shut(), [false, false], 'an enemy walks and strikes through');
+  damageUnit(w, gate, put(w, 1, 'ram', at(0, -30)), 1e6);
+  assert.ok(gate.hp === 1 && w.units.includes(gate));
+  for (const action of ['lock', 'holdOpen', 'auto'] as const) {
+    const order: GameAction = { type: 'gate', action, gate: gate.id };
+    assert.deepEqual(actionRefusal(w, 0, order), { reason: 'forced-open', message: 'The Gate is forced open: Builders must repair its doors first' });
+    assert.equal(applyAction(w, 0, order), false);
+  }
+  assert.equal(w.gates[0].mode, 'locked');
+  // Men still go up and come down.
+  const second = put(w, 0, 'archer', at(3, 6));
+  doAction(w, enter(gate, second));
+  assert.equal(second.garrison, gate.id);
+  doAction(w, { type: 'dismount', unit: second.id });
+  assert.equal(second.garrison, undefined);
+  // The Garrison still shoots from up there.
+  const foe = put(w, 1, 'footman', at(5, -10));
+  foe.hp = foe.maxHp = 1e5; foe.damage = 0; foe.speed = 0;
+  run(w, 4);
+  assert.ok(foe.hp < foe.maxHp);
+});
+
+test('nobody takes a forced Gate as a target unasked, and an Attack on it is refused', () => {
+  const { w, gate, at } = scene(), rams = put(w, 1, 'ram', at(0, -10)), footman = put(w, 1, 'footman', at(3, -5), 2), hero = w.units.find(u => u.kind === 'hero' && u.team === 0)!;
+  const attack = (u: Unit): GameAction => ({ type: 'order', ids: [u.id], order: 'attack', target: gate.id, point: { x: gate.x, z: gate.z } });
+  assert.ok(hero);
+  doAction(w, attack(rams), 1);
+  run(w, 0.2);
+  assert.equal(rams.target, gate.id);
+  damageUnit(w, gate, rams, 1e6);
+  assert.equal(rams.target, undefined, 'the order on it is over');
+  run(w, 3);
+  for (const u of [rams, footman]) assert.ok(u.target !== gate.id && u.autoTarget !== gate.id);
+  for (const u of [rams, footman]) assert.deepEqual(actionRefusal(w, 1, attack(u)), { reason: 'forced-open', message: 'That Gate is already forced open' });
+  assert.equal(applyAction(w, 1, attack(footman)), false);
+});
+
+test('a Catapult kills the Garrison of a forced Gate, as before, and the Gate takes nothing', () => {
+  const { w, gate, at } = scene(), men = [0, 1, 2, 3].map(i => put(w, 0, 'archer', at(-3 + i * 2, 6)));
+  for (const u of men) { doAction(w, enter(gate, u)); u.damage = 0; }
+  force(w, gate, at);
+  const catapult = put(w, 1, 'catapult', at(0, -30));
+  catapult.hp = catapult.maxHp = 1e6;
+  run(w, 60);
+  assert.ok(men.some(u => u.hp < u.maxHp), 'a man is hit');
+  assert.ok(w.units.includes(gate) && gate.forced && gate.hp === 1);
+});
+
+test('Builders repair a forced Gate at the ordinary price; it stays open until the work is done, then shuts and obeys its setting', () => {
+  for (const [action, mode] of [['lock', 'locked'], ['auto', 'auto'], ['holdOpen', 'heldOpen']] as const) {
+    const { w, gate, at } = scene(), builder = w.units.find(u => u.team === 0 && u.kind === 'builder')!;
+    doAction(w, { type: 'gate', action, gate: gate.id });
+    force(w, gate, at);
+    run(w, w.balance.kingdom.work.repairQuiet + 0.1);
+    placeUnit(w, builder, at(0, 3));
+    const stock = () => { const p = w.players[0]; return { gold: p.gold, wood: p.wood, ore: p.ore }; }, before = stock();
+    const full = defenceRepairPrice(w, gate)!;
+    doAction(w, { type: 'work', ids: [builder.id], target: gate.id });
+    run(w, 3);
+    assert.ok(gate.hp > 1 && gate.hp < gate.maxHp, 'under repair');
+    assert.ok(gate.forced && w.gates[0].open && blockingGate(w, at(0, -3), at(0, 3)) === undefined, 'open meanwhile');
+    for (let t = 0; t < 400 && gate.hp < gate.maxHp; t++) run(w, 1);
+    run(w, 0.1);
+    assert.ok(gate.hp === gate.maxHp && !gate.forced, 'whole');
+    for (const resource of ['gold', 'wood', 'ore'] as const) assert.ok(Math.abs(before[resource] - stock()[resource] - full[resource] * (gate.maxHp - 1) / gate.maxHp) < 0.5, resource);
+    assert.equal(w.gates[0].mode, mode);
+    put(w, 1, 'footman', at(0, -30)).speed = 0;
+    placeUnit(w, builder, at(0, 25)); builder.goal = { x: builder.x, z: builder.z };
+    run(w, 0.5);
+    assert.equal(w.gates[0].open, mode === 'heldOpen', mode);
+    assert.equal(blockingGate(w, at(0, -3), at(0, 3)) === undefined, mode === 'heldOpen', mode);
+    doAction(w, { type: 'gate', action: 'lock', gate: gate.id });
+  }
+});
+
+test('a Gate still being built has no doors to force: it is removed; a classic Gate falls as before', () => {
+  const { w, gate, at } = scene(0, false);
+  damageUnit(w, gate, put(w, 1, 'ram', at(0, -10)), 1e6);
+  run(w, 0.1);
+  assert.ok(!w.units.includes(gate) && !w.gates.length && !gate.forced);
+  const classic = createWorld(), old = classic.units.find(u => u.kind === 'gate' && u.team === 1)!;
+  damageUnit(classic, old, classic.units.find(u => u.kind === 'hero' && u.team === 0)!, 1e9);
+  assert.ok(old.hp <= 0 && !old.forced);
+});
+
+test('a seat that has seen a Gate forced remembers it so under the fog; one that last saw it whole remembers it whole', () => {
+  for (const seenForced of [true, false]) {
+    const balance = createWorld({ ...defaultSettings(), mode: 'kingdom' }).balance;
+    const { w, gate, at } = scene();
+    w.balance = balance;
+    const scout = put(w, 1, 'footman', at(0, -12)), far = { x: gate.x > 0 ? gate.x - 200 : gate.x + 200, z: gate.z };
+    const look = () => { w.step = (w.step ?? 0) + 1; w.time += 0.05; stepSight(w); };
+    const held = () => pictureOf(w, 1).units.find(u => u.id === gate.id)!;
+    look();
+    if (seenForced) { damageUnit(w, gate, scout, 1e6); if (!gate.forced) force(w, gate, at); look(); assert.equal(held().forced, true); }
+    scout.x = far.x; scout.z = far.z;
+    w.time += 60; look();
+    if (!seenForced) { force(w, gate, at); w.units.find(u => u.id === gate.id)!.x += 0; w.time += 60; look(); }
+    assert.equal(held().remembered, true, 'out of sight');
+    assert.equal(!!held().forced, seenForced, `seen forced ${seenForced}`);
+    assert.equal(seatSnapshot(w, 1).units.find(u => u.id === gate.id)!.forced, seenForced ? true : undefined);
+    const attack: GameAction = { type: 'order', ids: [scout.id], order: 'attack', target: gate.id, point: { x: gate.x, z: gate.z } };
+    assert.equal(actionRefusal(w, 1, attack)?.reason === 'forced-open', seenForced);
+  }
+});
+
+test('the wire marks a forced Gate to its owner and to an enemy who sees it, and drops the mark when it is whole', () => {
+  const { w, gate, at } = scene(), encoder = new SnapshotEncoder(), decoder = new SnapshotDecoder();
+  encoder.next(w);
+  decoder.full(JSON.parse(encoder.full(w)), encoder.seq);
+  const send = () => { run(w, 0.05); encoder.next(w); const d = JSON.parse(encoder.delta()!); assert.ok(decoder.delta(encoder.seq, d.base, d.patch, d.fx)); return decoder.world!.units.find(u => u.id === gate.id)!; };
+  assert.ok(!('forced' in seatSnapshot(w, 0).units.find(u => u.id === gate.id)!));
+  force(w, gate, at);
+  for (const seat of [0, 1]) assert.equal(seatSnapshot(w, seat).units.find(u => u.id === gate.id)!.forced, true, `seat ${seat}`);
+  assert.equal(send().forced, true);
+  delete gate.forced; gate.hp = gate.maxHp;
+  assert.ok(!('forced' in send()));
+  for (const seat of [0, 1]) assert.ok(!('forced' in seatSnapshot(w, seat).units.find(u => u.id === gate.id)!));
 });
 
 test('every refusal says why: a wall piece, an unfinished gatehouse, the wrong troops, somebody else\'s', () => {

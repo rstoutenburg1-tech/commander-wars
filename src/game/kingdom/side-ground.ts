@@ -94,18 +94,19 @@ function splitAtGates(ground: Ground): Split {
   return { walkable, component, pockets, gates: gates.map(({ piece, cells, seeds }) => ({ piece, cells, regions: seeds.map(seed => seed === undefined ? undefined : component[seed]) })) };
 }
 
-const shutTo = (w: World, team: number, gate: Gate) => allied(w, team, gate.owner) ? gate.mode === 'locked' : gate.mode !== 'heldOpen';
+/** A forced Gate is shut to nobody. */
+const shutTo = (w: World, team: number, { unit, gate }: Piece) => !unit.forced && (allied(w, team, gate!.owner) ? gate!.mode === 'locked' : gate!.mode !== 'heldOpen');
 
 /** The ground as `team` can walk it. */
 export function sideGround(w: World, team: number): SideGround {
   const ground = groundOf(w), alliance = w.players[team]?.alliance ?? -1 - team, known = ground.sides.get(alliance);
   if (known && known.step === w.step && known.time === w.time) return known;
   let shut = '';
-  for (const piece of ground.pieces) if (piece.gate && piece.unit.opening && !piece.unit.build && shutTo(w, team, piece.gate)) shut += `,${piece.unit.id}`;
+  for (const piece of ground.pieces) if (piece.gate && piece.unit.opening && !piece.unit.build && shutTo(w, team, piece)) shut += `,${piece.unit.id}`;
   if (known?.key === shut) { known.step = w.step; known.time = w.time; return known; }
   let grid = ground.grid;
   if (shut) {
-    const split = ground.split ??= splitAtGates(ground), open = split.gates.filter(({ piece }) => !shutTo(w, team, piece.gate!));
+    const split = ground.split ??= splitAtGates(ground), open = split.gates.filter(({ piece }) => !shutTo(w, team, piece));
     let { walkable, component } = split;
     if (open.length) {
       walkable = walkable.slice(); component = component.slice();
@@ -178,7 +179,7 @@ export function regionAt(side: SideGround, p: Point): number {
     const at = cellMiddle(grid, index); open.push({ index, at, gap: distance(at, p) });
   }
   open.sort((a, b) => a.gap - b.gap || a.index - b.index);
-  const clear = open.find(({ at }) => ![...along(ground, p, at)].some(piece => boxDistance(p, piece.box) > 0 && goesThrough(p, at, piece, true))) ?? open[0];
+  const clear = open.find(({ at }) => ![...along(ground, p, at)].some(piece => boxDistance(p, piece.box) > 0 && goesThrough(p, at, piece, !piece.unit.forced))) ?? open[0];
   const region = grid.component[clear?.index ?? openCellNear(grid, p)];
   side.near.set(cell, region);
   return region;

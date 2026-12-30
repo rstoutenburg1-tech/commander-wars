@@ -111,6 +111,22 @@ export function joinerRefusal(w: World, seat: number, role: DefenceRole, point: 
   return 'reason' in found ? found : null;
 }
 
+/**
+ * What would destroy a finished Gate breaks its doors instead (ADR 0016, "Forced open"): the Unit stays, marked `forced`, with 1 health (every rule reads a Unit
+ * with none as gone), and its passage is open to all. Whoever was going for it lets it go, as if it had fallen.
+ */
+export function forceOpen(w: World, gate: Unit) {
+  gate.hp = 1;
+  gate.forced = true;
+  const entry = w.gates.find(g => g.id === gate.id);
+  if (entry) entry.open = true;
+  for (const u of w.units) {
+    if (u.target === gate.id) u.target = undefined;
+    if (u.autoTarget === gate.id) u.autoTarget = undefined;
+  }
+  for (const r of w.regiments) if (r.target === gate.id) r.target = undefined;
+}
+
 /** True for the building ids that are placed here and not as ordinary buildings. */
 export const isJoiner = (id: unknown): id is DefenceRole => id !== 'wall' && isDefenceRole(id);
 

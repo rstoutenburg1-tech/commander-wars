@@ -138,7 +138,8 @@ test('walls, Gates, Towers, unfinished buildings, troops, heroes and builders gi
   victims.push(spawn(w, 0, 'footman', at(4)), unitOf(w, 0, 'hero'), unitOf(w, 0, 'builder'));
   const xp = w.players[1].xp;
   for (const victim of victims) strike(w, attacker, victim);
-  assert.ok(victims.every(v => v.hp <= 0));
+  // A finished Gate is not destroyed: it is forced open (ADR 0016), and gives nothing for that either.
+  assert.ok(victims.every(v => v.kind.endsWith('gate') ? v.forced && v.hp === 1 : v.hp <= 0));
   assert.deepEqual(stock(w, 1), [0, 0, 0]);
   assert.deepEqual(stock(w, 0), [500, 500, 500]);
   assert.equal(loot(w).length, 0);

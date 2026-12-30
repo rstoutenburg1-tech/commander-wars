@@ -4,7 +4,7 @@ import { isTroopDefinition, refreshStats, hasUnitFlag, isRangedTroopDefinition, 
 import { inMerchantZone, equipmentBonuses } from '../items';
 import { blockingGate, gateInTheWay, moveWithGates, shutGateBetween, leaveTower, captureTerritory } from '../structures';
 import { skillDefinition, dispatchSkillHooks, type AuraTickResult } from '../abilities';
-import { announceTo, blowStopped, breachTarget, buildingBox, canGetAt, canHurt, cartAttacked, cornerPassed, firingPlace, inTheirReach, inView, isDefence, isKingdom, materialFactor, plunder, revealAttacker, sameGround, shotStopped, sideGround, stationHeight, stepHeroReturn, targetGap, tellSeat, throughOwnGate, walkAs, type SideGround } from '../kingdom';
+import { announceTo, blowStopped, breachTarget, buildingBox, canGetAt, canHurt, cartAttacked, cornerPassed, firingPlace, forceOpen, inTheirReach, inView, isDefence, isKingdom, materialFactor, plunder, revealAttacker, sameGround, shotStopped, sideGround, stationHeight, stepHeroReturn, targetGap, tellSeat, throughOwnGate, walkAs, type SideGround } from '../kingdom';
 import { isUnitTarget, regimentArrived, releaseDeadTarget } from './regiment-movement';
 import { launchSiegeShot, ramBlockers, resolveSiegeImpact, siegeMayStrike, siegeTargetable, stepSetUp } from './siege';
 import { PROJECTILE_IMPACT_DURATION, projectileTiming } from './projectiles';
@@ -43,7 +43,7 @@ export function clampBoss(w: World, boss: Unit) {
   if (d > radius) moveUnit(w, boss, { x: center.x + (boss.x - center.x) / d * radius, z: center.z + (boss.z - center.z) / d * radius });
 }
 export function damageUnit(w: World, victim: Unit, attacker: Unit, amount: number) {
-  if (victim.hp <= 0 || !enemies(w, attacker.team, victim.team) || inMerchantZone(victim, w.map) || inMerchantZone(attacker, w.map) || w.invulnerable && victim.team === localPlayer(w)) return;
+  if (victim.hp <= 0 || victim.forced || !enemies(w, attacker.team, victim.team) || inMerchantZone(victim, w.map) || inMerchantZone(attacker, w.map) || w.invulnerable && victim.team === localPlayer(w)) return;
   const victimDefinition = unitDefinition(victim.kind);
   if (gateInTheWay(w, attacker, victim, [attacker.garrison ?? -1, victim.garrison ?? -1, victimDefinition.flags.gate ? victim.id : -1])) return;
   const r = w.regiments.find(r => r.team === victim.team && r.index === victim.regiment);
@@ -65,6 +65,14 @@ export function damageUnit(w: World, victim: Unit, attacker: Unit, amount: numbe
 }
 export function kill(w: World, victim: Unit, attacker: Unit) {
   if (!enemies(w, attacker.team, victim.team)) return;
+  // Kingdom: a finished Gate is forced open, never removed. It pays no plunder; the XP is that of a Gate broken.
+  if (w.kingdom && unitDefinition(victim.kind).flags.gate && !victim.build) {
+    forceOpen(w, victim);
+    const taker = w.players[attacker.team];
+    if (taker && attacker.team !== victim.team) taker.xp += w.balance.stats[unitDefinition(victim.kind).statsKey].xp;
+    notify(w, `${TEAMS[victim.team].name} gate breached.`);
+    return;
+  }
   victim.hp = 0;
   if (isKingdom(w)) plunder(w, victim, attacker);
   leaveTower(w, victim);

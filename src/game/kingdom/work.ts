@@ -176,7 +176,11 @@ export function stepKingdom(w: World, dt: number) {
         builder.unpaid = true;
       }
     });
-    if (building.hp >= building.maxHp) release(w, building);
+    if (building.hp >= building.maxHp) {
+      // The doors are whole again: the Gate shuts and obeys its mode from the next step of the gates.
+      if (building.forced) { delete building.forced; tellSeat(w, building.team, `Your ${nameOf(building)} is repaired.`); }
+      release(w, building);
+    }
   }
 }
 

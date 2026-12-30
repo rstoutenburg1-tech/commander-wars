@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { lit } from './fixtures/lit';
 import test from 'node:test';
-import { ordinaryAttackModifier } from '../src/game/combat';
+import { damageUnit, ordinaryAttackModifier } from '../src/game/combat';
 import { cast } from '../src/game/abilities';
 import {
   actionRefusal, applyAction, bodyFits, boxDistance, createWorld, defaultSettings, freeGroundNear, placeUnit, spawn, step,
@@ -96,7 +96,7 @@ test('20 footmen force a timber Gate in 100 to 140 s, and they and the hero do n
     const troops = men(w, 1, 'footman', 20, { x: c.x, z: c.z - 12 });
     order(w, troops, 'attack', gate, gate.id);
     until(w, 30, () => gate.hp < gate.maxHp);
-    const seconds = until(w, 200, () => gone(w, gate), 'the Gate');
+    const seconds = until(w, 200, () => forced(w, gate), 'the Gate');
     t.diagnostic(`Tier ${tier}, timber Gate, 20 footmen: ${seconds.toFixed(1)} s from the first blow`);
     assert.ok(seconds >= 100 && seconds <= 140, `Tier ${tier}: ${seconds}`);
   }
@@ -192,7 +192,7 @@ test('footmen on an Advance to a point in a timber ring force its Gate, all go i
     const seconds = until(w, 360, () => troops.every(u => within(c, u)), 'all in');
     run(w, 6);
     t.diagnostic(`yaw ${yaw}: all in after ${seconds.toFixed(1)} s`);
-    assert.ok(gone(w, gate), 'the Gate');
+    assert.ok(forced(w, gate), 'the Gate');
     assert.ok(pieces.every(p => p.hp === p.maxHp), 'no wall touched');
     assert.ok(troops.filter(u => distance(u, c) < 6).length >= 10, troops.map(u => distance(u, c).toFixed(1)).join(' '));
     assert.equal(told(w, 1, /cannot get/), 0);
@@ -228,6 +228,18 @@ test('the weakest place is chosen: a half-broken piece, or timber in a stone wal
   }
 });
 
+test('shut-out troops no longer wait at a Gate once it is forced open: they go through it', () => {
+  const w = field(), c = groundFor(w, RADIUS, 0.4), { pieces, gate } = gatedRing(w, 0, c, 0.4, 1, 'timber');
+  const stone = spawn(w, 1, 'ram', outside(c, 0.4, 1, 60), -1), archers = men(w, 1, 'archer', 8, outside(c, 0.4, 1, 34));
+  order(w, archers, 'advance', c);
+  run(w, 30);
+  assert.ok(archers.every(u => !within(c, u)) && !sameGround(w, 1, archers[0], c), 'they wait outside');
+  damageUnit(w, gate, stone, 1e9);
+  w.units.splice(w.units.indexOf(stone), 1);
+  until(w, 60, () => archers.every(u => within(c, u)), 'in');
+  assert.ok(forced(w, gate) && pieces.every(p => p.hp === p.maxHp));
+});
+
 test('a shut enemy Gate is broken like a piece, walked round when there is a gap, and never walked into', () => {
   for (const [yaw, gap] of [[0, false], [0.4, false], [0, true], [0.4, true]] as const) {
     const w = field(), c = groundFor(w, RADIUS, yaw), pieces = ring(w, 0, c, yaw, () => 'stone', gap ? 2 : -1);
@@ -235,7 +247,7 @@ test('a shut enemy Gate is broken like a piece, walked round when there is a gap
     const gate = w.units.find(u => u.kind === 'timbergate')!, troops = men(w, 1, 'footman', 8, outside(c, yaw, 0, 30));
     order(w, troops, 'advance', c);
     until(w, 300, () => troops.every(u => within(c, u)), `in, gap ${gap}`);
-    assert.equal(gate.hp <= 0, !gap);
+    assert.equal(!!gate.forced, !gap);
     if (gap) assert.equal(gate.hp, gate.maxHp);
     assert.ok(pieces.every(p => p.hp <= 0 || p.hp === p.maxHp));
   }
@@ -264,7 +276,7 @@ test('stone with no engine: they hold outside, still fight, and the owner hears 
     const [siege] = men(w, 1, engine, 1, outside(c, yaw, 1, 42), 2);
     order(w, [...troops, siege], 'advance', c);
     until(w, engine === 'ram' ? 150 : 330, () => troops.every(u => within(c, u)), `${engine} ${yaw}`);
-    if (gate) { assert.ok(gate.hp <= 0, 'the Gate'); assert.equal(fallen(standing).length, 0, 'no wall'); } else assert.equal(fallen(pieces).length, 1, engine);
+    if (gate) { assert.ok(forced(w, gate), 'the Gate'); assert.equal(fallen(standing).length, 0, 'no wall'); } else assert.equal(fallen(pieces).length, 1, engine);
   }
 });
 
@@ -291,7 +303,7 @@ test('shut in behind a ring they fight on inside, and break out by the Gate when
   const out = outside(c, 0.4, 3, 40);
   order(w, troops, 'advance', out);
   until(w, 300, () => troops.every(u => distance(u, out) < 9), 'out');
-  assert.ok(gone(w, gate), 'by the Gate');
+  assert.ok(forced(w, gate), 'by the Gate');
   assert.ok(pieces.every(p => p.hp === p.maxHp));
 });
 
@@ -302,7 +314,7 @@ test('a Barracks inside a ring is reached and destroyed under an Attack order, b
     if (who === 'hero') { const hero = w.units.find(u => u.kind === 'hero' && u.team === 1)!; placeUnit(w, hero, at); units = [hero]; w.units.find(u => u.kind === 'hero' && u.team === 0)!.hp = 0; } else units = men(w, 1, 'footman', who === 'lone' ? 12 : 10, at);
     if (who === 'lone') { units = units.slice(0, 8); order(w, units, 'attack', barracks, barracks.id); assert.ok(units.every(u => u.tactical)); } else order(w, units, 'attack', barracks, barracks.id);
     const seconds = until(w, 500, () => barracks.hp <= 0, who);
-    assert.ok(gone(w, gate) && pieces.every(p => p.hp === p.maxHp), `${who} ${seconds}: by the Gate`);
+    assert.ok(forced(w, gate) && pieces.every(p => p.hp === p.maxHp), `${who} ${seconds}: by the Gate`);
   }
 });
 
@@ -570,6 +582,8 @@ function shutGate(w: World, c: Point, material: 'timber' | 'stone') {
   return w.units.find(u => u.kind === `${material}gate`)!;
 }
 const gone = (w: World, u: Unit) => u.hp <= 0 || !w.units.includes(u);
+/** A finished Gate is never gone when it is broken: it stands forced open (ADR 0016). */
+const forced = (w: World, u: Unit) => !!u.forced && w.units.includes(u);
 
 test('a Ram damages Gates only', () => {
   const w = field(true), c = groundFor(w, RADIUS, 0), [ram] = men(w, 1, 'ram', 1, c);
@@ -626,7 +640,7 @@ test('one Ram undisturbed forces a timber Gate in about 20 s and a stone Gate in
     w.players[1].tier = tier;
     const [ram] = men(w, 1, 'ram', 1, { x: c.x, z: c.z - 4 });
     order(w, [ram], 'attack', gate, gate.id);
-    const seconds = until(w, 120, () => gone(w, gate), material);
+    const seconds = until(w, 120, () => forced(w, gate), material);
     t.diagnostic(`Tier ${tier}, ${material} Gate: ${seconds.toFixed(2)} s from the order`);
     assert.ok(seconds >= least && seconds <= most, `Tier ${tier} ${material}: ${seconds}`);
   }
