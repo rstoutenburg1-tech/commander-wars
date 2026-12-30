@@ -232,3 +232,36 @@ test('the wire: who carries a keg, and the seconds and Gate while it is set, to 
   }
   assert.ok(!('kegTarget' in seatSnapshot(w, 0).units.find(u => u.id === carrier.id)!));
 });
+
+/** Footmen of the Gate's side who stand where they are put. */
+function bystanders(w: World, spots: readonly Point[]) {
+  return spots.map(p => { const u = put(w, 0, 'footman', p); u.speed = 0; u.order = 'hold'; return u; });
+}
+/** Sends the keg and waits for the blast: until then the carrier has no enemy and nobody loses health to him. */
+function carries(w: World, gate: Unit, carrier: Unit, foes: readonly Unit[]) {
+  doAction(w, blow(gate));
+  for (let i = 0; i < 1200 && !gate.forced; i++) {
+    step(w, 0.05);
+    if (gate.forced) break;
+    assert.equal(carrier.autoTarget, undefined, `he seeks nobody (${(i * 0.05).toFixed(2)} s)`);
+    assert.ok(foes.every(u => u.hp === u.maxHp), 'and strikes nobody');
+  }
+  assert.ok(gate.forced, 'the Gate is forced');
+}
+
+test('a man a step short of working reach, with an enemy near, walks on to the doors and sets the keg instead of turning on him', () => {
+  // 2.37 m out he is beyond reach of the doors, and within a step of the place he makes for.
+  const { w, gate, at } = scene(), squad = [put(w, 1, 'footman', at(0, 2.37))];
+  const carrier = armed(w, squad[0]);
+  carries(w, gate, carrier, bystanders(w, [at(6, 2.5)]));
+});
+
+test('a man sent with a keg through enemies at the doors strikes nobody, not even one who strikes him, and the Gate is forced', () => {
+  const { w, gate, at } = scene(), squad = men(w, 'footman', at, 1, 1, 12);
+  const carrier = armed(w, squad[0]), foes = bystanders(w, [at(-1.2, 1.6), at(0, 1.6), at(1.2, 1.6), at(2.5, 3)]);
+  carrier.autoTarget = foes[3].id;
+  // They strike him all the way; he is made to live through it.
+  carrier.hp = carrier.maxHp = 100_000;
+  carries(w, gate, carrier, foes);
+  assert.ok(carrier.struck, 'he was struck');
+});

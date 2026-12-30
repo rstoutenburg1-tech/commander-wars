@@ -439,8 +439,9 @@ export function stepCombat(w: World, dt: number) {
   for (const u of living) {
     const definition = unitDefinition(u.kind);
     // A builder or a Cart has no weapon and seeks nobody: it only walks, stands and is pushed about like anyone.
-    // Nor does a man who is setting a Powder keg.
-    if (u.hp > 0 && (definition.category === 'worker' || u.kegSetting)) {
+    // Nor does a man who has been sent to a Gate with his Powder keg, on the way or setting it: the errand is his only business.
+    if (u.hp > 0 && (definition.category === 'worker' || u.kegTarget !== undefined)) {
+      u.autoTarget = undefined;
       plans.push({ u, definition, r: undefined, hero: undefined, isHero: false, rally: undefined, ranged: false, attackRange: 0, enemy: undefined, d: Infinity, slotted: false, fighting: false, beyond: () => false, resting: distance(u, u.goal) <= AT_REST });
       continue;
     }
