@@ -144,14 +144,16 @@ test('a later building pays for its own levels, and level 3 needs no choice', ()
   assert.equal(first.upgrade!.to, 3);
 });
 
-test('with the default Balance the kinds are unknown: no Train slot, and train is refused as any unknown kind', () => {
+test('a Branch whose kind has no unit definition: no Train slot, and train is refused as any unknown kind', () => {
   const w = lit(kingdom()); rich(w);
+  w.balance = structuredClone(w.balance);
+  w.balance.kingdom.branches.stables.lancer.kind = 'nobody';
   put(w, 'farm');
   const stables = put(w, 'stables');
   step(w, 0.05);
   doAction(w, up(stables, 'lancer'));
   run(w, w.balance.kingdom.levels.stables['2'].time + 0.1);
-  refused(w, train(stables, 'lancer'), 'cannot-train', 'That is not trained there');
+  refused(w, train(stables, 'nobody'), 'cannot-train', 'That is not trained there');
   assert.deepEqual(card(w, stables).map(s => commandId(s.command)).filter(id => id.startsWith('train:')), ['train:knight']);
   run(w, 1);
 });

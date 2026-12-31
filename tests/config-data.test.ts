@@ -157,7 +157,7 @@ test('registered Maps and Balances own gameplay data', () => {
 test('target priorities keep their labels and order from unit registry data', () => {
   assert.deepEqual(Object.entries(targetPriorities()), [
     ['closest', 'Nearest'], ['hero', 'Heroes'], ['ranged', 'Ranged troops'], ['footman', 'Footmen'],
-    ['archer', 'Archers'], ['musketeer', 'Musketeers'], ['knight', 'Knights'], ['pikeman', 'Pikemen'], ['swordsman', 'Swordsmen'], ['longbowman', 'Longbowmen'], ['crossbowman', 'Crossbowmen'], ['sharpshooter', 'Sharpshooters'], ['grenadier', 'Grenadiers'], ['ram', 'Rams'], ['catapult', 'Catapults'], ['base', 'Keeps'],
+    ['archer', 'Archers'], ['musketeer', 'Musketeers'], ['knight', 'Knights'], ['pikeman', 'Pikemen'], ['swordsman', 'Swordsmen'], ['longbowman', 'Longbowmen'], ['crossbowman', 'Crossbowmen'], ['sharpshooter', 'Sharpshooters'], ['grenadier', 'Grenadiers'], ['lancer', 'Lancers'], ['hussar', 'Hussars'], ['ram', 'Rams'], ['catapult', 'Catapults'], ['base', 'Keeps'],
   ]);
 });
 

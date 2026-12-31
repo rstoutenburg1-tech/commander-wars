@@ -13,7 +13,7 @@ One of the four sides in a match, named Azure, Crimson, Amber and Violet, each w
 _Avoid_: Seat colour, faction, Blue/Red/Green/Purple
 
 **Troop**:
-A trainable soldier: footman, archer, musketeer or knight, or a Siege engine. In Kingdom a seat's Branch of the Barracks adds one more: the pikeman, whose long pike stops a charge from any side, or the swordsman, whose big shield halves arrows and shot from the front and who hacks a timber Gate faster. Its Branch of the Archery Range adds the longbowman, who shoots half again as far as an archer, or the crossbowman, whose slow heavy bolt stops knights and hurts heroes; its Branch of the Gunsmith adds the sharpshooter, who fires one hard shot from very far off, or the grenadier, who throws a short way at a place and hurts every enemy there.
+A trainable soldier: footman, archer, musketeer or knight, or a Siege engine. In Kingdom a seat's Branch of the Barracks adds one more: the pikeman, whose long pike stops a charge from any side, or the swordsman, whose big shield halves arrows and shot from the front and who hacks a timber Gate faster. Its Branch of the Archery Range adds the longbowman, who shoots half again as far as an archer, or the crossbowman, whose slow heavy bolt stops knights and hurts heroes; its Branch of the Gunsmith adds the sharpshooter, who fires one hard shot from very far off, or the grenadier, who throws a short way at a place and hurts every enemy there. Its Branch of the Stables adds the lancer, a heavier and slower knight with a far harder charge, or the hussar, a fast, cheap, light raider who does double damage to Carts, Caravans, Builders, Catapults and archers.
 _Avoid_: Soldier, minion
 
 **Siege engine**:

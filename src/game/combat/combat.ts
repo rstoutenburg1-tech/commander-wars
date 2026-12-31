@@ -1044,12 +1044,12 @@ export function stepCombat(w: World, dt: number) {
       u.facing = turnToward(u.facing, Math.atan2(struck.x - u.x, struck.z - u.z), turnLimit);
       // Between the choice and the shot the enemy may have stepped behind a wall.
       if (u.attackTimer === 0 && (!isSiegeEngine(u.kind) || siegeMayStrike(w, u, enemy)) && !shotStopped(w, u, enemy)) {
-        // A knight under the Charge doctrine strikes with the charge bonus after a run, but not at a footman who faces him.
+        // A horseman under the Charge doctrine strikes with the charge bonus after a run (his kind's `chargeMultiplier`, else the common one), but not at a man who braces.
         const charge = definition.flags.cavalry && r?.engagement === 'charge' && u.travel > w.balance.tuning.combat.chargeTravelMinimum && !bracedAgainst(w, enemy, u);
         const warcry = activeAura(w, u, 'attackDamage');
         const aura = hero && isTroopDefinition(u.kind) && distance(u, hero) < w.balance.tuning.combat.commandAuraRadius ? 1 + w.players[u.team].training.command * w.balance.tuning.combat.commandAuraDamagePerRank : 1;
         const meleeAttack = definition.attack.style === 'melee';
-        const damage = (definition.flags.hero ? u.meleeDamage : u.damage) * ordinaryAttackModifier(w, u, enemy, meleeAttack) * (charge ? w.balance.tuning.combat.chargeMultiplier : 1) * (warcry?.attackDamage ?? 1) * aura * (u.garrison !== undefined ? garrisonRules(w).strength : 1);
+        const damage = (definition.flags.hero ? u.meleeDamage : u.damage) * ordinaryAttackModifier(w, u, enemy, meleeAttack) * (charge ? w.balance.stats[definition.statsKey].chargeMultiplier ?? w.balance.tuning.combat.chargeMultiplier : 1) * (warcry?.attackDamage ?? 1) * aura * (u.garrison !== undefined ? garrisonRules(w).strength : 1);
         const kind = meleeAttack ? 'melee' : definition.attack.projectile ?? 'arrow';
         if (kind === 'melee') w.meleeHits.push({ attacker: u.id, target: enemy.id, remaining: meleeHitDelay(u.kind), damage, reach: attackRange,
           // A charge shakes its target by chargeLoss in all, shared over the charging Regiment's riders (#150: 22 a blow broke a whole Regiment at first contact).
