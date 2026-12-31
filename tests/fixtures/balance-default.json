@@ -5387,40 +5387,59 @@
         "partialAbove": 0.3,
         "patience": 470
       },
+      "upgrade": {
+        "army": 12
+      },
       "profiles": [
         {
           "mix": {
-            "footman": 4,
-            "archer": 3,
+            "footman": 2,
+            "pikeman": 2,
+            "archer": 1,
+            "crossbowman": 2,
+            "musketeer": 1,
+            "sharpshooter": 1,
+            "knight": 1,
+            "hussar": 2,
+            "catapult": 1
+          }
+        },
+        {
+          "mix": {
+            "footman": 1,
+            "swordsman": 2,
+            "archer": 1,
+            "longbowman": 2,
             "musketeer": 2,
-            "knight": 3,
+            "grenadier": 2,
+            "knight": 1,
+            "lancer": 1,
             "catapult": 1
           }
         },
         {
           "mix": {
-            "footman": 3,
-            "archer": 3,
-            "musketeer": 4,
-            "knight": 2,
-            "catapult": 1
-          }
-        },
-        {
-          "mix": {
-            "footman": 3,
-            "archer": 4,
-            "musketeer": 2,
-            "knight": 3,
-            "catapult": 1
-          }
-        },
-        {
-          "mix": {
-            "footman": 5,
+            "footman": 1,
+            "swordsman": 2,
             "archer": 2,
-            "musketeer": 3,
-            "knight": 2,
+            "crossbowman": 2,
+            "musketeer": 1,
+            "grenadier": 1,
+            "knight": 1,
+            "hussar": 2,
+            "catapult": 1
+          }
+        },
+        {
+          "mix": {
+            "footman": 2,
+            "pikeman": 3,
+            "archer": 1,
+            "longbowman": 1,
+            "musketeer": 1,
+            "sharpshooter": 2,
+            "knight": 1,
+            "lancer": 1,
             "catapult": 1
           }
         }
@@ -5479,6 +5498,9 @@
           "count": 1
         },
         {
+          "count": 1
+        },
+        {
           "tier": 3
         },
         {},
@@ -5488,9 +5510,6 @@
         {
           "count": 1,
           "atTier": 3
-        },
-        {
-          "count": 1
         },
         {
           "count": 2,

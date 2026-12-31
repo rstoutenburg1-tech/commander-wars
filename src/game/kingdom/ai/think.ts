@@ -11,7 +11,7 @@ import { stepRing, stepTowers, type Progress } from './ring';
 import { GROUND_TESTS, depositSite, deposits, planTown, stepLanes, townSite, woodsSite, type Found } from './sites';
 import { FREE, kingdomAiState, type Price } from './state';
 import { farmsWanted, stepCarts, stepStaff } from './staff';
-import { stepArmy, stepTroops, troopCount } from './troops';
+import { stepArmy, stepTroops, stepUpgrades, troopCount } from './troops';
 
 /**
  * The computer player of Kingdom mode (ADR 0016): a list of steps from Balance `kingdom.ai.order`, not a planner. At each think it
@@ -250,6 +250,7 @@ function think(w: World, p: Player) {
   } else {
     stepCarts(t);
     stepStaff(t);
+    stepUpgrades(t);
     stepArmy(t);
     finishSites(t);
     unjam(t);

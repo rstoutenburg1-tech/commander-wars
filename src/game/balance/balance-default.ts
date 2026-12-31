@@ -5410,11 +5410,21 @@ const defaultBalance = {
         "partialAbove": 0.3,
         "patience": 470
       },
+      // A level is ordered, and its price set aside from training, only with this many troops (times the difficulty's `army`) and no enemy at home.
+      "upgrade": { "army": 12 },
       "profiles": [
-        { "first": "stables", "second": "gunsmith", "mix": { "footman": 4, "archer": 3, "musketeer": 2, "knight": 3, "catapult": 1 } },
-        { "first": "gunsmith", "second": "stables", "mix": { "footman": 3, "archer": 3, "musketeer": 4, "knight": 2, "catapult": 1 } },
-        { "first": "stables", "second": "gunsmith", "mix": { "footman": 3, "archer": 4, "musketeer": 2, "knight": 3, "catapult": 1 } },
-        { "first": "gunsmith", "second": "stables", "mix": { "footman": 5, "archer": 2, "musketeer": 3, "knight": 2, "catapult": 1 } }
+        { "first": "stables", "second": "gunsmith",
+          "branches": { "barracks": "pikeman", "archeryrange": "crossbowman", "gunsmith": "sharpshooter", "stables": "hussar" },
+          "mix": { "footman": 2, "pikeman": 2, "archer": 1, "crossbowman": 2, "musketeer": 1, "sharpshooter": 1, "knight": 1, "hussar": 2, "catapult": 1 } },
+        { "first": "gunsmith", "second": "stables",
+          "branches": { "barracks": "swordsman", "archeryrange": "longbowman", "gunsmith": "grenadier", "stables": "lancer" },
+          "mix": { "footman": 1, "swordsman": 2, "archer": 1, "longbowman": 2, "musketeer": 2, "grenadier": 2, "knight": 1, "lancer": 1, "catapult": 1 } },
+        { "first": "stables", "second": "gunsmith",
+          "branches": { "barracks": "swordsman", "archeryrange": "crossbowman", "gunsmith": "grenadier", "stables": "hussar" },
+          "mix": { "footman": 1, "swordsman": 2, "archer": 2, "crossbowman": 2, "musketeer": 1, "grenadier": 1, "knight": 1, "hussar": 2, "catapult": 1 } },
+        { "first": "gunsmith", "second": "stables",
+          "branches": { "barracks": "pikeman", "archeryrange": "longbowman", "gunsmith": "sharpshooter", "stables": "lancer" },
+          "mix": { "footman": 2, "pikeman": 3, "archer": 1, "longbowman": 1, "musketeer": 1, "sharpshooter": 2, "knight": 1, "lancer": 1, "catapult": 1 } }
       ],
       "order": [
         { "build": "lumbermill", "count": 1 },
@@ -5433,11 +5443,11 @@ const defaultBalance = {
         { "builders": 4 },
         { "build": "first", "count": 1 },
         { "build": "archeryrange", "count": 1 },
+        { "build": "second", "count": 1 },
         { "tier": 3 },
         { "walls": true, "keep": true },
         { "towers": true, "atTier": 3 },
         { "build": "workshop", "count": 1, "atTier": 3 },
-        { "build": "second", "count": 1 },
         { "build": "market", "count": 2, "atTier": 3 },
         { "build": "goldmine", "count": 2, "atTier": 3 }
       ]

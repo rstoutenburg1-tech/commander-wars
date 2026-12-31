@@ -1,6 +1,6 @@
 # Troop buildings have levels, and a seat takes one Branch per building type for the match
 
-Status: Proposed, 2026-12-29. The points under "Decision" are the owner's answers of that day. Every number is a starting value for the harness and lives in Balance. The building levels and the choice of a Branch are built (see "Built: building levels" and "Built: Branches"), and so are the two kinds of the Barracks ("Built: the Barracks kinds"), the four shooters ("Built: the shooter kinds") and the two horse kinds ("Built: the Stables kinds"), and the elite level ("Built: the elite level"); computer players still choose no Branch. Kingdom only.
+Status: Proposed, 2026-12-29. The points under "Decision" are the owner's answers of that day. Every number is a starting value for the harness and lives in Balance. The building levels and the choice of a Branch are built (see "Built: building levels" and "Built: Branches"), and so are the two kinds of the Barracks ("Built: the Barracks kinds"), the four shooters ("Built: the shooter kinds") and the two horse kinds ("Built: the Stables kinds"), the elite level ("Built: the elite level") and the computer players' part ("Built: computer players"). Kingdom only.
 
 Owner: "There should be upgrades to each type of building that let's you train more advanced troops with each keep level, and I want to create a mechanic that let's you choose different upgrade paths so all people don't simply have the same troops, so there's more strategy involved."
 
@@ -42,7 +42,7 @@ Owner: "There should be upgrades to each type of building that let's you train m
 - The Branch's kind is ordered only in a building of its type at level 2 or more (`no-branch`, `other-branch`, `needs-level`). A kind with no unit definition or no `kingdom.training` row is refused like any unknown kind. What is queued goes on through a level 3 upgrade.
 - A seat's Branches are `Player.branches`: by building id, `{ branch, fixed? }`, absent while open. A seat and its allies are sent them; an enemy is not. The HUD's selected building carries `branch` (`id`, `name`, `fixed?`).
 - While the choice is open the Upgrade slot of a building is two slots, one for each Branch.
-- Computer players choose none and upgrade nothing (R21).
+- What computer players choose and upgrade is under "Built: computer players".
 
 ## Built: the Barracks kinds (R19a, #283)
 
@@ -85,6 +85,25 @@ Owner: "There should be upgrades to each type of building that let's you train m
   - Hussar (`lightHorse`, `plunder` 1.5): when the last blow is his. The extra is not taken from the owner, who loses what he would lose to anyone.
 - On the wire a troop carries `elite: true`, to its owner and to whoever sees it. Men are not remembered under fog, so one out of sight is not sent at all. The HUD's selected troop carries `elite.trait`; the Branch choice and the level 3 upgrade slot say the trait. No protocol version change.
 - Elite Crossbowmen beat Longbowmen, whom those of level 2 lose to (the pavise; their better numbers alone already come close), and footmen who face elite Lancers no longer hold them (their trait: 6 of 12, where they win 9 or more at level 2). The other match-ups each kind lost at equal price are still lost.
+
+## Built: computer players (R21, #288)
+
+- Each profile of `kingdom.ai.profiles` names a Branch for every building type (`branches`) and gives the Branch's kind a share of its army `mix` beside the basic troop. A seat's profile is its number modulo four.
+
+| Profile | Barracks | Archery Range | Gunsmith | Stables |
+|---|---|---|---|---|
+| 0 | Pikeman | Crossbowman | Sharpshooter | Hussar |
+| 1 | Swordsman | Longbowman | Grenadier | Lancer |
+| 2 | Swordsman | Crossbowman | Grenadier | Hussar |
+| 3 | Pikeman | Longbowman | Sharpshooter | Lancer |
+
+- The profile's Branch is named with the first upgrade of a type; a seat that already has one keeps it. A profile that names none, or one the Balance does not have, takes the type's first in `kingdom.branches`.
+- **Upgrading.** Level 2 as soon as Tier 2 allows and level 3 as soon as Tier 3 does, the lowest level first, one building of a type at a time (with one Barracks that is the only one, for 30 or 45 s). It is not a step of `kingdom.ai.order`: it is looked at at every think, beside the list.
+  - It is paid only out of what is left beside what the list's `keep` step waits for: that step's whole price, and of a ring one timber Gate's, since a ring is paid piece by piece.
+  - With none it can pay for, the first one's price (and the `keep` step's) is set aside, and training leaves it alone.
+  - With enemies at home, or with fewer than `kingdom.ai.upgrade.army` troops (12, times the difficulty's `army`), nothing is ordered and nothing set aside.
+- **Training.** A Branch kind's share of the mix is trained once a building of the seat can train it; until then the basic troop of that building has that share too. Nothing is queued in a building that is upgrading, and of two buildings the higher one trains. While a Branch's kind that is furthest behind its share is short of a good, no kind after it spends that good (engines apart), unless the army is below `ai.minArmy`: otherwise the cheaper troops take the ore as it comes and the dear kinds are never trained.
+- A Branch's kind joins the Regiment of its building at home, and by its role flags the Regiments of an army; shooters with `aiGarrison` man walls, `cavalry` rides with parties, and a keg goes to a man on foot.
 
 ## Consequences
 
