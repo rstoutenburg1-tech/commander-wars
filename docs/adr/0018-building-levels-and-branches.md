@@ -1,6 +1,6 @@
 # Troop buildings have levels, and a seat takes one Branch per building type for the match
 
-Status: Proposed, 2026-12-29. The points under "Decision" are the owner's answers of that day. Every number is a starting value for the harness and lives in Balance. The building levels and the choice of a Branch are built (see "Built: building levels" and "Built: Branches"), and so are the two kinds of the Barracks ("Built: the Barracks kinds"), the four shooters ("Built: the shooter kinds") and the two horse kinds ("Built: the Stables kinds"), the elite level ("Built: the elite level") and the computer players' part ("Built: computer players"). Kingdom only.
+Status: Accepted, 2026-12-31 (proposed 2026-12-29). The points under "Decision" are the owner's answers of 2026-12-29, and all of them are built: see the "Built" sections below. Every number lives in Balance; prices and training times are still the starting values and wait for the owner's playtest. Kingdom only.
 
 Owner: "There should be upgrades to each type of building that let's you train more advanced troops with each keep level, and I want to create a mechanic that let's you choose different upgrade paths so all people don't simply have the same troops, so there's more strategy involved."
 
