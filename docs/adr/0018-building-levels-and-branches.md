@@ -105,6 +105,76 @@ Owner: "There should be upgrades to each type of building that let's you train m
 - **Training.** A Branch kind's share of the mix is trained once a building of the seat can train it; until then the basic troop of that building has that share too. Nothing is queued in a building that is upgrading, and of two buildings the higher one trains. While a Branch's kind that is furthest behind its share is short of a good, no kind after it spends that good (engines apart), unless the army is below `ai.minArmy`: otherwise the cheaper troops take the ore as it comes and the dear kinds are never trained.
 - A Branch's kind joins the Regiment of its building at home, and by its role flags the Regiments of an army; shooters with `aiGarrison` man walls, `cavalry` rides with parties, and a keg goes to a man on foot.
 
+## Built: the balance pass (R23, #290)
+
+- `pnpm kinds:harness` (`scripts/kinds-harness.ts`) fights every kind against every other at 1200 gold, wood and ore a side, twelve fixed set-ups a pair, basic and elite; `--targets` scores the outcomes of the roles. Both sides Advance on each other and horsemen charge. Which of two kinds is the first side can change a close score, so the tables always take the kind listed earlier as the first, and a target takes the kind it names first.
+- No kind wins or loses every match-up in any of the three tables, and the roles hold, elite included.
+- Prices, training times, the basic troops and the shared combat numbers are unchanged.
+
+| Number | Was | Is | Why |
+|---|---|---|---|
+| `stats.pikeman.cooldown` | 1.7 | 1.72 | With the next line: Pikemen take 4 of 12 from footmen (3 with the footmen as the first side), where they took none |
+| Pikeman against footman | 1 | 1.25 | As above |
+| Longbowman against footman | 1.3 | 1.6 | Longbowmen took none of 12 from footmen, archers 10 |
+| Longbowman against Pikeman | 1.5 | 2 | Elite Pikemen beat Longbowmen 10 of 12 |
+| Crossbowman against Pikeman | 1 | 1.6 | Crossbowmen beat Pikemen 8 of 12, and lost to elite ones |
+| Crossbowman against footman | 1 | 0.9 | Elite Crossbowmen beat footmen 11 of 12 |
+| Sharpshooter against knight | 1.35 | 1.2 | Elite Sharpshooters beat knights 7 of 12 |
+| Sharpshooter against Crossbowman | 1 | 2.5 | The pavise turned the Sharpshooter's win: elite Crossbowmen beat him 12 of 12 |
+| Lancer against knight | 1 | 1.05 | Lancers beat knights 8 of 12 |
+| Lancer against Swordsman | 1 | 1.1 | Elite Swordsmen took 4 of 12 from Lancers |
+
+The attack modifiers are changed in both tables (normal and melee).
+
+Wins of 12 for the row kind; `(k n)`: k set-ups that neither won. The last column is match-ups won and lost.
+
+**Basic against basic (Branch kinds at level 2)**
+
+| | footman | archer | musketeer | knight | pikeman | swordsman | longbowman | crossbowman | sharpshooter | grenadier | lancer | hussar | |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| footman | - | 1 | 12 | 12 | 9 | 0 | 0 | 12 | 12 | 0 | 12 | 12 | 7-4 |
+| archer | 11 | - | 0 | 0 | 12 | 0 | 0 | 0 | 0 | 10 | 0 | 0 | 3-8 |
+| musketeer | 0 | 12 | - | 0 | 0 | 0 | 0 | 0 | 0 | 12 | 0 | 0 | 2-9 |
+| knight | 0 | 12 | 12 | - | 0 | 12 | 12 | 0 | 12 | 12 | 0 | 12 | 7-4 |
+| pikeman | 3 | 0 | 12 | 12 | - | 0 | 0 | 0 | 3 | 0 | 12 | 12 | 4-7 |
+| swordsman | 12 | 12 | 12 | 0 | 12 | - | 12 | 12 | 12 | 8 | 0 | 12 | 9-2 |
+| longbowman | 12 | 12 | 12 | 0 | 12 | 0 | - | 12 | 0 | 12 | 0 | 0 | 6-5 |
+| crossbowman | 0 | 12 | 12 | 12 | 12 | 0 | 0 | - | 0 | 12 | 12 | 5 | 6-5 |
+| sharpshooter | 0 | 12 | 12 | 0 | 9 | 0 | 12 | 12 | - | 12 | 0 | 2 (1 n) | 6-5 |
+| grenadier | 12 | 2 | 0 | 0 | 12 | 4 | 0 | 0 | 0 | - | 0 | 1 | 2-9 |
+| lancer | 0 | 12 | 12 | 12 | 0 | 12 | 12 | 0 | 12 | 12 | - | 12 | 8-3 |
+| hussar | 0 | 12 | 12 | 0 | 0 | 0 | 12 | 7 | 9 (1 n) | 11 | 0 | - | 6-5 |
+
+**Elite against elite (basic troops as they are)**
+
+| | footman | archer | musketeer | knight | pikeman | swordsman | longbowman | crossbowman | sharpshooter | grenadier | lancer | hussar | |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| footman | - | 1 | 12 | 12 | 0 | 0 | 0 | 12 | 9 | 0 | 1 | 12 | 5-6 |
+| archer | 11 | - | 0 | 0 | 12 | 0 | 0 | 0 | 0 | 10 | 0 | 0 | 3-8 |
+| musketeer | 0 | 12 | - | 0 | 0 | 0 | 0 | 0 | 0 | 12 | 0 | 0 | 2-9 |
+| knight | 0 | 12 | 12 | - | 0 (1 n) | 11 | 12 | 0 | 12 | 12 | 0 | 12 | 7-4 |
+| pikeman | 12 | 0 | 12 | 11 (1 n) | - | 0 | 0 | 0 | 0 | 0 | 12 | 12 | 5-6 |
+| swordsman | 12 | 12 | 12 | 1 | 12 | - | 12 | 12 | 12 | 12 | 0 | 12 | 9-2 |
+| longbowman | 12 | 12 | 12 | 0 | 12 | 0 | - | 0 | 0 | 12 | 0 | 0 | 5-6 |
+| crossbowman | 0 | 12 | 12 | 12 | 12 | 0 | 12 | - | 0 | 12 | 12 | 6 | 7-3 |
+| sharpshooter | 3 | 12 | 12 | 0 | 12 | 0 | 12 | 12 | - | 12 | 0 | 3 (1 n) | 6-5 |
+| grenadier | 12 | 2 | 0 | 0 | 12 | 0 | 0 | 0 | 0 | - | 0 | 0 | 2-9 |
+| lancer | 11 | 12 | 12 | 12 | 0 | 12 | 12 | 0 | 12 | 12 | - | 12 | 9-2 |
+| hussar | 0 | 12 | 12 | 0 | 0 | 0 | 12 | 6 | 8 (1 n) | 12 | 0 | - | 5-5 |
+
+**Elite (row) against level 2 (column)**
+
+| | footman | archer | musketeer | knight | pikeman | swordsman | longbowman | crossbowman | sharpshooter | grenadier | lancer | hussar | |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| pikeman | 12 | 0 | 12 | 11 (1 n) | 12 | 0 | 0 | 0 | 9 | 0 | 12 | 12 | 6-5 |
+| swordsman | 12 | 12 | 12 | 1 | 12 | 12 | 12 | 12 | 12 | 12 | 0 | 12 | 9-2 |
+| longbowman | 12 | 12 | 12 | 0 | 12 | 0 | 12 | 12 | 0 | 12 | 0 | 0 | 6-5 |
+| crossbowman | 0 | 12 | 12 | 12 | 12 | 0 | 12 | 12 | 2 | 12 | 12 | 9 | 8-3 |
+| sharpshooter | 3 | 12 | 12 | 0 | 12 | 0 | 12 | 12 | 12 | 12 | 0 | 10 (2 n) | 7-4 |
+| grenadier | 12 | 2 | 0 | 0 | 12 | 4 | 0 | 0 | 0 | 12 | 0 | 5 | 2-9 |
+| lancer | 11 | 12 | 12 | 12 | 0 | 12 | 12 | 2 | 12 | 12 | 12 | 12 | 9-2 |
+| hussar | 0 | 12 | 12 | 0 | 0 | 12 | 12 | 11 | 12 | 12 | 0 | 12 | 7-4 |
+
 ## Consequences
 
 - Eight new unit kinds: definitions, stats, a row and a column each in the attack-modifier table, training prices, food, sight, and entries in the Unreal client's presentation and visuals files.
