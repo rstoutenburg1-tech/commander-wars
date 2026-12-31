@@ -152,7 +152,9 @@ test('Balance restates sizes in metres: weapon ranges stay, foot troops and the 
     { hero: 7, footman: 1.8, archer: 9, musketeer: 13, knight: 2.2, boss: 3.4 });
   // The owner, 2026-12-26 (#234), for Classic and Kingdom: one speed for everybody on foot, the hero without gear too, and knights 5 m/s. Nothing else changed its speed.
   const speeds = Object.fromEntries(Object.entries(stats).filter(([, s]) => s.speed > 0).map(([kind, s]) => [kind, s.speed]));
-  assert.deepEqual(speeds, { hero: 3.5, footman: 3.5, archer: 3.5, musketeer: 3.5, knight: 5, boss: 2, ram: 1.5, catapult: 1.3, builder: 2.6, cart: 3.4, caravan: 2.72 });
+  // The Branch kinds of Kingdom (ADR 0018): the six on foot walk at the one speed; the Lancer rides slower than a knight and the Hussar faster.
+  assert.deepEqual(speeds, { hero: 3.5, footman: 3.5, archer: 3.5, musketeer: 3.5, knight: 5, boss: 2, ram: 1.5, catapult: 1.3, builder: 2.6, cart: 3.4, caravan: 2.72,
+    pikeman: 3.5, swordsman: 3.5, longbowman: 3.5, crossbowman: 3.5, sharpshooter: 3.5, grenadier: 3.5, lancer: 4.4, hussar: 6.5 });
   assert.deepEqual({ hero: stats.hero.radius, footman: stats.footman.radius, boss: stats.boss.radius }, { hero: 1, footman: 0.6, boss: 2.5 });
   assert.ok(stats.base.radius >= 10 && stats.base.radius <= 12, `Keep radius ${stats.base.radius}`);
   assert.ok(stats.gate.radius >= 4.5 && stats.gate.radius <= 5.5, `gate radius ${stats.gate.radius}`);
