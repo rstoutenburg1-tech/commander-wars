@@ -22,9 +22,9 @@ export const SET_UPS: readonly SetUp[] = (['broad', 'close'] as const).flatMap(s
 
 const CENTRE = { x: 0, z: 30 };
 
-/** A Kingdom World with nothing but the Keeps and Gates of the match. */
-export function field(): World {
-  const w = lit(createWorld({ ...defaultSettings(), mode: 'kingdom' }));
+/** A Kingdom World with nothing but the Keeps and Gates of the match, playing with the registered Balance `balance`. */
+export function field(balance = 'default'): World {
+  const w = lit(createWorld({ ...defaultSettings(), mode: 'kingdom', balance }));
   for (const p of w.players) p.controller = 'human';
   w.units = w.units.filter(u => u.kind === 'base' || u.kind === 'gate');
   return w;
@@ -56,8 +56,8 @@ export function fightOut(w: World, first: readonly Unit[], second: readonly Unit
 export type Elites = readonly [boolean, boolean];
 
 /** Both sides spend the purse and advance on each other. */
-export function duel(first: Kind, second: Kind, setUp: SetUp, elites?: Elites): Winner {
-  const w = field(), count = (kind: Kind) => Math.floor(PURSE / priceOf(w, kind));
+export function duel(first: Kind, second: Kind, setUp: SetUp, elites?: Elites, balance?: string): Winner {
+  const w = field(balance), count = (kind: Kind) => Math.floor(PURSE / priceOf(w, kind));
   const end = setUp.swapped ? -1 : 1;
   const at = [-1, 1].map(side => ({ x: CENTRE.x + side * end * setUp.aside / 2, z: CENTRE.z + side * end * setUp.gap / 2 }));
   const sides = [first, second].map((kind, team) => formation(w, team, { kind, count: count(kind), elite: elites?.[team] }, setUp.start, at[team], at[team].z < CENTRE.z ? 0 : Math.PI));
@@ -69,9 +69,9 @@ export function duel(first: Kind, second: Kind, setUp: SetUp, elites?: Elites): 
 }
 
 /** Wins of each over the twelve set-ups. */
-export function record(first: Kind, second: Kind, setUps: readonly SetUp[] = SET_UPS, elites?: Elites): { first: number; second: number; neither: number } {
+export function record(first: Kind, second: Kind, setUps: readonly SetUp[] = SET_UPS, elites?: Elites, balance?: string): { first: number; second: number; neither: number } {
   const out = { first: 0, second: 0, neither: 0 };
-  for (const setUp of setUps) out[duel(first, second, setUp, elites)]++;
+  for (const setUp of setUps) out[duel(first, second, setUp, elites, balance)]++;
   return out;
 }
 
@@ -79,8 +79,8 @@ export function record(first: Kind, second: Kind, setUps: readonly SetUp[] = SET
  * Footmen or swordsmen who hold, looking north, and as much silver in horsemen (knights unless `rider` says) who charge them:
  * the side they come from is `bearing`, 0 the front, a right angle a flank, a half turn the rear.
  */
-export function chargeOnto(held: Kind, bearing: number, setUp: SetUp, rider: Kind = 'knight', elites?: Elites): Winner {
-  const w = field(), count = (kind: Kind) => Math.floor(PURSE / priceOf(w, kind)), end = setUp.swapped ? -1 : 1;
+export function chargeOnto(held: Kind, bearing: number, setUp: SetUp, rider: Kind = 'knight', elites?: Elites, balance?: string): Winner {
+  const w = field(balance), count = (kind: Kind) => Math.floor(PURSE / priceOf(w, kind)), end = setUp.swapped ? -1 : 1;
   const foot = formation(w, 0, { kind: held, count: count(held), elite: elites?.[0] }, setUp.start, CENTRE, 0);
   commandRegiment(w, 0, 0, 'advance', CENTRE);
   const toward = bearing * end, far = setUp.gap / 2 + 4, depth = -3;
@@ -90,8 +90,8 @@ export function chargeOnto(held: Kind, bearing: number, setUp: SetUp, rider: Kin
   commandRegiment(w, 1, 0, 'advance', { x: CENTRE.x, z: CENTRE.z + depth });
   return fightOut(w, foot, riders);
 }
-export function chargeRecord(held: Kind, bearing: number, rider: Kind = 'knight', elites?: Elites) {
+export function chargeRecord(held: Kind, bearing: number, rider: Kind = 'knight', elites?: Elites, balance?: string) {
   const out = { first: 0, second: 0, neither: 0 };
-  for (const setUp of SET_UPS) out[chargeOnto(held, bearing, setUp, rider, elites)]++;
+  for (const setUp of SET_UPS) out[chargeOnto(held, bearing, setUp, rider, elites, balance)]++;
   return out;
 }
