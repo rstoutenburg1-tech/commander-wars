@@ -84,6 +84,8 @@ export interface KingdomAiState {
   saving: Price;
   /** Training leaves it alone even while the army is small. */
   keeps?: true;
+  /** What is set aside for the next level of a troop building: training leaves it alone. */
+  levelSaving?: Price;
   /** Where the lanes were worked out from, and the lanes. */
   anchor?: Point;
   lanes: Lane[];

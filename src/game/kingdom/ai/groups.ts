@@ -1,6 +1,7 @@
-import { distance, home, type GameAction, type Point, type Unit } from '../../core';
+import { distance, home, type GameAction, type Point, type Unit, type World } from '../../core';
 import { isRangedTroopDefinition, isSiegeEngine, isTroopDefinition } from '../../units';
 import { kingdomBuildings } from '../buildings';
+import { branchesOf } from '../levels';
 import { act, heroOf, type Think } from './act';
 import { bodyOf } from './foes';
 
@@ -12,8 +13,9 @@ export const ATTACK = { melee: 5, ranged: 6, siege: 7 } as const;
 export const PARTY = 8;
 const ARMY: readonly number[] = Object.values(ATTACK);
 
-/** The Regiment a troop of this kind joins at home. */
-const homeRegiment = (kind: string) => kingdomBuildings().find(b => b.trains?.some(entry => entry.kind === kind))?.regiment ?? 0;
+/** The Regiment a troop of this kind joins at home: that of the building that trains it, itself or by one of its Branches. */
+const homeRegiment = (w: World) => (kind: string) => kingdomBuildings().find(b => b.trains?.some(entry => entry.kind === kind) ||
+  Object.values(branchesOf(w, b.id)).some(branch => branch.kind === kind))?.regiment ?? 0;
 const attackRegiment = (kind: string) => isSiegeEngine(kind) ? ATTACK.siege : isRangedTroopDefinition(kind) ? ATTACK.ranged : ATTACK.melee;
 
 const troops = (t: Think, belongs: (u: Unit) => boolean) => t.own.filter(u => u.hp > 0 && isTroopDefinition(u.kind) && u.garrison === undefined && belongs(u));
@@ -57,14 +59,14 @@ export const intoParty = (t: Think, men: readonly Unit[]) => assign(t, men, () =
 export function bringHome(t: Think, men: readonly Unit[]) {
   if (!men.length) return;
   const at = home(t.w, t.p.id), rules = t.w.balance.kingdom.ai.war, back = men.filter(u => distance(u, at.rally) <= rules.backWithin);
-  if (back.length) { assign(t, back, homeRegiment); orderMen(t, back, undefined, 'move', at.rally); }
+  if (back.length) { assign(t, back, homeRegiment(t.w)); orderMen(t, back, undefined, 'move', at.rally); }
   const away = men.filter(u => !back.includes(u));
   if (away.some(u => distance(u.goal, at.rally) > rules.backWithin)) orderMen(t, away, undefined, 'move', at.rally);
 }
 
 /** All of them belong to the town again, wherever they are, and walk home. */
 export function handOver(t: Think, men: readonly Unit[]) {
-  assign(t, men, homeRegiment);
+  assign(t, men, homeRegiment(t.w));
   orderMen(t, men, undefined, 'move', home(t.w, t.p.id).rally);
 }
 

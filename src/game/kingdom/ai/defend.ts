@@ -1,5 +1,5 @@
 import { boxDistance, distance, home, unitFootprint, type Point, type Unit } from '../../core';
-import { hasUnitFlag, isRangedTroopDefinition, isSiegeEngine, isStructureUnit, isWorkerKind } from '../../units';
+import { hasUnitFlag, isSiegeEngine, isStructureUnit, isWorkerKind } from '../../units';
 import { isFinished } from '../buildings';
 import { isDefence, isGate, isTower, isWall, takesMen } from '../defences';
 import { act, builders, freeBuilders, keepOf, type Think } from './act';
@@ -77,7 +77,7 @@ export function stepGateRepair(t: Think) {
   }
 }
 
-/** Archers and musketeers for the walls, gatehouses and Towers first, then the stone wall beside a Gate: each walks to his and goes up when he is near. One man a think. */
+/** Shooters (`aiGarrison`) for the walls, gatehouses and Towers first, then the stone wall beside a Gate: each walks to his and goes up when he is near. One man a think. */
 export function stepTowerMen(t: Think) {
   const { w, state } = t, rules = w.balance.kingdom.ai.defend;
   const gates = t.own.filter(u => u.hp > 0 && isGate(u));
@@ -85,7 +85,7 @@ export function stepTowerMen(t: Think) {
   if (!towers.length || state.danger) return;
   const inside = (tower: Unit) => t.own.filter(u => u.hp > 0 && u.garrison === tower.id).length, up = t.own.filter(u => u.hp > 0 && u.garrison !== undefined).length;
   if (up >= rules.towerMen) return;
-  const shooters = homeMen(t).filter(u => isRangedTroopDefinition(u.kind));
+  const shooters = homeMen(t).filter(u => hasUnitFlag(u.kind, 'aiGarrison'));
   // Some stay on the ground.
   if (shooters.length <= rules.towerSpare) return;
   // Gatehouses and Towers before the wall; of each the emptiest first, then the one toward the Map's middle.
