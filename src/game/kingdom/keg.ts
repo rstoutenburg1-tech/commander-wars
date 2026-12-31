@@ -5,7 +5,7 @@ import {
 } from '../core';
 import { equipmentBonuses, inMerchantZone } from '../items';
 import { leaveTower } from '../structures';
-import { hasUnitFlag, isSiegeEngine, isStructureUnit, isTroopDefinition, statsFor, unitDefinition } from '../units';
+import { eliteSpec, hasUnitFlag, isSiegeEngine, isStructureUnit, isTroopDefinition, statsFor, unitDefinition } from '../units';
 import { buildingBox } from './body';
 import { isFinished } from './buildings';
 import { isGate } from './defences';
@@ -152,6 +152,9 @@ function giveUp(w: World, u: Unit) {
   rejoinRegiment(w, u.team, new Set([u.id]));
 }
 
+/** How long this man takes to set it: an elite man who throws is the quicker (ADR 0018). */
+const setSeconds = (w: World, u: Unit) => w.balance.kingdom.keg.setSeconds * (u.elite && hasUnitFlag(u.kind, 'thrown') ? eliteSpec(w, u.kind)?.kegSetting ?? 1 : 1);
+
 function set(w: World, u: Unit, dt: number) {
   const known = orderTarget(w, u.team, u.kegTarget);
   if (!known || known.forced) {
@@ -164,7 +167,7 @@ function set(w: World, u: Unit, dt: number) {
   if (gate && boxDistance(u, box) <= reach + (u.kegSetting ? SHOVED : 0)) {
     u.facing = Math.atan2(gate.x - u.x, gate.z - u.z);
     u.order = 'move'; u.goal = copyPoint(u); clearRoute(u);
-    if (!u.kegSetting) { u.kegSetting = { gate: gate.id, left: w.balance.kingdom.keg.setSeconds }; return; }
+    if (!u.kegSetting) { u.kegSetting = { gate: gate.id, left: setSeconds(w, u) }; return; }
     u.kegSetting.left -= dt;
     if (u.kegSetting.left <= 1e-9) blast(w, u, gate);
     return;

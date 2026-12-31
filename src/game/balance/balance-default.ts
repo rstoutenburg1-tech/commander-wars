@@ -4948,6 +4948,16 @@ const defaultBalance = {
       "gunsmith": { "sharpshooter": { "kind": "sharpshooter" }, "grenadier": { "kind": "grenadier" } },
       "stables": { "lancer": { "kind": "lancer" }, "hussar": { "kind": "hussar" } }
     },
+    "elite": {
+      "pikeman": { "health": 1.15, "damage": 1.1, "secondRow": 1.2 },
+      "swordsman": { "health": 1.15, "damage": 1.1 },
+      "longbowman": { "health": 1.25, "damage": 1.2, "siegeEngineDamage": 2 },
+      "crossbowman": { "health": 1.25, "damage": 1.2, "shooterDamage": 0.5 },
+      "sharpshooter": { "health": 1.25, "damage": 1.2, "coverIgnored": 1 },
+      "grenadier": { "health": 1, "damage": 1.1, "kegSetting": 0.5 },
+      "lancer": { "health": 1, "damage": 1.2 },
+      "hussar": { "health": 1.25, "damage": 1.2, "plunder": 1.5 }
+    },
     "training": {
       "footman": {
         "cost": {

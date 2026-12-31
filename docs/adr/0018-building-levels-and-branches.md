@@ -1,6 +1,6 @@
 # Troop buildings have levels, and a seat takes one Branch per building type for the match
 
-Status: Proposed, 2026-12-29. The points under "Decision" are the owner's answers of that day. Every number is a starting value for the harness and lives in Balance. The building levels and the choice of a Branch are built (see "Built: building levels" and "Built: Branches"), and so are the two kinds of the Barracks ("Built: the Barracks kinds"), the four shooters ("Built: the shooter kinds") and the two horse kinds ("Built: the Stables kinds"); the elite level is not, and the tickets of the series "Kingdom rebalance / R" build them. Kingdom only.
+Status: Proposed, 2026-12-29. The points under "Decision" are the owner's answers of that day. Every number is a starting value for the harness and lives in Balance. The building levels and the choice of a Branch are built (see "Built: building levels" and "Built: Branches"), and so are the two kinds of the Barracks ("Built: the Barracks kinds"), the four shooters ("Built: the shooter kinds") and the two horse kinds ("Built: the Stables kinds"), and the elite level ("Built: the elite level"); computer players still choose no Branch. Kingdom only.
 
 Owner: "There should be upgrades to each type of building that let's you train more advanced troops with each keep level, and I want to create a mechanic that let's you choose different upgrade paths so all people don't simply have the same troops, so there's more strategy involved."
 
@@ -69,6 +69,22 @@ Owner: "There should be upgrades to each type of building that let's you train m
 - The Hussar's double damage is in his rows of the attack modifier tables: Carts, Caravans, Builders, Catapults, and the archer, Longbowman and Crossbowman. Musketeers and the other Gunsmith kinds are not archers here.
 - A Hussar's reach is a little more than a knight's, so that his blows land on a Cart that is driving away.
 - At equal price charging Lancers beat knights, and footmen, Pikemen and Crossbowmen beat Lancers; knights beat Hussars. Level 3 and its traits are not built.
+
+## Built: the elite level (R20, #287)
+
+- A man is elite when he steps out of a building of his Branch's type that is at level 3 (`Unit.elite`, set then and for good). A basic troop never is. A level 2 man stays as he is when his building reaches level 3. What was queued when the upgrade was ordered steps out after it, and so is elite: the building trains nothing meanwhile, and the level is judged when the man steps out.
+- Balance `kingdom.elite`, by kind: factors `health` and `damage` on the kind's one stats row, and the number of its trait. Health 1.25 and damage 1.2, except where that turned a fight the kind is meant to lose: the Pikeman 1.15 and 1.1 (else they beat Swordsmen), the Swordsman 1.15 and 1.1 (else they beat knights charging their flank or rear), the Grenadier 1 and 1.1 (his 160 health is exactly five musket shots, so any more turns the fight with musketeers) and the Lancer 1 and 1.2 (any more health turns the fight with Crossbowmen). An elite man costs, eats and sees what any of his kind does.
+- Each trait is chosen by the kind's role flag and the man being elite:
+  - Pikeman (`braceAllSides`, `secondRow` 1.2 m): he strikes an enemy up to that much beyond his reach while a friend on foot stands between the two. His range is unchanged, so he stays a man who fights hand to hand.
+  - Swordsman (`shield`): while his order is Hold the shield stops arrows and shot from every side.
+  - Longbowman (`longbow`, `siegeEngineDamage` 2): on Rams and Catapults.
+  - Crossbowman (`heavyBolt`, `shooterDamage` 0.5): arrows and shot from every side. A grenade is not one, as no big shield stops it either; nor is a Catapult's stone.
+  - Sharpshooter (`marksman`, `coverIgnored` 1): the share of a Garrison's cover his shots go through.
+  - Grenadier (`thrown`, `kegSetting` 0.5): a factor on `kingdom.keg.setSeconds`.
+  - Lancer (`lance`): against his charge only `braceAllSides` braces. It has no number.
+  - Hussar (`lightHorse`, `plunder` 1.5): when the last blow is his. The extra is not taken from the owner, who loses what he would lose to anyone.
+- On the wire a troop carries `elite: true`, to its owner and to whoever sees it. Men are not remembered under fog, so one out of sight is not sent at all. The HUD's selected troop carries `elite.trait`; the Branch choice and the level 3 upgrade slot say the trait. No protocol version change.
+- Elite Crossbowmen beat Longbowmen, whom those of level 2 lose to (the pavise; their better numbers alone already come close), and footmen who face elite Lancers no longer hold them (their trait: 6 of 12, where they win 9 or more at level 2). The other match-ups each kind lost at equal price are still lost.
 
 ## Consequences
 

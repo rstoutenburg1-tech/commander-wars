@@ -12,7 +12,7 @@ import { KINGDOM_WELCOME } from '../../src/game/kingdom';
 
 /** The fields an enemy Unit may have on the wire. */
 export const ENEMY_FIELDS = new Set(['id', 'team', 'kind', 'x', 'z', 'hp', 'maxHp', 'damage', 'meleeDamage', 'speed', 'range', 'cooldown', 'attackTimer', 'order', 'goal', 'facing',
-  'regiment', 'travel', 'tactical', 'footprint', 'opening', 'build', 'deposit', 'working', 'carrying', 'haul', 'target', 'autoTarget', 'garrison', 'remembered', 'seenAt']);
+  'regiment', 'travel', 'tactical', 'footprint', 'opening', 'build', 'deposit', 'working', 'carrying', 'haul', 'target', 'autoTarget', 'garrison', 'elite', 'remembered', 'seenAt']);
 /** Keys whose numbers name a Unit. */
 const ID_KEYS = new Set(['id', 'target', 'autoTarget', 'source', 'garrison', 'job', 'post', 'postAfter', 'workplace', 'producer', 'market', 'attacker']);
 
@@ -69,6 +69,8 @@ export class LeakCheck {
       if (own(u.team)) continue;
       for (const key of Object.keys(u)) if (!ENEMY_FIELDS.has(key)) leaks.push(`${at}.${key}: not a field of an enemy`);
       if (u.goal.x !== u.x || u.goal.z !== u.z) leaks.push(`${at}.goal: says where it is going`);
+      // Elite or not is said as it is (ADR 0018).
+      if (!u.remembered && !!u.elite !== !!w.units.find(t => t.id === u.id)?.elite) leaks.push(`${at}.elite: says wrongly whether it is elite`);
       if (u.build && (u.build.paid.gold || u.build.paid.wood || u.build.paid.ore)) leaks.push(`${at}.build.paid`);
     }
     const named = (id: number) => holds.has(id) || before.has(id);

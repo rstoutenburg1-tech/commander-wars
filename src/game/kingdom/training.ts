@@ -2,7 +2,7 @@ import {
   beginNavigationTick, bodyFits, boxDistance, boxOnBlockedGround, command, connectedOnGround, distance, endNavigationTick, home, roundBox, spawn,
   type ActionRefusal, type ConstructionJob, type GroundBox, type Point, type Unit, type World,
 } from '../core';
-import { hasUnitDefinition, isBuilderKind, isStructureUnit, isTroopDefinition, statsFor, unitDefinition, type Kind } from '../units';
+import { hasUnitDefinition, isBuilderKind, isStructureUnit, isTroopDefinition, makeElite, statsFor, unitDefinition, type Kind } from '../units';
 import { buildingBox } from './body';
 import { isFinished, kingdomBuildings, type BuildingDefinition } from './buildings';
 import { tooHungry } from './food';
@@ -49,6 +49,15 @@ const queued = (w: World, seat: number, counts: (kind: string) => boolean) => li
 /** True when a Branch of this building type gives `kind` and the kind can be trained: it is defined and has a price. */
 const isBranchKind = (w: World, type: string, kind: string): kind is Kind =>
   Object.values(branchesOf(w, type)).some(branch => branch.kind === kind) && hasUnitDefinition(kind) && !!priceOf(w, kind as Kind);
+
+/**
+ * True when a man of `kind` who steps out of this building now is elite (ADR 0018): a Branch's kind, in a building of its type at
+ * level 3. What was queued before the upgrade steps out after it, and so is elite too.
+ */
+export function trainsElite(w: World, building: Unit, kind: string): boolean {
+  const definition = definitionOf(building);
+  return !!definition && buildingLevel(building) >= 3 && isBranchKind(w, definition.id, kind);
+}
 
 /** The kind the seat's Branch of this building type gives, once it can be trained; undefined before. */
 export function branchKind(w: World, seat: number, type: string): Kind | undefined {
@@ -245,6 +254,7 @@ function release(w: World, building: Unit, kind: Kind): boolean {
   if (!at) return false;
   const troop = isTroopDefinition(kind), index = troop ? musterRegimentOf(building)! : -1;
   const unit = spawn(w, seat, kind, at, index), ids = new Set([unit.id]);
+  if (trainsElite(w, building, kind)) makeElite(w, unit);
   if (isBuilderKind(kind) && recruitToWork(w, unit)) return true;
   command(w, ids, 'move', freePlace(w, seat, rally ?? home(w, seat).rally, radius, unit), undefined, [], seat);
   return true;

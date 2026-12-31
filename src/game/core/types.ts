@@ -16,6 +16,8 @@ export interface Unit extends Point {
   /** Kingdom: who last struck him, and when (server side, not sent). */
   struck?: { by: number; at: number };
   facing: number; regiment: number; travel: number; tactical: boolean; garrison?: number;
+  /** Kingdom (ADR 0018): a Branch's troop that stepped out of a level 3 building. Set then and for good; absent on every other Unit. */
+  elite?: true;
   /** The Kingdom Tower he walks to, to go in on arrival; any other order ends it. Not sent to clients. */
   boarding?: number;
   /** A Kingdom Tower that has turned a man away as full and said so. Not sent to clients. */

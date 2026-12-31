@@ -1,6 +1,6 @@
 import { TEAMS, bodyFits, changeCohesion, noteFrom, clearRoute, copyPoint, distance, moveUnit, notify, settleUnit, slotGround, spawn, walkable, boxDistance, nearestOnBox, roundBox, allied, enemies, home, localPlayer, updateVictory, type Point, type Regiment, type World, type Unit } from '../core';
 import type { Priority } from './target-priorities';
-import { isTroopDefinition, refreshStats, hasUnitFlag, isRangedTroopDefinition, isSiegeEngine, isStructureUnit, isWorkerKind, statsFor, unitDefinition } from '../units';
+import { eliteSpec, isTroopDefinition, refreshStats, hasUnitFlag, isRangedTroopDefinition, isSiegeEngine, isStructureUnit, isWorkerKind, statsFor, unitDefinition } from '../units';
 import { inMerchantZone, equipmentBonuses } from '../items';
 import { blockingGate, gateInTheWay, moveWithGates, shutGateBetween, leaveTower, captureTerritory } from '../structures';
 import { skillDefinition, dispatchSkillHooks, type AuraTickResult } from '../abilities';
@@ -34,17 +34,44 @@ export function ordinaryAttackModifier(w: World, attacker: Unit, victim: Unit, m
   const table = meleeAttack ? w.balance.attackModifiers.melee : w.balance.attackModifiers.normal;
   return (table[attacker.kind]?.[victim.kind] ?? 1) * material;
 }
-/** Frontline infantry who face a charging rider brace, and those with `braceAllSides` whichever way he comes: the charge does nothing more than an ordinary blow (ADR 0015, 0018). Otherwise, or while they rout, it has its full force. */
+/** Frontline infantry who face a charging rider brace, and those with `braceAllSides` whichever way he comes: the charge does nothing more than an ordinary blow (ADR 0015, 0018). Otherwise, or while they rout, it has its full force. Against an elite lance only `braceAllSides` braces. */
 function bracedAgainst(w: World, victim: Unit, rider: Unit) {
   if (victim.garrison !== undefined || inRoutingRegiment(w, victim)) return false;
-  return hasUnitFlag(victim.kind, 'braceAllSides') || hasUnitFlag(victim.kind, 'frontline') && hitSide(w, victim, rider, victim.facing) === 'front';
+  if (hasUnitFlag(victim.kind, 'braceAllSides')) return true;
+  if (rider.elite && hasUnitFlag(rider.kind, 'lance')) return false;
+  return hasUnitFlag(victim.kind, 'frontline') && hitSide(w, victim, rider, victim.facing) === 'front';
 }
-/** The share of an arrow or a shot that gets past a big shield: one that comes from the front of the man who carries it does less (ADR 0018). A thrown stone and a blow are not stopped. */
+/** An arrow or a shot, what a shield stops; a thrown stone and a blow are not. */
+const isShotAt = (attacker: Unit) => { const { projectile } = unitDefinition(attacker.kind).attack; return projectile === 'arrow' || projectile === 'shot'; };
+/** The share of an arrow or a shot that gets past a big shield: one that comes from the front of the man who carries it does less (ADR 0018), and from any side on an elite man who holds. */
 function shieldFactor(w: World, victim: Unit, attacker: Unit) {
-  if (!hasUnitFlag(victim.kind, 'shield')) return 1;
-  const { projectile } = unitDefinition(attacker.kind).attack;
-  if (projectile !== 'arrow' && projectile !== 'shot') return 1;
-  return hitSide(w, victim, attacker, victim.facing) === 'front' ? w.balance.tuning.combat.shieldFactor : 1;
+  if (!hasUnitFlag(victim.kind, 'shield') || !isShotAt(attacker)) return 1;
+  const allSides = victim.elite && victim.order === 'hold';
+  return allSides || hitSide(w, victim, attacker, victim.facing) === 'front' ? w.balance.tuning.combat.shieldFactor : 1;
+}
+/** What the elite traits that go by who strikes whom make of a blow or a shot (ADR 0018): fire arrows on siege engines, the pavise against shooters. */
+function eliteFactor(w: World, victim: Unit, attacker: Unit) {
+  let factor = 1;
+  if (attacker.elite && hasUnitFlag(attacker.kind, 'longbow') && hasUnitFlag(victim.kind, 'siege')) factor *= eliteSpec(w, attacker.kind)?.siegeEngineDamage ?? 1;
+  if (victim.elite && hasUnitFlag(victim.kind, 'heavyBolt') && isShotAt(attacker)) factor *= eliteSpec(w, victim.kind)?.shooterDamage ?? 1;
+  return factor;
+}
+/**
+ * The reach of an elite man with `braceAllSides` over the man before him (ADR 0018), when `enemy` is beyond his own: he is in the
+ * second row while a friend on foot stands between the two. Undefined otherwise. It is no change of his range, so he stays a man who
+ * fights hand to hand.
+ */
+function overRank(w: World, u: Unit, enemy: Unit, gap: number): number | undefined {
+  if (!u.elite || !hasUnitFlag(u.kind, 'braceAllSides') || !isUnitTarget(enemy.kind)) return undefined;
+  const reach = u.range + (eliteSpec(w, u.kind)?.secondRow ?? 0);
+  if (gap > reach) return undefined;
+  const length = distance(u, enemy) || 1, x = (enemy.x - u.x) / length, z = (enemy.z - u.z) / length, radius = statsFor(w, u.kind).radius;
+  const between = w.units.some(friend => {
+    if (friend === u || friend.team !== u.team || friend.hp <= 0 || friend.garrison !== undefined || !isTroopDefinition(friend.kind) || isSiegeEngine(friend.kind)) return false;
+    const along = (friend.x - u.x) * x + (friend.z - u.z) * z;
+    return along > 0 && along < length && Math.abs((friend.x - u.x) * z - (friend.z - u.z) * x) < radius + statsFor(w, friend.kind).radius;
+  });
+  return between ? reach : undefined;
 }
 export function clampBoss(w: World, boss: Unit) {
   const center = w.map.boss, radius = center.radius - statsFor(w, boss.kind).radius, d = distance(boss, center);
@@ -57,13 +84,14 @@ export function damageUnit(w: World, victim: Unit, attacker: Unit, amount: numbe
   const r = w.regiments.find(r => r.team === victim.team && r.index === victim.regiment);
   // The Regiment loses Cohesion to blows on a soldier's flank and rear; a Routing one takes more damage from behind (#150).
   if (r && isTroopDefinition(victim.kind) && victim.garrison === undefined) amount *= regimentBlow(w, r, victim, attacker, !isGroundMelee(w, attacker));
-  amount *= shieldFactor(w, victim, attacker);
+  amount *= shieldFactor(w, victim, attacker) * eliteFactor(w, victim, attacker);
   if (victimDefinition.flags.hero) amount *= 1 - equipmentBonuses(w.players[victim.team], w.balance).mitigation;
   if (victim.garrison !== undefined) {
     // Kingdom: no blow on foot reaches a man of a Garrison, however it was begun or whatever it sweeps.
     if (w.kingdom && isGroundMelee(w, attacker)) return;
     const { cover, stoneCover } = garrisonRules(w);
-    amount *= 1 - (hasUnitFlag(attacker.kind, 'artillery') ? stoneCover : cover);
+    const through = attacker.elite && hasUnitFlag(attacker.kind, 'marksman') ? eliteSpec(w, attacker.kind)?.coverIgnored ?? 0 : 0;
+    amount *= 1 - (hasUnitFlag(attacker.kind, 'artillery') ? stoneCover : cover * (1 - through));
   }
   dispatchSkillHooks('damageModifier', (id, hook) => {
     if (!skillDefinition(id).auraChannels?.includes('damageTaken')) return;
@@ -1038,7 +1066,8 @@ export function stepCombat(w: World, dt: number) {
     if (gun && gun !== 'walk') holding.add(u.id);
     if (gun === 'stay') { if (enemy) u.facing = turnToward(u.facing, Math.atan2(enemy.x - u.x, enemy.z - u.z), turnLimit); continue; }
     // An engaged soldier strikes whatever it can reach, from any rank; the slot only says where it walks to (#140).
-    if (enemy && d <= attackRange + 1e-6 && (!slot || slot.ring === 0 || w.kingdom && isStructureUnit(enemy.kind) || p.fighting || p.isHero)) {
+    const over = enemy && d > attackRange + 1e-6 ? overRank(w, u, enemy, d) : undefined;
+    if (enemy && (d <= attackRange + 1e-6 || over !== undefined) && (!slot || slot.ring === 0 || w.kingdom && isStructureUnit(enemy.kind) || p.fighting || p.isHero)) {
       holding.add(u.id);
       const box = buildingBox(w, enemy), struck = box ? nearestOnBox(u, box) : enemy;
       u.facing = turnToward(u.facing, Math.atan2(struck.x - u.x, struck.z - u.z), turnLimit);
@@ -1051,7 +1080,7 @@ export function stepCombat(w: World, dt: number) {
         const meleeAttack = definition.attack.style === 'melee';
         const damage = (definition.flags.hero ? u.meleeDamage : u.damage) * ordinaryAttackModifier(w, u, enemy, meleeAttack) * (charge ? w.balance.stats[definition.statsKey].chargeMultiplier ?? w.balance.tuning.combat.chargeMultiplier : 1) * (warcry?.attackDamage ?? 1) * aura * (u.garrison !== undefined ? garrisonRules(w).strength : 1);
         const kind = meleeAttack ? 'melee' : definition.attack.projectile ?? 'arrow';
-        if (kind === 'melee') w.meleeHits.push({ attacker: u.id, target: enemy.id, remaining: meleeHitDelay(u.kind), damage, reach: attackRange,
+        if (kind === 'melee') w.meleeHits.push({ attacker: u.id, target: enemy.id, remaining: meleeHitDelay(u.kind), damage, reach: over ?? attackRange,
           // A charge shakes its target by chargeLoss in all, shared over the charging Regiment's riders (#150: 22 a blow broke a whole Regiment at first contact).
           chargeCohesionLoss: charge ? w.balance.cohesion.chargeLoss / Math.max(1, troopsByRegiment.get(`${u.team}:${u.regiment}`)?.length ?? 1) : undefined });
         if (charge) {

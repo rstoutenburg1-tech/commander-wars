@@ -1,7 +1,7 @@
 import { type Unit, type World } from '../core';
 import { isBuilderKind, isStructureUnit, isTroopDefinition, unitDefinition } from '../units';
 import { isFinished, kingdomBuildings } from './buildings';
-import { branchName, buildingNeeds } from './cards';
+import { branchName, buildingNeeds, eliteTrait } from './cards';
 import { defenceRepairPrice } from './defences';
 import { seatBranch } from './levels';
 import { troopCap } from './troops';
@@ -27,6 +27,8 @@ export function seatInfo(w: World, seat: number): SeatInfo {
 }
 
 export interface KingdomUnitInfo {
+  /** A troop that is elite (ADR 0018), with its trait in words. */
+  elite?: { trait: string };
   /** A building that has levels: its level (ADR 0018). */
   level?: number;
   /** A building that has levels: its owner's Branch of the type, once chosen; `fixed` when it is for the match. */
@@ -45,6 +47,7 @@ export function kingdomUnitInfo(w: World, unit: Unit): KingdomUnitInfo {
     const on = jobOf(w, unit);
     return on ? { job: { id: on.id, name: unitDefinition(on.kind).hud.name, task: on.build ? 'build' : 'repair' } } : {};
   }
+  if (unit.elite) return { elite: { trait: eliteTrait(unit.kind) } };
   if (!isStructureUnit(unit.kind)) return {};
   const definition = kingdomBuildings().find(entry => entry.kind === unit.kind);
   const workers = w.units.filter(u => u.hp > 0 && isBuilderKind(u.kind) && u.job === unit.id);
