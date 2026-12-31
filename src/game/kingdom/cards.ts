@@ -329,18 +329,20 @@ const rallySlot = (key: GridKey, buildings: Unit[]): CommandSlot => make(key, { 
 /** The building of these whose queue is shortest (`sign` 1) or longest (-1); a finished one, the lowest id on a tie. */
 const byQueue = (buildings: Unit[], sign: 1 | -1) => [...buildings].sort((a, b) => sign * ((a.queue?.length ?? 0) - (b.queue?.length ?? 0)) || a.id - b.id)[0];
 
-/** How a card names a Branch (ADR 0018) and says its role. */
-const BRANCH_TEXT: Record<string, { name: string; role: string }> = {
-  pikeman: { name: 'Pikeman', role: 'Long reach; stops a charge from any side; the answer to horsemen. Weak to arrows.' },
-  swordsman: { name: 'Swordsman', role: 'Big shield: half damage from arrows and shot from the front; beats other foot; hacks timber Gates faster.' },
-  longbowman: { name: 'Longbowman', role: "Half again the archer's reach; the best Garrison." },
-  crossbowman: { name: 'Crossbowman', role: 'Slow, heavy bolt; strong against knights and heroes.' },
-  sharpshooter: { name: 'Sharpshooter', role: 'Very long reach, slow reload, one hard shot.' },
-  grenadier: { name: 'Grenadier', role: 'Short throw, small area; strong against massed foot and buildings.' },
-  lancer: { name: 'Lancer', role: 'Heavier and slower knight with a harder charge.' },
-  hussar: { name: 'Hussar', role: 'Fast, cheap, light; double damage to Carts, Caravans, Builders, Catapults and archers.' },
+/** How a card names a Branch (ADR 0018), says its role and, for level 3, the trait of its elite men. A Branch's id is its kind's. */
+const BRANCH_TEXT: Record<string, { name: string; role: string; trait: string }> = {
+  pikeman: { name: 'Pikeman', role: 'Long reach; stops a charge from any side; the answer to horsemen. Weak to arrows.', trait: 'The second row strikes over the first.' },
+  swordsman: { name: 'Swordsman', role: 'Big shield: half damage from arrows and shot from the front; beats other foot; hacks timber Gates faster.', trait: 'Under Hold the shield covers all sides.' },
+  longbowman: { name: 'Longbowman', role: "Half again the archer's reach; the best Garrison.", trait: 'Fire arrows: double damage to Rams and Catapults.' },
+  crossbowman: { name: 'Crossbowman', role: 'Slow, heavy bolt; strong against knights and heroes.', trait: 'Pavise: half damage from arrows and shot.' },
+  sharpshooter: { name: 'Sharpshooter', role: 'Very long reach, slow reload, one hard shot.', trait: 'Shots at a Garrison ignore its cover.' },
+  grenadier: { name: 'Grenadier', role: 'Short throw, small area; strong against massed foot and buildings.', trait: 'Sets a Powder keg in half the time.' },
+  lancer: { name: 'Lancer', role: 'Heavier and slower knight with a harder charge.', trait: 'Only Pikemen can brace against his charge.' },
+  hussar: { name: 'Hussar', role: 'Fast, cheap, light; double damage to Carts, Caravans, Builders, Catapults and archers.', trait: 'Half again the plunder.' },
 };
 export const branchName = (branch: string): string => BRANCH_TEXT[branch]?.name ?? branch;
+/** The trait of an elite man of this Branch's kind, as the HUD says it. */
+export const eliteTrait = (branch: string): string => BRANCH_TEXT[branch]?.trait ?? '';
 
 /**
  * Upgrade and, while one runs, Cancel upgrade, one building a press. Upgrade goes to one that can be upgraded now, else one that is
@@ -359,11 +361,11 @@ function levelSlots(w: World, team: number, buildings: Unit[], definition: Build
     ? branches.map(([branch, { kind }], i) => {
       const choice: GameAction = { ...action, branch };
       return make((['s', 'd'] as const)[i], { type: 'kingdom', id: `upgradeBuilding:${branch}`, actions: [choice] }, `Upgrade: ${branchName(branch)}`, `troop:${kind}`, {
-        detail, description: [BRANCH_TEXT[branch]?.role, needs, idle, 'The choice holds for the whole match.'].filter(Boolean).join(' '), ...reasonFor(w, team, choice),
+        detail, description: [BRANCH_TEXT[branch]?.role, `Elite at level 3: ${eliteTrait(branch)}`, needs, idle, 'The choice holds for the whole match.'].filter(Boolean).join(' '), ...reasonFor(w, team, choice),
       });
     })
     : [make('s', { type: 'kingdom', id: 'upgradeBuilding', actions: [action] }, spec ? `Upgrade to level ${next}` : 'Maximum level', 'command:upgradeBuilding', {
-      ...spec && { detail, description: `${needs} Gives: ${next === 2 && chosen ? branchName(chosen) : definition.levels![next]}. ${idle}` },
+      ...spec && { detail, description: `${needs} Gives: ${!chosen ? definition.levels![next] : next === 2 ? branchName(chosen) : `elite ${branchName(chosen)}. ${eliteTrait(chosen).replace(/\.$/, '')}`}. ${idle}` },
       ...reasonFor(w, team, action),
     })];
   // The one with the most time left, which loses the least.

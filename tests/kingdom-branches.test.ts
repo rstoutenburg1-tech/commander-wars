@@ -195,7 +195,7 @@ test('the card: two Upgrade slots while the choice is open, one once it is held 
     ['s', 'upgradeBuilding:pikeman', 'troop:knight', 'Upgrade: Pikeman', `${cost.gold}g / ${cost.wood}w / ${cost.ore}o · ${time}s`],
     ['d', 'upgradeBuilding:swordsman', 'troop:swordsman', 'Upgrade: Swordsman', `${cost.gold}g / ${cost.wood}w / ${cost.ore}o · ${time}s`],
   ]);
-  assert.equal(open[0].description, 'Long reach; stops a charge from any side; the answer to horsemen. Weak to arrows. Needs a Tier 2 Keep. It trains nothing while it upgrades. The choice holds for the whole match.');
+  assert.equal(open[0].description, 'Long reach; stops a charge from any side; the answer to horsemen. Weak to arrows. Elite at level 3: The second row strikes over the first. Needs a Tier 2 Keep. It trains nothing while it upgrades. The choice holds for the whole match.');
   assert.ok(open.every(s => !s.reason));
   assert.deepEqual(cardActions(w, 0, ctxOf(first, second), 'upgradeBuilding:swordsman'), [up(first, 'swordsman')]);
   assert.equal(slot(w, 'train:knight', first), undefined);
@@ -210,7 +210,7 @@ test('the card: two Upgrade slots while the choice is open, one once it is held 
   assert.deepEqual([waiting.key, waiting.icon, waiting.reason], ['z', 'troop:knight', 'Upgrade this building to level 2 first']);
 
   run(w, two(w));
-  assert.match(slot(w, 'upgradeBuilding', first)!.description!, /Gives: Level 3\./);
+  assert.match(slot(w, 'upgradeBuilding', first)!.description!, /Gives: elite Pikeman\. The second row strikes over the first\./);
   assert.match(slot(w, 'upgradeBuilding', second)!.description!, /Gives: Pikeman\./);
   // Recruits go to a building that can train them, not to the shortest queue of all.
   doAction(w, train(first, 'footman'));

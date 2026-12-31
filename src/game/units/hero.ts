@@ -1,6 +1,6 @@
 import type { Balance, ItemBonuses } from '../balance';
-import { hasUnitFlag, isTroopDefinition, statsFor, unitDefinition } from './unit-registry';
-import { distance, home, type World } from '../core';
+import { eliteSpec, hasUnitFlag, isTroopDefinition, statsFor, unitDefinition } from './unit-registry';
+import { distance, home, type Unit, type World } from '../core';
 import { dispatchSkillHooks, grantLevelPoints, type StatRefreshResult } from '../abilities';
 import { equipmentBonuses } from '../items';
 export const xpRequired = (level: number, balance: Balance) => level * balance.rules.hero.xpPerLevel;
@@ -33,6 +33,11 @@ function statRefreshValues(w: World, p: World['players'][number], u: World['unit
   });
   return modifiers;
 }
+/** Makes a man elite (ADR 0018): the mark is on him, and his numbers go by it from then on. */
+export function makeElite(w: World, unit: Unit) {
+  unit.elite = true;
+  refreshStats(w, unit.team);
+}
 export function refreshStats(w: World, team: number) {
   const p = w.players[team]; if (!p) return;
   const { vitalityHpPerRank, warfareRangedDamagePerRank, warfareMeleeDamagePerRank } = w.balance.tuning.hero;
@@ -52,9 +57,10 @@ export function refreshStats(w: World, team: number) {
     const modifiers = statRefreshValues(w, p, u, definition.flags.hero === true, troop);
     // A Kingdom wall piece has its length's share of the health of a full one.
     const length = definition.flags.wall && u.footprint ? Math.min(1, 2 * u.footprint.halfWidth / w.balance.kingdom.walls.pieceLength) : 1;
-    u.maxHp = hp * length * factor * modifiers.hpMultiplier + (definition.flags.hero ? gear.hp + training.hp : 0);
+    const elite = u.elite ? eliteSpec(w, u.kind) : undefined;
+    u.maxHp = hp * length * factor * (elite?.health ?? 1) * modifiers.hpMultiplier + (definition.flags.hero ? gear.hp + training.hp : 0);
     u.hp = u.maxHp * ratio;
-    u.damage = (damage * factor + (definition.flags.hero ? gear.ranged + training.ranged : 0)) * modifiers.damageMultiplier;
+    u.damage = (damage * factor * (elite?.damage ?? 1) + (definition.flags.hero ? gear.ranged + training.ranged : 0)) * modifiers.damageMultiplier;
     u.meleeDamage = definition.flags.hero ? (damage * factor * start.meleeDamageMultiplier + gear.melee + training.melee) * modifiers.meleeDamageMultiplier : u.damage;
     u.range = s.range + (definition.flags.hero ? gear.range : 0); u.speed = s.speed * (definition.flags.hero ? 1 + gear.speed : 1);
     u.cooldown = s.cooldown / modifiers.cooldownDivisor;

@@ -112,6 +112,10 @@ _Avoid_: Building tier, building rank
 One of the two kinds of advanced troop a building type can lead to, chosen by a seat when it orders its first building of that type to level 2. Once a building of the type reaches level 2 the choice holds for the match and for every building of that type.
 _Avoid_: Upgrade path, tech path, specialisation
 
+**Elite**:
+A troop of a Branch's kind that stepped out of a building of its type at level 3: better numbers and one trait of its kind, for as long as he lives. A basic troop is never elite, and nobody becomes so later.
+_Avoid_: Veteran, rank, upgraded unit
+
 **Garrison**:
 The shooting troops (archers, musketeers and the shooter kinds of their Branches) stationed on top of a Tower, a gatehouse or a stone wall piece. They shoot over every wall, no blow on foot reaches them, and the Catapult is what kills them.
 _Avoid_: Troops on walls, wall guards

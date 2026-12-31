@@ -185,6 +185,27 @@ export const isWorkerKind = (kind: string) => definitions.get(kind)?.category ==
 export const isCommandable = (kind: string) => isArmyUnit(kind) || isBuilderKind(kind);
 /** A siege engine (#151): a ram or artillery. */
 export const isSiegeEngine = (kind: string) => definitions.get(kind)?.flags.siege === true;
+/**
+ * What makes an elite man of a kind (ADR 0018, Balance `kingdom.elite`): factors on his health and damage, and the number of his
+ * trait, where it has one. The traits themselves are chosen by role flag where the rule is.
+ */
+export interface EliteSpec {
+  health: number; damage: number;
+  /** Metres beyond his reach he strikes over a friend who stands before him. */
+  secondRow?: number;
+  /** Factor on his damage to siege engines. */
+  siegeEngineDamage?: number;
+  /** Factor on the damage he takes from an arrow or a shot. */
+  shooterDamage?: number;
+  /** Share of a Garrison's cover his shots go through. */
+  coverIgnored?: number;
+  /** Factor on the time he takes to set a Powder keg. */
+  kegSetting?: number;
+  /** Factor on what he plunders. */
+  plunder?: number;
+}
+export const eliteSpec = (w: Pick<World, 'balance'>, kind: string): EliteSpec | undefined => (w.balance.kingdom.elite as Record<string, EliteSpec>)[kind];
+
 /** A kind's numbers. Given a Kingdom World, a ram has those of Balance `kingdom.ram` in place of its own, and artillery the damage and cooldown of `kingdom.catapult`. */
 export function statsFor(worldOrBalance: Pick<World, 'balance' | 'kingdom'> | Balance, kind: string) {
   const world = 'balance' in worldOrBalance ? worldOrBalance : undefined, balance = world ? world.balance : worldOrBalance as Balance;
