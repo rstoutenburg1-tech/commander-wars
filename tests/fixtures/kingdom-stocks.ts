@@ -36,10 +36,11 @@ const GOODS = ['gold', 'wood', 'ore'] as const;
 const SPENT_IN: Record<string, string> = { 'build.ts': 'buildings', 'cards.ts': 'buildings', 'walls.ts': 'walls, Gates, Towers', 'gate-tower.ts': 'walls, Gates, Towers', 'tiers.ts': 'Tiers', 'goods.ts': 'Carts', 'work.ts': 'repairs', 'items.ts': 'merchant', 'trade.ts': 'sold', 'plunder.ts': 'lost' };
 
 /** Watches every write of the three goods of every seat, and books it by the file of the rules it came from. */
-function watchStocks(w: World): Ledger {
-  const ledger: Ledger = { income: [0, 0, 0], spend: {} };
+export function watchStocks(w: World): Ledger[] {
+  const ledgers: Ledger[] = w.players.map(() => ({ income: [0, 0, 0], spend: {} }));
   Error.stackTraceLimit = 6;
-  for (const p of w.players) {
+  for (const [seat, p] of w.players.entries()) {
+    const ledger = ledgers[seat];
     const value = { gold: p.gold, wood: p.wood, ore: p.ore };
     let training: number[] = [];
     const book = (category: string, i: number, amount: number) => { (ledger.spend[category] ??= [0, 0, 0])[i] += amount; };
@@ -65,24 +66,38 @@ function watchStocks(w: World): Ledger {
       },
     }));
   }
-  return ledger;
+  return ledgers;
+}
+
+export function sumLedgers(ledgers: readonly Ledger[]): Ledger {
+  const total: Ledger = { income: [0, 0, 0], spend: {} };
+  for (const { income, spend } of ledgers) {
+    income.forEach((n, g) => total.income[g] += n);
+    for (const [category, amounts] of Object.entries(spend)) amounts.forEach((n, g) => (total.spend[category] ??= [0, 0, 0])[g] += n);
+  }
+  return total;
+}
+
+/** A Kingdom World of four Normal computer players on a Map. */
+export function kingdomHarnessWorld(map: string, alliance: readonly number[], balance = 'default'): World {
+  const settings = defaultSettings();
+  settings.mode = 'kingdom'; settings.map = map; settings.balance = balance;
+  settings.slots.forEach((slot, seat) => { slot.controller = 'ai'; slot.difficulty = 'normal'; slot.alliance = alliance[seat]; });
+  let obstacles;
+  if (map !== 'default') {
+    const fixtures = process.env.CW_CLIENT_FIXTURES ?? path.resolve('..', 'commander-wars-unreal', 'Fixtures');
+    loadAuthoredMaps(path.join(fixtures, 'ServerMaps'), () => {});
+    obstacles = loadObstacleFile(map, path.join(fixtures, 'Maps', `${map}.obstacles.json`)).file;
+  }
+  return createWorld(settings, { obstacles });
 }
 
 export function runKingdomMatch(job: KingdomJob): KingdomResult {
-  const settings = defaultSettings();
-  settings.mode = 'kingdom'; settings.map = job.map;
-  settings.slots.forEach((slot, seat) => { slot.controller = 'ai'; slot.difficulty = 'normal'; slot.alliance = job.alliance[seat]; });
-  let obstacles;
-  if (job.map !== 'default') {
-    const fixtures = process.env.CW_CLIENT_FIXTURES ?? path.resolve('..', 'commander-wars-unreal', 'Fixtures');
-    loadAuthoredMaps(path.join(fixtures, 'ServerMaps'), () => {});
-    obstacles = loadObstacleFile(job.map, path.join(fixtures, 'Maps', `${job.map}.obstacles.json`)).file;
-  }
-  const w: World = createWorld(settings, { obstacles });
+  const w = kingdomHarnessWorld(job.map, job.alliance);
   if (job.peace) for (const { attack, raid } of Object.values(w.balance.kingdom.ai.difficulty) as { attack: { first: number }; raid: { from: number } }[]) attack.first = raid.from = Infinity;
   const stocks: SeatStock[][] = STOCK_MINUTES.map(() => []), tier3: (number | null)[] = [null, null, null, null], siege: (number | null)[] = [null, null, null, null];
   let taken = 0;
-  const ledger = watchStocks(w), ledgers: Ledger[] = [];
+  const books = watchStocks(w), ledgers: Ledger[] = [];
   for (let tick = 1; tick <= 20 * job.limitSeconds && w.winner === null; tick++) {
     step(w, 0.05);
     if (tick % 20) continue;
@@ -92,11 +107,11 @@ export function runKingdomMatch(job: KingdomJob): KingdomResult {
       if (siege[seat] === null && w.units.some(u => u.team === seat && u.hp > 0 && u.kind === 'siegeworkshop' && isFinished(u))) siege[seat] = minute;
     });
     if (taken < STOCK_MINUTES.length && minute >= STOCK_MINUTES[taken]) {
-      ledgers[taken] = structuredClone(ledger);
+      ledgers[taken] = sumLedgers(books);
       stocks[taken++] = w.players.flatMap((p, seat) => p.eliminated ? [] : [{ seat, gold: Math.floor(p.gold), wood: Math.floor(p.wood), ore: Math.floor(p.ore) }]);
     }
   }
-  for (let i = taken; i < STOCK_MINUTES.length; i++) ledgers[i] = structuredClone(ledger);
+  for (let i = taken; i < STOCK_MINUTES.length; i++) ledgers[i] = sumLedgers(books);
   return { ...job, ledgers, stocks, tier3, siege, length: w.time };
 }
 

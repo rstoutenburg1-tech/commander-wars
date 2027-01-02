@@ -24,6 +24,7 @@
     "ai:harness": "tsx scripts/ai-harness.ts",
     "fights:harness": "tsx scripts/fight-harness.ts",
     "kinds:harness": "tsx scripts/kinds-harness.ts",
+    "kingdom:harness": "tsx scripts/kingdom-harness.ts",
     "protocol:transcripts": "tsx scripts/protocol-transcripts.ts",
     "test": "tsx --test --test-concurrency=1 tests/*.test.ts",
     "test:soak": "node scripts/test-soak.mjs",
