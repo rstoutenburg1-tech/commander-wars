@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { hypot } from '../src/game/core/math';
+import { hypot } from '../src/game/core';
 
 test('the hypot the rules use gives Math.hypot, bit for bit', () => {
   let seed = 1;
