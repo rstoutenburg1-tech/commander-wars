@@ -97,20 +97,15 @@ function siegeTrainGoal(w: World, army: readonly Unit[], target: Unit | undefine
   return projectWalkable({ x: train.x + (at.x - train.x) / d * lead, z: train.z + (at.z - train.z) / d * lead }, w.map, w.structures, w.units, train);
 }
 
-/** The orders of a step go out until this many troops have been given theirs (#230): every one of them works out his way anew. Small armies get all their orders at once. */
-const TROOPS_ORDERED_A_STEP = 24;
-/** Gives the orders the thinks have left on the Regiments; in big armies that is one or two Regiments a step. */
+/** Gives the orders the thinks of this step have left on the Regiments, once every seat has thought (#230). */
 function sendOrders(w: World) {
-  let ordered = 0;
   for (const r of w.regiments) {
     const next = r.aiOrder;
     if (!next) continue;
-    const p = w.players[r.team], men = w.units.filter(u => u.hp > 0 && u.team === r.team && u.regiment === r.index && isTroopDefinition(u.kind) && u.garrison === undefined).length;
-    if (men && ordered >= TROOPS_ORDERED_A_STEP) continue;
     delete r.aiOrder;
+    const p = w.players[r.team];
     if (p.controller !== 'ai' || p.eliminated || isRouting(r)) continue;
     send(w, p, { type: 'order', ids: [], regiments: [r.index], order: next.order, point: next.point });
-    ordered += men;
   }
 }
 

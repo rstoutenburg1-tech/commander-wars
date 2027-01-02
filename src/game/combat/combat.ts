@@ -229,12 +229,12 @@ const PASSING_FLOOR = 0.92;
 const BOXED_IN = 0.4;
 /** A striking soldier turns to another enemy in reach only when this many fewer men are on it. */
 const FEWER_MEN = 3;
+/** And only to one this far inside his reach, metres: one at its edge can walk out of it in the same step, and he would have left an enemy he could strike for one he cannot. */
+const STAYS_IN_REACH = 0.2;
 /** Share of its pace a routing soldier keeps while it forces its way between enemies that box it in, and the share of their radii he comes to at the nearest. */
 const SHOULDER_PACE = 0.5, SHOULDER_ROOM = 0.9;
 /** How far inside his weapon's reach the hero comes before he stops, and how much heavier than a soldier he is to push. */
 const HERO_CLOSES = 0.5, HERO_INERTIA = 20;
-/** The most men of a Regiment dealt a place in one step: a deal for a whole Regiment was most of a step's time (#230). */
-const DEAL_MOST = 7;
 function unitSpatialHash(w: World, units: readonly Unit[]): UnitSpatialHash {
   const factor = w.balance.tuning.steering.separationDistanceFactor;
   let largestRadius = 0;
@@ -660,7 +660,7 @@ export function stepCombat(w: World, dt: number) {
       let other: Unit | undefined, fewest = (claims.get(enemy.id) ?? 0) - FEWER_MEN;
       if (fewest >= 0) visitTargetCandidates(targetingHash, u, attackRange, t => {
         const on = claims.get(t.id) ?? 0;
-        if (on > fewest || on === fewest && other && t.id > other.id || gapTo(t) > attackRange || !isUnitTarget(t.kind) || !targetValid(t) || inRoutingRegiment(w, t) || gateInTheWay(w, u, t)) return;
+        if (on > fewest || on === fewest && other && t.id > other.id || gapTo(t) > attackRange - STAYS_IN_REACH || !isUnitTarget(t.kind) || !targetValid(t) || inRoutingRegiment(w, t) || gateInTheWay(w, u, t)) return;
         other = t; fewest = on;
       });
       if (other) {
@@ -784,12 +784,9 @@ export function stepCombat(w: World, dt: number) {
   const beat = w.balance.utility.dealBeatSeconds, onBeat = (r: Regiment) => { const phase = (r.team * 7 + r.index * 3) % 10 / 10 * beat; return Math.floor((w.time - phase) / beat + 1e-6) > Math.floor((w.time - dt - phase) / beat + 1e-6); };
   const dealing = new Map<string, Plan[]>();
   // Of the Regiments whose fight begins in this step one is dealt at once, unless another engaged one is on its beat, and the others on their beat: a deal is the dearest thing in a step.
-  // A deal that left men over goes on in the next step, with those not yet looked for.
-  const goingOn = new Set(w.regiments.filter(r => r.dealRest));
-  for (const r of goingOn) delete r.dealRest;
-  const beginning = goingOn.size || w.regiments.some(r => r.engagedSince !== undefined && onBeat(r)) ? undefined : w.regiments.find(r => r.engagedSince === w.time);
+  const beginning = w.regiments.some(r => r.engagedSince !== undefined && onBeat(r)) ? undefined : w.regiments.find(r => r.engagedSince === w.time);
   for (const p of plans) {
-    if (!p.slotted || p.limited || !p.fighting || !p.r || p.u.target !== undefined && !p.named && !p.aside || p.d <= p.attackRange || !p.enemy || !isUnitTarget(p.enemy.kind) || p.u.commitment?.place || !onBeat(p.r) && p.r !== beginning && !(goingOn.has(p.r) && !p.u.commitment?.wait)) continue;
+    if (!p.slotted || p.limited || !p.fighting || !p.r || p.u.target !== undefined && !p.named && !p.aside || p.d <= p.attackRange || !p.enemy || !isUnitTarget(p.enemy.kind) || p.u.commitment?.place || !onBeat(p.r) && p.r !== beginning) continue;
     // A running enemy is chased, not surrounded.
     if (inRoutingRegiment(w, p.enemy)) continue;
     const key = `${p.r.team}:${p.r.index}:${statsFor(w, p.u.kind).radius}`, list = dealing.get(key);
@@ -797,16 +794,13 @@ export function stepCombat(w: World, dt: number) {
   }
   const strikers = new Set(plans.filter(p => p.d <= p.attackRange).map(p => p.u.id));
   for (const list of dealing.values()) {
-    const mine = new Set(list.map(p => p.u.id));
-    // The nearest to their enemies first; the rest in the steps after.
-    if (list.length > DEAL_MOST) { list.sort((a, b) => a.d - b.d || a.u.id - b.u.id); list.length = DEAL_MOST; list[0].r!.dealRest = true; }
     const { r, u: first, attackRange } = list[0], radius = statsFor(w, first.kind).radius, seats: { t: Unit; enemy: number; point: Point; bias: number }[] = [], men = new Map<number, number>();
     const open = (point: Point, more: number) => bodyFits(point, radius + more, w.map, w.structures, w.units);
     const near = (t: Unit) => !w.kingdom || sameGround(w, first.team, first, t);
     const reserved = plans.filter(p => p.u.team === first.team && p.slot && (p.u.commitment?.place || p.isHero && p.slot.ring === 0)).map(p => ({ point: p.slot!.point, keep: (radius + statsFor(w, p.u.kind).radius) }));
     const bodies = living.filter(u => u.hp > 0 && steeringHash!.radii.has(u.id) && (u.team !== first.team || strikers.has(u.id))).map(u => ({ x: u.x, z: u.z, id: u.id, keep: (radius + steeringHash!.radii.get(u.id)!) }));
     // Men of other Regiments going for an enemy, and all the men at it already: striking it or with a place at it.
-    const othersAt = new Map<number, number>(), at = new Map<number, number>();
+    const mine = new Set(list.map(p => p.u.id)), othersAt = new Map<number, number>(), at = new Map<number, number>();
     for (const [id, target] of claimed) if (!mine.has(id)) othersAt.set(target, (othersAt.get(target) ?? 0) + 1);
     for (const p of plans) if (p.enemy && (p.u.commitment?.place || p.d <= p.attackRange)) at.set(p.enemy.id, (at.get(p.enemy.id) ?? 0) + 1);
     const free = (point: Point) => reserved.every(other => distance(other.point, point) >= other.keep);
