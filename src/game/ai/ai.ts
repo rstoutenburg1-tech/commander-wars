@@ -96,6 +96,23 @@ function siegeTrainGoal(w: World, army: readonly Unit[], target: Unit | undefine
   return projectWalkable({ x: train.x + (at.x - train.x) / d * lead, z: train.z + (at.z - train.z) / d * lead }, w.map, w.structures, w.units, train);
 }
 
+/** The most Regiments with troops that are given their orders in one step (#230): every man of one works out his way anew. */
+const ORDERS_A_STEP = 2;
+/** Gives the orders the thinks have left on the Regiments, a few a step; one with nobody in it costs little and does not count. */
+function sendOrders(w: World) {
+  let left = ORDERS_A_STEP;
+  for (const r of w.regiments) {
+    const next = r.aiOrder;
+    if (!next) continue;
+    const p = w.players[r.team], manned = w.units.some(u => u.hp > 0 && u.team === r.team && u.regiment === r.index && isTroopDefinition(u.kind) && u.garrison === undefined);
+    if (manned && left <= 0) continue;
+    delete r.aiOrder;
+    if (p.controller !== 'ai' || p.eliminated || isRouting(r)) continue;
+    send(w, p, { type: 'order', ids: [], regiments: [r.index], order: next.order, point: next.point });
+    if (manned) left--;
+  }
+}
+
 export function stepAI(w: World, dt: number) {
   if (!w.aiEnabled) return;
   // A human may change the settings of a seat: an AI that takes it over (again) starts with no plan given.
@@ -168,7 +185,8 @@ export function stepAI(w: World, dt: number) {
       }
       const offset = retreat ? { x: 0, z: 0 } : r.index === tuning.artilleryRegiment ? { x: -Math.sin(heading) * tuning.artilleryRearOffset, z: -Math.cos(heading) * tuning.artilleryRearOffset } : r.index === 1 ? { x: -Math.sin(heading) * tuning.regimentOffset, z: -Math.cos(heading) * tuning.regimentOffset } : r.index === 2 ? { x: Math.cos(heading) * tuning.regimentOffset, z: -Math.sin(heading) * tuning.regimentOffset } : { x: 0, z: 0 };
       const base = r.index === tuning.ramRegiment ? goal : march;
-      send(w, p, { type: 'order', ids: [], regiments: [r.index], order: retreat ? 'retreat' : 'advance', point: { x: base.x + offset.x, z: base.z + offset.z } });
+      r.aiOrder = { order: retreat ? 'retreat' : 'advance', point: { x: base.x + offset.x, z: base.z + offset.z } };
     }
   }
+  sendOrders(w);
 }

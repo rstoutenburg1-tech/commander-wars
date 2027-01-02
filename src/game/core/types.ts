@@ -286,6 +286,8 @@ export interface Regiment {
   aiSituation?: string;
   /** A deal of places left some of its men over: they are dealt on the next step (combat.ts). Server side only: not in the snapshot. */
   dealRest?: true;
+  /** The order the AI player has decided on and not yet given: it gives a few a step (ai/ai.ts). Server side only: not in the snapshot. */
+  aiOrder?: { order: 'advance' | 'retreat'; point: Point };
 }
 export interface World {
   localPlayer?: number; networked?: boolean; settings?: MatchSettings; balance: Balance; map: MapDefinition;
