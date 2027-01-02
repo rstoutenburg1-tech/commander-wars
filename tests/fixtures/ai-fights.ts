@@ -1,6 +1,7 @@
 import { createWorld, defaultSettings, distance, enemies, isEngagedRegiment, step, type Unit, type World } from './ai-fights-support';
 import { nearestEnemy } from './engagement-scenario';
 import { gateInTheWay } from '../../src/game/structures';
+import { inMerchantZone } from '../../src/game/items';
 
 // A seeded four-seat AI match, watched for its first large fights (#140). "Seeded" means an alliance layout: the rules are deterministic.
 
@@ -15,8 +16,14 @@ import { gateInTheWay } from '../../src/game/structures';
  *
  * Owner decision 2026-12-21: in any fight, a soldier whose enemies are all on the other side of a shut Gate or a wall is not idle, so a line can be
  * held just inside a Gate. One enemy within reach (IDLE_REACH) on the soldier's own side and the idle limit holds.
+ *
+ * Owner decision 2026-12-22 (#225): a soldier inside the merchant's safe circle (`inMerchantZone`, the rules' own test) counts neither in the
+ * striking share nor toward the idle limit, because nobody may fight there. One outside it is held as before, whatever stands in the circle.
+ *
+ * `safe`: leaving those out left fewer than 3 soldiers on the smaller side in every measured second, so its share says nothing and is not scored.
+ * The soldiers outside the circle are still held to the idle limit.
  */
-export interface FightReport { siege: boolean; start: number; soldiers: number; shares: number[]; worstIdle: number; pursuit: boolean }
+export interface FightReport { safe: boolean; siege: boolean; start: number; soldiers: number; shares: number[]; worstIdle: number; pursuit: boolean }
 
 /** A melee soldier that is free to fight: not garrisoned, and not on a Move or Retreat order (those soldiers do not look for enemies). */
 /** Metres to the nearest enemy troop within which a soldier counts as being in the fight. */
@@ -43,7 +50,7 @@ export function watchAiFights(alliance: number[], wanted = 3, limitSeconds = 900
   const world: World = resume ?? createWorld(settings);
   const lastStrike = new Map<number, number>(), previous = new Map<number, number>(), lastPlace = new Map<number, { x: number; z: number }>(), idle = new Map<number, number>();
   // `start` is first contact: the first blow any watched soldier lands after the fight was seen.
-  const trackers: { seen: number; start?: number; members: Unit[]; regiments: Set<string>; shares: number[]; worstIdle: number; pursuit: boolean; mostNear: number }[] = [];
+  const trackers: { seen: number; start?: number; members: Unit[]; regiments: Set<string>; shares: number[]; worstIdle: number; pursuit: boolean; mostNear: number; mostCounted: number }[] = [];
   let lastStart = -Infinity;
   for (let tick = 0; tick < limitSeconds / dt && world.winner === null; tick++) {
     step(world, dt);
@@ -55,7 +62,7 @@ export function watchAiFights(alliance: number[], wanted = 3, limitSeconds = 900
       const last = lastPlace.get(unit.id), moved = !last || Math.hypot(unit.x - last.x, unit.z - last.z) > 0.02;
       lastPlace.set(unit.id, { x: unit.x, z: unit.z });
       const enemy = nearestEnemy(world, unit);
-      idle.set(unit.id, !enemy || distance(unit, enemy) > IDLE_REACH || struck || moved || !enemyOnThisSide(world, unit) ? 0 : (idle.get(unit.id) ?? 0) + dt);
+      idle.set(unit.id, !enemy || inMerchantZone(unit, world.map) || distance(unit, enemy) > IDLE_REACH || struck || moved || !enemyOnThisSide(world, unit) ? 0 : (idle.get(unit.id) ?? 0) + dt);
     }
     const active = new Set(troops.map(unit => unit.id));
     for (const tracker of trackers) {
@@ -72,18 +79,20 @@ export function watchAiFights(alliance: number[], wanted = 3, limitSeconds = 900
         const near = tracker.members.filter(unit => { const enemy = unit.hp > 0 ? nearestEnemy(world, unit) : undefined; return enemy !== undefined && distance(unit, enemy) <= CLOSE && !gateInTheWay(world, unit, enemy, [unit.garrison ?? -1, enemy.garrison ?? -1]); });
         const sides = new Map<number, Unit[]>();
         for (const unit of near) { const alliance = world.players[unit.team].alliance, list = sides.get(alliance); if (list) list.push(unit); else sides.set(alliance, [unit]); }
-        const smaller = [...sides.values()].sort((x, y) => x.length - y.length)[0] ?? [];
-        tracker.mostNear = Math.max(tracker.mostNear, smaller.length);
-        tracker.shares.push(smaller.length ? smaller.filter(unit => lastStrike.get(unit.id) !== undefined && world.time - lastStrike.get(unit.id)! <= unit.cooldown + 0.25).length / smaller.length : 1);
+        tracker.mostNear = Math.max(tracker.mostNear, sides.size ? Math.min(...[...sides.values()].map(list => list.length)) : 0);
+        // Those in the merchant's circle are left out (#225). A side left with nobody adds nothing (0 never raises the best share).
+        const smaller = [...sides.values()].map(list => list.filter(unit => !inMerchantZone(unit, world.map))).sort((x, y) => x.length - y.length)[0] ?? [];
+        tracker.mostCounted = Math.max(tracker.mostCounted, smaller.length);
+        tracker.shares.push(smaller.length ? smaller.filter(unit => lastStrike.get(unit.id) !== undefined && world.time - lastStrike.get(unit.id)! <= unit.cooldown + 0.25).length / smaller.length : near.length ? 0 : 1);
       }
     }
     if (trackers.length < wanted && tick % 10 === 0 && world.time - lastStart > 30) {
       const fight = largeFight(world, troops);
-      if (fight) { trackers.push({ seen: world.time, members: fight, regiments: new Set(fight.map(unit => `${unit.team}:${unit.regiment}`)), shares: [], worstIdle: 0, pursuit: false, mostNear: 0 }); lastStart = world.time; }
+      if (fight) { trackers.push({ seen: world.time, members: fight, regiments: new Set(fight.map(unit => `${unit.team}:${unit.regiment}`)), shares: [], worstIdle: 0, pursuit: false, mostNear: 0, mostCounted: 0 }); lastStart = world.time; }
     }
     if (trackers.length >= wanted && trackers.every(tracker => tracker.shares.length >= 10 || tracker.start === undefined && world.time - tracker.seen > 60)) break;
   }
-  return trackers.filter(tracker => tracker.start !== undefined).map(tracker => ({ start: tracker.start!, soldiers: tracker.members.length, shares: tracker.shares, worstIdle: tracker.worstIdle, pursuit: tracker.pursuit, siege: tracker.mostNear < 3 }));
+  return trackers.filter(tracker => tracker.start !== undefined).map(tracker => ({ start: tracker.start!, soldiers: tracker.members.length, shares: tracker.shares, worstIdle: tracker.worstIdle, pursuit: tracker.pursuit, siege: tracker.mostNear < 3, safe: tracker.mostNear >= 3 && tracker.mostCounted < 3 }));
 }
 
 /** Engaged melee soldiers linked within 25 m of each other; a component with three or more soldiers of each of two enemy teams is a large fight. */

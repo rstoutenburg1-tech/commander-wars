@@ -1564,7 +1564,8 @@ function moveOnGrid(a: Point, destination: Point, amount: number, map: MapDefini
   if (!walkableOnGrid(a, map, grid)) Object.assign(a, projectStartingPoint(a, map, grid));
   if (distance(a, destination) < 0.05) return;
   let cached = isUnitPoint(a) ? a.navigationRoute : transientRoutes.get(a);
-  if (!cached || cached.signature !== grid.signature || distance(cached.target, destination) > 1.5) {
+  // A way walked to its end is looked for again when the destination has moved at all (#224).
+  if (!cached || cached.signature !== grid.signature || distance(cached.target, destination) > 1.5 || cached.points.length === 1 && distance(a, cached.points[0]) < 0.05 && distance(cached.target, destination) >= 0.05) {
     const points = routeOnGrid(a, destination, map, grid, body);
     cached = { target: copyPoint(destination), points: points.map((p, index) => fit && index < points.length - 1 ? copyPoint(fit(p)) : copyPoint(p)), signature: grid.signature };
     if (isUnitPoint(a)) a.navigationRoute = cached;

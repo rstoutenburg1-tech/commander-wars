@@ -938,12 +938,14 @@ export function stepCombat(w: World, dt: number) {
     // row of strikers it is meant to get round (or shuts the soldier in again) is taken only when neither is clear.
     for (const clear of [true, false]) {
       for (const way of [side, -side]) {
+        // A side he has just taken is not left again at once, or he turns to and fro on the spot (#224).
+        if (held?.side === side && way !== side && w.time - (held.sideAt ?? -Infinity) < w.balance.utility.commitStallSeconds) continue;
         const via = { x: u.x + perp.x * way * 6, z: u.z + perp.z * way * 6 };
         if (blockingGate(w, u, via)) continue;
         let open = true;
         for (let along = 2; open && along <= 6; along += 2) open = bodyFits({ x: u.x + perp.x * way * along, z: u.z + perp.z * way * along }, radius, w.map, w.structures, w.units);
         if (open && clear && (runBlocked(u, via, u, radius) || runBlocked(via, goal, u, radius))) open = false;
-        if (open) { keep(via); if (held) held.side = way; break; }
+        if (open) { keep(via); if (held) { if (held.side !== way) held.sideAt = w.time; held.side = way; } break; }
       }
       if (p.via) break;
     }
@@ -1020,11 +1022,11 @@ export function stepCombat(w: World, dt: number) {
     if ((pursuit || isRouting(r) && !u.waiting) && stepsIntoCrowd(w, steeringHash, u, before, !pursuit || isHero, dealtWalkers, passing)) {
       moveUnit(w, u, before);
       // An engaged soldier boxed in by its own men tries a step to either side of the way it was going rather than stand (#140), as soon as it is
-      // half a metre out of reach: with bodies kept off walls (#142) a second rank could otherwise stand pinned behind the first. So does a
+      // it is out of reach at all (#224: short by a little it would stand there for good): with bodies kept off walls (#142) a second rank could otherwise stand pinned behind the first. So does a
       // routing one, or it would stand behind the body in its way for good (#150).
       // The step is a moveUnit like any other (#142): only to ground its whole body fits on, never through a closed Gate.
       const bodyRadius = steeringHash.radii.get(u.id);
-      if (amount > 0 && bodyRadius !== undefined && (isRouting(r) && !u.waiting || (p.fighting || isHero || !!enemy && hasUnitFlag(enemy.kind, 'boss')) && !p.waiting && d > attackRange + 0.5)) {
+      if (amount > 0 && bodyRadius !== undefined && (isRouting(r) && !u.waiting || (p.fighting || isHero || !!enemy && hasUnitFlag(enemy.kind, 'boss')) && !p.waiting && d > attackRange)) {
         const heading = Math.atan2(target.x - before.x, target.z - before.z), room = siegeRoom(enemy, bodyRadius);
         // A committed soldier keeps to the side it chose; one on his way to a place dealt to him tries the other when he has been held up for a moment, and keeps to that then.
         const own = u.commitment?.side, other = u.commitment?.place && own && w.time - u.commitment.at >= BOXED_IN - 1e-9 ? [-own * Math.PI / 6, -own * Math.PI / 3, -own * Math.PI * 0.47] : [];

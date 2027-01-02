@@ -35,10 +35,10 @@ export interface Unit extends Point {
   kegTarget?: number;
   /**
    * A melee soldier's commitment to the enemy it chose: `best` the least gap reached and `at` when it last got nearer (or struck), `left` the enemy it
-   * came from, which it does not go back to, and the way round bodies it chose (`via`, the `side`, and the least distance to it),
+   * came from, which it does not go back to, and the way round bodies it chose (`via`, the `side` and when he last changed it, and the least distance to it),
    * and whether it held a place to swing from (`placed`). Server-side: not sent to clients.
    */
-  commitment?: { target: number; best: number; at: number; left?: number; via?: Point; viaBest?: number; side?: number; placed?: boolean;
+  commitment?: { target: number; best: number; at: number; left?: number; via?: Point; viaBest?: number; side?: number; sideAt?: number; placed?: boolean;
     /** The place to swing from reserved for him (where it lies from the enemy), the waypoints of his walk to it, and that he `wait`s, having nowhere to go. */
     place?: Point; failed?: Point; path?: Point[]; pathBest?: number; wait?: boolean };
   navigationStuck?: { goal: Point; ticks: number };
