@@ -108,6 +108,8 @@ function ready(t: Think): boolean {
   if (chase && men.length >= plan.size * rules.least) return true;
   if (men.length < (waited > rules.patience ? Math.max(rules.fewest, wanted * rules.least) : wanted)) return false;
   const force = strength(w, [...men, ...hero ? [hero] : []]), foe = chooseSeat(t, home(w, p.id).rally);
+  // Not to meet, on the road or at home, an army it has lately seen to be too strong for it: it waits a while for more men.
+  if (foe !== undefined && waited <= rules.patience && all < most - 2 && force < knownStrength(t, foe) * rules.stronger) return false;
   // Against a ring it cannot open it waits for the engine it can train; with no Gate to go for, longer.
   const lack = foe === undefined ? undefined : lacks(t, foe, withHero(men, hero));
   if (lack && canTrain(t, lack) && waited <= (lack === 'artillery' ? 2 : 1) * rules.patience) return false;
