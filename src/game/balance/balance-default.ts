@@ -4887,40 +4887,40 @@ const defaultBalance = {
       },
       "barracks": {
         "cost": {
-          "gold": 60,
-          "wood": 120,
+          "gold": 120,
+          "wood": 80,
           "ore": 0
         },
         "work": 35
       },
       "archeryrange": {
         "cost": {
-          "gold": 80,
-          "wood": 140,
+          "gold": 140,
+          "wood": 80,
           "ore": 0
         },
         "work": 35
       },
       "gunsmith": {
         "cost": {
-          "gold": 120,
-          "wood": 100,
-          "ore": 80
+          "gold": 180,
+          "wood": 80,
+          "ore": 60
         },
         "work": 40
       },
       "stables": {
         "cost": {
-          "gold": 140,
-          "wood": 140,
+          "gold": 200,
+          "wood": 80,
           "ore": 0
         },
         "work": 40
       },
       "siegeworkshop": {
         "cost": {
-          "gold": 150,
-          "wood": 180,
+          "gold": 250,
+          "wood": 100,
           "ore": 60
         },
         "work": 45
@@ -4935,8 +4935,8 @@ const defaultBalance = {
       },
       "market": {
         "cost": {
-          "gold": 120,
-          "wood": 150,
+          "gold": 180,
+          "wood": 100,
           "ore": 0
         },
         "work": 40
@@ -4961,32 +4961,32 @@ const defaultBalance = {
     "training": {
       "footman": {
         "cost": {
-          "gold": 35,
-          "wood": 15,
+          "gold": 25,
+          "wood": 25,
           "ore": 0
         },
         "time": 12
       },
       "archer": {
         "cost": {
-          "gold": 30,
-          "wood": 30,
+          "gold": 20,
+          "wood": 40,
           "ore": 0
         },
         "time": 12
       },
       "musketeer": {
         "cost": {
-          "gold": 35,
-          "wood": 0,
-          "ore": 45
+          "gold": 30,
+          "wood": 10,
+          "ore": 40
         },
         "time": 15
       },
       "knight": {
         "cost": {
-          "gold": 50,
-          "wood": 20,
+          "gold": 40,
+          "wood": 30,
           "ore": 50
         },
         "time": 20
@@ -5073,7 +5073,7 @@ const defaultBalance = {
       },
       "builder": {
         "cost": {
-          "gold": 40,
+          "gold": 30,
           "wood": 0,
           "ore": 0
         },
@@ -5084,17 +5084,17 @@ const defaultBalance = {
       "barracks": {
         "2": {
           "cost": {
-            "gold": 10,
-            "wood": 60,
-            "ore": 20
+            "gold": 50,
+            "wood": 40,
+            "ore": 10
           },
           "time": 30
         },
         "3": {
           "cost": {
-            "gold": 20,
-            "wood": 120,
-            "ore": 40
+            "gold": 100,
+            "wood": 80,
+            "ore": 20
           },
           "time": 45
         }
@@ -5102,17 +5102,17 @@ const defaultBalance = {
       "archeryrange": {
         "2": {
           "cost": {
-            "gold": 10,
-            "wood": 70,
-            "ore": 30
+            "gold": 60,
+            "wood": 40,
+            "ore": 10
           },
           "time": 30
         },
         "3": {
           "cost": {
-            "gold": 20,
-            "wood": 140,
-            "ore": 60
+            "gold": 120,
+            "wood": 80,
+            "ore": 20
           },
           "time": 45
         }
@@ -5120,17 +5120,17 @@ const defaultBalance = {
       "gunsmith": {
         "2": {
           "cost": {
-            "gold": 20,
-            "wood": 50,
-            "ore": 80
+            "gold": 90,
+            "wood": 30,
+            "ore": 30
           },
           "time": 30
         },
         "3": {
           "cost": {
-            "gold": 40,
-            "wood": 100,
-            "ore": 160
+            "gold": 180,
+            "wood": 60,
+            "ore": 60
           },
           "time": 45
         }
@@ -5138,17 +5138,17 @@ const defaultBalance = {
       "stables": {
         "2": {
           "cost": {
-            "gold": 20,
-            "wood": 70,
-            "ore": 50
+            "gold": 70,
+            "wood": 40,
+            "ore": 30
           },
           "time": 30
         },
         "3": {
           "cost": {
-            "gold": 40,
-            "wood": 140,
-            "ore": 100
+            "gold": 140,
+            "wood": 80,
+            "ore": 60
           },
           "time": 45
         }
@@ -5157,17 +5157,17 @@ const defaultBalance = {
     "tiers": {
       "2": {
         "cost": {
-          "gold": 250,
-          "wood": 300,
+          "gold": 350,
+          "wood": 250,
           "ore": 100
         },
         "time": 90
       },
       "3": {
         "cost": {
-          "gold": 500,
-          "wood": 500,
-          "ore": 300
+          "gold": 900,
+          "wood": 300,
+          "ore": 100
         },
         "time": 90
       }
@@ -5225,8 +5225,8 @@ const defaultBalance = {
       "stoneTier": 2,
       "timber": {
         "price": {
-          "gold": 0,
-          "wood": 2,
+          "gold": 1,
+          "wood": 1,
           "ore": 0
         },
         "work": 6
@@ -5371,7 +5371,7 @@ const defaultBalance = {
         "hard": { "delay": 0, "builders": 4, "army": 1, "rams": 2, "farms": 8, "spare": [1, 2, 4], "workers": { "gold": 3, "wood": 3, "ore": 3 },
           "attack": { "first": 480, "late": 1200, "size": 12, "growth": 12, "guard": 4, "rest": 45 }, "raid": { "from": 600, "every": 150, "size": 4 } }
       },
-      "staff": { "first": 3, "muchWood": [250, 700, 900], "queue": 2, "ahead": 30, "farmCrew": 2, "shortSeconds": 90, "moveSeconds": 15, "fear": 40, "army": 5 },
+      "staff": { "first": 3, "muchWood": [250, 500, 600], "queue": 2, "ahead": 30, "farmCrew": 2, "shortSeconds": 90, "moveSeconds": 15, "fear": 40, "army": 5 },
       "minArmy": [6, 12, 30],
       "rich": { "gold": 800, "riders": 3 },
       "trade": { "reserve": { "wood": 300, "ore": 300 } },

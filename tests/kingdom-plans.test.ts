@@ -140,7 +140,7 @@ test('a plan that is refused when its ground is seen ends there: told with the b
   const cases: { id: string; name: string; why: RegExp; spoil: (w: World, at: Point) => void }[] = [
     { id: 'farm', name: 'Farm', why: /in the way/, spoil: (w, at) => { put(w, 1, 'farm', { x: at.x + 3, z: at.z }); } },
     { id: 'goldmine', name: 'Gold Mine', why: /Deposit is taken/, spoil: (w, at) => { const deposit = w.kingdom!.deposits.find(d => distance(d, at) < 1)!; put(w, 1, 'goldmine', deposit).deposit = deposit.id; } },
-    { id: 'barracks', name: 'Barracks', why: /Need 60 gold/, spoil: w => { Object.assign(w.players[0], { gold: 0, wood: 0, ore: 0 }); } },
+    { id: 'barracks', name: 'Barracks', why: /Need 120 gold/, spoil: w => { Object.assign(w.players[0], { gold: 0, wood: 0, ore: 0 }); } },
     { id: 'tower', name: 'Timber Tower', why: /in the way/, spoil: (w, at) => { put(w, 1, 'farm', at); } },
   ];
   for (const c of cases) {

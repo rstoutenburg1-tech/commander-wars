@@ -101,7 +101,7 @@ test('the start stock and the refusals of train, in order', () => {
   for (let i = 0; i < 3; i++) put(w, 'farm');
   refused(w, t(barracks.id, 'footman', 2), 'queue-full');
   refused(w, t(barracks.id, 'footman'), 'cost');
-  w.players[0].gold = 70; w.players[0].wood = 30;
+  w.players[0].gold = 50; w.players[0].wood = 50;
   delete barracks.queue; delete barracks.training;
   refused(w, t(barracks.id, 'footman', 3), 'cost');
   train(w, barracks, 'footman', 2);
@@ -116,10 +116,10 @@ test('the start stock and the refusals of train, in order', () => {
   refused(w, { type: 'rallyPoint', source: barracks.id, point: home(w, 0).rally }, 'not-owned', 1);
 });
 
-test('the prices lean on wood and ore: gold is under half of an army (#260)', () => {
+test('the prices lean on wood and ore: gold is about a third of an army (#260)', () => {
   const { training, goods } = kingdom().balance.kingdom, price = (cost: { gold: number; wood: number; ore: number }) => [cost.gold, cost.wood, cost.ore];
   assert.deepEqual(Object.fromEntries(Object.entries(training).map(([kind, entry]) => [kind, price(entry.cost)])), {
-    builder: [40, 0, 0], footman: [35, 15, 0], archer: [30, 30, 0], musketeer: [35, 0, 45], knight: [50, 20, 50], pikeman: [25, 55, 0], swordsman: [30, 10, 60], longbowman: [25, 55, 0], crossbowman: [30, 70, 0], sharpshooter: [30, 0, 70], grenadier: [30, 0, 70], lancer: [40, 30, 80], hussar: [20, 60, 0], ram: [20, 160, 0], catapult: [40, 160, 80],
+    builder: [30, 0, 0], footman: [25, 25, 0], archer: [20, 40, 0], musketeer: [30, 10, 40], knight: [40, 30, 50], pikeman: [25, 55, 0], swordsman: [30, 10, 60], longbowman: [25, 55, 0], crossbowman: [30, 70, 0], sharpshooter: [30, 0, 70], grenadier: [30, 0, 70], lancer: [40, 30, 80], hussar: [20, 60, 0], ram: [20, 160, 0], catapult: [40, 160, 80],
   });
   assert.deepEqual(price(goods.cartPrice), [0, 50, 0]);
 });
@@ -325,7 +325,7 @@ test('Keep Tiers: what each needs, and the upgrade', () => {
   refused(w, up, 'cost');
   Object.assign(w.players[0], { gold: 1000, wood: 1000, ore: 1000, bankedXP: 50 });
   doAction(w, up);
-  assert.deepEqual(stock(w), [750, 700, 900]);
+  assert.deepEqual(stock(w), [650, 750, 900]);
   assert.deepEqual(keep.upgrade, { to: 2, remaining: 90, total: 90 });
   refused(w, up, 'busy');
   train(w, keep, 'builder');
