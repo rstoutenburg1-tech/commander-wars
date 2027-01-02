@@ -973,6 +973,14 @@ function projectStartingPoint(p: Point, map: MapDefinition, grid: NavGrid): Poin
 export function walkableOnMap(p: Point, map: MapDefinition) {
   return walkableOnGrid(p, map, staticGrid(map));
 }
+/**
+ * `walkable` with no footprints, or with `startingStructures` `walkableOnMap`, for many points of a Map that does not change meanwhile: the
+ * grid is taken once. Taking it for each point compares every blocking shape of the Map again (#215).
+ */
+export function walkTest(map: MapDefinition, startingStructures: boolean): (p: Point) => boolean {
+  const grid = startingStructures ? staticGrid(map) : runtimeGridUnprepared(map, [], []);
+  return p => walkableOnGrid(p, map, grid);
+}
 export function projectWalkableOnMap(p: Point, map: MapDefinition): Point {
   const grid = staticGrid(map);
   return projectOnComponent(p, map, grid, grid.mainComponent);

@@ -13,3 +13,7 @@ The gap between the two gate walls is the Gate's opening (10 m on the default Ma
 - **Paint the wall into the Terrain as cliff.** Rejected: it would change `kinds` and the Terrain height and look of the Map, which is data for clients, and the wall's thickness would be a multiple of the 2.5 m Terrain cell. The strips need no change to Terrain.
 - **Keep the wall presentation only and have the Gate unit block the whole lane open or closed.** Rejected: an open Gate has to let units through, and a destroyed Gate has no unit to block with.
 - **Make the base wall blocking too.** Not done here; units cross the base square's edge today (see the ticket report).
+
+## Amendment (#216, owner rulings of 2026-12-19 and 2026-12-20)
+
+Base walls and towers block movement too, on authored Maps and the coded default: a wall never stands on walkable ground. A base wall blocks from its line to 3.5 m outward (`BASE_WALL_THICKNESS`, the drawn wall's inner face is on the line), a tower the ground within 2.5 m of its point (`BASE_TOWER_RADIUS`). `validateMap` and the authored import no longer refuse or warn about a base wall across walkable ground: it is blocked, and what it cuts off is refused. Kingdom mode has no fortifications and is unchanged.

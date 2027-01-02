@@ -96,7 +96,8 @@ test('default Map and derived battlefield positions match the metre-scale values
   assert.deepEqual(map.territories.map(territory => territory.base), [{ x: -240, z: 240, half: 65 }, { x: -240, z: -240, half: 65 }, { x: 240, z: -240, half: 65 }, { x: 240, z: 240, half: 65 }]);
   assert.equal(map.territories[0].structures.some(site => site.structure === 'base'), false, 'the Keep coordinate remains separate from the five Structure Sites');
   const projected = projectWalkableOnMap({ x: -172.5, z: 307.5 }, map);
-  assert.ok(Math.abs(projected.x + 175.4) < 0.01 && Math.abs(projected.z - 304.6) < 0.01, 'projection follows the continuous base edge');
+  // The corner itself is under its wall tower (#216): the nearest ground is on the edge, clear of the tower.
+  assert.ok(Math.abs(projected.x + 175.18) < 0.01 && Math.abs(projected.z - 302.09) < 0.01, 'projection follows the continuous base edge');
 });
 
 test('a selected fixture Map controls spawning and lane movement during simulation', () => {
