@@ -5264,7 +5264,7 @@
             "late": 1440,
             "size": 10,
             "growth": 10,
-            "guard": 3,
+            "guard": 8,
             "rest": 60
           },
           "raid": {
@@ -5294,7 +5294,7 @@
             "late": 1200,
             "size": 12,
             "growth": 12,
-            "guard": 4,
+            "guard": 8,
             "rest": 45
           },
           "raid": {

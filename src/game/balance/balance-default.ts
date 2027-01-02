@@ -5490,9 +5490,9 @@ const defaultBalance = {
         "easy": { "delay": 4, "builders": 2, "army": 0.5, "rams": 1, "farms": 3, "spare": [1, 1, 2], "workers": { "gold": 2, "wood": 2, "ore": 1 },
           "attack": { "first": 900, "late": 2100, "size": 9, "growth": 3, "guard": 3, "rest": 240 }, "raid": { "from": 1020, "every": 600, "size": 3 } },
         "normal": { "delay": 1, "builders": 3, "army": 0.95, "rams": 1, "farms": 7, "spare": [1, 2, 3], "workers": { "gold": 3, "wood": 3, "ore": 2 },
-          "attack": { "first": 660, "late": 1440, "size": 10, "growth": 10, "guard": 3, "rest": 60 }, "raid": { "from": 780, "every": 300, "size": 3 } },
+          "attack": { "first": 660, "late": 1440, "size": 10, "growth": 10, "guard": 8, "rest": 60 }, "raid": { "from": 780, "every": 300, "size": 3 } },
         "hard": { "delay": 0, "builders": 4, "army": 1, "rams": 2, "farms": 8, "spare": [1, 2, 4], "workers": { "gold": 3, "wood": 3, "ore": 3 },
-          "attack": { "first": 480, "late": 1200, "size": 12, "growth": 12, "guard": 4, "rest": 45 }, "raid": { "from": 600, "every": 150, "size": 4 } }
+          "attack": { "first": 480, "late": 1200, "size": 12, "growth": 12, "guard": 8, "rest": 45 }, "raid": { "from": 600, "every": 150, "size": 4 } }
       },
       "staff": { "first": 3, "muchWood": [250, 500, 600], "queue": 2, "ahead": 30, "farmCrew": 2, "shortSeconds": 90, "moveSeconds": 15, "fear": 40, "army": 5 },
       "minArmy": [6, 12, 30],

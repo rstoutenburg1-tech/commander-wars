@@ -115,6 +115,20 @@ test('an army gathers outside, goes in one body, leaves a guard, and takes a Car
   assert.ok((w.players[0].plundered?.gold ?? 0) >= 40);
 });
 
+test('the first attack waits until a guard that can hold the town stays behind', () => {
+  const w = scene(5), at = home(w, 0).rally, target = keep(w, FOE)!;
+  // The guard the game plays with, not the scene's.
+  (w.balance.kingdom.ai.difficulty.normal.attack as { guard: number }).guard = createWorld().balance.kingdom.ai.difficulty.normal.attack.guard;
+  alone(w);
+  men(w, 0, 'footman', 14, at);
+  glimpse(w, beside(target, 30, 0));
+  run(w, 60);
+  assert.equal(army(w).length, 0, 'not with fewer than the guard and an army');
+  men(w, 0, 'footman', 8, beside(at, 0, 8));
+  until(w, 150, () => war(w).phase === 'march', 'the march');
+  assert.ok(troops(w).length - army(w).length >= 8, `${troops(w).length - army(w).length} stay`);
+});
+
 test('an army that is outmatched goes home, and comes back larger', () => {
   const w = scene(5), at = home(w, 0).rally, target = keep(w, FOE)!;
   men(w, 0, 'footman', 10, at); men(w, 0, 'archer', 4, beside(at, 0, 6));
