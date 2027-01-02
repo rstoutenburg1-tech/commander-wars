@@ -1,5 +1,5 @@
 import { classicObstacles, mapAtmosphere, mapWithObstacles, MAPS, terrainGrid, TERRAIN_KINDS, type Atmosphere, type MapDefinition, type ObstacleFile } from '../maps';
-import { NAVIGATION_CELL_SIZE, walkable, walkableOnMap } from './navigation';
+import { NAVIGATION_CELL_SIZE, walkTest } from './navigation';
 
 /** Coded Maps are exported at version 1 (unchanged bytes). An authored Map's file is version 2 and carries `source: "authored"` (ADR 0012). */
 export const MAP_EXPORT_FORMAT_VERSION = 1;
@@ -36,11 +36,11 @@ export interface MapExport {
   };
 }
 
-function walkRows(map: MapDefinition, columns: number, test: (x: number, z: number) => boolean) {
+function walkRows(map: MapDefinition, columns: number, test: (p: { x: number; z: number }) => boolean) {
   const min = -map.size.half, rows: string[] = [];
   for (let r = 0; r < columns; r++) {
     let row = '';
-    for (let c = 0; c < columns; c++) row += test(min + (c + 0.5) * NAVIGATION_CELL_SIZE, min + (r + 0.5) * NAVIGATION_CELL_SIZE) ? '1' : '0';
+    for (let c = 0; c < columns; c++) row += test({ x: min + (c + 0.5) * NAVIGATION_CELL_SIZE, z: min + (r + 0.5) * NAVIGATION_CELL_SIZE }) ? '1' : '0';
     rows.push(row);
   }
   return rows;
@@ -79,8 +79,8 @@ export function exportMap(name: string, obstacles?: ObstacleFile): MapExport {
         ? { mode: 'samples', columns: terrainColumns + 1, rows: terrainRows + 1, values: heights.map(value => value + 0) }
         : { mode: 'flat', columns: terrainColumns + 1, rows: terrainRows + 1, values: [] },
       kinds,
-      walkableGround: walkRows(map, walkColumns, (x, z) => walkable({ x, z }, map, [], [])),
-      walkableAtStart: walkRows(startMap, walkColumns, (x, z) => walkableOnMap({ x, z }, startMap)),
+      walkableGround: walkRows(map, walkColumns, walkTest(map, false)),
+      walkableAtStart: walkRows(startMap, walkColumns, walkTest(startMap, true)),
     },
   };
 }

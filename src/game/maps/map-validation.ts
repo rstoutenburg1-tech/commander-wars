@@ -9,8 +9,8 @@ import { terrainBlocksAt, terrainGrid, terrainKindAt, TERRAIN_KINDS } from './te
 import { GATE_BODY_HALF_WIDTH, GATE_WALL_THICKNESS, MIN_GATE_OPENING } from './gate-walls';
 
 const KIND_TEXT = { cliff: 'a cliff', deepWater: 'deep water' } as const;
-/** A wall line is sampled this often, and probed this far to either side, to find where it cuts walkable ground. */
-const LINE_STEP = 1, LINE_PROBE = 1, GATE_PLANE_TOLERANCE = 1.5;
+/** A gate wall starts within this of the gate line, in metres. */
+const GATE_PLANE_TOLERANCE = 1.5;
 /** A gate wall is sampled this often along its line; its inner end may stand this far (m) from the Gate's body; its outer end must have rock this far (m) all round (the wall's half thickness and 0.5 m). */
 const WALL_STEP = 0.5, GAP_TOLERANCE = 0.25, ROCK_REACH = GATE_WALL_THICKNESS / 2 + 0.5;
 const fmt = (p: Point) => `(${+p.x.toFixed(2)}, ${+p.z.toFixed(2)})`;
@@ -94,33 +94,9 @@ export function checkTradingPost(map: MapDefinition): { message: string; at: Poi
   return problems;
 }
 
-/** Where a fortification line cuts walkable ground (walkable on both sides of it), or undefined. The Gate's own plane is exempt. */
-function crossing(map: MapDefinition, line: readonly Point[], territory: number): Point | undefined {
-  const gate = map.gates.find(entry => entry.territory === territory), facing = (gate?.facingDegrees ?? 0) * Math.PI / 180;
-  const ground = (p: Point) => walkable(p, map, [], []);
-  for (let i = 0; i + 1 < line.length; i++) {
-    const a = line[i], b = line[i + 1], length = Math.hypot(b.x - a.x, b.z - a.z);
-    if (length === 0) continue;
-    const nx = -(b.z - a.z) / length, nz = (b.x - a.x) / length, steps = Math.ceil(length / LINE_STEP);
-    for (let k = 0; k <= steps; k++) {
-      const t = k / steps, p = { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t };
-      if (gate && Math.abs((p.x - gate.x) * Math.sin(facing) + (p.z - gate.z) * Math.cos(facing)) <= GATE_PLANE_TOLERANCE) continue;
-      if (ground({ x: p.x + nx * LINE_PROBE, z: p.z + nz * LINE_PROBE }) && ground({ x: p.x - nx * LINE_PROBE, z: p.z - nz * LINE_PROBE })) return p;
-    }
-  }
-  return undefined;
-}
-
+/** The base walls and towers are solid where they stand (gate-walls.ts), so there is nothing to ask of their ground (#216). */
 export function checkFortifications(map: MapDefinition, problems: string[]) {
-  for (const f of map.fortifications ?? []) {
-    const who = `of Territory ${f.territory}`;
-    const lines: [string, Point[]][] = [[`Base wall ${who}`, f.baseWall]];
-    for (const [what, line] of lines) {
-      const at = crossing(map, line, f.territory);
-      if (at) problems.push(`${what} crosses walkable ground at ${fmt(at)}`);
-    }
-    checkGateWalls(map, f, problems);
-  }
+  for (const f of map.fortifications ?? []) checkGateWalls(map, f, problems);
 }
 
 /** A gate wall must be solid from the Gate's body to rock, and the opening between the two must let a regiment through. */

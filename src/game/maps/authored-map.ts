@@ -68,7 +68,7 @@ export function checkAuthoredMap(map: MapDefinition): { refusals: ImportProblem[
   const onGround = (what: string, p: Point, halfWidth = 0, halfDepth = 0) => {
     if (walkableGround(p, map)) return true;
     const kind = terrainKindAt(map, p.x, p.z);
-    const why = Math.abs(p.x) > map.size.half || Math.abs(p.z) > map.size.half ? 'outside the Map' : KIND_TEXT[kind] ?? 'blocked ground (an obstacle, a ravine or a gate wall)';
+    const why = Math.abs(p.x) > map.size.half || Math.abs(p.z) > map.size.half ? 'outside the Map' : KIND_TEXT[kind] ?? 'blocked ground (an obstacle, a ravine or a wall)';
     refusals.push({ message: `${what} at ${fmt(p)} is on ${why}`, cells: blockedCellsUnder(map, p, halfWidth, halfDepth) });
     return false;
   };
@@ -94,7 +94,7 @@ export function checkAuthoredMap(map: MapDefinition): { refusals: ImportProblem[
   if (map.kingdomMerchant) onGround('Kingdom merchant', map.kingdomMerchant);
   if (refusals.length) return { refusals, warnings };
 
-  // Reachability. Gates count as open (the static grid holds no Gate) and gate walls and obstacles block.
+  // Reachability. Gates count as open (the static grid holds no Gate); walls, towers and obstacles block.
   const cellList = (...points: Point[]) => points.map(p => cellOf(map, p)).filter((cell): cell is MapCell => !!cell);
   const bases = map.territories.filter(t => keepOk.get(t.site));
   for (let i = 0; i < bases.length; i++) for (let j = i + 1; j < bases.length; j++) {
@@ -104,7 +104,10 @@ export function checkAuthoredMap(map: MapDefinition): { refusals: ImportProblem[
   if (bossOk) for (const t of bases) {
     if (!connectedOnMap(t.base, map.boss, map)) refusals.push({ message: `The base of Territory ${t.site} at ${fmt(t.base)} cannot reach the Map centre (the boss) at ${fmt(map.boss)}: no walkable ground connects them`, cells: cellList(t.base, map.boss) });
   }
-  for (const t of bases) for (const [what, p] of [['Hero spawn', t.heroSpawn], ['Troop spawn', t.troopSpawn], ['Muster point', t.rally], ['Retreat point', t.retreat]] as [string, Point][]) {
+  const own = (t: MapDefinition['territories'][number]): [string, Point][] => [['Hero spawn', t.heroSpawn], ['Troop spawn', t.troopSpawn], ['Muster point', t.rally], ['Retreat point', t.retreat], ['Regiment anchor', t.regimentAnchor],
+    ...t.startingTroops.map((p, i): [string, Point] => [`Starting troop ${i}`, p]), ...t.productionSpawns.map((p, i): [string, Point] => [`Production spawn ${i}`, p]),
+    ...t.structures.flatMap((site, i): [string, Point][] => [[`Structure Site ${i} (${site.structure})`, site], ...(site.barracksSpawns ?? []).map((p, j): [string, Point] => [`Barracks spawn ${j} of Structure Site ${i}`, p])])];
+  for (const t of bases) for (const [what, p] of own(t)) {
     if (!connectedOnMap(p, t.base, map)) refusals.push({ message: `${what} of Territory ${t.site} at ${fmt(p)} cannot reach its own Keep at ${fmt(t.base)}: no walkable ground connects them`, cells: cellList(p, t.base) });
   }
   // A Map that says nothing of Kingdom's trading post is as it was: nothing to check.
