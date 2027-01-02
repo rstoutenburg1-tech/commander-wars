@@ -61,6 +61,8 @@ Map validation (`validateMap`) keeps the water off the bases: no deep water, for
 - `walkableGround`: Map geometry (arena, Territory bases, lanes; minus ravines, obstacles) and Terrain blocking only. No Structures.
 - `walkableAtStart`: the same with the Map's starting Structure footprints (all Structure Sites) also blocked. Cells that are `1` in ground and `0` here are Structure footprints.
 
+`terrain.solid`: the blocked ground as exact shapes, for a check that has to measure finer than the walk grid's cells. `squares` (`x`, `z`, `half`) and `lanes` (`from`, `to`, `width`) are the playable ground; `polygons` (ravines, obstacles of the Map, gate walls, base walls and towers) are solid. Ground is blocked outside every square and lane, inside any polygon, or on a blocking `kinds` cell: the same answer as `walkableGround`, which samples it once a cell. The obstacles file is not in it. Additive: `formatVersion` is unchanged.
+
 Walkability is a coarse grid answer; the game also checks exact geometry near edges, so treat cell centres as authoritative and edge cells as approximate.
 
 ## Obstacles file

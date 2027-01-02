@@ -108,3 +108,27 @@ test('the walk grids of an export with obstacles are those of the point by point
     assert.notDeepEqual(walkableGround, walkableAtStart, 'footprints and the tiered obstacles tell the two apart');
   } finally { delete MAPS['export-small']; }
 });
+
+test('the solid shapes of an export, with the Terrain kinds, answer its walkable ground (Unreal soak, #226)', () => {
+  const file = exportMap('default'), { grid, kinds, solid, walkableGround } = file.terrain;
+  const blockedKind = new Set(['cliff', 'deepWater'].map(kind => TERRAIN_KINDS.indexOf(kind as typeof TERRAIN_KINDS[number])));
+  assert.ok(solid.polygons.length && solid.squares.length === 5 && solid.lanes.length, 'the default Map has all three');
+  const inside = (p: { x: number; z: number }, polygon: { x: number; z: number }[]) => polygon.reduce((odd, a, i) => {
+    const b = polygon[(i + polygon.length - 1) % polygon.length];
+    return (a.z > p.z) !== (b.z > p.z) && p.x < (b.x - a.x) * (p.z - a.z) / (b.z - a.z) + a.x ? !odd : odd;
+  }, false);
+  const onLane = (p: { x: number; z: number }) => solid.lanes.some(({ from, to, width }) => {
+    const dx = to.x - from.x, dz = to.z - from.z, t = Math.max(0, Math.min(1, ((p.x - from.x) * dx + (p.z - from.z) * dz) / (dx * dx + dz * dz)));
+    return Math.hypot(p.x - from.x - dx * t, p.z - from.z - dz * t) <= width / 2;
+  });
+  let compared = 0, wrong = 0;
+  for (let r = 0; r < grid.walkRows; r += 3) for (let c = 0; c < grid.walkColumns; c += 3) {
+    const p = { x: grid.origin.x + (c + 0.5) * grid.walkCell, z: grid.origin.z + (r + 0.5) * grid.walkCell };
+    const ground = (solid.squares.some(s => Math.abs(p.x - s.x) <= s.half && Math.abs(p.z - s.z) <= s.half) || onLane(p)) && !solid.polygons.some(polygon => inside(p, polygon))
+      && !blockedKind.has(TERRAIN_KINDS.indexOf(terrainKindAt(MAPS.default, p.x, p.z)));
+    compared++;
+    if (ground !== (walkableGround[r][c] === '1')) wrong++;
+  }
+  assert.ok(kinds.length && compared > 10_000);
+  assert.equal(wrong, 0, `${wrong} of ${compared} cells differ`);
+});
