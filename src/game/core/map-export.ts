@@ -1,4 +1,4 @@
-import { classicObstacles, mapAtmosphere, mapWithObstacles, MAPS, terrainGrid, TERRAIN_KINDS, type Atmosphere, type MapDefinition, type ObstacleFile } from '../maps';
+import { classicObstacles, mapAtmosphere, mapBlockers, mapWithObstacles, MAPS, terrainGrid, TERRAIN_KINDS, type Atmosphere, type MapDefinition, type ObstacleFile } from '../maps';
 import { NAVIGATION_CELL_SIZE, walkTest } from './navigation';
 
 /** Coded Maps are exported at version 1 (unchanged bytes). An authored Map's file is version 2 and carries `source: "authored"` (ADR 0012). */
@@ -33,6 +33,26 @@ export interface MapExport {
     kinds: string[];
     walkableGround: string[];
     walkableAtStart: string[];
+    /**
+     * The solid ground as shapes, for a check that has to measure finer than the walk grid's cells (commander-wars-unreal #226). With the Terrain
+     * `kinds` it answers `walkableGround`: ground is blocked outside every square and lane, or inside any polygon. The obstacles file is not in it.
+     */
+    solid: {
+      squares: { x: number; z: number; half: number }[];
+      lanes: { from: { x: number; z: number }; to: { x: number; z: number }; width: number }[];
+      polygons: { x: number; z: number }[][];
+    };
+  };
+}
+
+function solidShapes(map: MapDefinition): MapExport['terrain']['solid'] {
+  // An authored Map has no arena, base or lane: its whole square is playable (ADR 0012).
+  const authored = map.source === 'authored';
+  const squares = authored ? [{ x: 0, z: 0, half: map.size.half }] : [map.arena, ...map.territories.map(territory => territory.base)];
+  return {
+    squares: squares.map(({ x, z, half }) => ({ x, z, half })),
+    lanes: authored ? [] : map.lanes.map(({ from, to, width }) => ({ from: { x: from.x, z: from.z }, to: { x: to.x, z: to.z }, width })),
+    polygons: [...map.ravines, ...mapBlockers(map)].map(polygon => polygon.map(({ x, z }) => ({ x, z }))),
   };
 }
 
@@ -81,6 +101,7 @@ export function exportMap(name: string, obstacles?: ObstacleFile): MapExport {
       kinds,
       walkableGround: walkRows(map, walkColumns, walkTest(map, false)),
       walkableAtStart: walkRows(startMap, walkColumns, walkTest(startMap, true)),
+      solid: solidShapes(registered),
     },
   };
 }
