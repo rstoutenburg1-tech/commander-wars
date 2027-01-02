@@ -96,20 +96,20 @@ function siegeTrainGoal(w: World, army: readonly Unit[], target: Unit | undefine
   return projectWalkable({ x: train.x + (at.x - train.x) / d * lead, z: train.z + (at.z - train.z) / d * lead }, w.map, w.structures, w.units, train);
 }
 
-/** The most Regiments with troops that are given their orders in one step (#230): every man of one works out his way anew. */
-const ORDERS_A_STEP = 2;
-/** Gives the orders the thinks have left on the Regiments, a few a step; one with nobody in it costs little and does not count. */
+/** The orders of a step go out until this many troops have been given theirs (#230): every one of them works out his way anew. Small armies get all their orders at once. */
+const TROOPS_ORDERED_A_STEP = 24;
+/** Gives the orders the thinks have left on the Regiments; in big armies that is one or two Regiments a step. */
 function sendOrders(w: World) {
-  let left = ORDERS_A_STEP;
+  let ordered = 0;
   for (const r of w.regiments) {
     const next = r.aiOrder;
     if (!next) continue;
-    const p = w.players[r.team], manned = w.units.some(u => u.hp > 0 && u.team === r.team && u.regiment === r.index && isTroopDefinition(u.kind) && u.garrison === undefined);
-    if (manned && left <= 0) continue;
+    const p = w.players[r.team], men = w.units.filter(u => u.hp > 0 && u.team === r.team && u.regiment === r.index && isTroopDefinition(u.kind) && u.garrison === undefined).length;
+    if (men && ordered >= TROOPS_ORDERED_A_STEP) continue;
     delete r.aiOrder;
     if (p.controller !== 'ai' || p.eliminated || isRouting(r)) continue;
     send(w, p, { type: 'order', ids: [], regiments: [r.index], order: next.order, point: next.point });
-    if (manned) left--;
+    ordered += men;
   }
 }
 
