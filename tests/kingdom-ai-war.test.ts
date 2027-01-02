@@ -194,6 +194,17 @@ test('a timber Gate is hacked down by those who fight hand to hand, with no engi
   assert.equal(last.pieces, ring.pieces.length);
 });
 
+test('slow engines stay at home when the Gate is timber and its men can hack it', () => {
+  const w = scene(5), at = home(w, 0).rally, target = keep(w, FOE)!;
+  alone(w);
+  const ring = wallIn(w, target, 'timber', 'timber');
+  men(w, 0, 'footman', 20, at); men(w, 0, 'archer', 6, beside(at, 0, 12)); men(w, 0, 'ram', 2, beside(at, 8, 0));
+  glimpse(w, beside(target, 40, 0), beside(ring.gate!, -12, 0));
+  until(w, 150, () => war(w).phase === 'march', 'the march');
+  assert.ok(army(w).length >= 10);
+  assert.equal(army(w).filter(u => u.kind === 'ram').length, 0);
+});
+
 test('an attack on a walled town waits for a Ram the computer trains itself, and brings it', t => {
   const w = scene(5), at = home(w, 0).rally, target = keep(w, FOE)!;
   alone(w);

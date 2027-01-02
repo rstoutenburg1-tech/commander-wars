@@ -7,7 +7,7 @@ import { materialFactor, siegeRefusal } from '../material';
 import { troopCap } from '../troops';
 import { act, finishedKeep, type Think } from './act';
 import { keepInDanger } from './defend';
-import { behindWall, bodyOf, centreOf, enemySeats, foesOf, guarded, keepOfSeat, knownStrength, lacks, lateWar, menOn, middleOf, near, roundTo, shutGate, strength, townOf } from './foes';
+import { behindWall, bodyOf, centreOf, enemySeats, foesOf, forcedOpen, guarded, keepOfSeat, knownStrength, lacks, lateWar, menOn, middleOf, near, roundTo, shutGate, strength, townOf } from './foes';
 import { armyHero, armyMen, bringHome, freeHero, handOver, homeMen, intoArmy, onKegErrand, orderMen, trailKegs, trailing, ATTACK } from './groups';
 import type { WarPhase } from './state';
 
@@ -64,6 +64,17 @@ function levy(t: Think): Unit[] {
   const { rally } = home(t.w, t.p.id), men = homeMen(t).filter(u => distance(u, rally) <= rulesOf(t).homeWithin), guard = lateWar(t) && enemySeats(t).length < 2 ? 0 : plansOf(t).guard, stays = (u: Unit) => u.range > 5 && !isSiegeEngine(u.kind) ? 0 : isSiegeEngine(u.kind) ? 2 : u.keg ? 3 : 1;
   const home_ = [...men].sort((a, b) => stays(a) - stays(b) || b.id - a.id).slice(0, guard);
   return men.filter(u => !home_.includes(u));
+}
+
+/**
+ * Those of them who go: Rams and Catapults roll at a third of a man's pace and the whole army waits for them, so they stay at home
+ * when the way in is known to be open, or a timber Gate that the others can hack. Catapults go all the same when men are above it.
+ */
+function bound(t: Think, men: readonly Unit[]): Unit[] {
+  const foe = t.state.war.target!, gate = shutGate(t, foe, home(t.w, t.p.id).rally);
+  const foot = men.filter(u => !isSiegeEngine(u.kind));
+  if (!forcedOpen(t, foe) && !(gate && unitDefinition(gate.kind).material === 'timber' && !lacks(t, foe, withHero(foot, freeHero(t))))) return [...men];
+  return men.filter(u => !isSiegeEngine(u.kind) || !!gate && hasUnitFlag(u.kind, 'artillery') && guarded(t, gate));
 }
 
 /** Whether it still waits for a Catapult against a Gate with men above it: none goes yet, and one can be trained. */
@@ -395,7 +406,7 @@ function stepPhase(t: Think, danger: boolean) {
     if (out.length) { enter(t, 'march', marchLimit(t, out)); const { men, hero, at: here } = field(t); march(t, men, hero, here); return; }
     // The first leg ends outside the ring: there they gather.
     while (war.way.length > 1 && distance(war.way[0], at.base) < rules.gatherAt) war.way.shift();
-    const men = levy(t);
+    const men = bound(t, levy(t));
     if (men.length < rules.fewest) return enter(t, 'home');
     intoArmy(t, men);
     enter(t, 'gather', seconds(t, men, distance(at.rally, war.way[0])) * rules.slack + rules.gatherSeconds);
