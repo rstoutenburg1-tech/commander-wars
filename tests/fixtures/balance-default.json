@@ -5349,6 +5349,17 @@
         "chase": 20,
         "reorder": 12
       },
+      "call": {
+        "every": 25,
+        "most": 20,
+        "townMost": 60,
+        "gap": 22,
+        "reach": 90,
+        "fight": 14,
+        "town": 30,
+        "pace": 3,
+        "slack": 2
+      },
       "war": {
         "siegeWorth": 0,
         "forget": 420,
@@ -5390,6 +5401,7 @@
         "kegFrom": 60,
         "kegStand": 10,
         "kegSeconds": 90,
+        "kegBehind": 25,
         "gunReach": 60,
         "gateTower": 14,
         "stuck": 60,
