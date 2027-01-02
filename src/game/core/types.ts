@@ -284,6 +284,8 @@ export interface Regiment {
   convoy?: number;
   /** The situation in which the AI player last gave this Regiment its engagement and priority (#192); it gives them again only when that changes. Server side only: not in the snapshot. */
   aiSituation?: string;
+  /** A deal of places left some of its men over: they are dealt on the next step (combat.ts). Server side only: not in the snapshot. */
+  dealRest?: true;
 }
 export interface World {
   localPlayer?: number; networked?: boolean; settings?: MatchSettings; balance: Balance; map: MapDefinition;
