@@ -233,7 +233,7 @@ const SHOULDER_PACE = 0.5, SHOULDER_ROOM = 0.9;
 /** How far inside his weapon's reach the hero comes before he stops, and how much heavier than a soldier he is to push. */
 const HERO_CLOSES = 0.5, HERO_INERTIA = 20;
 /** The most men of a Regiment dealt a place in one step: a deal for a whole Regiment was most of a step's time (#230). */
-const DEAL_MOST = 6;
+const DEAL_MOST = 8;
 function unitSpatialHash(w: World, units: readonly Unit[]): UnitSpatialHash {
   const factor = w.balance.tuning.steering.separationDistanceFactor;
   let largestRadius = 0;
