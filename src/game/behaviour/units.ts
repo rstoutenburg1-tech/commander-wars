@@ -131,15 +131,13 @@ function stepEngine(w: World, u: Unit) {
 /** The turns of the siege engines and of the AI players' heroes, called at the end of `stepRegiments`. */
 export function stepUnitBehaviours(w: World) {
   if (w.kingdom) return;
-  timeDecision(() => {
-    for (const u of w.units) {
-      if (u.hp <= 0) continue;
-      if (isSiegeEngine(u.kind)) { if (u.garrison === undefined) stepEngine(w, u); }
-      else if (hasUnitFlag(u.kind, 'hero')) {
-        const p = w.players[u.team];
-        if (p?.controller !== 'ai') { delete u.behaviour; delete u.behaviourSince; delete u.aiGoal; }
-        else if (w.aiEnabled && !p.eliminated && due(w, u)) decideHero(w, p, u);
-      }
+  for (const u of w.units) {
+    if (u.hp <= 0) continue;
+    if (isSiegeEngine(u.kind)) { if (u.garrison === undefined) timeDecision(() => stepEngine(w, u)); }
+    else if (hasUnitFlag(u.kind, 'hero')) {
+      const p = w.players[u.team];
+      if (p?.controller !== 'ai') { delete u.behaviour; delete u.behaviourSince; delete u.aiGoal; }
+      else if (w.aiEnabled && !p.eliminated && due(w, u)) timeDecision(() => decideHero(w, p, u));
     }
-  });
+  }
 }
