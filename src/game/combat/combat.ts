@@ -1059,8 +1059,11 @@ export function stepCombat(w: World, dt: number) {
       // The way it went this tick; when it did not move (held up in a crowd, or a step too small to tell) the way it is trying to go.
       const walked = distance(u, before) > w.balance.tuning.steering.marchFaceMinStep * amount && amount > 0;
       // One with an enemy and no step to take stands: he looks at his enemy.
-      const to = walked ? u : amount > 0 ? target : enemy!;
-      u.facing = turnToward(u.facing, Math.atan2(to.x - before.x, to.z - before.z), turnLimit);
+      const aim = faring ? amount > 0 ? u.navigationRoute?.points[0] ?? target : enemy! : target;
+      let heading = walked ? Math.atan2(u.x - before.x, u.z - before.z) : Math.atan2(aim.x - before.x, aim.z - before.z);
+      // On his way to an enemy he looks at the next turn of it while his steps keep within 60 degrees of that: a step aside in a crowd does not swing him about.
+      if (faring) heading = Math.atan2(aim.x - before.x, aim.z - before.z);
+      u.facing = turnToward(u.facing, heading, turnLimit);
     }
     u.travel = Math.min(w.balance.tuning.combat.maxTravelDistance, u.travel + Math.min(distance(u, before), amount));
     // In Kingdom a fence stands on the rim, and nobody is walked out through it.
