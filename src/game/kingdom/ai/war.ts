@@ -20,7 +20,9 @@ const rulesOf = (t: Think) => t.w.balance.kingdom.ai.war;
 const plansOf = (t: Think) => t.w.balance.kingdom.ai.difficulty[t.p.difficulty].attack;
 
 function enter(t: Think, phase: WarPhase, seconds = Infinity) {
-  const { war } = t.state;
+  const { war, call } = t.state;
+  // A new phase has orders of its own.
+  if (call) call.over = true;
   war.phase = phase; war.since = t.w.time; war.limit = t.w.time + seconds; war.weak = 0;
   delete war.aim; delete war.guns; delete war.held; delete war.blow;
 }

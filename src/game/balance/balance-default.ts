@@ -5507,6 +5507,7 @@ const defaultBalance = {
         "scoutLead": 240, "scouts": 2, "lookFrom": 48, "seenFrom": 25, "stay": 30, "again": 60, "escort": 3, "escortFor": 180, "escortSeconds": 180,
         "raidSeconds": 90, "fear": 35, "dare": 1.2, "hunt": 45, "chase": 20, "reorder": 12
       },
+      "call": { "every": 25, "most": 20, "townMost": 60, "gap": 22, "reach": 90, "fight": 14, "town": 30, "pace": 3, "slack": 2 },
       "war": {
         "siegeWorth": 0, "forget": 420, "body": 45, "perMetres": 50, "perStrength": 0.25, "perBuilding": 0.1, "perFailure": 2.5, "failures": 2, "perTurn": 0.5, "walled": 10, "same": 4, "keepTo": 900,
         "patience": 100, "fullPatience": 240, "half": 0.35, "whole": 0.65, "assumed": 0.5, "asideSeconds": 45, "many": 0.35, "most": 0.75, "few": 0.1, "least": 0.7, "fewest": 7, "leg": 32, "legSeconds": 15, "slack": 1.6, "together": 15, "before": 78, "gatherAt": 66, "gatherSeconds": 40,

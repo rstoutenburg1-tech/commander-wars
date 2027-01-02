@@ -38,7 +38,12 @@ export function trailing(t: Think, u: Unit): boolean {
   return !!u.keg && (phase === 'march' || phase === 'fight') && ARMY.includes(u.regiment) && !onKegErrand(t, u) && !(blow && t.w.time > blow.until) &&
     armyMen(t).some(man => !man.keg);
 }
-const apart = (t: Think, u: Unit) => onKegErrand(t, u) || trailing(t, u);
+/** Whether the hero has just called this man's Regiment, and it is still on its way to him (`call.ts`). */
+function called(t: Think, u: Unit): boolean {
+  const { call } = t.state;
+  return !!call && !call.over && t.w.time < call.until && call.regiments.includes(u.regiment);
+}
+const apart = (t: Think, u: Unit) => onKegErrand(t, u) || trailing(t, u) || called(t, u);
 
 /** Sends the men with a keg to their place: this far behind the middle of the others, toward home. */
 export function trailKegs(t: Think) {
@@ -53,7 +58,7 @@ export function trailKegs(t: Think) {
 
 /**
  * One order for all of them, whole Regiments by their number; false when nobody could take it. A man on a keg errand is left out: any
- * order calls him off it. So is one who walks behind with his keg.
+ * order calls him off it. So is one who walks behind with his keg, and a Regiment the hero has just called.
  */
 export function orderMen(t: Think, all: readonly Unit[], hero: Unit | undefined, order: 'move' | 'advance' | 'attack' | 'retreat' | 'follow', point: Point, target?: number): boolean {
   const men = all.filter(u => !apart(t, u));

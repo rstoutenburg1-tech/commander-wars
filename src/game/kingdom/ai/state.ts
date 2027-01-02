@@ -66,6 +66,9 @@ export interface Aim { id?: number; point: Point; at: number; since: number }
 /** A small party of its own: scouts, raiders or an escort. `hero`: the hero goes alone. */
 export interface PartyState { task: 'scout' | 'raid' | 'escort'; hero?: true; point: Point; seat?: number; charge?: number; limit: number; there?: number; aim?: Aim }
 
+/** A Summon its hero has given (#270): why, which Regiments, when, and until when they are left to answer it. */
+export interface CallState { why: 'gather' | 'town' | 'fight'; regiments: number[]; at: number; until: number; over?: true }
+
 export interface KingdomAiState {
   /** World time of the next think. */
   next: number;
@@ -101,6 +104,7 @@ export interface KingdomAiState {
   looking: Record<number, { building: string; kind: string; point: Point; yaw: number }>;
   /** The attack, the party, and the danger at home the troops have gone to meet. */
   war: WarState;
+  call?: CallState;
   party?: PartyState;
   danger?: Aim & { seat: number; most: number };
   /** When a party may next go out, by task, and when a start was last looked at. */
