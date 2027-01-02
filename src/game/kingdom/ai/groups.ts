@@ -29,13 +29,38 @@ export function onKegErrand(t: Think, u: Unit): boolean {
   return u.kegTarget !== undefined && blow?.gate === u.kegTarget && t.w.time <= blow.until;
 }
 
-/** One order for all of them, whole Regiments by their number; false when nobody could take it. A man on a keg errand is left out: any order calls him off it. */
+/**
+ * Whether this man keeps behind the army with his Powder keg (`trailKegs`, #278): on the march and in the field the keg is no fighter's,
+ * and he goes forward only when he is sent to the Gate. Not once the wait for the keg is over, nor with nobody to walk behind.
+ */
+export function trailing(t: Think, u: Unit): boolean {
+  const { phase, blow } = t.state.war;
+  return !!u.keg && (phase === 'march' || phase === 'fight') && ARMY.includes(u.regiment) && !onKegErrand(t, u) && !(blow && t.w.time > blow.until) &&
+    armyMen(t).some(man => !man.keg);
+}
+const apart = (t: Think, u: Unit) => onKegErrand(t, u) || trailing(t, u);
+
+/** Sends the men with a keg to their place: this far behind the middle of the others, toward home. */
+export function trailKegs(t: Think) {
+  const men = armyMen(t), carriers = men.filter(u => trailing(t, u));
+  if (!carriers.length) return;
+  const rules = t.w.balance.kingdom.ai.war, { at } = bodyOf(men.filter(u => !u.keg), rules.body), { rally } = home(t.w, t.p.id);
+  const gap = distance(at, rally), back = Math.min(1, rules.kegBehind / (gap || 1));
+  const point = { x: at.x + (rally.x - at.x) * back, z: at.z + (rally.z - at.z) * back };
+  const ids = carriers.filter(u => distance(u.goal, point) > rules.moved && distance(u, point) > rules.moved).map(u => u.id);
+  if (ids.length && act(t, { type: 'order', ids, order: 'move', point })) t.ordered = true;
+}
+
+/**
+ * One order for all of them, whole Regiments by their number; false when nobody could take it. A man on a keg errand is left out: any
+ * order calls him off it. So is one who walks behind with his keg.
+ */
 export function orderMen(t: Think, all: readonly Unit[], hero: Unit | undefined, order: 'move' | 'advance' | 'attack' | 'retreat' | 'follow', point: Point, target?: number): boolean {
-  const men = all.filter(u => !onKegErrand(t, u));
+  const men = all.filter(u => !apart(t, u));
   let regiments = [...new Set(men.map(u => u.regiment))].sort((a, b) => a - b);
   if (!regiments.length && !hero) return false;
   // Catapults may be sent apart from the Rams of their Regiment, and a keg's man from his: then those meant are named one by one.
-  const split = regiments.filter(index => t.own.some(u => u.regiment === index && onKegErrand(t, u)) ||
+  const split = regiments.filter(index => t.own.some(u => u.regiment === index && apart(t, u)) ||
     index === ATTACK.siege && armyMen(t).some(u => u.regiment === ATTACK.siege && !men.includes(u)));
   const named = men.filter(u => split.includes(u.regiment)).map(u => u.id);
   regiments = regiments.filter(index => !split.includes(index));
