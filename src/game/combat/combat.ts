@@ -5,6 +5,7 @@ import { inMerchantZone, equipmentBonuses } from '../items';
 import { blockingGate, gateInTheWay, moveWithGates, shutGateBetween, leaveTower, captureTerritory } from '../structures';
 import { skillDefinition, dispatchSkillHooks, type AuraTickResult } from '../abilities';
 import { announceTo, blowStopped, breachTarget, buildingBox, canGetAt, canHurt, cartAttacked, cornerPassed, firingPlace, forceOpen, inTheirReach, inView, isDefence, isKingdom, materialFactor, passKegs, plunder, revealAttacker, sameGround, shotStopped, sideGround, stationHeight, garrisonRules, stepHeroReturn, targetGap, tellSeat, throughOwnGate, walkAs, type SideGround } from '../kingdom';
+import { decideBoss } from '../behaviour';
 import { isUnitTarget, regimentArrived, releaseDeadTarget } from './regiment-movement';
 import { launchSiegeShot, ramBlockers, resolveSiegeImpact, siegeMayStrike, siegeTargetable, stepSetUp } from './siege';
 import { PROJECTILE_IMPACT_DURATION, launchThrown, projectileTiming, resolveThrownImpact } from './projectiles';
@@ -578,11 +579,13 @@ export function stepCombat(w: World, dt: number) {
     }
     if (u.reacquireAfter !== undefined && w.time >= u.reacquireAfter) u.reacquireAfter = undefined;
     let enemy = held ?? explicit;
+    // The boss takes an enemy only while `engage` is its Behaviour (#219); on `guard` or `return` it has none.
+    const prowls = !definition.flags.boss || decideBoss(w, u) === 'engage';
     // The named target is preferred, not the only one (#227). In a fight he strikes it when it is in reach and goes for it when dealt a place at it; otherwise he chooses as under an Advance.
     if (held) u.reacquireAfter = undefined;
     else if (named && gapTo(named) <= attackRange) u.autoTarget = undefined;
     else if (named && fighting && w.players[u.team].autoTracking && u.commitment?.target !== named.id) enemy = undefined;
-    if (!enemy && !inMerchantZone(u, w.map) && (limited || !retiring && (definition.flags.boss || definition.flags.keep || w.players[u.team].autoTracking || aside || marching))) {
+    if (!enemy && prowls && !inMerchantZone(u, w.map) && (limited || !retiring && (definition.flags.boss || definition.flags.keep || w.players[u.team].autoTracking || aside || marching))) {
       const priority = definition.flags.hero ? w.players[u.team].heroPriority : r?.priority ?? 'closest';
       const crowded = (t: Unit) => groundMelee && !isHero && (claims.get(t.id) ?? 0) - (claimed.get(u.id) === t.id ? 1 : 0) > placesToSwing(slotTarget(w, t), statsFor(w, u.kind).radius, slotTune);
       // A soldier keeps the enemy it chose (the Scouring rule): a crowd round a troop or hero is no reason to think again, only one round a Gate or Structure is.
@@ -627,6 +630,7 @@ export function stepCombat(w: World, dt: number) {
       if (enemy) u.reacquireAfter = undefined;
       else if (!homeward) u.autoTargetAnchor = undefined;
     }
+    if (!prowls && !explicit) u.autoTarget = undefined;
     enemy ??= named;
     // Soldiers, heroes and workers come before it, other buildings after it.
     if (breach && (!enemy || targetRank(enemy.kind) === 2) && !inMerchantZone(u, w.map) && (!siege || siegeTargetable(w, u, breach)) && gapTo(breach) <= Math.max(aggro, w.balance.kingdom.siege.engageRange)) { enemy = breach; u.autoTarget = breach.id; }

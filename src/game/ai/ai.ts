@@ -7,6 +7,7 @@ import { thinkEconomy } from './economy-plan';
 import { cycleCost, resourceIncome, startKeepUpgrade, startStructureUpgrade, structureUpgradeSpec, unlocked, useSupport } from '../economy';
 import { startCraft } from '../items';
 import { inRoutingRegiment, isRouting } from '../combat';
+import { decideHero, withdrawPoint } from '../behaviour';
 
 
 function nextStructure(w: World, p: Player, wave: ReturnType<typeof cycleCost>): StructureId | 'base' | undefined {
@@ -138,13 +139,12 @@ export function stepAI(w: World, dt: number) {
     // Staging stays outside the neutral boss leash; automatic tracking does not
     // attack that boss without an explicit order.
     const rallyPoint = { x: w.map.arena.x + (b.x - w.map.arena.x) / 3, z: w.map.arena.z + (b.z - w.map.arena.z) / 3 };
-    const goal = retreat ? { x: b.x * tuning.retreatBaseFactor, z: b.z * tuning.retreatBaseFactor } : threat ? target : ready ? w.time < numbers.baseAssault ? rallyPoint : target : undefined;
+    const goal = retreat ? withdrawPoint(w, p) : threat ? target : ready ? w.time < numbers.baseAssault ? rallyPoint : target : undefined;
     p.aiState = retreat ? 'Recover' : threat ? 'Defend' : ready ? 'Attack' : 'Muster';
-    if (!goal) continue;
-    const march = siegeTrainGoal(w, army, goal === target && !threat && !retreat ? target : undefined) ?? goal;
-    // Known exception to #195, left for the planner's forces (#200; the economy planner of #199 does not command the hero): as an order action the hero leaves its Regiment and takes a slot goal,
-    // which moved the free-for-all pacing (1353 s against the 1250 s limit) and the engagement test; the direct write keeps both green.
-    if (hero) { hero.order = retreat ? 'retreat' : 'advance'; hero.target = undefined; hero.goal = { x: march.x, z: march.z }; }
+    const march = goal && (siegeTrainGoal(w, army, goal === target && !threat && !retreat ? target : undefined) ?? goal);
+    // The hero chooses with the scorer (#219) what to do about the AI's goal for it; with none it holds, engages or withdraws.
+    if (hero) decideHero(w, p, hero, march);
+    if (!goal || !march) continue;
     const origin = hero ?? b, heading = Math.atan2(goal.x - origin.x, goal.z - origin.z);
     // Rams go with the assault in a Regiment of their own (it follows the army to its target and finds the gate in the way); artillery in another, kept back (#151).
     // A routing Regiment ignores orders until it rallies (#150): the AI leaves it and its soldiers alone.
