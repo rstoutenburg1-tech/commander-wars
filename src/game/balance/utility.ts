@@ -2,6 +2,12 @@
 
 export const BEHAVIOUR_IDS = ['hold', 'march', 'engage', 'charge', 'shoot', 'stepback', 'fallback', 'rout', 'rally', 'defend', 'pursue', 'regroup', 'garrison'] as const;
 export type BehaviourId = typeof BEHAVIOUR_IDS[number];
+/** The Behaviours of each kind of single unit (#219, ADR 0014 amendment 6), not keyed by any player order. */
+export const UNIT_BEHAVIOUR_IDS = {
+  siege: ['station', 'strike', 'pullback'], boss: ['guard', 'engage', 'return'], hero: ['hold', 'march', 'engage', 'withdraw'],
+} as const;
+export type UnitList = keyof typeof UNIT_BEHAVIOUR_IDS;
+export type UnitBehaviourId<L extends UnitList = UnitList> = typeof UNIT_BEHAVIOUR_IDS[L][number];
 /**
  * The Stance rows. `moveEngaged` is the row read for a standing Move while the Regiment is Engaged; the loop reads `<order>Engaged` when such a row exists. `stand` is the row of a Move that has
  * arrived and stands guard (ADR 0014 amendment 4).
@@ -19,6 +25,17 @@ export type CurveKind = typeof CURVE_KINDS[number];
 export interface CurveSpec { kind: CurveKind; from?: number; to?: number; midpoint?: number; steepness?: number; invert?: boolean; floor?: number }
 export interface ConsiderationUse { consideration: string; curve: CurveSpec }
 export interface BehaviourSpec { id: BehaviourId; weight: number; considerations: ConsiderationUse[] }
+export interface UnitBehaviourSpec<L extends UnitList> { id: UnitBehaviourId<L>; weight: number; considerations: ConsiderationUse[] }
+/** The tables of the single units: each list is scored in its order, an earlier Behaviour wins a tie. */
+export interface UnitUtility {
+  siege: UnitBehaviourSpec<'siege'>[];
+  boss: UnitBehaviourSpec<'boss'>[];
+  hero: UnitBehaviourSpec<'hero'>[];
+  /** Metres from a siege engine within which an enemy melee troop or hero threatens it. */
+  engineDanger: number;
+  /** Metres from a siege engine within which a friendly troop or hero escorts it. */
+  engineEscort: number;
+}
 
 /** The normalising numbers of the Considerations (ADR 0014, #185). The doctrine's `aggro` and `leash` and the `routing` radii are read where they already live, not copied here. */
 export interface ConsiderationBalance {
@@ -74,6 +91,7 @@ export interface UtilityBalance {
   /** Seconds without an enemy inside the walls or at the Gate after which troops the `garrison` Behaviour put up come down (#190). */
   garrisonQuiet: number;
   considerations: ConsiderationBalance;
+  units: UnitUtility;
   /** Scored in this order; an earlier Behaviour wins a tie. */
   behaviours: BehaviourSpec[];
   /** Per order, the mark of each Behaviour; one not named is forbidden. */
@@ -109,6 +127,30 @@ function curve(value: unknown, path: string): CurveSpec {
   return out;
 }
 
+function uses(value: unknown, path: string): ConsiderationUse[] {
+  if (!Array.isArray(value)) fail(path, 'must be a list');
+  return (value as unknown[]).map((use, i) => {
+    const usePath = `${path}[${i}]`;
+    const parts = record(use, usePath);
+    if (typeof parts.consideration !== 'string' || !parts.consideration) fail(`${usePath}.consideration`, 'must be a name');
+    return { consideration: parts.consideration as string, curve: curve(parts.curve, `${usePath}.curve`) };
+  });
+}
+
+function unitList<L extends UnitList>(value: unknown, list: L): UnitBehaviourSpec<L>[] {
+  const path = `utility.units.${list}`;
+  if (!Array.isArray(value)) fail(path, 'must be a list');
+  const seen = new Set<string>();
+  return (value as unknown[]).map((item, index) => {
+    const entryPath = `${path}[${index}]`;
+    const entry = record(item, entryPath);
+    const id = oneOf<UnitBehaviourId<L>>(entry.id, UNIT_BEHAVIOUR_IDS[list], `${entryPath}.id`);
+    if (seen.has(id)) fail(`${entryPath}.id`, `repeats ${id}`);
+    seen.add(id);
+    return { id, weight: number(entry.weight, `${entryPath}.weight`), considerations: uses(entry.considerations, `${entryPath}.considerations`) };
+  });
+}
+
 /** Check a `utility` block and return it typed; throws an Error naming the first bad entry. */
 export function validateUtility(value: unknown): UtilityBalance {
   const raw = record(value, 'utility');
@@ -121,16 +163,7 @@ export function validateUtility(value: unknown): UtilityBalance {
     const id = oneOf(entry.id, BEHAVIOUR_IDS, `${path}.id`);
     if (seen.has(id)) fail(`${path}.id`, `repeats ${id}`);
     seen.add(id);
-    if (!Array.isArray(entry.considerations)) fail(`${path}.considerations`, 'must be a list');
-    return {
-      id, weight: number(entry.weight, `${path}.weight`),
-      considerations: (entry.considerations as unknown[]).map((use, i) => {
-        const usePath = `${path}.considerations[${i}]`;
-        const parts = record(use, usePath);
-        if (typeof parts.consideration !== 'string' || !parts.consideration) fail(`${usePath}.consideration`, 'must be a name');
-        return { consideration: parts.consideration as string, curve: curve(parts.curve, `${usePath}.curve`) };
-      }),
-    };
+    return { id, weight: number(entry.weight, `${path}.weight`), considerations: uses(entry.considerations, `${path}.considerations`) };
   });
   // Rout breaks only at Cohesion <= `routBelow` (ADR 0014): the Cohesion curve of `rout` is a step at that value, so the two cannot drift apart.
   const routBelow = number(raw.routBelow, 'utility.routBelow', 0, 100);
@@ -176,6 +209,13 @@ export function validateUtility(value: unknown): UtilityBalance {
     gateRadius: positive(c.gateRadius, 'utility.considerations.gateRadius'),
     pursueRadius: positive(c.pursueRadius, 'utility.considerations.pursueRadius'),
   };
+  const u = record(raw.units, 'utility.units');
+  onlyKeys(u, ['siege', 'boss', 'hero', 'engineDanger', 'engineEscort'], 'utility.units');
+  const units: UnitUtility = {
+    siege: unitList(u.siege, 'siege'), boss: unitList(u.boss, 'boss'), hero: unitList(u.hero, 'hero'),
+    engineDanger: positive(u.engineDanger, 'utility.units.engineDanger'),
+    engineEscort: positive(u.engineEscort, 'utility.units.engineEscort'),
+  };
   return {
     inertiaBonus: number(raw.inertiaBonus, 'utility.inertiaBonus'),
     commitSeconds: number(raw.commitSeconds, 'utility.commitSeconds'),
@@ -192,6 +232,6 @@ export function validateUtility(value: unknown): UtilityBalance {
     sidestepLookAhead: positive(raw.sidestepLookAhead, 'utility.sidestepLookAhead'),
     dealBeatSeconds: positive(raw.dealBeatSeconds, 'utility.dealBeatSeconds'),
     garrisonQuiet: number(raw.garrisonQuiet, 'utility.garrisonQuiet'),
-    considerations, behaviours, stance, doctrineFit,
+    considerations, units, behaviours, stance, doctrineFit,
   };
 }

@@ -8,7 +8,7 @@ import { inMerchantZone } from '../items';
 import { dispatchSkillHooks } from '../abilities';
 import { isEngaged } from './engagement';
 import { isRouting, updateRouting } from './routing';
-import { beginDecisionPass, decideRegiment, endDecisionPass, endDecisionPlan, planDecisions } from '../behaviour';
+import { beginDecisionPass, decideRegiment, endDecisionPass, endDecisionPlan, planDecisions, stepUnitBehaviours } from '../behaviour';
 export function gatherArmy(w: World, team = localPlayer(w)) {
   for (const r of w.regiments.filter(r => r.team === team)) {
     commandRegiment(w, team, r.index, 'follow');
@@ -106,4 +106,6 @@ function stepRegimentsNow(w: World, dt: number) {
     const recovery = isEngaged(r, w.time) ? 0 : (!moving || nearHero ? w.balance.cohesion.recovery : w.balance.tuning.regiments.disciplineRecoveryPerRank) + skillRecovery;
     changeCohesion(w, r, 'recovery', { by: dt * recovery });
   }
+  // Siege engines and AI heroes choose after every Regiment's goals are set (#219).
+  stepUnitBehaviours(w);
 }

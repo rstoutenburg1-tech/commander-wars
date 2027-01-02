@@ -554,6 +554,72 @@
       "gateRadius": 25,
       "pursueRadius": 50
     },
+    "units": {
+      "engineDanger": 12,
+      "engineEscort": 10,
+      "siege": [
+        {
+          "weight": 0.05,
+          "considerations": []
+        },
+        {
+          "weight": 1,
+          "considerations": [
+            {}
+          ]
+        },
+        {
+          "weight": 3,
+          "considerations": [
+            {},
+            {}
+          ]
+        }
+      ],
+      "boss": [
+        {
+          "weight": 0.05,
+          "considerations": []
+        },
+        {
+          "weight": 1,
+          "considerations": [
+            {}
+          ]
+        },
+        {
+          "weight": 0.5,
+          "considerations": [
+            {},
+            {}
+          ]
+        }
+      ],
+      "hero": [
+        {
+          "weight": 0.05,
+          "considerations": []
+        },
+        {
+          "weight": 1,
+          "considerations": [
+            {}
+          ]
+        },
+        {
+          "weight": 0.5,
+          "considerations": [
+            {}
+          ]
+        },
+        {
+          "weight": 10,
+          "considerations": [
+            {}
+          ]
+        }
+      ]
+    },
     "behaviours": [
       {
         "weight": 0.05,
