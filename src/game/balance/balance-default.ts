@@ -4756,7 +4756,8 @@ const defaultBalance = {
       "turnRate": 8,
       "arrivalSlowDistance": 1.5,
       "arrivalMinSpeed": 0.4,
-      "marchFaceMinStep": 0.25
+      "marchFaceMinStep": 0.25,
+      "fightFaceDistance": 2
     },
     "support": {
       "enemyDistance": 29

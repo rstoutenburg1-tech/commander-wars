@@ -988,7 +988,10 @@ export function stepCombat(w: World, dt: number) {
     // One who stands with nothing to fight looks the way his Regiment went; one who walks faces the way he really walks (#174), which is set after the step below; a fighter faces his enemy.
     const inPlace = !enemy && r && distance(u, goal) < w.balance.tuning.regiments.movingDestinationThreshold || distance(u, goal) <= AT_REST;
     const marching = !nudge && (!enemy || onWay) && !inPlace;
-    if (!nudge && !marching) u.facing = turnToward(u.facing, inPlace ? r?.facing ?? u.facing : Math.atan2(goal.x - u.x, goal.z - u.z), turnLimit);
+    // So does one on his way to an enemy he is not yet near enough to fight (#157, #176): his way may lead round something, and he would walk it sideways.
+    // Near him, or standing, he faces him. A shooter with no line of fire is not near enough, however close.
+    const faring = !nudge && !!enemy && !onWay && !inPlace && !p.waiting && !definition.flags.boss && (d > attackRange + w.balance.tuning.steering.fightFaceDistance || shoots && shotStopped(w, u, enemy));
+    if (!nudge && !marching && !faring) u.facing = turnToward(u.facing, inPlace ? r?.facing ?? u.facing : Math.atan2(goal.x - u.x, goal.z - u.z), turnLimit);
     const speed = u.speed * (rally?.movement ?? 1) * (u.order === 'retreat' ? w.balance.tuning.combat.retreatSpeedMultiplier : 1);
     // Stop at the target's hitbox plus weapon reach, even on a large movement tick.
     // One who has no line of fire yet is still on his way round a wall.
@@ -1052,10 +1055,12 @@ export function stepCombat(w: World, dt: number) {
       }
     }
     else movementIntents.set(u.id, { goal: copyPoint(target), beforeDistance });
-    if (marching) {
+    if (marching || faring) {
       // The way it went this tick; when it did not move (held up in a crowd, or a step too small to tell) the way it is trying to go.
       const walked = distance(u, before) > w.balance.tuning.steering.marchFaceMinStep * amount && amount > 0;
-      u.facing = turnToward(u.facing, walked ? Math.atan2(u.x - before.x, u.z - before.z) : Math.atan2(target.x - before.x, target.z - before.z), turnLimit);
+      // One with an enemy and no step to take stands: he looks at his enemy.
+      const to = walked ? u : amount > 0 ? target : enemy!;
+      u.facing = turnToward(u.facing, Math.atan2(to.x - before.x, to.z - before.z), turnLimit);
     }
     u.travel = Math.min(w.balance.tuning.combat.maxTravelDistance, u.travel + Math.min(distance(u, before), amount));
     // In Kingdom a fence stands on the rim, and nobody is walked out through it.
