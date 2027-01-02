@@ -258,7 +258,8 @@ test('a computer player that takes over a seat goes on from what stands there', 
   const barracks = done(w, 0, 'barracks')[0];
   assert.ok(barracks);
   Object.assign(w.players[0], { gold: 300, wood: 300, ore: 100, controller: 'ai', aiTimer: 0 });
-  run(w, 6 * 60);
+  // The quarry is the last of these and stands after 6.1 minutes since footmen cost more wood (#260); what is asked here is that he goes on, not how fast.
+  run(w, 6.5 * 60);
   assert.deepEqual(own(w, 0, 'barracks').map(u => u.id), [barracks.id]);
   assert.equal(own(w, 0, 'base').length, 1);
   for (const kind of ['lumbermill', 'goldmine', 'farm', 'quarry']) assert.ok(done(w, 0, kind).length, kind);
