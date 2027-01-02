@@ -29,7 +29,8 @@ test('the merchant is on the hero\'s card in Kingdom only, and its pages fit bes
   const { w, ctx } = set();
   assert.equal(slotOf(w, ctx, 'page:merchant').clientOnly, true);
   const pages = kingdomPages(w, 0, ctx);
-  assert.deepEqual(pages.map(page => page.id), ['merchant', 'weapons', 'armour', 'charms', 'sell']);
+  // The hero's card has the Summon page too (#267).
+  assert.deepEqual(pages.map(page => page.id), ['merchant', 'weapons', 'armour', 'charms', 'sell', 'summon']);
   assert.deepEqual(pageSlots(w, ctx, 'merchant').map(s => commandId(s.command)),
     ['merchant:go', 'consumable:healing', 'consumable:mana', 'page:weapons', 'page:armour', 'page:charms', 'page:sell']);
   w.players[0].items = Object.fromEntries(Object.keys(w.balance.items).map(id => [id, true]));
@@ -72,7 +73,9 @@ test('buying through the card pays the Kingdom price, and dearer gear is put on 
   p.gold = 439;
   assert.equal(slotOf(w, ctx, 'buy:sword').reason, 'Not enough gold');
   assert.equal(slotOf(w, ctx, 'buy:sword').detail, '440 gold');
-  assert.match(slotOf(w, ctx, 'buy:sword').description!, /\+40 melee damage/);
+  // What it adds to a Kingdom hero, not the Classic 40, 800 and 2 of the Balance (#244).
+  assert.match(slotOf(w, ctx, 'buy:sword').description!, /^\+30 melee damage for/);
+  assert.match(slotOf(w, ctx, 'buy:runicarmor').description!, /^\+333 health, 25% less damage taken, \+0\.8 health a second for/);
   assert.equal(applyAction(w, 0, { type: 'buy', item: 'sword' }), false);
   p.gold = 10000;
   const melee = hero.damage, merchant = w.merchantGold;

@@ -1,7 +1,7 @@
 import type { Player, Unit, World } from '../core';
 import { skillDefinitions, type Ability, type SkillId } from './ability-registry';
 
-export type AbilityHookName = 'canCast' | 'onCast' | 'auraTick' | 'damageModifier' | 'statRefresh' | 'cohesionRecovery' | 'onHeroDeath' | 'aiUse';
+export type AbilityHookName = 'canCast' | 'onCast' | 'auraTick' | 'damageModifier' | 'statRefresh' | 'cohesionRecovery' | 'onHeroDeath' | 'aiUse' | 'castRadius';
 export interface CastHookContext {
   world: World; team: number; player: Player; hero: Unit; rank: number;
   damageUnit: (world: World, victim: Unit, attacker: Unit, amount: number) => void;
@@ -34,11 +34,13 @@ export type AbilityHooks = {
   cohesionRecovery: (context: CohesionRecoveryContext) => number | undefined;
   onHeroDeath: (world: World, player: Player) => void;
   aiUse: (context: AIAbilityContext) => void;
+  /** The radius the cast's effect shows, where it is not the one its definition names. */
+  castRadius: (world: World) => number | undefined;
 };
 
 type HookFor<Name extends AbilityHookName> = AbilityHooks[Name];
 const hooks: { [Name in AbilityHookName]: Map<SkillId, HookFor<Name>> } = {
-  canCast: new Map(), onCast: new Map(), auraTick: new Map(), damageModifier: new Map(), statRefresh: new Map(), cohesionRecovery: new Map(), onHeroDeath: new Map(), aiUse: new Map(),
+  canCast: new Map(), onCast: new Map(), auraTick: new Map(), damageModifier: new Map(), statRefresh: new Map(), cohesionRecovery: new Map(), onHeroDeath: new Map(), aiUse: new Map(), castRadius: new Map(),
 };
 
 export function registerAbilityHook<Name extends AbilityHookName>(name: Name, id: SkillId, hook: HookFor<Name>): () => void {

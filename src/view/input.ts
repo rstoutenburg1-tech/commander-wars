@@ -254,7 +254,7 @@ export class Input {
   holdSelection() {
     const heroSelected = this.w.units.some(u => this.selected.has(u.id) && u.team === this.team && hasUnitFlag(u.kind, 'hero'));
     this.orderSelection('hold');
-    if (heroSelected) this.dispatch({ type: 'stopEscorts' });
+    if (heroSelected && !this.w.kingdom) this.dispatch({ type: 'stopEscorts' });
   }
   escortHero(all = false) {
     if (!this.w.units.some(u => u.team === this.team && hasUnitFlag(u.kind, 'hero') && u.hp > 0)) return;

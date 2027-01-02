@@ -2,12 +2,11 @@ import assert from 'node:assert/strict';
 import { lit } from './fixtures/lit';
 import { staff } from './fixtures/workers';
 import test from 'node:test';
-import { startRout } from '../src/game/combat';
 import {
   actionRefusal, applyAction, bodyFits, buildHud, createWorld, defaultSettings, distance, home, ownSelection, spawn, step,
   type GameAction, type Point, type Unit, type World,
 } from '../src/game/core';
-import { buildRefusal, freePlaces, isFinished, kingdomBuildings, LONG_WAR_NOTICE, resourceMadeBy, troopCap } from '../src/game/kingdom';
+import { buildRefusal, freePlaces, isFinished, kingdomBuildings, resourceMadeBy, troopCap } from '../src/game/kingdom';
 import { refreshStats, statsFor, unitDefinition, type Kind } from '../src/game/units';
 import { quantize, SnapshotDecoder, SnapshotEncoder, worldSnapshot } from '../src/network/delta';
 
@@ -37,6 +36,8 @@ function spot(w: World, building: string, near: Point, seat = 0, from = 0): Poin
 const unitsAfter = (w: World, id: number) => w.units.filter(u => u.id >= id);
 /** Places a building through the player's action and finishes it at once, whatever it needs or costs. For set-up only. */
 function put(w: World, building: string, seat = 0, from = 0): Unit {
+  // Every seat starts with its Keep.
+  if (building === 'keep') return w.units.find(u => u.team === seat && u.hp > 0 && u.kind === 'base')!;
   const p = w.players[seat], stock = { gold: p.gold, wood: p.wood, ore: p.ore, tier: p.tier }, id = w.nextId;
   Object.assign(p, { gold: 10000, wood: 10000, ore: 10000, tier: 3 });
   assert.equal(applyAction(w, seat, { type: 'build', building, point: spot(w, building, nearFor(w, building, seat), seat, from), yaw: 0 }), true, building);
@@ -100,7 +101,7 @@ test('the start stock and the refusals of train, in order', () => {
   for (let i = 0; i < 3; i++) put(w, 'farm');
   refused(w, t(barracks.id, 'footman', 2), 'queue-full');
   refused(w, t(barracks.id, 'footman'), 'cost');
-  w.players[0].gold = 90; w.players[0].wood = 20;
+  w.players[0].gold = 70; w.players[0].wood = 30;
   delete barracks.queue; delete barracks.training;
   refused(w, t(barracks.id, 'footman', 3), 'cost');
   train(w, barracks, 'footman', 2);
@@ -113,6 +114,14 @@ test('the start stock and the refusals of train, in order', () => {
   refused(w, { type: 'buildingRegiment', id: barracks.id, index: 1 }, 'not-yours', 1);
   refused(w, { type: 'rallyPoint', source: put(w, 'farm').id, point: home(w, 0).rally }, 'not-production');
   refused(w, { type: 'rallyPoint', source: barracks.id, point: home(w, 0).rally }, 'not-owned', 1);
+});
+
+test('the prices lean on wood and ore: gold is under half of an army (#260)', () => {
+  const { training, goods } = kingdom().balance.kingdom, price = (cost: { gold: number; wood: number; ore: number }) => [cost.gold, cost.wood, cost.ore];
+  assert.deepEqual(Object.fromEntries(Object.entries(training).map(([kind, entry]) => [kind, price(entry.cost)])), {
+    builder: [40, 0, 0], footman: [35, 15, 0], archer: [30, 30, 0], musketeer: [35, 0, 45], knight: [50, 20, 50], pikeman: [25, 55, 0], swordsman: [30, 10, 60], longbowman: [25, 55, 0], crossbowman: [30, 70, 0], sharpshooter: [30, 0, 70], grenadier: [30, 0, 70], lancer: [40, 30, 80], hussar: [20, 60, 0], ram: [20, 160, 0], catapult: [40, 160, 80],
+  });
+  assert.deepEqual(price(goods.cartPrice), [0, 50, 0]);
 });
 
 test('each building trains its own kind and nothing else, and it comes out', () => {
@@ -149,7 +158,7 @@ test('the queue works one at a time in order; cancel and demolish pay back in fu
   w.players[0].tier = 3; w.players[0].gold = w.players[0].wood = w.players[0].ore = 1000;
   train(w, siege, 'ram'); train(w, siege, 'catapult', 2);
   assert.deepEqual(siege.queue, ['ram', 'catapult', 'catapult']);
-  assert.deepEqual(stock(w), [1000 - 80 - 280, 1000 - 120 - 280, 1000 - 80]);
+  assert.deepEqual(stock(w), [1000 - 20 - 80, 1000 - 160 - 320, 1000 - 160]);
   run(w, 10);
   assert.ok(Math.abs(siege.training!.done - 10) < 0.2);
   const hud = () => buildHud(w, 0, ownSelection(w, 0, { ids: [siege.id], regiments: [] })).selection.unit!;
@@ -158,10 +167,10 @@ test('the queue works one at a time in order; cancel and demolish pay back in fu
   // Cancelling a later one leaves the first at work; cancelling the first starts the next anew.
   doAction(w, { type: 'cancelTrain', building: siege.id, index: 2 });
   assert.ok(siege.training!.done > 9);
-  assert.deepEqual(stock(w), [1000 - 80 - 140, 1000 - 120 - 140, 960]);
+  assert.deepEqual(stock(w), [1000 - 20 - 40, 1000 - 160 - 160, 920]);
   doAction(w, { type: 'cancelTrain', building: siege.id, index: 0 });
   assert.deepEqual(siege.queue, ['catapult']); assert.deepEqual(siege.training, { done: 0, total: 35 });
-  assert.deepEqual(stock(w), [860, 860, 960]);
+  assert.deepEqual(stock(w), [960, 840, 920]);
   train(w, siege, 'ram');
   run(w, 35.2);
   assert.equal(troops(w, 0, 'catapult').length, 1); assert.equal(troops(w, 0, 'ram').length, 0);
@@ -169,7 +178,7 @@ test('the queue works one at a time in order; cancel and demolish pay back in fu
   train(w, siege, 'ram', 2);
   const before = stock(w);
   doAction(w, { type: 'demolish', id: siege.id });
-  assert.deepEqual(stock(w), [before[0] + 240, before[1] + 360, before[2]]);
+  assert.deepEqual(stock(w), [before[0] + 60, before[1] + 480, before[2]]);
   const barracks = put(w, 'barracks');
   train(w, barracks, 'footman', 3);
   const paid = stock(w), count = troops(w).length;
@@ -222,7 +231,7 @@ test('the Keep trains builders up to thirty, the queued ones counted, apart from
   keep.hp = 0;
   const left = stock(w);
   run(w, 20);
-  assert.equal(builders(w).length, 29);
+  assert.equal(builders(w).length, 0, 'the seat is out with its Keep, and nobody comes out of it');
   assert.deepEqual(stock(w), left);
 });
 
@@ -285,7 +294,7 @@ test('recruits come out on the inner side of a wall that runs 1 m from the build
   }
 });
 
-test('a recruit does not pull a fighting Regiment away, and waits with a routing one until it rallies', () => {
+test('a recruit does not pull a fighting Regiment away', () => {
   const { w, barracks } = base();
   const at = home(w, 0).rally, field = { x: at.x + 40, z: at.z + 40 };
   const men = Array.from({ length: 6 }, (_, i) => spawn(w, 0, 'footman', { x: field.x + i * 1.5, z: field.z }, 0));
@@ -304,23 +313,11 @@ test('a recruit does not pull a fighting Regiment away, and waits with a routing
   assert.ok(distance(recruit.goal, at) < 6);
   run(w, 3);
   assert.ok(men.every(u => u.hp <= 0 || distance(u, foe) < 15));
-
-  train(w, barracks, 'footman');
-  barracks.training!.done = barracks.training!.total;
-  startRout(w, r);
-  const next = w.nextId;
-  step(w, 0.05);
-  const late = unitsAfter(w, next)[0];
-  assert.equal(late.waiting, true); assert.equal(r.routing, true);
-  assert.ok(distance(late.goal, at) < 6);
-  until(w, 120, () => !r.routing);
-  assert.equal(late.waiting, undefined);
 });
 
-test('Keep Tiers: what each needs, the upgrade, and Tier 1 again when the Keep falls', () => {
+test('Keep Tiers: what each needs, and the upgrade', () => {
   const up: GameAction = { type: 'upgradeKeep' };
-  const w = kingdom(); rich(w);
-  refused(w, up, 'needs-keep');
+  const w = kingdom(); rich(w); w.players[0].tier = 1;
   const keep = put(w, 'keep');
   w.players[0].gold = 0;
   refused(w, up, 'needs-barracks');
@@ -349,34 +346,6 @@ test('Keep Tiers: what each needs, the upgrade, and Tier 1 again when the Keep f
   run(w, 91);
   assert.equal(w.players[0].tier, 3);
   refused(w, up, 'max-tier');
-
-  // The Keep falls: Tier 1, and health keeps its share, so nobody dies and nobody gains.
-  const siege = w.units.find(u => u.kind === 'siegeworkshop')!, stables = w.units.find(u => u.kind === 'stables')!;
-  const hero = w.units.find(u => u.team === 0 && u.kind === 'hero')!;
-  const men = [spawn(w, 0, 'footman', home(w, 0).rally, 0), spawn(w, 0, 'knight', { x: home(w, 0).rally.x + 3, z: home(w, 0).rally.z }, 3)];
-  men[0].hp = 1; men[1].hp = men[1].maxHp / 2;
-  w.players[0].level = 10; w.players[0].xp = 0; refreshStats(w, 0);
-  const before = [...men, hero].map(u => ({ hp: u.hp, share: u.hp / u.maxHp }));
-  train(w, siege, 'catapult');
-  keep.hp = 0;
-  step(w, 0.05);
-  assert.equal(w.players[0].tier, 1);
-  [...men, hero].forEach((u, i) => { assert.ok(u.hp > 0 && u.hp <= before[i].hp + 1); assert.ok(Math.abs(u.hp / u.maxHp - before[i].share) < 0.01); });
-  assert.equal(w.players[0].level, 10);
-  assert.ok(isFinished(siege) && isFinished(stables), 'buildings stay');
-  refused(w, { type: 'train', building: siege.id, kind: 'ram' }, 'needs-tier');
-  refused(w, { type: 'train', building: stables.id, kind: 'knight' }, 'needs-tier');
-  assert.equal(buildRefusal(w, 0, 'market', start(w), 0)?.reason, 'needs-keep');
-  // What was queued before stays: it was ordered while the Tier stood.
-  assert.deepEqual(siege.queue, ['catapult']);
-  // A new Keep starts at Tier 1, and an upgrade in progress is lost with it.
-  const second = put(w, 'keep', 0, 30);
-  rich(w);
-  assert.equal(w.players[0].tier, 1);
-  assert.equal(buildRefusal(w, 0, 'market', start(w), 0)?.reason, 'needs-tier');
-  doAction(w, up);
-  second.hp = 0; run(w, 100);
-  assert.equal(w.players[0].tier, 1);
 });
 
 test('the Workshop gives the seat\'s Tier: one craft and one supply action from start to end', () => {
@@ -430,11 +399,9 @@ test('a sensible opening, through actions only, reaches a first army and the hig
     if (!act({ type: 'train', building: source.id, kind, count })) return undefined;
     return () => troops(w, 0, kind).length + builders(w).length * Number(kind === 'builder') >= want;
   } });
-  // The other seats build nothing: without this their five minutes would end the match (kingdom-plunder.test.ts).
-  w.balance.kingdom.defeat.withoutKeep = Infinity;
   const tier = (to: number): Task => ({ name: `tier ${to}`, try: () => act({ type: 'upgradeKeep' }) ? () => p.tier >= to : undefined });
   const plan: Task[] = [
-    build('keep'), order('3 builders', 'keep', 'builder', 2), build('lumbermill'), build('goldmine'), order('5 builders', 'keep', 'builder', 2), build('farm'), build('barracks'),
+    order('3 builders', 'keep', 'builder', 2), build('lumbermill'), build('goldmine'), order('5 builders', 'keep', 'builder', 2), build('farm'), build('barracks'),
     order('footmen 3', 'barracks', 'footman', 3), order('footmen 6', 'barracks', 'footman', 3), build('quarry'), order('7 builders', 'keep', 'builder', 2), tier(2), build('archeryrange'),
     build('farm 2', 'farm'), order('archers', 'archeryrange', 'archer', 5), build('gunsmith'), build('stables'), tier(3),
     build('farm 3', 'farm'), order('musketeers', 'gunsmith', 'musketeer', 5), order('knights', 'stables', 'knight', 4), build('siegeworkshop'), order('catapults', 'siegeworkshop', 'catapult', 2),
@@ -448,6 +415,8 @@ test('a sensible opening, through actions only, reaches a first army and the hig
       const to = w.units.filter(m => m.team === 0 && m.hp > 0 && isFinished(m) && resourceMadeBy(m.kind) && freePlaces(w, m)).sort((a, b) => freePlaces(w, b) - freePlaces(w, a) || a.id - b.id)[0];
       if (to) act({ type: 'work', ids: [u.id], target: to.id });
     }
+    // And a Cart is hired where a store is over half full (#239).
+    for (const m of w.units) if (m.team === 0 && m.store !== undefined && !m.cartsDue?.length && m.store * 2 > w.balance.kingdom.goods.limit) act({ type: 'hireCart', building: m.id });
     for (const item of [...watching]) if (item.done()) { note(item.name); at[item.name] = w.time / 60; watching.splice(watching.indexOf(item), 1); }
     for (let wait = plan[next]?.try(); wait; wait = plan[next]?.also ? plan[next].try() : undefined) { watching.push({ name: plan[next].name, done: wait }); next++; }
   });
@@ -490,34 +459,18 @@ test('ten minutes with four seats training and fighting: no throw, and the decod
   t.diagnostic(`${trained} troops trained, ${w.units.filter(u => unitDefinition(u.kind).category === 'troop' && u.hp > 0).length} alive`);
 });
 
-test('a long war: troops take longer and longer to train, for everybody, also those in work; builders and prices do not change', () => {
-  const w = kingdom(), other = kingdom(), { from, full, most } = w.balance.kingdom.longWar, base = w.balance.kingdom.training.footman.time;
-  assert.ok(from >= 1200 && full > from && most > 1);
-  rich(w); w.aiEnabled = false;
-  const keep = put(w, 'keep'), barracks = put(w, 'barracks');
-  for (const seat of [1, 2, 3]) put(w, 'keep', seat);
-  const told = (seat: number) => w.players[seat].notices?.filter(n => n === LONG_WAR_NOTICE).length ?? 0;
-  const card = () => { const slot = buildHud(w, 0, { ids: new Set([barracks.id]) }).card.slots.find(s => s?.label === `Train ${unitDefinition('footman').hud.name}`)!; return Number(/([\d.]+)s$/.exec(slot.detail!)![1]); };
-  const timed = (building: Unit, kind: string) => { const gold = w.players[0].gold, now = w.time; train(w, building, kind); const paid = gold - w.players[0].gold; until(w, 200, () => !building.queue); return { seconds: w.time - now, paid }; };
-  const close = (a: number, b: number) => assert.ok(Math.abs(a - b) < 0.2, `${a} for ${b}`);
-  const before = timed(barracks, 'footman'), builder = timed(keep, 'builder');
-  close(before.seconds, base); assert.equal(card(), base); assert.equal(told(0), 0);
-  w.time = from; step(w, 0.05);
-  assert.deepEqual([0, 1, 2, 3].map(told), [1, 1, 1, 1], 'every player is told');
-  // Half way there, on a recruit half done: only what is left of him takes longer, and the bar never runs back.
-  w.time = from; train(w, barracks, 'footman'); run(w, base / 2);
-  const half = { ...barracks.training! };
-  w.time = (from + full) / 2; step(w, 0.05);
-  const pace = 1 + (most - 1) / 2;
-  close(barracks.training!.done, half.done); close(barracks.training!.total, half.done + (half.total - half.done) * pace);
-  const left = barracks.training!.total - barracks.training!.done, now = w.time;
-  until(w, 200, () => !barracks.queue);
-  assert.ok(w.time - now >= left - 0.1 && w.time - now < left * 1.1 + 0.2, `${w.time - now} for ${left}`);
-  w.time = full; step(w, 0.05);
-  const late = timed(barracks, 'footman');
-  close(late.seconds, base * most); assert.equal(card(), base * most); assert.equal(late.paid, before.paid);
-  close(timed(keep, 'builder').seconds, builder.seconds);
-  assert.deepEqual([0, 1, 2, 3].map(told), [1, 1, 1, 1], 'once');
-  assert.equal((quantize(worldSnapshot(w)) as unknown as World).trainingPace, most, 'a client that draws its own card knows it');
-  assert.equal(other.trainingPace, undefined);
+test('a knight and a builder take the same time to train at minute 60 as at minute 5, for the same price, and nobody is told anything', () => {
+  const played = (minute: number) => {
+    const w = kingdom();
+    rich(w); w.players[0].tier = 3;
+    put(w, 'farm');
+    const keep = put(w, 'keep'), stables = put(w, 'stables');
+    w.time = minute * 60; step(w, 0.05);
+    const card = buildHud(w, 0, { ids: new Set([stables.id]) }).card.slots.find(s => s?.label === `Train ${unitDefinition('knight').hud.name}`)!.detail;
+    const timed = (building: Unit, kind: string) => { const gold = w.players[0].gold, now = w.time; train(w, building, kind); const paid = gold - w.players[0].gold; until(w, 200, () => !building.queue); return [Math.round((w.time - now) * 20), paid]; };
+    return { card, knight: timed(stables, 'knight'), builder: timed(keep, 'builder'), notices: w.players.map(p => p.notices?.length ?? 0) };
+  };
+  const early = played(5);
+  assert.ok(Math.abs(early.knight[0] / 20 - kingdom().balance.kingdom.training.knight.time) < 0.2);
+  assert.deepEqual(played(60), early);
 });

@@ -2,13 +2,13 @@ import { BALANCES } from '../balance';
 import { cloneDefinition } from './definition-data';
 import { unitDefinition, hasUnitFlag, isTroopDefinition, refreshStats, statsFor, trainableTroopKinds, type Kind } from '../units';
 import { type SkillId } from '../abilities';
-import { cloneMap, gateGeometry, MAPS, mapWithObstacles, obstacleActive, obstaclePolygon, type MapTerritory, type ObstacleFile } from '../maps';
+import { classicObstacles, cloneMap, gateGeometry, MAPS, mapWithObstacles, obstacleActive, obstaclePolygon, type MapTerritory, type ObstacleFile } from '../maps';
 import { bodyFits } from './navigation';
 import { hasBody, placeUnit } from './placement';
 import type { World, Unit, Point } from './types';
 import { createStructures } from '../structures';
 import { updateRegimentGoals } from '../combat';
-import { felledTrees, isTreeId, kingdomHome, kingdomLayout, KINGDOM_WELCOME, millSignature, spawnKingdomSeat } from '../kingdom';
+import { felledTrees, isTreeId, kingdomHome, kingdomLayout, KINGDOM_WELCOME, fellingSignature, spawnKingdomSeat } from '../kingdom';
 import { replaceObstacles } from './navigation';
 import { defaultSettings, validateSettings, type MatchSettings } from './match';
 /** Units whose spawn point was blocked and who were placed elsewhere; `createWorld` resets their goals once every spawn is done (their spots were dealt from the blocked point). */
@@ -38,8 +38,8 @@ export const home = (w: World, team: number): Home => w.kingdom ? kingdomHome(w,
 export function createWorld(settings?: MatchSettings, options: { obstacles?: ObstacleFile } = {}): World {
   const match = validateSettings(settings ?? defaultSettings());
   const balance = cloneDefinition(BALANCES[match.balance ?? 'default']);
-  const source = cloneMap(MAPS[match.map ?? 'default']), kingdom = match.mode === 'kingdom' ? kingdomLayout(source, options.obstacles) : undefined;
-  const obstacles = kingdom ? kingdom.obstacles : options.obstacles;
+  const source = cloneMap(MAPS[match.map ?? 'default']), kingdom = match.mode === 'kingdom' ? kingdomLayout(source, balance.kingdom.trade.safeRadius, options.obstacles) : undefined;
+  const obstacles = kingdom ? kingdom.obstacles : classicObstacles(options.obstacles);
   const map = mapWithObstacles(kingdom?.map ?? source, obstacles, () => 1);
   const stock = kingdom ? balance.kingdom.start : { gold: balance.rules.startingGold, wood: balance.rules.startingWood, ore: balance.rules.startingOre };
   const w: World = { time: 0, units: [], players: [], effects: [], projectileHits: [], meleeHits: [], events: [kingdom ? KINGDOM_WELCOME : 'Choose an opening: wood for archers, ore for musketeers, or workshop gear for your hero.'], nextId: 1, nextProjectileId: 1, winner: null, paused: false,
@@ -57,7 +57,7 @@ export function createWorld(settings?: MatchSettings, options: { obstacles?: Obs
       autoTracking: true, heroPriority: 'closest', escortLayout: 'ring', siegeUntil: 0, supportReady: { resupply: 0, siege: 0 } });
     const facing = territory.facingDegrees * Math.PI / 180;
     const anchor = kingdom ? kingdomHome(w, team).rally : territory.regimentAnchor;
-    for (let index = 0; index < balance.rules.regimentCount; index++) w.regiments.push({ team, index, movement: slot.controller === 'human' && index === 0 ? 'follow' : 'hold', engagement: 'aggressive', priority: 'closest', cohesion: 100, facing,
+    for (let index = 0; index < balance.rules.regimentCount; index++) w.regiments.push({ team, index, movement: !kingdom && slot.controller === 'human' && index === 0 ? 'follow' : 'hold', engagement: 'aggressive', priority: 'closest', cohesion: 100, facing,
       anchor: { ...anchor }, goal: { ...anchor } });
     if (slot.controller === 'closed') return;
     if (kingdom) { spawnKingdomSeat(w, team); return; }
@@ -103,12 +103,12 @@ export function syncObstacles(w: World) {
   const rules = w.obstacleRules;
   if (!rules) return;
   const tiers = w.map.territories.map(({ site }) => territoryKeepTier(w, site));
-  // Kingdom: a standing Lumber Mill has felled the trees it stands on (ADR 0016).
-  const mills = w.kingdom ? millSignature(w) : '';
+  // Kingdom: a standing building has felled the trees it stands on (ADR 0016).
+  const buildings = w.kingdom ? fellingSignature(w) : '';
   const sameTiers = tiers.length === rules.tiers.length && tiers.every((tier, i) => tier === rules.tiers[i]);
-  if (sameTiers && mills === (rules.mills ?? '')) return;
+  if (sameTiers && buildings === (rules.buildings ?? '')) return;
   if (!sameTiers) rules.tiers = tiers;
-  rules.mills = mills;
+  rules.buildings = buildings;
   const felled = w.kingdom ? felledTrees(w) : undefined;
   const active = rules.entries.map((entry, i) => obstacleActive(entry, site => territoryKeepTier(w, site)) && !felled?.has(i));
   if (active.every((on, i) => on === rules.active[i])) return;

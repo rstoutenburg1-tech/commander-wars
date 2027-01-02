@@ -1,4 +1,4 @@
-import { clearRoute, clearWay, copyPoint, distance, moveUnit, navigationSignature, route, slotGround, walkable, type Point, type Regiment, type Unit, type World } from '../core';
+import { clearRoute, clearWay, copyPoint, distance, moveUnit, navigationSignature, projectWalkable, route, slotGround, walkable, type Point, type Regiment, type Unit, type World } from '../core';
 import { hasUnitFlag, isRangedTroopDefinition, isSiegeEngine, isWorkerKind, statsFor } from '../units';
 
 /**
@@ -78,6 +78,31 @@ export function standHere(u: Unit, r: Regiment | undefined) {
   u.navigationStuck = undefined; clearRoute(u);
 }
 
+/**
+ * Whether a Regiment's men stand where a fight leaves them (ADR 0017): under an Advance or a Move that has arrived, a Hold, and an Attack whose target is gone. An Advance that met the fight on its way
+ * goes on to its goal (ADR 0016), as a Move, Retreat or Follow does, and an Attack goes on while its target lives.
+ */
+export function staysPut(w: World, r: Regiment): boolean {
+  const order = r.order?.movement ?? r.movement, target = r.order?.target ?? r.target;
+  if (r.movement !== 'advance' && r.movement !== 'attack' && r.movement !== 'hold') return false;
+  if (order === 'advance' && r.order && !r.order.arrived || order === 'move' && !r.order?.stand || order === 'retreat' || order === 'follow') return false;
+  if (order === 'attack' && target !== undefined && w.units.some(u => u.id === target && u.hp > 0)) return false;
+  return true;
+}
+/** Metres from the middle of the fight beyond which a man who is still on his way was not in it, and how near his spot one who stands is. */
+const COMING_UP = 25, STANDS = 2;
+/**
+ * The fight is over: its place is the Regiment's goal from now on, for its order too, and every man's spot is where he stands. Only one who was still on his way to it from far off (a recruit) comes up.
+ */
+export function stayPut(w: World, r: Regiment, men: readonly Unit[]) {
+  const there = men.filter(u => distance(u, u.goal) <= STANDS), middle = there.length ? there : men;
+  r.goal = projectWalkable({ x: median(middle.map(u => u.x)), z: median(middle.map(u => u.z)) }, w.map, w.structures, w.units);
+  if (r.order) { r.order.goal = copyPoint(r.goal); delete r.order.aim; }
+  const coming = men.filter(u => distance(u, u.goal) > STANDS && distance(u, r.goal) > COMING_UP), settled = men.filter(u => !coming.includes(u));
+  for (const u of settled) standHere(u, r);
+  for (const u of coming) { u.spot = freeSpot(w, u, r.goal, settled); u.goal = spotGround(w, u, r.goal); settled.push(u); }
+}
+
 // ---- Ways ----
 
 /** Metres between two looks at the free width along a way, and the width a group keeps to where only one side of its way is open. */
@@ -155,9 +180,10 @@ export function findWays(w: World, walkers: readonly { u: Unit; r: Regiment | un
     for (const u of men) shareWay(w, u, signature, found, end, half, length + (u.goal.x - end.x) * heading.x + (u.goal.z - end.z) * heading.z);
   }
 }
-/** A man's own way to his goal. */
-export function ownWay(w: World, u: Unit, signature = navigationSignature(w.map, w.structures, w.units)) {
-  u.navigationRoute = { target: copyPoint(u.goal), points: route(u, u.goal, w.map, w.structures, w.units).map(copyPoint), signature };
+/** A man's own way to his goal; `wide`: one his whole body fits along, not a line without width. */
+export function ownWay(w: World, u: Unit, signature = navigationSignature(w.map, w.structures, w.units), wide = false) {
+  const points = route(u, u.goal, w.map, w.structures, w.units, wide ? statsFor(w, u.kind).radius - 0.01 : undefined).map(copyPoint);
+  u.navigationRoute = { target: copyPoint(u.goal), points, signature, ...wide && { wide } };
 }
 function shareWay(w: World, u: Unit, signature: string, passages: readonly Passage[], end: Point, half: number, bound: number) {
   const points: Point[] = [], tangents: Point[] = [];
@@ -186,8 +212,8 @@ function shareWay(w: World, u: Unit, signature: string, passages: readonly Passa
 export function nextPoint(w: World, u: Unit): Point {
   const points = u.navigationRoute?.points;
   if (!points?.length) return u.goal;
-  // A Kingdom worker's turns are dropped only by the step itself, which knows how wide he is.
-  if (w.kingdom && isWorkerKind(u.kind)) return points[0];
+  // The turns of a Kingdom worker, or of a man on a way as wide as he is, are dropped only by the step itself, which knows how wide he is.
+  if (w.kingdom && (isWorkerKind(u.kind) || u.navigationRoute!.wide)) return points[0];
   while (points.length > 1) {
     const [at, on] = points, dx = on.x - at.x, dz = on.z - at.z, length = Math.hypot(dx, dz);
     const past = ((u.x - at.x) * dx + (u.z - at.z) * dz) / (length || 1);

@@ -61,8 +61,8 @@ test('agrees with the action for Gates, Towers and wall lines', () => {
 
 test('a ghost that cannot be built yet still has its box', () => {
   const w = kingdom(), at = startOf(w);
-  const seen = previewAction(w, 0, { type: 'build', building: 'barracks', point: at, yaw: 1 });
-  assert.deepEqual([seen.ok, seen.reason, seen.boxes.length, seen.boxes[0].kind, seen.price.wood], [false, 'needs-keep', 1, 'barracks', 120]);
+  const seen = previewAction(w, 0, { type: 'build', building: 'siegeworkshop', point: at, yaw: 1 });
+  assert.deepEqual([seen.ok, seen.reason, seen.boxes.length, seen.boxes[0].kind, seen.price.wood], [false, 'needs-tier', 1, 'siegeworkshop', w.balance.kingdom.buildings.siegeworkshop.cost.wood]);
 });
 
 test('hostile input is refused and changes nothing', () => {
@@ -121,7 +121,7 @@ test('the server answers the sender alone, at most 15 a second, the newest wins'
     const room: Room = [...manager.rooms.values()][0], w = room.world!;
     clearInterval(room.tickTimer); w.aiEnabled = false;
     const previews = (socket: FakeSocket) => socket.received.filter(m => m.type === 'preview') as Extract<ServerMessage, { type: 'preview' }>[];
-    const action = { type: 'build', building: 'keep', point: startOf(w) };
+    const action = { type: 'build', building: 'farm', point: startOf(w) };
     send(host, { type: 'preview', n: 1, action });
     assert.deepEqual(previews(host).map(p => p.n), [1]);
     send(host, { type: 'preview', n: 2, action }); send(host, { type: 'preview', n: 3, action });

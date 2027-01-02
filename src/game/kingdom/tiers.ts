@@ -4,8 +4,7 @@ import { buildingDefinition, isFinished, kingdomBuildings } from './buildings';
 import { tellSeat } from './notice';
 
 /**
- * Keep Tiers and the Workshop (ADR 0016). The Tier belongs to the Keep: it is upgraded there, needs no builder, and is Tier 1
- * again when the Keep falls. Prices and times are Balance `kingdom.tiers`.
+ * Keep Tiers and the Workshop (ADR 0016). The Tier belongs to the Keep: it is upgraded there and needs no builder. Prices and times are Balance `kingdom.tiers`.
  */
 
 /** What must stand finished for each Tier: a building, or so many buildings that need a lower Tier. */
@@ -61,13 +60,7 @@ export function startTierUpgrade(w: World, seat: number): boolean {
 export function stepTiers(w: World, dt: number) {
   if (!w.kingdom) return;
   for (const player of w.players) {
-    const keep = keepOf(w, player.id);
-    if (!keep) {
-      // The Keep has fallen: its upgrade went with it. Health keeps its share of the maximum, so nobody dies or gains by it.
-      if (player.tier > 1) { player.tier = 1; refreshStats(w, player.id); }
-      continue;
-    }
-    const job = keep.upgrade;
+    const keep = keepOf(w, player.id), job = keep?.upgrade;
     if (!job) continue;
     job.remaining -= dt;
     if (job.remaining > 1e-6) continue;

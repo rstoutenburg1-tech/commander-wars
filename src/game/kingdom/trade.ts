@@ -1,15 +1,17 @@
 import { bodyFits, connectedOnGround, distance, enemies, localPlayer, spawn, type ActionRefusal, type Point, type TradeGood, type Unit, type World } from '../core';
+import { inSafeArea, safeAreaGap } from '../maps';
 import { hasUnitFlag, statsFor, unitDefinitionWithFlag, type Kind } from '../units';
 import { isFinished, kingdomBuildings } from './buildings';
 import { beside, besideBuilding, stand, walkTo, type Destination } from './goods';
 import { tellSeat } from './notice';
 import { noteRemoved } from './sight';
+import { outOfYard, toSellingSpot } from './yard-way';
 
 /**
  * The Market and its Caravans (ADR 0016). A finished Market has a Caravan that loads goods from the seat's stock, sells them at the
  * merchant and brings the gold home; the farther the Market, the more the merchant pays. `carrying` holds what is aboard both ways:
- * the goods outward, the gold homeward. Caravans walk as Carts do (goods.ts) and stand inside the merchant's zone while they sell,
- * where nothing can be damaged.
+ * the goods outward, the gold homeward. Caravans walk as Carts do (goods.ts) and stand beside the merchant's building while they sell,
+ * in his safe area, where nothing can be damaged; on a Map that gives him a yard they follow its path (yard-way.ts).
  */
 
 const TEXT: Record<string, string> = {
@@ -23,7 +25,7 @@ const refusal = (reason: string): ActionRefusal => ({ reason, message: TEXT[reas
 const DEFAULT_SELL: TradeGood = 'wood';
 
 let kinds: Set<string> | undefined;
-const isMarket = (unit: Unit) => (kinds ??= new Set(kingdomBuildings().flatMap(building => building.trades ? [building.kind as string] : []))).has(unit.kind);
+export const isMarket = (unit: Unit) => (kinds ??= new Set(kingdomBuildings().flatMap(building => building.trades ? [building.kind as string] : []))).has(unit.kind);
 
 function assess(w: World, seat: number, id: unknown, sell: unknown): Unit | ActionRefusal {
   if (!w.kingdom) return refusal('not-kingdom');
@@ -50,7 +52,7 @@ export function setTrade(w: World, seat: number, id: unknown, sell: unknown): bo
 /** The gold the merchant pays for one load from this Market: more the farther the Market is from his rim, up to the cap. */
 export function tradeGold(w: World, market: Point, sell: 'wood' | 'ore'): number {
   const rules = w.balance.kingdom.trade, merchant = w.map.merchant;
-  const away = Math.min(rules.cap, Math.max(0, distance(market, merchant) - merchant.radius));
+  const away = Math.min(rules.cap, safeAreaGap(merchant, market));
   return Math.max(0, Math.round(rules.load * rules.worth[sell] * (rules.base + away / rules.per)));
 }
 
@@ -69,17 +71,18 @@ export function tradeInfo(w: World, unit: Unit): TradeInfo {
     caravans: w.units.filter(u => u.hp > 0 && u.market === unit.id).length } };
 }
 
-/** A place just inside the merchant's zone, on the side the Caravan is on: nobody can be damaged there. */
-function atMerchantRim(w: World, caravan: Unit): Destination {
-  const merchant = w.map.merchant, radius = statsFor(w, caravan.kind).radius, edge = merchant.radius - w.balance.kingdom.trade.inset;
+/** A place beside the merchant's building, on the side the Caravan comes from: a ring round it that leaves the hero's place (shop.ts) free. */
+function besideMerchant(w: World, caravan: Unit): Destination {
+  const merchant = w.map.merchant, radius = statsFor(w, caravan.kind).radius, ring = w.balance.kingdom.trade.beside;
   return {
     face: merchant,
-    arrived: p => distance(p, merchant) <= edge,
+    // On the ring, or at the place it was given farther out where that is shut.
+    arrived: p => distance(p, merchant) <= ring + 0.5 || distance(p, merchant) < merchant.radius - radius && distance(p, caravan.goal) < 0.5,
     place: others => {
       const from = Math.atan2(caravan.z - merchant.z, caravan.x - merchant.x);
       let shared: Point | undefined;
-      // A little within the edge, else farther in where the rim is shut; round both ways from the side it comes from.
-      for (const away of [edge - 1, edge - 5, edge - 10]) {
+      // Round both ways from the side it comes from.
+      for (const away of [ring, ring + 2, ring + 4]) {
         const step = (2 * radius + 0.6) / away;
         for (let i = 0; i * step <= Math.PI * 2; i++) {
           const angle = from + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * step;
@@ -134,7 +137,7 @@ function load(w: World, caravan: Unit, market: Unit) {
 
 /** One step of one Caravan's run. `homes` are its seat's finished Keep and Markets. */
 function run(w: World, caravan: Unit, market: Unit | undefined, homes: readonly Unit[], workers: readonly Unit[]) {
-  const rules = w.balance.kingdom.trade, goods = w.balance.kingdom.goods, aboard = caravan.carrying;
+  const rules = w.balance.kingdom.trade, goods = w.balance.kingdom.goods, aboard = caravan.carrying, { yard } = w.map.merchant;
   if (!aboard) {
     if (!market) { retire(w, caravan); return; }
     if (!walkTo(w, caravan, besideBuilding(w, caravan, market), workers)) { if (!caravan.cartRun?.blocked) caravan.haul = 'returning'; return; }
@@ -144,8 +147,8 @@ function run(w: World, caravan: Unit, market: Unit | undefined, homes: readonly 
   if (aboard.resource !== 'gold') {
     if (caravan.haul === 'loading' && market && w.time < caravan.haulUntil! - 1e-9) return;
     // A Caravan jostled while it sells goes on selling as long as it is in the zone.
-    if (!(caravan.haul === 'selling' && distance(caravan, w.map.merchant) < w.map.merchant.radius)) {
-      if (!walkTo(w, caravan, atMerchantRim(w, caravan), workers)) { delete caravan.haulUntil; if (!caravan.cartRun?.blocked) caravan.haul = 'toMerchant'; return; }
+    if (!(caravan.haul === 'selling' && inSafeArea(w.map.merchant, caravan))) {
+      if (!(yard ? toSellingSpot(w, yard, caravan, market ?? homes[0] ?? caravan, workers) : walkTo(w, caravan, besideMerchant(w, caravan), workers))) { delete caravan.haulUntil; if (!caravan.cartRun?.blocked) caravan.haul = 'toMerchant'; return; }
       if (caravan.haul !== 'selling') { caravan.haul = 'selling'; caravan.haulUntil = w.time + rules.sellSeconds; return; }
     }
     if (w.time < caravan.haulUntil! - 1e-9) return;
@@ -161,9 +164,10 @@ function run(w: World, caravan: Unit, market: Unit | undefined, homes: readonly 
   let to = market ?? homes.find(u => u.id === caravan.bringTo);
   if (!to) {
     to = [...homes].sort((a, b) => distance(caravan, a) - distance(caravan, b) || a.id - b.id)[0];
-    if (!to) { delete caravan.bringTo; wait(caravan); return; }
+    if (!to) { delete caravan.bringTo; if (!yard || outOfYard(w, yard, caravan, undefined, workers)) wait(caravan); return; }
     caravan.bringTo = to.id;
   }
+  if (yard && !outOfYard(w, yard, caravan, to, workers)) { caravan.haul = hasUnitFlag(to.kind, 'keep') ? 'toKeep' : 'returning'; return; }
   if (!walkTo(w, caravan, besideBuilding(w, caravan, to), workers)) {
     delete caravan.haulUntil;
     if (!caravan.cartRun?.blocked) caravan.haul = hasUnitFlag(to.kind, 'keep') ? 'toKeep' : 'returning';

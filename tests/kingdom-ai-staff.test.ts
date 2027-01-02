@@ -30,10 +30,11 @@ function town(t: TestContext, map: string) {
   settings.mode = 'kingdom'; settings.map = map;
   settings.slots.forEach(slot => { slot.controller = 'ai'; });
   const w = createWorld(settings, { obstacles: map === 'riverlands' ? loadObstacleFile(map, path.join(FIXTURES, 'Maps', 'riverlands.obstacles.json')).file : undefined });
-  const staffed = new Map<number, number>(), hungry = SEATS.map(() => 0), attack = SEATS.map(() => Infinity);
+  const staffed = new Map<number, number>(), hungry = SEATS.map(() => 0), attack = SEATS.map(() => Infinity), tier = SEATS.map(() => 1);
   let looks = 0, free = 0;
   run(w, 16 * 60, () => {
     for (const seat of SEATS) {
+      tier[seat] = Math.max(tier[seat], w.players[seat].tier);
       if (w.time <= 15 * 60 && hungerOf(w, seat) > 0) hungry[seat]++;
       if ((w.kingdomAi?.[seat]?.war.attacks ?? 0) > 0) attack[seat] = Math.min(attack[seat], w.time / 60);
       if (w.time > 7 * 60 && w.time <= 8 * 60 && !staffed.has(seat)) {
@@ -52,7 +53,8 @@ function town(t: TestContext, map: string) {
   for (const seat of SEATS) {
     assert.ok(staffed.has(seat), `seat ${seat}: its places of work are not staffed as it means to by minute 8`);
     assert.ok(hungry[seat] <= 60, `seat ${seat} was hungry for ${hungry[seat]} s`);
-    assert.ok(w.players[seat].tier >= 2, `seat ${seat}: no Tier 2`);
+    // The highest it had: a seat whose Keep has fallen by now has none.
+    assert.ok(tier[seat] >= 2, `seat ${seat}: no Tier 2`);
   }
   // Who finishes a place of work takes up work there by himself, until the computer calls him away.
   t.diagnostic(`somebody without a post ${(free / looks * 100).toFixed(0)}% of the time`);
@@ -78,9 +80,8 @@ function yard(count: number): World {
   // Everything is in sight, but people eat and seat 0 thinks.
   lit(w); w.aiEnabled = true;
   (w.balance.kingdom.food as { eats: unknown }).eats = eats;
-  w.balance.kingdom.defeat.withoutKeep = Infinity;
   (w.balance.kingdom.ai as unknown as { order: unknown[] }).order = [];
-  for (const building of ['keep', 'goldmine', 'lumbermill', 'farm']) put(w, building);
+  for (const building of ['goldmine', 'lumbermill', 'farm']) put(w, building);
   const { rally } = home(w, 0);
   for (let i = own(w, 0, 'builder').length; i < count; i++) spawn(w, 0, 'builder', { x: rally.x + i * 1.5, z: rally.z }, -1);
   Object.assign(w.players[0], { gold: 0, wood: 0, ore: 0 });

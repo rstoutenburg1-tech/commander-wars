@@ -36,6 +36,6 @@ export function useSupport(w: World, team: number, action: Support) {
   }
   if (w.kingdom || team === localPlayer(w)) announceTo(w, [team], action === 'siege'
     ? `Siege ammunition: archers and musketeers deal ${Math.round(w.balance.attackModifiers.siege * 100)}% damage to structures for ${w.balance.support.siege.duration}s.`
-    : `Field resupply: nearby hero and troops healed ${Math.round(w.balance.support.resupply.heal * 100)}%; cohesion restored.`);
+    : `Field resupply: nearby hero and troops healed ${Math.round(w.balance.support.resupply.heal * 100)}%${w.kingdom ? '' : '; cohesion restored'}.`);
   return true;
 }

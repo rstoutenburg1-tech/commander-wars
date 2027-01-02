@@ -1,5 +1,5 @@
 import { TEAMS, type Resource, type Unit, type World } from '../core';
-import { hasUnitFlag, isStructureUnit, unitDefinition } from '../units';
+import { eliteSpec, hasUnitFlag, isStructureUnit, unitDefinition } from '../units';
 import { isFinished, kingdomBuildings } from './buildings';
 import { resourceMadeBy } from './goods';
 import { tellSeat } from './notice';
@@ -50,13 +50,16 @@ export function plunder(w: World, victim: Unit, attacker: Unit) {
   if (!taker || !owner) return;
   const loot = take(w, victim);
   if (!loot || RESOURCES.every(resource => loot[resource] === 0)) return;
-  const taken = taker.plundered ??= nothing(), lost = owner.lostGoods ??= nothing();
+  // An elite light horseman who struck the last blow gets more out of it (ADR 0018). The owner loses no more than to anyone else.
+  const share = attacker.elite && hasUnitFlag(attacker.kind, 'lightHorse') ? eliteSpec(w, attacker.kind)?.plunder ?? 1 : 1;
+  const got = nothing(), taken = taker.plundered ??= nothing(), lost = owner.lostGoods ??= nothing();
   for (const resource of RESOURCES) {
-    taker[resource] += loot[resource]; taken[resource] += loot[resource]; lost[resource] += loot[resource];
+    got[resource] = Math.floor(loot[resource] * share);
+    taker[resource] += got[resource]; taken[resource] += got[resource]; lost[resource] += loot[resource];
   }
-  const list = RESOURCES.filter(resource => loot[resource] > 0).map(resource => `${loot[resource]} ${resource}`).join(', ');
+  const listOf = (goods: Goods) => RESOURCES.filter(resource => goods[resource] > 0).map(resource => `${goods[resource]} ${resource}`).join(', ');
   const name = unitDefinition(victim.kind).hud.name;
-  tellSeat(w, taker.id, `Plundered ${list} from ${/^[AEIOU]/.test(name) ? 'an' : 'a'} ${name}.`);
-  tellSeat(w, owner.id, `Plundered from your ${name}: ${list}.`);
-  w.effects.push({ x: victim.x, z: victim.z, radius: 1, life: SHOWN, duration: SHOWN, color: TEAMS[taker.id]?.color ?? '#ffc872', kind: 'plunder', seat: taker.id, from: owner.id, loot });
+  tellSeat(w, taker.id, `Plundered ${listOf(got)} from ${/^[AEIOU]/.test(name) ? 'an' : 'a'} ${name}.`);
+  tellSeat(w, owner.id, `Plundered from your ${name}: ${listOf(loot)}.`);
+  w.effects.push({ x: victim.x, z: victim.z, radius: 1, life: SHOWN, duration: SHOWN, color: TEAMS[taker.id]?.color ?? '#ffc872', kind: 'plunder', seat: taker.id, from: owner.id, loot: got });
 }

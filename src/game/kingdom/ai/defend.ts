@@ -1,12 +1,13 @@
 import { boxDistance, distance, home, unitFootprint, type Point, type Unit } from '../../core';
-import { hasUnitFlag, isRangedTroopDefinition, isSiegeEngine, isStructureUnit, isWorkerKind } from '../../units';
+import { hasUnitFlag, isSiegeEngine, isStructureUnit, isWorkerKind } from '../../units';
 import { isFinished } from '../buildings';
-import { isDefence, isTower, isWall } from '../defences';
-import { act, keepOf, type Think } from './act';
+import { isDefence, isGate, isTower, isWall, takesMen } from '../defences';
+import { act, builders, freeBuilders, keepOf, type Think } from './act';
 import { foesOf, knownStrength, lateWar, near, strength } from './foes';
-import { armyHero, armyMen, freeHero, homeMen, orderMen, steady } from './groups';
+import { armyHero, armyMen, freeHero, homeMen, orderMen } from './groups';
 
-/** The computer player's defence: those at home go and meet what comes near anything of its own, no farther than a set way from the Keep, and man its Towers. */
+/** The computer player's defence: those at home go and meet what comes near anything of its own, no farther than a set way from the Keep, man its walls and
+ * have its forced Gates repaired. */
 
 /** The danger to something of its own that is nearest to something valuable: where, and how strong it is. */
 export function findDanger(t: Think): { at: Point; strength: number; id: number; seat: number } | undefined {
@@ -54,7 +55,7 @@ export function stepDefence(t: Think): boolean {
     if (men.length || hero) orderMen(t, men, hero, 'move', at.rally);
     return false;
   }
-  const own = strength(w, [...steady(t, men), ...hero ? [hero] : []]), close = distance(danger.at, at.base) <= rules.stand;
+  const own = strength(w, [...men, ...hero ? [hero] : []]), close = distance(danger.at, at.base) <= rules.stand;
   // Not out to what is too strong: they wait by the Keep, under its fire, until it comes there.
   const goal = own < danger.strength * rules.odds && !close ? at.rally : danger.at;
   const last = state.danger, moved = !last || distance(last.point, goal) > rules.moved || w.time - last.since > rules.again;
@@ -63,18 +64,33 @@ export function stepDefence(t: Think): boolean {
   return true;
 }
 
-/** Archers and musketeers for the stone Towers: each walks to his Tower and goes up when he is near. One man a think. */
+/** Builders for a Gate of its own that has been forced open, once no enemy is near it. */
+export function stepGateRepair(t: Think) {
+  const { p } = t, rules = t.w.balance.kingdom.ai.defend;
+  if (p.wood + p.gold + p.ore < 1) return;
+  for (const gate of t.own) {
+    if (gate.hp <= 0 || !gate.forced || near(foesOf(t).soldiers, gate, rules.near).length) continue;
+    const at = builders(t).filter(u => u.job === gate.id).length;
+    if (at >= rules.menders) continue;
+    const builder = freeBuilders(t).filter(u => u.job !== gate.id).sort((a, b) => distance(a, gate) - distance(b, gate) || a.id - b.id)[0];
+    if (builder) act(t, { type: 'work', ids: [builder.id], target: gate.id });
+  }
+}
+
+/** Shooters (`aiGarrison`) for the walls, gatehouses and Towers first, then the stone wall beside a Gate: each walks to his and goes up when he is near. One man a think. */
 export function stepTowerMen(t: Think) {
   const { w, state } = t, rules = w.balance.kingdom.ai.defend;
-  const towers = t.own.filter(u => u.hp > 0 && isTower(u) && isFinished(u));
+  const gates = t.own.filter(u => u.hp > 0 && isGate(u));
+  const towers = t.own.filter(u => u.hp > 0 && takesMen(u) && isFinished(u) && (!isWall(u) || gates.some(gate => distance(u, gate) <= rules.besideGate)));
   if (!towers.length || state.danger) return;
   const inside = (tower: Unit) => t.own.filter(u => u.hp > 0 && u.garrison === tower.id).length, up = t.own.filter(u => u.hp > 0 && u.garrison !== undefined).length;
   if (up >= rules.towerMen) return;
-  const shooters = homeMen(t).filter(u => isRangedTroopDefinition(u.kind));
+  const shooters = homeMen(t).filter(u => hasUnitFlag(u.kind, 'aiGarrison'));
   // Some stay on the ground.
   if (shooters.length <= rules.towerSpare) return;
-  // The emptiest Tower first, then the one toward the Map's middle.
-  const tower = towers.filter(u => inside(u) < rules.perTower).sort((a, b) => inside(a) - inside(b) || distance(a, w.map.arena) - distance(b, w.map.arena) || a.id - b.id)[0];
+  // Gatehouses and Towers before the wall; of each the emptiest first, then the one toward the Map's middle.
+  const room = (u: Unit) => isWall(u) ? Math.min(rules.perTower, w.balance.kingdom.garrison.wallPlaces) : rules.perTower, rank = (u: Unit) => isTower(u) || isGate(u) ? 0 : 1;
+  const tower = towers.filter(u => inside(u) < room(u)).sort((a, b) => rank(a) - rank(b) || inside(a) - inside(b) || distance(a, w.map.arena) - distance(b, w.map.arena) || a.id - b.id)[0];
   if (!tower) return;
   const man = [...shooters].sort((a, b) => distance(a, tower) - distance(b, tower) || a.id - b.id)[0], reach = w.balance.tuning.gates.garrisonDistance;
   if (distance(man, tower) <= reach) { act(t, { type: 'garrison', unit: man.id, tower: tower.id }); return; }

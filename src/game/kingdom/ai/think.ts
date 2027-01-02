@@ -8,10 +8,10 @@ import { tierRefusal } from '../tiers';
 import { act, builders, canPay, finishedKeep, freeBuilders, keepOf, type Think } from './act';
 import { stepMarkets } from './market';
 import { stepRing, stepTowers, type Progress } from './ring';
-import { GROUND_TESTS, depositSite, deposits, keepSite, planTown, stepLanes, townSite, woodsSite, type Found } from './sites';
+import { GROUND_TESTS, depositSite, deposits, planTown, stepLanes, townSite, woodsSite, type Found } from './sites';
 import { FREE, kingdomAiState, type Price } from './state';
-import { farmsWanted, stepStaff } from './staff';
-import { stepArmy, stepTroops, troopCount } from './troops';
+import { farmsWanted, stepCarts, stepStaff } from './staff';
+import { stepArmy, stepTroops, stepUpgrades, troopCount } from './troops';
 
 /**
  * The computer player of Kingdom mode (ADR 0016): a list of steps from Balance `kingdom.ai.order`, not a planner. At each think it
@@ -40,27 +40,25 @@ function buildStep(t: Think, step: Step, anchor: Point, lanesKnown: boolean): Pr
     state.waiting = `${id}: looking at the ground`;
     // One more mill does not hold up the list.
     if (standing.length && definition.woods) return 'underway';
-    if (!definition.unique) state.saving = { ...w.balance.kingdom.buildings[id as keyof typeof w.balance.kingdom.buildings].cost };
+    state.saving = { ...w.balance.kingdom.buildings[id as keyof typeof w.balance.kingdom.buildings].cost };
     return 'wait';
   }
   if (p.tier < Math.max(definition.tier ?? 1, step.atTier ?? 1)) return 'underway';
   if (step.surplus && (p.wood < step.surplus.wood || p.gold > step.surplus.gold)) return 'underway';
   if (definition.needs && !t.own.some(u => u.kind === buildingDefinition(definition.needs)!.kind && isFinished(u))) return 'underway';
-  if (!definition.unique && !finishedKeep(t)) return 'underway';
+  if (!finishedKeep(t)) return 'underway';
   if (!builders(t).length) return 'underway';
   // No Deposit left to take: nothing is saved for a mine that cannot be.
   if (definition.deposit && !deposits(t, definition.deposit, anchor).some(d => !t.own.some(u => u.deposit === d.id))) return 'underway';
   const cost = w.balance.kingdom.buildings[id as keyof typeof w.balance.kingdom.buildings].cost;
   // With no Lumber Mill one is ordered with whatever wood there is (`buildingPrice`).
-  const price = definition.unique ? FREE : definition.makes === 'wood' ? buildingPrice(w, p.id, definition) : cost;
+  const price = definition.makes === 'wood' ? buildingPrice(w, p.id, definition) : cost;
   state.waiting = `${id}: cost`;
   // What there was no room for is not saved for: the list goes on past it. In the town that is so only once the narrower lanes have
   // been tried too: a ring begun meanwhile would take the ground.
-  const inTown = !definition.unique && !definition.deposit && !definition.woods, noRoom = (state.exhausted[id] ?? 0) > (inTown ? 1 : 0);
+  const inTown = !definition.deposit && !definition.woods, noRoom = (state.exhausted[id] ?? 0) > (inTown ? 1 : 0);
   if (!canPay(p, price, id === 'lumbermill' && !standing.length ? FREE : t.floor)) { if (noRoom) return 'underway'; state.saving = { ...price }; return 'wait'; }
-  const free = freeBuilders(t);
-  // A new Keep does not wait for a builder to be done.
-  const workers = free.length || !definition.unique ? free : builders(t);
+  const workers = freeBuilders(t);
   state.waiting = `${id}: builder`;
   // Without a free builder the list goes on: a later step may be the one that trains him.
   if (!workers.length) { if (!state.saving.gold && !state.saving.wood && !state.saving.ore) state.saving = { ...price }; return 'underway'; }
@@ -70,7 +68,7 @@ function buildStep(t: Think, step: Step, anchor: Point, lanesKnown: boolean): Pr
   // The search for one more mill leaves some of the think's site checks to what comes after it, which goes on meanwhile.
   const most = w.balance.kingdom.ai.sitesPerThink, extra = standing.length > 0 && !!definition.woods;
   if (extra) { t.checks = Math.min(1, t.checks ?? most); t.ground = GROUND_TESTS / 2; }
-  const found: Found = definition.unique ? keepSite(t, definition) : definition.deposit ? depositSite(t, definition, anchor)
+  const found: Found = definition.deposit ? depositSite(t, definition, anchor)
     : definition.woods ? woodsSite(t, definition, anchor) : townSite(t, definition, anchor);
   if (extra) { t.checks = Math.max(0, most - 1); t.ground = GROUND_TESTS / 2; }
   if (found === 'none') return inTown && state.exhausted[id] === 1 ? 'wait' : 'none';
@@ -179,14 +177,14 @@ function finishSites(t: Think) {
   if (!sites.length) return;
   const tended = new Set(builders(t).map(u => u.job));
   const free = freeBuilders(t);
-  // The Keep, then Gates, then the rest, the nearest first.
-  const rank = (u: Unit) => hasUnitFlag(u.kind, 'keep') ? 0 : isGate(u) ? 1 : 2;
+  // Gates, then the rest, the nearest first.
+  const rank = (u: Unit) => isGate(u) ? 0 : 1;
   for (const worker of free) {
     const site = sites.filter(u => !tended.has(u.id)).sort((a, b) => rank(a) - rank(b) || distance(a, worker) - distance(b, worker) || a.id - b.id)[0];
     if (!site) return;
     tended.add(site.id);
     state.sent[site.id] = (state.sent[site.id] ?? 0) + 1;
-    if (state.sent[site.id] > GIVE_UP && !hasUnitFlag(site.kind, 'keep')) { act(t, { type: 'cancelBuild', id: site.id }); continue; }
+    if (state.sent[site.id] > GIVE_UP) { act(t, { type: 'cancelBuild', id: site.id }); continue; }
     act(t, { type: 'work', ids: [worker.id], target: site.id });
   }
 }
@@ -226,7 +224,8 @@ function repair(t: Think) {
   const free = builders(t).filter(u => u.job === undefined && !u.plan && u.post === undefined);
   if (!free.length) return;
   const rank = (u: Unit) => hasUnitFlag(u.kind, 'keep') ? 0 : isGate(u) ? 1 : 2;
-  const damaged = t.own.filter(u => u.hp > 0 && !u.build && isStructureUnit(u.kind) && u.hp < u.maxHp - 1 &&
+  // A forced Gate waits until no enemy is near (`stepGateRepair`).
+  const damaged = t.own.filter(u => u.hp > 0 && !u.build && !u.forced && isStructureUnit(u.kind) && u.hp < u.maxHp - 1 &&
     (u.damagedAt === undefined || w.time - u.damagedAt >= w.balance.kingdom.work.repairQuiet));
   if (!damaged.length || p.wood + p.gold + p.ore < 1) return;
   damaged.sort((a, b) => rank(a) - rank(b) || a.hp / a.maxHp - b.hp / b.maxHp || a.id - b.id);
@@ -249,7 +248,9 @@ function think(w: World, p: Player) {
     state.saving = { ...w.balance.kingdom.training.builder.cost };
     if (!standing.queue?.length) act(t, { type: 'train', building: standing.id, kind: 'builder' });
   } else {
+    stepCarts(t);
     stepStaff(t);
+    stepUpgrades(t);
     stepArmy(t);
     finishSites(t);
     unjam(t);

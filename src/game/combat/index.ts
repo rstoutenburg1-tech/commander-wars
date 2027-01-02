@@ -10,4 +10,4 @@ export * from './engagement';
 export * from './routing';
 export * from './siege';
 export { dealWalks } from './walks';
-export { clumpRadius, freeSpot, looseSpots, standHere } from './walking';
+export { clumpRadius, freeSpot, looseSpots, standHere, staysPut } from './walking';

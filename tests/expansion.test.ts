@@ -78,7 +78,7 @@ test('paid command training buffs nearby troops, and the hero walks at his own s
 });
 test('army escorts occupy distinct positions and an independent regiment detaches', () => {
   const w = createWorld(), h = w.units.find(u => u.team === 0 && u.kind === 'hero')!;
-  // Beside the starting army: troops walk at 2.4 m/s and bases are 280 m from the centre.
+  // Beside the starting army: troops walk at 3.5 m/s and bases are 280 m from the centre.
   Object.assign(h, { x: -190, z: 190, facing: 0, goal: { x: -190, z: 190 }, order: 'hold' });
   w.units = w.units.filter(u => u.team === 0);
   const troops = w.units.filter(u => u.team === 0 && u.kind === 'footman'); troops.slice(2).forEach(u => u.regiment = 1);

@@ -3,6 +3,7 @@ import test from 'node:test';
 import { damageUnit } from '../src/game/combat';
 import { actionRefusal, applyAction, boxDistance, buildHud, cardSlot, createWorld, distance, ownSelection, placeUnit, step, type GameAction, type Point, type Unit, type World } from '../src/game/core';
 import { buildingBox, isFinished, kingdomPressActions, workersOf } from '../src/game/kingdom';
+import { statsFor } from '../src/game/units';
 import { quantize, worldSnapshot } from '../src/network/delta';
 import { seatSnapshot } from '../src/network/seat-snapshot';
 import { kingdom, nearFor, own, put, rich, spot, stand, startOf } from './fixtures/kingdom-base';
@@ -59,7 +60,7 @@ test('a producer makes nothing without workers, and half, three quarters and all
   }
 });
 
-test('ordered to a mine a builder walks there, stands at his own place out of the Carts\' way, and works; on his way he makes nothing', () => {
+test('ordered to a mine a builder walks there, stands at his own place out of the Carts\' way, and works; on his way he makes nothing', t => {
   const { w, builders } = town(3), mine = producer(w);
   act(w, work(builders, mine));
   assert.deepEqual(builders.map(u => u.post), [mine.id, mine.id, mine.id]);
@@ -73,14 +74,24 @@ test('ordered to a mine a builder walks there, stands at his own place out of th
     for (const other of builders.slice(i + 1)) assert.ok(distance(u, other) >= 1, 'a place each');
   }
   // The Carts come and go beside them and nobody is pushed off his place or shut out.
-  const gold = w.players[0].gold;
   let closest = Infinity;
-  run(w, 120, () => {
-    assert.ok(builders.every(u => u.working));
-    for (const cart of w.units) if (cart.producer === mine.id && cart.haul === 'loading') closest = Math.min(closest, ...builders.map(u => distance(u, cart)));
-  });
-  assert.ok(w.players[0].gold >= gold + 240, `${w.players[0].gold - gold} gold`);
-  assert.ok(closest > 2, `a Cart loads ${closest.toFixed(1)} m from a worker`);
+  const twoMinutes = () => {
+    const gold = w.players[0].gold;
+    run(w, 120, () => {
+      assert.ok(builders.every(u => u.working));
+      for (const cart of w.units) if (cart.producer === mine.id && cart.haul === 'loading') closest = Math.min(closest, ...builders.map(u => distance(u, cart)));
+    });
+    return w.players[0].gold - gold;
+  };
+  // The one Cart it starts with, then with three hired: all that three workers make, 432, in loads of 50.
+  const alone = twoMinutes();
+  w.players[0].gold += 150;
+  for (let i = 0; i < 3; i++) act(w, { type: 'hireCart', building: mine.id });
+  const hired = twoMinutes();
+  t.diagnostic(`two minutes: ${alone} gold with one Cart, ${hired} with four`);
+  assert.ok(alone >= 100 && hired >= 350, `${alone}, ${hired} gold`);
+  const bodies = statsFor(w, 'cart').radius + statsFor(w, 'builder').radius;
+  assert.ok(closest > bodies + 0.3, `a Cart loads ${closest.toFixed(1)} m from a worker`);
   builders.forEach((u, i) => assert.ok(distance(u, places[i]) < 0.5, 'stands still'));
   assert.equal(told(w, /no way/), 0);
 });
@@ -252,13 +263,13 @@ test('the Keep\'s Rally Point on a mine sends new builders to work while it has 
   assert.deepEqual([w.players[0].rally, w.players[0].rallyWork], [undefined, undefined]);
 });
 
-test('thirty builders, who take no room of the troops, at 50 gold and 12 seconds', () => {
+test('thirty builders, who take no room of the troops, at 40 gold and 12 seconds', () => {
   const { w, keep } = town(29);
   const cap = hudOf(w, keep).troops!;
   assert.deepEqual([cap.have, hudOf(w, keep).builders!.limit], [0, 30]);
   const gold = w.players[0].gold;
   act(w, { type: 'train', building: keep.id, kind: 'builder' });
-  assert.equal(w.players[0].gold, gold - 50);
+  assert.equal(w.players[0].gold, gold - 40);
   assert.equal(reason(w, { type: 'train', building: keep.id, kind: 'builder' }), 'cap');
   near(until(w, 20, () => own(w, 'builder').length === 30), 12, 'seconds');
 });
@@ -283,7 +294,7 @@ test('a seat with a Keep and no builder can always train one, for what it has, a
   assert.equal(keep.cutPrice, undefined);
   p.gold = 500; own(w, 'builder')[0].hp = 0; run(w, 0.1);
   act(w, train);
-  assert.equal(p.gold, 450, 'with enough it costs its price');
+  assert.equal(p.gold, 460, 'with enough it costs its price');
 });
 
 test('idle builders are those with no job, plan or post who stand', () => {

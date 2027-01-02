@@ -40,6 +40,7 @@ const VIEW_UI_ID_ALLOWLIST: Record<string, Record<string, { count: number; reaso
   },
   'src/view/pipeline-assets.ts': {
     footman: allowed(1, 'D5 kind→pipeline-asset table: names the staged pipeline entity per unit kind'),
+    crossbowman: allowed(1, 'Not the unit kind: the name of the staged pipeline entity the archer is drawn with.'),
     musketeer: allowed(1, 'D5 kind→pipeline-asset table: names the staged pipeline entity per unit kind'),
     barracks: allowed(1, 'D3 StructureId→pipeline-entity table: names the staged pipeline entity for this structure.'),
     goldmine: allowed(1, 'D3 StructureId→pipeline-entity table: names the staged pipeline entity for this structure.'),
@@ -156,7 +157,7 @@ test('registered Maps and Balances own gameplay data', () => {
 test('target priorities keep their labels and order from unit registry data', () => {
   assert.deepEqual(Object.entries(targetPriorities()), [
     ['closest', 'Nearest'], ['hero', 'Heroes'], ['ranged', 'Ranged troops'], ['footman', 'Footmen'],
-    ['archer', 'Archers'], ['musketeer', 'Musketeers'], ['knight', 'Knights'], ['ram', 'Rams'], ['catapult', 'Catapults'], ['base', 'Keeps'],
+    ['archer', 'Archers'], ['musketeer', 'Musketeers'], ['knight', 'Knights'], ['pikeman', 'Pikemen'], ['swordsman', 'Swordsmen'], ['longbowman', 'Longbowmen'], ['crossbowman', 'Crossbowmen'], ['sharpshooter', 'Sharpshooters'], ['grenadier', 'Grenadiers'], ['lancer', 'Lancers'], ['hussar', 'Hussars'], ['ram', 'Rams'], ['catapult', 'Catapults'], ['base', 'Keeps'],
   ]);
 });
 

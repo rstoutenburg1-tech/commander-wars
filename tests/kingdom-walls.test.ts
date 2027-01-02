@@ -54,7 +54,6 @@ const corners = (c: Point, radius: number) => [0.31, 1.67, 2.83, 4.02, 5.33].map
 function base() {
   const w = kingdom(); rich(w);
   const keepAt = { x: -w.kingdom!.starts[0].x, z: w.kingdom!.starts[0].z };
-  stand(w, 0, 'base', w.kingdom!.starts[0]);
   return { w, keepAt };
 }
 /** A ring of five lines; returns its corners. Ends are given a little off, to be snapped. */
@@ -208,8 +207,6 @@ test('every refusal of a line, a Gate, a Tower and demolishing', () => {
   assert.equal(reason(createWorld(), line(a, b)), 'not-kingdom');
   assert.equal(reason(createWorld(), { type: 'demolish', id: 1 }), 'not-kingdom');
   for (const world of [createWorld()]) assert.equal(applyAction(world, 0, line(a, b) as GameAction), false);
-  assert.equal(reason(w, line(a, b)), 'needs-keep');
-  stand(w, 0, 'base', at);
   w.players[0].tier = 1; rich(w); w.players[0].tier = 1;
   assert.equal(reason(w, line(a, b, 'stone')), 'needs-tier');
   assert.equal(reason(w, { type: 'build', building: 'tower', point: a, material: 'stone' }), 'needs-tier');
@@ -307,16 +304,19 @@ test('cancelling, demolishing and destroying open the ground, and a wall piece i
   const gate = put(w, 'gate', { x: c.x, z: c.z + 14 }, 0);
   doAction(w, { type: 'cancelBuild', id: gate.id });
   assert.equal(w.gates.length, 0);
-  for (const gone of ['demolish', 'destroy']) {
+  for (const gone of ['demolish', 'force']) {
     const another = put(w, 'gate', { x: c.x, z: c.z + 14 }, 0);
     finishAll(w);
     doAction(w, { type: 'gate', action: 'lock', gate: another.id });
     const post = { x: another.x + 3.5, z: another.z };
     assert.ok(!open(post) && blockingGate(w, { x: another.x, z: another.z - 2 }, { x: another.x, z: another.z + 2 }));
     if (gone === 'demolish') doAction(w, { type: 'demolish', id: another.id }); else damageUnit(w, another, unitOf(w, 1, 'hero'), 100000);
-    assert.equal(w.gates.length, 0, gone);
+    // Broken, a finished Gate is forced open and stays; demolished, it goes.
+    assert.equal(w.gates.length, gone === 'demolish' ? 0 : 1, gone);
+    assert.equal(!!another.forced, gone === 'force');
     run(w, 0.1);
-    assert.ok(open(post) && !blockingGate(w, { x: another.x, z: another.z - 2 }, { x: another.x, z: another.z + 2 }), gone);
+    // A forced Gate keeps its posts and opens its passage.
+    assert.ok(open(post) === (gone === 'demolish') && !blockingGate(w, { x: another.x, z: another.z - 2 }, { x: another.x, z: another.z + 2 }), gone);
   }
 });
 
@@ -331,10 +331,12 @@ test('nobody goes for an enemy wall, Gate or empty Tower unasked', () => {
   const defences = w.units.filter(u => u.team === 0 && /wall|gate|tower/.test(u.kind));
   run(w, 8);
   for (const u of defences) assert.equal(u.hp, u.maxHp, u.kind);
-  const target = defences.find(u => u.kind === 'timberwall')!;
+  // Soldiers hurt a timber Gate only; walls and Towers fall to a Catapult.
+  const target = defences.find(u => u.kind === 'timbergate')!;
   doAction(w, { type: 'order', ids: enemy.map(u => u.id), order: 'attack', point: { x: target.x, z: target.z }, target: target.id }, 1);
   run(w, 12);
   assert.ok(target.hp < target.maxHp, 'an ordered attack does damage');
+  assert.ok(defences.every(u => u === target || u.hp === u.maxHp));
 });
 
 test('a Tower takes four who shoot farther and harder, lets them out on the inner side, and they live when it falls', () => {

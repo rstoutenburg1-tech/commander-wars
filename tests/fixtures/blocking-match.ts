@@ -9,7 +9,7 @@ import { gateOpeningHalf, terrainKindAt } from '../../src/game/maps';
 
 export interface BlockingResult { alliance: number[]; difficulty: string; time: number; winner: number | null; samples: number; offGround: string[]; gateCrossings: string[]; maxStep: number; jumps: string[] }
 
-/** The fastest unit (a knight, 6.5 m/s) walks 0.33 m in a 0.05 s tick; with aura and retreat bonuses and the separation allowance a step of a metre is already a jump. */
+/** The fastest unit (a knight, 5 m/s) walks 0.25 m in a 0.05 s tick; with aura and retreat bonuses and the separation allowance a step of a metre is already a jump. */
 export const JUMP_LIMIT = 1;
 
 export function runBlockingMatch(alliance: number[], difficulty: string, limitSeconds: number): BlockingResult {

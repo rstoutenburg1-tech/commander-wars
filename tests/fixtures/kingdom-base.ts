@@ -26,6 +26,8 @@ export function spot(w: World, building: string, near: Point = nearFor(w, buildi
 }
 /** Places a building through the player's action and finishes it at once, whatever it needs or costs. For set-up only. */
 export function put(w: World, building: string, from = 0, seat = 0): Unit {
+  // Every seat starts with its Keep.
+  if (building === 'keep') return own(w, 'base', seat)[0];
   const p = w.players[seat], stock = { gold: p.gold, wood: p.wood, ore: p.ore, tier: p.tier }, id = w.nextId;
   Object.assign(p, { gold: 10000, wood: 10000, ore: 10000, tier: 3 });
   assert.equal(applyAction(w, seat, { type: 'build', building, point: spot(w, building, nearFor(w, building, seat), from, undefined, seat), yaw: 0 }), true, building);

@@ -1,5 +1,5 @@
 import { hasUnitFlag, isTroopDefinition, isWorkerKind } from '../units';
-import { chaseLost, escortGoal, inView, isEscorting, quarryOf } from '../kingdom';
+import { chaseLost, escortGoal, escortSpot, inView, isEscorting, quarryOf } from '../kingdom';
 import { copyPoint, distance, home, projectWalkable, type Point, type Regiment, type Unit, type World } from '../core';
 import { clumpRadius, freeSpot, looseSpots, spotGround, standHere } from './walking';
 
@@ -83,7 +83,7 @@ export function updateRegimentGoals(w: World, r: Regiment) {
   if (escorting) {
     const goal = escortGoal(w, r, troops);
     if (goal) { r.goal = goal; r.facing = Math.atan2(goal.x - r.anchor.x, goal.z - r.anchor.z); }
-  } else if (r.movement === 'follow' && hero) {
+  } else if (r.movement === 'follow' && hero && !w.kingdom) {
     const escorts = w.regiments.filter(group => group.team === r.team && group.movement === 'follow' && !isEscorting(w, group)).map(group => ({ group, men: regimentTroops(w, group) })).filter(({ men }) => men.length);
     const facing = escortFacing(hero);
     const offset = escortOffset(w.players[r.team].escortLayout, Math.max(0, escorts.findIndex(({ group }) => group === r)), escorts.length, facing, escorts.map(({ men }) => clumpRadius(w, men)));
@@ -102,11 +102,17 @@ export function updateRegimentGoals(w: World, r: Regiment) {
   if (r.movement === 'attack' && target) r.goal = given ? copyPoint(place!) : projectWalkable(target, w.map, w.structures, w.units, target);
   if (lost) chaseLost(w, r, troops);
   else if (!escorting && (!target || given)) r.target = undefined;
+  const reach = escorting ? clumpRadius(w, troops) : 0;
   const settled = troops.filter(u => u.spot);
   for (const u of troops) {
     if (!u.spot) { u.spot = freeSpot(w, u, r.goal, settled); settled.push(u); u.goal = spotGround(w, u, r.goal); }
-    else if (r.movement !== 'hold') u.goal = spotGround(w, u, r.goal);
+    else if (r.movement !== 'hold') u.goal = escorting ? escortSpot(w, r, u, reach) : spotGround(w, u, r.goal);
     u.order = r.movement;
+    // Summoned (ADR 0017): each man walks without fighting until he is near the place, and from then on fights what is there.
+    if (r.order?.summon && (r.movement === 'move' || r.movement === 'advance')) {
+      if (distance(u, r.order.goal) <= w.balance.kingdom.summonReach) u.answered = true;
+      u.order = u.answered ? 'advance' : 'move';
+    }
     // What is escorted is nobody's target.
     u.target = escorting ? undefined : r.target;
   }

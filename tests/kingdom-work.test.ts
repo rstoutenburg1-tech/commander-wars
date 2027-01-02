@@ -51,13 +51,11 @@ function attack(w: World, team: number, men: readonly Unit[], target: Unit) {
 const work = (w: World, ids: Unit[], target: Unit, seat = 0) => applyAction(w, seat, { type: 'work', ids: ids.map(u => u.id), target: target.id });
 const refused = (w: World, ids: Unit[], target: Unit, seat = 0) => actionRefusal(w, seat, { type: 'work', ids: ids.map(u => u.id), target: target.id })?.reason ?? null;
 
-test('from a fresh match through player actions the builder puts up a Keep, a Farm, a Lumber Mill, a Gold Mine and a Barracks', t => {
+test('from a fresh match through player actions the builder puts up a Farm, a Lumber Mill, a Gold Mine and a Barracks', t => {
   const w = kingdom(), builder = unitOf(w, 0, 'builder');
   const woods = w.kingdom!.woods.find(p => p.id.startsWith('woods-0-'))!, gold = w.kingdom!.deposits.find(d => d.id.startsWith('deposit-0-') && d.resource === 'gold')!;
-  // The others have their Keeps, so that the match does not end while he works.
-  for (const seat of [1, 2, 3]) stand(w, seat, 'base', start(w, seat));
   const times: string[] = [];
-  for (const [building, near, seconds] of [['keep', start(w), 60], ['farm', start(w), 20], ['lumbermill', woods, 25], ['goldmine', gold, 30], ['barracks', start(w), 35]] as const) {
+  for (const [building, near, seconds] of [['farm', start(w), 20], ['lumbermill', woods, 25], ['goldmine', gold, 30], ['barracks', start(w), 35]] as const) {
     // By now the stock is spent: he cuts the wood for the last one himself.
     if (building === 'barracks') { work(w, [builder], unitOf(w, 0, 'lumbermill')); until(w, 240, () => w.players[0].wood >= 120); }
     const from = w.time, site = place(w, building, near, 0, 0, [builder.id]);
@@ -69,18 +67,17 @@ test('from a fresh match through player actions the builder puts up a Keep, a Fa
     assert.ok(Math.abs(worked - seconds) < 0.3, `${building}: ${worked} s of work`);
     assert.equal(site.hp, site.maxHp);
     assert.deepEqual([builder.job, builder.working], [undefined, undefined]);
-    assert.equal(builder.post, building === 'keep' || building === 'barracks' ? undefined : site.id, 'he works at what can be worked at');
+    assert.equal(builder.post, building === 'barracks' ? undefined : site.id, 'he works at what can be worked at');
     assert.match(w.players[0].notices![0], /is finished/);
     times.push(`${building} ${walk.toFixed(1)} s walk + ${worked.toFixed(1)} s work = ${(w.time - from).toFixed(1)} s`);
   }
-  t.diagnostic(`${times.join('; ')}; all five ${w.time.toFixed(1)} s`);
+  t.diagnostic(`${times.join('; ')}; all four ${w.time.toFixed(1)} s`);
   assert.ok(w.time < 600);
 });
 
 test('two builders are faster than one but not twice as fast, several stand apart, and a finished builder looks for more work', () => {
   const timed = (count: number) => {
     const w = kingdom(); rich(w);
-    stand(w, 0, 'base', { x: 100, z: 100 });
     const builders = [unitOf(w, 0, 'builder'), ...Array.from({ length: count - 1 }, (_, i) => spawn(w, 0, 'builder', { x: 40 + i * 2, z: 40 }, -1))];
     for (const [i, b] of builders.entries()) { placeUnit(w, b, { x: 45 + i * 2, z: 45 }); b.goal = { x: b.x, z: b.z }; }
     const site = place(w, 'barracks', MIDDLE, 0, 0, builders.map(b => b.id));
@@ -94,7 +91,6 @@ test('two builders are faster than one but not twice as fast, several stand apar
   assert.ok(Math.abs(one - 1) < 1e-6 && Math.abs(two - 1.6) < 1e-6 && Math.abs(five - 2.5) < 1e-6, `${one} ${two} ${five}`);
 
   const w = kingdom(); rich(w);
-  stand(w, 0, 'base', { x: 100, z: 100 });
   const builder = unitOf(w, 0, 'builder');
   placeUnit(w, builder, { x: 45, z: 45 }); builder.goal = { x: builder.x, z: builder.z };
   const first = place(w, 'barracks', MIDDLE), second = place(w, 'barracks', MIDDLE);
@@ -107,7 +103,6 @@ test('two builders are faster than one but not twice as fast, several stand apar
 
 test('damage taken while building stays, and repair is paid as it heals, waits after a hit and pauses without money', () => {
   const w = kingdom(); rich(w);
-  stand(w, 0, 'base', { x: 100, z: 100 });
   const builder = unitOf(w, 0, 'builder'), enemy = unitOf(w, 1, 'hero');
   placeUnit(w, builder, { x: 45, z: 45 }); builder.goal = { x: builder.x, z: builder.z };
   const site = place(w, 'barracks', MIDDLE);
@@ -187,7 +182,6 @@ test('a builder who cannot get to his building drops the job and does not walk i
   const wall = (id: string, x: number, z: number, hx: number, hz: number): Obstacle => ({ id, shape: 'box', x, z, hx, hz, yaw: 0 });
   const w = kingdom({ version: 1, map: 'default', obstacles: [wall('west', 20, 60, 1, 20), wall('east', 60, 60, 1, 20), wall('north', 40, 80, 21, 1), wall('south', 40, 40, 21, 1)] });
   rich(w);
-  stand(w, 0, 'base', { x: 100, z: 100 });
   const builder = unitOf(w, 0, 'builder');
   // Put straight into the closed yard: placeUnit would move him out to the main ground.
   Object.assign(builder, { x: 40, z: 60, goal: { x: 40, z: 60 } });
@@ -200,7 +194,6 @@ test('a builder who cannot get to his building drops the job and does not walk i
 
 test('no building goes on the merchant or over a Deposit; a Woods point forbids nothing', () => {
   const w = kingdom(); rich(w);
-  stand(w, 0, 'base', { x: 100, z: 100 });
   const { merchant } = w.map;
   for (const at of [merchant, { x: merchant.x + merchant.radius + 8, z: merchant.z }]) assert.equal(buildRefusal(w, 0, 'farm', at, 0)?.reason, 'blocked');
   w.map.terrain = { ...w.map.terrain!, heights: undefined };
@@ -243,20 +236,27 @@ test('footmen surround a turned building of every size and every one in the firs
   }
 });
 
-test('a ram and a catapult damage a building, and a cleave reaches its edge but not a finished Keep', () => {
-  for (const kind of ['ram', 'catapult'] as const) {
+test('a catapult damages a building, a Ram does not, and a cleave reaches its edge but not a finished Keep', () => {
+  {
+    const w = kingdom(), building = stand(w, 1, 'barracks', MIDDLE, Math.PI / 6, 100000), [ram] = troops(w, 0, 'ram', 1, { x: 25, z: 25 });
+    assert.equal(applyAction(w, 0, { type: 'order', ids: [ram.id], order: 'attack', point: { x: building.x, z: building.z }, target: building.id }), false);
+    assert.equal(applyAction(w, 0, { type: 'order', ids: [ram.id], order: 'advance', point: { x: building.x, z: building.z } }), true);
+    run(w, 60);
+    assert.equal(building.hp, building.maxHp, 'a Ram forces Gates only');
+  }
+  for (const kind of ['catapult'] as const) {
     const w = kingdom(), building = stand(w, 1, 'barracks', MIDDLE, Math.PI / 6, 100000);
     const [engine] = troops(w, 0, kind, 1, { x: 25, z: 25 });
     attack(w, 0, [engine], building);
     run(w, 60);
     assert.ok(building.hp < building.maxHp, kind);
-    assert.ok(boxDistance(engine, buildingBox(w, building)!) > (kind === 'ram' ? 1.5 : 1), `${kind} stays outside`);
+    assert.ok(boxDistance(engine, buildingBox(w, building)!) > 1, `${kind} stays outside`);
   }
   const w = kingdom(), barracks = stand(w, 1, 'barracks', MIDDLE), keep = stand(w, 1, 'base', { x: 60, z: 25 });
   const hero = unitOf(w, 0, 'hero'), player = w.players[0];
   player.skills.cleave = 1; player.mana = 1000;
-  for (const [building, z, hit] of [[barracks, 45, true], [keep, 40, false]] as const) {
-    placeUnit(w, hero, { x: 60, z }); player.cooldowns.cleave = 0;
+  for (const [building, side, hit] of [[barracks, -1, true], [keep, 1, false]] as const) {
+    placeUnit(w, hero, { x: 60, z: building.z + side * (buildingBox(w, building)!.halfDepth + 2) }); player.cooldowns.cleave = 0;
     const before = building.hp;
     assert.equal(applyAction(w, 0, { type: 'ability', ability: 'cleave' }), true);
     assert.equal(building.hp < before, hit, building.kind);
@@ -287,7 +287,6 @@ test('troops on an advance take a building, but soldiers come first, also when o
 
 test('a destroyed building is gone at once: the ground opens, its Deposit is free and its builders drop the job', () => {
   const w = kingdom(); rich(w);
-  stand(w, 0, 'base', { x: 100, z: 100 });
   const gold = w.kingdom!.deposits.find(d => d.resource === 'gold')!;
   const mine = place(w, 'goldmine', gold), builder = unitOf(w, 0, 'builder');
   assert.equal(buildRefusal(w, 0, 'goldmine', gold, 0)?.reason, 'deposit-taken');
@@ -315,28 +314,8 @@ test('a destroyed building is gone at once: the ground opens, its Deposit is fre
   assert.ok(straight() < round || straight() === 1);
 });
 
-test('a Keep that falls is a building lost: its seat plays on and can raise another', () => {
-  const w = kingdom(), keep = place(w, 'keep', start(w)), enemy = unitOf(w, 1, 'hero');
-  damageUnit(w, keep, enemy, keep.hp);
-  step(w, 0.05);
-  assert.equal(w.players[0].eliminated, false);
-  assert.equal(w.winner, null);
-  assert.equal(w.units.filter(u => u.team === 0).length, 2);
-  assert.equal(w.territories[0].owner, 0);
-  assert.ok(w.players[0].notices!.some(n => /Keep was destroyed/.test(n)));
-  assert.ok(!w.players[1].notices?.some(n => /destroyed|fallen/.test(n)), 'only the owner is told');
-  const again = place(w, 'keep', start(w));
-  until(w, 200, () => isFinished(again));
-  assert.deepEqual([home(w, 0).base.x, home(w, 0).base.z], [again.x, again.z]);
-});
-
 test('ten minutes with four seats building and fighting run without a throw', () => {
   const w = kingdom(); rich(w);
-  for (let team = 0; team < 4; team++) {
-    const keep = place(w, 'keep', start(w, team), team);
-    until(w, 200, () => isFinished(keep));
-  }
-  // The Tier belongs to the Keep (tiers.ts): it is given once the Keeps stand.
   for (const player of w.players) player.tier = 2;
   const names = ['farm', 'barracks', 'workshop', 'farm', 'siegeworkshop'];
   let next = 0;
@@ -373,7 +352,7 @@ test('a decoded World has the builder at work, his job and the damage as the ser
     assert.deepEqual(client.players.map(p => p.notices), w.players.map(p => p.notices));
     return client;
   };
-  const builder = unitOf(w, 0, 'builder'), keep = place(w, 'keep', start(w));
+  const builder = unitOf(w, 0, 'builder'), keep = place(w, 'barracks', start(w));
   run(w, 1); send();
   until(w, 90, () => !!builder.working); send();
   damageUnit(w, keep, unitOf(w, 1, 'hero'), 50); send();

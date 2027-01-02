@@ -44,9 +44,9 @@ export function itemDescription(id: ItemId, balance: Balance) {
   return parts.join(', ') || ITEMS[id].description;
 }
 
-export function skillDescription(id: SkillId, balance: Balance) {
+export function skillDescription(id: SkillId, balance: Balance, kingdom = false) {
   const definition = skillDefinition(id);
-  return definition.description.replace(/\{(percent|amount):([^}]+)\}/g, (_match, format: 'percent' | 'amount', path: string) => {
+  return (kingdom && definition.kingdomDescription || definition.description).replace(/\{(percent|amount):([^}]+)\}/g, (_match, format: 'percent' | 'amount', path: string) => {
     const value = resolveBalanceNumber(balance, path, id);
     if (value === undefined) return '';
     return format === 'percent' ? percent(value) : amount(value);

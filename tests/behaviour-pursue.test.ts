@@ -208,11 +208,18 @@ test('a pursued enemy that really runs: the Regiment follows it as far as the li
   er.cohesion = 0;
   const begun = centre(mine);
   let furthest = 0;
-  let broke = false;
-  for (let i = 0; i < 30 / DT; i++) { step(w, DT); broke ||= er.routing === true; furthest = Math.max(furthest, distance(centre(mine), begun)); }
+  let broke = false, letGo = false;
+  // Until it lets go: from there it marches back to its order, 70 m the other way.
+  for (let i = 0; i < 30 / DT; i++) {
+    step(w, DT); broke ||= er.routing === true; letGo ||= r.behaviour === 'march';
+    if (!letGo) furthest = Math.max(furthest, distance(centre(mine), begun));
+  }
   assert.ok(broke, 'the enemy broke');
   assert.ok(chosen(w, r).includes('pursue'), `${chosen(w, r)}`);
+  assert.ok(letGo, 'it let go');
   assert.ok(furthest <= w.balance.utility.pursueLimit + 4, `no further than the limit: ${furthest}`);
-  assert.ok(foes.every(e => distance(e, begun) > 20), 'the enemy ran');
+  // As fast as they run, ours catch one of the three before he has turned.
+  const alive = foes.filter(e => e.hp > 0);
+  assert.ok(alive.length >= 2 && alive.every(e => distance(e, begun) > 20), 'the enemy ran');
 });
 

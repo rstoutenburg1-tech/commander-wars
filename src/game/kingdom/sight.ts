@@ -156,7 +156,14 @@ function asSeen(u: Unit): Unit {
     facing: u.facing, regiment: u.regiment, travel: u.travel, tactical: false };
   if (u.footprint) seen.footprint = { ...u.footprint };
   if (u.opening !== undefined) seen.opening = u.opening;
-  if (u.build) seen.build = { done: u.build.done, need: u.build.need, paid: { gold: 0, wood: 0, ore: 0 } };
+  if (u.forced) seen.forced = true;
+  // An elite man is marked (ADR 0018).
+  if (u.elite) seen.elite = true;
+  // A building's level and its upgrade are seen (ADR 0018); the Keep has no `level`, and its Tier goes with the player.
+  if (u.level !== undefined) { seen.level = u.level; if (u.upgrade) seen.upgrade = { ...u.upgrade }; }
+  // A Powder keg is seen on its carrier.
+  if (u.keg) seen.keg = u.keg;
+  if (u.build) seen.build = { done: u.build.done, need: u.build.need, ...u.build.clearing && { clearing: u.build.clearing }, paid: { gold: 0, wood: 0, ore: 0 } };
   if (u.deposit !== undefined) seen.deposit = u.deposit;
   if (u.working) seen.working = true;
   if (u.carrying) seen.carrying = { ...u.carrying };
@@ -251,6 +258,7 @@ export function pictureOf(w: World, seat: number): Picture {
       if (unit.target !== undefined && known.has(unit.target)) copy.target = unit.target;
       if (unit.autoTarget !== undefined && known.has(unit.autoTarget)) copy.autoTarget = unit.autoTarget;
       if (unit.garrison !== undefined && known.has(unit.garrison)) copy.garrison = unit.garrison;
+      if (unit.kegSetting && known.has(unit.kegSetting.gate)) copy.kegSetting = { ...unit.kegSetting };
     }
   }
   return { units, gates, seen, tiers };

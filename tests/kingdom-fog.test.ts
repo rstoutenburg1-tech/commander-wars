@@ -8,7 +8,7 @@ import {
   applyAction, command, createWorld, defaultSettings, spawn, step, type MatchSettings, type Point, type Unit, type World,
 } from '../src/game/core';
 import { buildRefusal, canSee, pictureOf, seesPoint, stepSight, type Left } from '../src/game/kingdom';
-import { statsFor, unitDefinition, unitDefinitions, type Kind } from '../src/game/units';
+import { refreshStats, statsFor, unitDefinition, unitDefinitions, type Kind } from '../src/game/units';
 import { quantize, SnapshotDecoder, SnapshotEncoder, worldSnapshot } from '../src/network/delta';
 import { SnapshotPlayback } from '../src/network/playback';
 import { PROTOCOL_VERSION, type ServerMessage } from '../src/network/protocol';
@@ -88,7 +88,7 @@ test('a building is seen when any part of its box is in sight', () => {
 
 test('an enemy who attacks is seen for 2 seconds more', () => {
   const w = bare();
-  const victim = put(w, 0, 'footman', 0, 0), attacker = put(w, 1, 'catapult', 60, 0);
+  const victim = put(w, 0, 'footman', 0, 40), attacker = put(w, 1, 'catapult', 60, 40);
   look(w);
   assert.equal(canSee(w, 0, attacker), false);
   damageUnit(w, victim, attacker, 1);
@@ -174,8 +174,8 @@ test('every reason why something leaves the picture', () => {
   const w = bare();
   const hero = put(w, 0, 'hero', 0, 0), dies = put(w, 1, 'footman', 20, 0), walks = put(w, 1, 'footman', 20, 5), farm = put(w, 1, 'farm', 20, 20), far = put(w, 1, 'farm', 30, -20);
   const demolished = put(w, 1, 'barracks', 20, -35), cancelled = put(w, 1, 'farm', -30, 0), wall = put(w, 1, 'timberwall', -20, 20), ram = put(w, 1, 'ram', 0, 30);
-  // A seat with neither Keep nor builder is out, and one that is out sees everything.
-  put(w, 0, 'builder', -230, -230);
+  // A seat without a Keep is out, and one that is out sees everything.
+  put(w, 0, 'base', -230, -230);
   cancelled.build = { done: 1, need: 10, paid: { gold: 0, wood: 0, ore: 0 } };
   look(w);
   const seat = follow(w, 0);
@@ -393,6 +393,7 @@ test('a classic match sends every seat the same bytes, those of the one shared e
 
 /** A finished building of the seat at open ground near a point. */
 function raise(w: World, team: number, building: string, near: Point, from = 0): Unit {
+  if (building === 'base') return w.units.find(u => u.team === team && u.kind === 'base')!;
   const stock = { ...w.players[team] }, balance = w.balance;
   // The ground is chosen as if the seat had looked at it.
   lit(w);
@@ -400,9 +401,9 @@ function raise(w: World, team: number, building: string, near: Point, from = 0):
   try {
     for (let ring = from; ring <= 200; ring += 4) for (let i = 0; i < Math.max(1, ring); i += 3) {
       const angle = i / Math.max(1, ring) * Math.PI * 2, point = { x: near.x + ring * Math.cos(angle), z: near.z + ring * Math.sin(angle) };
-      if (buildRefusal(w, team, building === 'base' ? 'keep' : building, point, 0)) continue;
+      if (buildRefusal(w, team, building, point, 0)) continue;
       const id = w.nextId;
-      if (!applyAction(w, team, { type: 'build', building: building === 'base' ? 'keep' : building, point, yaw: 0 })) continue;
+      if (!applyAction(w, team, { type: 'build', building, point, yaw: 0 })) continue;
       const unit = w.units.find(u => u.id === id)!;
       delete unit.build; unit.hp = unit.maxHp;
       for (const u of w.units) if (u.job === id) delete u.job;
@@ -442,6 +443,13 @@ test('a ten-minute four-seat match: no seat is sent anything it neither sees nor
       assert.equal(applyAction(w, seat, { type: 'train', building: barracks[seat].id, kind: 'footman', count: 5 }), true);
       for (let i = 0; i < 14; i++) spawn(w, seat, 'footman', { x: start.x + (i % 7) * 2 - 6, z: start.z + Math.floor(i / 7) * 2 + 4 }, 0);
     }
+    // Heroes grown sturdy: they walk ahead and see the enemy towns that the orders below are about, and a new one falls before he does (#244).
+    // Vitality alone no longer does it, so they are what a Tier 1 hero can grow to: level 10, Resilience, a rank of Vitality and the Bulwark.
+    for (let seat = 0; seat < 4; seat++) {
+      const p = w.players[seat];
+      p.level = 10; p.skills.resilience = 5; p.training.vitality = 1; p.items.bulwark = true; p.equipment.armor = 'bulwark';
+      refreshStats(w, seat);
+    }
     for (const farm of farms) farm.hp = 60;
     // Outposts toward the middle of the Map, each with the next seat's men close by, so that there is fighting from the start.
     for (let seat = 0; seat < 4; seat++) {
@@ -459,7 +467,8 @@ test('a ten-minute four-seat match: no seat is sent anything it neither sees nor
     const script: Record<number, () => void> = {
       30: () => march(1), 100: () => march(0),
       140: () => { for (let seat = 0; seat < 4; seat++) applyAction(w, seat, { type: 'train', building: barracks[seat].id, kind: 'footman', count: 5 }); applyAction(w, 1, { type: 'demolish', id: farms[2].id }); },
-      200: () => march(2), 290: () => march(0),
+      // 110 s out: at 3.5 m/s the armies of opposite seats are 340 m on their way, and meet, only after 97.
+      200: () => march(2), 310: () => march(0),
       300: () => { for (let seat = 0; seat < 4; seat++) { const s = w.kingdom!.starts[seat]; applyAction(w, seat, { type: 'buildWall', from: { x: s.x - 14, z: s.z + 30 }, to: { x: s.x + 14, z: s.z + 30 } }); } },
       330: () => march(3), 420: () => march(0),
       450: () => say(m.sockets[3], { type: 'leave' }),

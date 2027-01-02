@@ -118,6 +118,35 @@ test('game speed is accepted with one human seat and refused with two', () => {
   assert.equal(gameSpeed(versus), 1);
 });
 
+test('a seat that is out may still set the speed and pause, as a seat that plays may, and nothing else', () => {
+  const w = solo(), hero = w.units.find(u => u.team === 0 && u.kind === 'hero')!, barracks = barracksOf(w, 0);
+  w.players[0].eliminated = true;
+  for (const speed of [0, 0.5, 2, 1]) {
+    assert.equal(applyAction(w, 0, { type: 'gameSpeed', speed }), true);
+    assert.equal(gameSpeed(w), speed);
+  }
+  assert.equal(applyAction(w, 0, { type: 'gameSpeed', speed: 3 }), false);
+  w.networked = false;
+  for (const paused of [true, false]) { assert.equal(applyAction(w, 0, { type: 'pause' }), true); assert.equal(w.paused, paused); }
+  for (const action of [
+    { type: 'order', ids: [hero.id], order: 'move', point: { x: hero.x + 10, z: hero.z } }, { type: 'stopEscorts' }, { type: 'escort', ids: [], all: true },
+    { type: 'heroSetting', field: 'autoTracking', value: false }, { type: 'production', field: 'reserve', value: 200 }, { type: 'regimentSetting', indices: [0], field: 'engagement', value: 'charge' },
+    { type: 'unequip', slot: 'melee' }, { type: 'rallyPoint', source: barracks.id, point: { x: barracks.x, z: barracks.z } }, {},
+  ]) assert.equal(applyAction(w, 0, action), false, JSON.stringify(action));
+  // The server's matches have no `pause` action for anybody (speed 0 is their pause), and no speed with two people in them.
+  w.networked = true;
+  assert.equal(applyAction(w, 0, { type: 'pause' }), false);
+  assert.equal(applyAction(w, 0, { type: 'gameSpeed', speed: 2 }), true);
+  const versus = solo(2);
+  versus.players[0].eliminated = true;
+  assert.equal(applyAction(versus, 0, { type: 'gameSpeed', speed: 2 }), false);
+  assert.equal(actionRefusal(versus, 0, { type: 'gameSpeed', speed: 2 })?.reason, 'multiplayer');
+  assert.equal(gameSpeed(versus), 1);
+  // Nor once the match is over.
+  w.winner = 1;
+  assert.equal(applyAction(w, 0, { type: 'gameSpeed', speed: 1 }), false);
+});
+
 test('orders are accepted at speed 0 and apply on resume; step() itself never reads the speed', () => {
   const w = solo(), hero = w.units.find(u => u.team === 0 && u.kind === 'hero')!;
   applyAction(w, 0, { type: 'gameSpeed', speed: 0 });
@@ -187,6 +216,20 @@ test('the server refuses game speed in a match with two humans, with a machine-r
     assert.equal(error.type, 'error'); assert.equal(error.code, 'action-refused'); assert.equal(error.reason, 'multiplayer');
     assert.equal(gameSpeed(s.world), 1);
   } finally { s.manager.close(); }
+});
+
+test('the server takes the game speed from a seat that is out in a solo match, and refuses it with two humans', () => {
+  for (const humans of [1, 2]) {
+    const s = room(humans);
+    try {
+      s.world.players[0].eliminated = true;
+      s.act({ type: 'gameSpeed', speed: 0 });
+      assert.deepEqual(s.host.received.find(m => m.type === 'actionResult'), { type: 'actionResult', sequence: 1, accepted: humans === 1 });
+      assert.equal(gameSpeed(s.world), humans === 1 ? 0 : 1);
+      s.act({ type: 'production', field: 'reserve', value: 200 });
+      assert.deepEqual(s.host.received.filter(m => m.type === 'actionResult').at(-1), { type: 'actionResult', sequence: 2, accepted: false });
+    } finally { s.manager.close(); }
+  }
 });
 
 test('the server refuses an unreachable rally point with a reason, and the speed is in the state it sends', () => {

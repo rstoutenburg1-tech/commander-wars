@@ -8,8 +8,7 @@ import { buildingDefinition, type BuildingDefinition } from '../buildings';
 import { withKnownUnits } from '../knowledge';
 import { isDefence } from '../defences';
 import type { KingdomDeposit, KingdomPlace } from '../layout';
-import { pictureOf } from '../sight';
-import { millGroundMayFit, nearTrees, treeGroups, treesKnown } from '../trees';
+import { groundMayFit, nearTrees, treeGroups, treesKnown } from '../trees';
 import type { Think } from './act';
 
 /**
@@ -44,7 +43,6 @@ const keptFor = (t: Think, id: string): GroundBox[] => Object.entries(t.state.re
   const kind = buildingDefinition(other)!.kind;
   return other === id || site === 'none' || t.own.some(u => u.kind === kind) ? [] : [footprintAt(t.w, kind, site.point, site.yaw)];
 });
-const startOf = (w: World, seat: number) => w.kingdom!.starts.find(s => s.site === w.map.territories[seat].site)!;
 
 /** Works out one lane a think from the town to a Deposit, the Woods, the Map's middle or the retreat point; true once all are known. */
 export function stepLanes(t: Think, anchor: Point): boolean {
@@ -64,8 +62,9 @@ export function stepLanes(t: Think, anchor: Point): boolean {
   return state.lanes.length >= targets.length;
 }
 
-/** Whether the ground of the box is free: most of what is not is told by the walk grid, the rest by the exact test, a few times a think. */
-function groundFree(t: Think, box: GroundBox): boolean | 'later' {
+/** Whether the ground of the box is free: most of what is not is told by the walk grid, the rest by the exact test, a few times a think. `felling`: trees do not count. */
+function groundFree(t: Think, box: GroundBox, felling = false): boolean | 'later' {
+  if (felling && treesKnown(t.w)) return woodedGroundFree(t, box);
   const { w } = t, grid = walkGrid(w.map, w.structures, w.units), halfWidth = box.halfWidth - GRID_ROOM, halfDepth = box.halfDepth - GRID_ROOM;
   let shut = false;
   if (halfWidth > 0 && halfDepth > 0) boxCells(grid, { ...box, halfWidth, halfDepth }, index => { shut ||= !grid.ground[index]; });
@@ -101,7 +100,7 @@ function onLane(t: Think, box: GroundBox, clear: number, reach: number): boolean
   return false;
 }
 
-/** The cheap tests of a town site: inside the town, clear of its open places, lanes, gates and other buildings. */
+/** The cheap tests of a town site: inside the town, clear of its open places, lanes, gates and other buildings, and of trees while there is open ground. */
 function townFits(t: Think, box: GroundBox, anchor: Point, tight: boolean, kept: readonly GroundBox[]): boolean | 'later' {
   const { w, state, p } = t, rules = w.balance.kingdom.ai.town, reach = tight ? rules.farReach : rules.reach;
   if (boxCorners(box).some(c => distance(c, anchor) > reach || Math.abs(c.x) > w.map.size.half - 1 || Math.abs(c.z) > w.map.size.half - 1)) return false;
@@ -120,7 +119,7 @@ function townFits(t: Think, box: GroundBox, anchor: Point, tight: boolean, kept:
     if (u.hp <= 0 || !isStructureUnit(u.kind) || !unitFootprint(u) || distance(u, box) > 45) continue;
     if (boxOverlapsPolygon(grown, boxCorners(boxOfUnit(u)))) return false;
   }
-  return !onLane(t, box, tight ? rules.lane / 4 : rules.lane / 2, reach) && groundFree(t, box);
+  return !onLane(t, box, tight ? rules.lane / 4 : rules.lane / 2, reach) && groundFree(t, box, tight);
 }
 
 /**
@@ -271,11 +270,11 @@ function groupsFor(t: Think, anchor: Point): Point[] {
   return out;
 }
 
-/** Whether a mill fits the ground among the trees, which it fells: a quick look, a few times a think. */
+/** Whether a building fits the ground among the trees, which it fells: a quick look, a few times a think. */
 function woodedGroundFree(t: Think, box: GroundBox): boolean | 'later' {
   t.ground ??= GROUND_TESTS;
   if (t.ground-- <= 0) return 'later';
-  return millGroundMayFit(t.w, box);
+  return groundMayFit(t.w, box);
 }
 
 /** A mill by trees near the Keep, on the town's side where it can be; with no trees known, beside the nearest Woods. */
@@ -303,22 +302,4 @@ export function woodsSite(t: Think, building: BuildingDefinition, anchor: Point)
     const free = trees ? woodedGroundFree(t, box) : groundFree(t, box);
     return free === 'later' ? free : free ? candidates[i] : undefined;
   }));
-}
-
-/** A new Keep: at the start, or else as far from the enemies the seat knows of as `keepAway` asks. */
-export function keepSite(t: Think, building: BuildingDefinition): Found {
-  const { w, p } = t, start = startOf(w, p.id), away = w.balance.kingdom.ai.town.keepAway;
-  const foes = pictureOf(w, p.id).units.filter(u => w.players[u.team]?.alliance !== p.alliance && u.team < w.players.length);
-  const clear = (q: Point) => foes.reduce((least, u) => Math.min(least, distance(u, q)), Infinity);
-  const forward = forwardOf(w, start), anchors: Point[] = [start];
-  for (const d of [50, 90, 130]) for (let k = 0; k < 8; k++) anchors.push(polar(start, forward + k / 8 * Math.PI * 2, d));
-  // The quiet places first, in their order; then the others, the farthest from any enemy first.
-  const ordered = [...anchors.filter(q => clear(q) >= away), ...anchors.filter(q => clear(q) < away).sort((a, b) => clear(b) - clear(a))];
-  const spots = 25;
-  return search(t, building.id, building.id, ordered.length * spots, i => {
-    const at = ordered[Math.floor(i / spots)], k = i % spots;
-    const point = k ? polar(at, forward + (k - 1) / 8 * Math.PI * 2, 6 * Math.ceil(k / 8)) : { x: at.x, z: at.z };
-    const free = groundFree(t, footprintAt(w, building.kind, point, 0));
-    return free === 'later' ? free : free ? { point, yaw: 0 } : undefined;
-  });
 }

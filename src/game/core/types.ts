@@ -16,12 +16,23 @@ export interface Unit extends Point {
   /** Kingdom: who last struck him, and when (server side, not sent). */
   struck?: { by: number; at: number };
   facing: number; regiment: number; travel: number; tactical: boolean; garrison?: number;
+  /** Kingdom (ADR 0018): a Branch's troop that stepped out of a level 3 building. Set then and for good; absent on every other Unit. */
+  elite?: true;
   /** The Kingdom Tower he walks to, to go in on arrival; any other order ends it. Not sent to clients. */
   boarding?: number;
   /** A Kingdom Tower that has turned a man away as full and said so. Not sent to clients. */
   turnedAway?: boolean;
   /** A recruit that joined its Regiment while it was Routing (#180, ADR 0010): not Routing itself, ordered on its own (tactical) and waiting at the Rally Point or muster point; a plain member again when the Regiment rallies. */
   waiting?: true;
+  /** A Kingdom Catapult that is not packed (ADR 0011): absent when it is, and on every other Unit. `setUpLeft` is the seconds left of setting up or packing up. */
+  setUp?: 'setting-up' | 'set-up' | 'packing-up';
+  setUpLeft?: number;
+  /** Kingdom (ADR 0016, "Powder keg"): he is on his way to fetch a Powder keg from a Gunsmith, or carries one. Absent otherwise. */
+  keg?: 'fetching' | 'carried';
+  /** While he sets it: at which Gate (Unit id), and the seconds left. */
+  kegSetting?: { gate: number; left: number };
+  /** The Gate (Unit id) he was told to blow open; any other order ends it. Server side: not sent to clients. */
+  kegTarget?: number;
   /**
    * A melee soldier's commitment to the enemy it chose: `best` the least gap reached and `at` when it last got nearer (or struck), `left` the enemy it
    * came from, which it does not go back to, and the way round bodies it chose (`via`, the `side`, and the least distance to it),
@@ -31,13 +42,16 @@ export interface Unit extends Point {
     /** The place to swing from reserved for him (where it lies from the enemy), the waypoints of his walk to it, and that he `wait`s, having nowhere to go. */
     place?: Point; failed?: Point; path?: Point[]; pathBest?: number; wait?: boolean };
   navigationStuck?: { goal: Point; ticks: number };
-  navigationRoute?: { target: Point; points: Point[]; signature: string };
+  /** `wide`: made for the whole width of his body, once he was caught at a corner of a way without width; `nearest`: the least metres he has had left to a turn of it (both Kingdom). */
+  navigationRoute?: { target: Point; points: Point[]; signature: string; wide?: true; nearest?: { goal: Point; gap: number } };
   /** The soldier's own spot, from the Regiment's goal (ADR 0015): dealt when an order is given, moved to where he stands when he arrives or steps aside. Absent on a detached soldier. */
   spot?: Point;
   /** This Unit's own footprint, in place of its definition's. `yaw` is radians as `facing` is (0 looks along +z), halfWidth across that heading and halfDepth along it; it is not tied to `facing`. */
   footprint?: Footprint;
   /** A Kingdom Gate (ADR 0016): half the width of its opening. Once it is finished only the two parts of its footprint beside the opening block the ground; the rule of the opening is its `Gate` entry. */
   opening?: number;
+  /** A Kingdom Gate whose doors are broken (ADR 0016, "Forced open"): it stands with 1 health, open to all, and takes no damage until Builders have repaired it to full health. Absent otherwise. */
+  forced?: true;
   /** A Kingdom building still being built (ADR 0016); absent once it is finished, and on every other Unit. */
   build?: BuildSite;
   /** The id of the Kingdom Deposit a mine or quarry stands on: taken while that Unit is alive. */
@@ -68,6 +82,12 @@ export interface Unit extends Point {
   staffing?: { since?: number; told?: true; cutOff?: true };
   /** When a producer makes the Carts it lacks; set from the step it is first found finished. */
   cartsDue?: number[];
+  /** How many Carts a producer is to have: the first and those hired. A lost one is replaced. */
+  fleet?: number;
+  /** A producer's store is at its limit: work has stopped. For its owner and his allies. */
+  storeFull?: true;
+  /** Its owner has been told so; forgotten once the store is under half full. Server side: not sent to clients. */
+  fullTold?: true;
   /** A Cart's producer, by id. */
   producer?: number;
   /** A Cart's load: what a seat is paid when it is unloaded. Still on the Unit when it is killed. */
@@ -77,6 +97,9 @@ export interface Unit extends Point {
   haulUntil?: number;
   /** How a Cart is getting on: where it last was and since when, when it looks for a way again, and whether it has none. Server side: not sent to clients. */
   cartRun?: { x?: number; z?: number; since?: number; tries?: number; look?: number; blocked?: true };
+  /** A Caravan's way through the yard of the trading post (kingdom/yard-way.ts): the ends of the path it comes in and leaves by, whether it is on the path, how many metres along it and in which
+   * direction, whether it has sold, a corner of the yard to go by on the way outside it, where it last got on and since when, and the side it goes by one who stands in its way. Server side: not sent to clients. */
+  yardWay?: { in: 0 | 1; out: 0 | 1; at: number; inside?: true; heading?: number; leaving?: true; via?: Point; x?: number; z?: number; since?: number; side?: { lane: number; gone: number } };
   /** What a Kingdom Market sells; set once it is finished. */
   trade?: { sell: TradeGood };
   /** A Caravan's Market, by id. */
@@ -99,8 +122,10 @@ export interface Unit extends Point {
   musterRegiment?: number;
   /** A Kingdom troop building's own Rally Point (the Keep's is `Player.rally`). */
   rally?: Point;
-  /** A Kingdom Keep's Tier upgrade under way. */
+  /** A Kingdom Keep's Tier upgrade under way, or a building's upgrade to its next level (ADR 0018): `to` is the Tier or the level. */
   upgrade?: ConstructionJob;
+  /** The level, 1 to 3, of a finished Kingdom building that has levels (ADR 0018); absent on every other Unit. */
+  level?: number;
   /** Fog of war: an enemy building shown as it was last seen, at `seenAt`. Only in a seat's picture, never in the server's World. */
   remembered?: true;
   seenAt?: number;
@@ -110,6 +135,8 @@ export interface Unit extends Point {
   breach?: Breach;
   /** Kingdom: where the enemy he is ordered to attack was last seen (kingdom/quarry.ts). Server side: not sent to clients. */
   lastSeen?: Point;
+  /** Kingdom: summoned, and near enough to the place by now to fight what is there (ADR 0017). Server side: not sent to clients. */
+  answered?: true;
 }
 /** What a group shut out of its goal does about it: the `piece` it breaks, or none while it `wait`s, and where its men stand meanwhile. */
 export interface Breach {
@@ -130,12 +157,13 @@ export type Resource = 'gold' | 'wood' | 'ore';
 export type CartHaul = 'loading' | 'toKeep' | 'unloading' | 'returning' | 'waiting' | 'toMerchant' | 'selling';
 export type TradeGood = 'wood' | 'ore' | 'off';
 /** Work done and needed, in seconds of one builder's work, and what was paid. */
-export interface BuildSite { done: number; need: number; paid: { gold: number; wood: number; ore: number } }
+/** `clearing`: the first seconds of `need`, in which the trees on its ground are felled; absent when there were none. */
+export interface BuildSite { done: number; need: number; clearing?: number; paid: { gold: number; wood: number; ore: number } }
 export interface Footprint { halfWidth: number; halfDepth: number; yaw: number }
 export interface ConstructionJob { to: number; remaining: number; total: number }
 export interface Effect extends Point {
   to?: Point; color: string; life: number; radius: number; duration?: number;
-  kind?: 'melee' | 'arrow' | 'shot' | 'stone' | 'impact' | 'charge' | 'boss-warning' | 'boss-smash' | 'plunder' | Ability;
+  kind?: 'melee' | 'arrow' | 'shot' | 'stone' | 'grenade' | 'impact' | 'charge' | 'boss-warning' | 'boss-smash' | 'plunder' | 'keg' | Ability;
   source?: number; target?: number; height?: number; toHeight?: number; flightTime?: number; projectileId?: number;
   /** An arcing shot (#151, kind `stone`): the apex of its flight above the straight line from launch to impact, in metres. */
   arc?: number;
@@ -195,10 +223,11 @@ export interface Player {
   caravanHome?: true;
   /** Kingdom: all this seat has plundered, and all that has been plundered from it. Absent means nothing yet. */
   plundered?: Record<Resource, number>; lostGoods?: Record<Resource, number>;
-  /** Kingdom: the time since which this seat has had no finished Keep, and that it was warned (kingdom/defeat.ts). */
-  keepLostAt?: number; keepWarned?: true;
-  /** Kingdom: the hero's count is over and he waits for a finished Keep. */
-  heroWaiting?: true;
+  /**
+   * Kingdom (ADR 0018): the seat's Branch of each building type it has chosen one for, by building id. `fixed` once a building of
+   * the type has reached level 2; without it the choice is held only while one upgrades to it. A type that is absent is open.
+   */
+  branches?: Record<string, { branch: string; fixed?: true }>;
   /** The planner's state (#199); only an AI player under the planner Balance switch has one. */
   planner?: AiPlannerState;
 }
@@ -212,13 +241,17 @@ export interface StandingOrder {
   aim?: Point;
   /** A Move that has arrived (ADR 0014 amendment 4): the Regiment stands guard at the goal, its effective order an Advance to it. A new order is a new object without it. */
   stand?: true;
+  /** Kingdom: a Summon (ADR 0017): within `kingdom.summonReach` of the goal its men fight, on the way there they do not. */
+  summon?: true;
+  /** An Advance that has arrived once (`regimentArrived`): after a fight its men stay where it ended. Without it they go on to `goal` (ADR 0016, 0017). */
+  arrived?: true;
   /** Kingdom: where the named enemy was last seen, for when he is out of sight (kingdom/quarry.ts). */
   lastSeen?: Point;
 }
 export interface Regiment {
   team: number; index: number; movement: Order;
   engagement: Engagement; priority: Priority; cohesion: number; facing: number; anchor: Point; goal: Point; target?: number;
-  /** Engagement (#140, ADR 0007): when the current fight began and until when the regiment stays engaged (refreshed while an enemy is within 25 m). */
+  /** Engagement (#140, ADR 0007): when the current fight began (absent when there is none) and until when the regiment stays engaged (refreshed while an enemy is within 25 m). */
   engagedSince?: number; engagedUntil?: number;
   /**
    * Routing (#150, ADR 0010): present (true) from the moment its cohesion reached zero until it rallies. A routing Regiment
@@ -247,6 +280,8 @@ export interface Regiment {
    * an enemy was last inside the walls or at the Gate, for `utility.garrisonQuiet`.
    */
   garrisoned?: number[]; garrisonThreatAt?: number;
+  /** Kingdom: the Market whose Caravan this Regiment escorts, the one it has now and those that replace it (kingdom/escort.ts). Server side: not sent to clients. */
+  convoy?: number;
   /** The situation in which the AI player last gave this Regiment its engagement and priority (#192); it gives them again only when that changes. Server side only: not in the snapshot. */
   aiSituation?: string;
 }
@@ -258,8 +293,6 @@ export interface World {
   structures: Structure[]; gates: Gate[]; territories: Territory[];
   /** Present only in a Kingdom match (ADR 0016): the Map's starts, Deposits and Woods. */
   kingdom?: KingdomLayout;
-  /** Kingdom: how many times longer troops take to train by now, once the war is a long one (kingdom/long-war.ts). */
-  trainingPace?: number;
   /** Kingdom: what each alliance remembers of the fog of war (kingdom/sight.ts). Server side: not sent to clients. */
   fog?: Fog;
   /** Kingdom: what each computer seat keeps between its thinks (kingdom/ai/). Server side: not sent to clients. */
@@ -279,10 +312,10 @@ export interface World {
 }
 /** The level's obstacles as polygons with the Keep Tier each waits for, the Map's own blockers, and what is solid now. */
 export interface ObstacleRules { base: Point[][]; entries: { polygon: Point[]; territory?: number; minTier?: number;
-  /** Kingdom: the obstacle is a tree, which a Lumber Mill stands near and fells (ADR 0016). */
+  /** Kingdom: the obstacle is a tree: whatever is built on it fells it, and a Lumber Mill stands near some (ADR 0016). */
   tree?: { x: number; z: number; r: number } }[]; tiers: number[]; active: boolean[];
-  /** Kingdom: the mills whose felling `active` shows. */
-  mills?: string }
+  /** Kingdom: the buildings whose felling `active` shows. */
+  buildings?: string }
 export interface Structure extends Point { id: number; team: number; site: number; siteIndex: number; structure: StructureId; level: number; construction?: ConstructionJob; spawnTimer?: number;
   /** Rally Point of a production Structure (#152); wins over the Keep's. */
   rally?: Point }

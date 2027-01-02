@@ -43,6 +43,8 @@ const nearFor = (w: World, id: string, seat: number): Point => id === 'lumbermil
   : id === 'goldmine' || id === 'quarry' ? w.kingdom!.deposits.find(d => d.id.startsWith(`deposit-${seat}-`) && d.resource === (id === 'quarry' ? 'ore' : 'gold'))! : start(w, seat);
 /** A finished building on ground the player's own action would take. */
 function put(w: World, id: string, seat: number, from = 0): Unit {
+  // Every seat starts with its Keep.
+  if (id === 'keep') return unitOf(w, seat, 'base');
   const definition = kingdomBuildings().find(b => b.id === id)!, p = w.players[seat];
   const stock = { gold: p.gold, wood: p.wood, ore: p.ore, tier: p.tier }, first = w.nextId;
   const at = spot(w, id, nearFor(w, id, seat), seat, from);
@@ -103,7 +105,7 @@ test('a producer gives its store and nothing for its cost; two hits at once pay 
 test('the Keep gives half of its owner\'s stock, rounded down', () => {
   const { w, attacker, at } = set();
   give(w, 0, 301, 100, 7);
-  const keep = stand(w, 0, 'base', at(14));
+  const keep = unitOf(w, 0, 'base');
   strike(w, attacker, keep);
   assert.deepEqual(stock(w, 1), [150, 50, 3]);
   assert.deepEqual(stock(w, 0), [151, 50, 4]);
@@ -136,7 +138,8 @@ test('walls, Gates, Towers, unfinished buildings, troops, heroes and builders gi
   victims.push(spawn(w, 0, 'footman', at(4)), unitOf(w, 0, 'hero'), unitOf(w, 0, 'builder'));
   const xp = w.players[1].xp;
   for (const victim of victims) strike(w, attacker, victim);
-  assert.ok(victims.every(v => v.hp <= 0));
+  // A finished Gate is not destroyed: it is forced open (ADR 0016), and gives nothing for that either.
+  assert.ok(victims.every(v => v.kind.endsWith('gate') ? v.forced && v.hp === 1 : v.hp <= 0));
   assert.deepEqual(stock(w, 1), [0, 0, 0]);
   assert.deepEqual(stock(w, 0), [500, 500, 500]);
   assert.equal(loot(w).length, 0);
@@ -180,7 +183,6 @@ test('a shot and a Tower man\'s shot still pay their seat when the shooter is go
 
 test('the loaded Cart of a fallen mine still takes its load to the Keep, and pays no one by going', () => {
   const w = kingdom();
-  put(w, 'keep', 0, 6);
   const mine = put(w, 'goldmine', 0);
   mine.store = 100;
   let cart: Unit | undefined;
@@ -191,81 +193,46 @@ test('the loaded Cart of a fallen mine still takes its load to the Keep, and pay
   assert.equal(w.players[1].gold, taker + store);
   for (let i = 0; i < 4000 && w.units.includes(cart); i++) step(w, 0.05);
   assert.ok(!w.units.includes(cart));
-  assert.equal(w.players[0].gold, gold + 40);
+  assert.equal(w.players[0].gold, gold + 50);
   assert.equal(w.players[1].gold, taker + store);
 });
 
-test('an untouched seat has five minutes from the start, hears the clock and one minute, and all hear that it is out', () => {
+test('a seat is out in the step its Keep falls, with builders, troops and stock to go on with, and all are told', () => {
   const w = kingdom();
-  step(w, 0.05);
-  assert.equal(w.players[0].keepLostAt, 0);
-  assert.equal(notices(w, 0)[0], 'Build your Keep within 5 minutes.');
-  put(w, 'keep', 1); put(w, 'keep', 2);
-  assert.deepEqual(buildHud(w, 0, ownSelection(w, 0, undefined)).keepless, { secondsLeft: 300 });
-  w.time = 239.8;
-  run(w, 0.1);
-  assert.notEqual(notices(w, 0)[0], '1 minute left to build a Keep.');
-  run(w, 0.2);
-  assert.equal(notices(w, 0)[0], '1 minute left to build a Keep.');
-  run(w, 1);
-  assert.equal(notices(w, 0).filter(n => n.startsWith('1 minute')).length, 1);
-  w.time = 299.8;
-  run(w, 0.1);
-  assert.equal(w.players[0].eliminated, false);
-  run(w, 0.3);
-  assert.deepEqual(w.players.map(p => p.eliminated), [true, false, false, true]);
-  assert.equal(notices(w, 0)[1], 'You are out: no Keep was built in time.');
-  for (const seat of [1, 2]) assert.ok(notices(w, seat).includes(`Azure is out of the match.`) || notices(w, seat).some(n => n.endsWith('is out of the match.')));
-  for (const seat of [1, 2]) assert.equal(notices(w, seat).filter(n => n.endsWith('is out of the match.')).length, 2);
-  assert.equal(own(w, 0).length, 0);
-  assert.equal(w.winner, null);
-});
-
-test('no Keep, none being built and no builder is out at once; a Keep being built holds that off but not the clock', () => {
-  const w = kingdom();
-  for (const seat of [1, 2, 3]) put(w, 'keep', seat);
-  const site = stand(w, 0, 'base', { x: start(w, 0).x, z: start(w, 0).z + 8 });
-  site.build = { done: 0, need: 60, paid: { gold: 0, wood: 0, ore: 0 } };
-  unitOf(w, 0, 'builder').hp = 0;
-  step(w, 0.05);
-  assert.equal(w.players[0].eliminated, false);
-  w.time = 300; step(w, 0.05);
-  assert.equal(w.players[0].eliminated, true);
-
-  const other = kingdom();
-  unitOf(other, 0, 'builder').hp = 0;
-  step(other, 0.05);
-  assert.equal(other.players[0].eliminated, true);
-  assert.equal(notices(other, 0)[0], 'You are out: you have no Keep and no builder.');
-});
-
-test('a fallen Keep starts the clock, a queued builder dies with it, and a Keep built in time stops it', () => {
-  const w = kingdom();
-  for (const seat of [1, 2, 3]) put(w, 'keep', seat);
-  const keep = put(w, 'keep', 0, 6);
   run(w, 400);
-  assert.equal(w.players[0].keepLostAt, undefined);
-  strike(w, unitOf(w, 1, 'hero'), keep);
-  step(w, 0.05);
-  assert.equal(notices(w, 0)[0], 'Your Keep has fallen. Build a new one within 5 minutes.');
-  assert.equal(w.players[0].keepLostAt, w.time);
-  run(w, 200);
-  const next = put(w, 'keep', 0, 6);
-  step(w, 0.05);
-  assert.equal(w.players[0].keepLostAt, undefined);
-  run(w, 200);
+  assert.deepEqual(w.players.map(p => p.eliminated), [false, false, false, false], 'time alone puts nobody out');
+  give(w, 0, 5000, 5000, 5000);
+  for (let i = 0; i < 5; i++) { spawn(w, 0, 'builder', { ...home(w, 0).rally }, -1); spawn(w, 0, 'footman', { ...home(w, 0).rally }, 0); }
+  // A Keep going up beside it, as no player can have one, would not save him either.
+  stand(w, 0, 'base', { x: start(w, 0).x + 60, z: start(w, 0).z }).build = { done: 0, need: 60, paid: { gold: 0, wood: 0, ore: 0 } };
+  strike(w, unitOf(w, 1, 'hero'), unitOf(w, 0, 'base'));
   assert.equal(w.players[0].eliminated, false);
-  next.queue = ['builder']; next.training = { done: 0, total: 15 };
-  unitOf(w, 0, 'builder').hp = 0;
-  strike(w, unitOf(w, 1, 'hero'), next);
   step(w, 0.05);
-  assert.equal(w.players[0].eliminated, true);
+  assert.deepEqual(w.players.map(p => p.eliminated), [true, false, false, false]);
+  assert.equal(w.units.filter(u => u.team === 0).length, 0);
+  assert.equal(w.players[0].tier, 1);
+  assert.equal(w.winner, null);
+  assert.equal(notices(w, 0)[0], 'You are out: your Keep has fallen.');
+  const name = notices(w, 1)[0].replace(' is out of the match.', '');
+  for (const seat of [1, 2, 3]) assert.equal(notices(w, seat)[0], `${name} is out of the match.`);
+});
+
+test('an untouched match counts nothing down and tells of no Keep to build', () => {
+  const w = kingdom();
+  for (const at of [0, 240, 300, 1500, 1800]) {
+    w.time = at; run(w, 0.1);
+    assert.ok(w.players.every(p => !p.eliminated));
+    for (const p of w.players) assert.ok(!(p.notices ?? []).some(n => /Keep/.test(n)), `${at}: ${p.notices}`);
+    const hud = buildHud(w, 0, ownSelection(w, 0, undefined));
+    assert.ok(!('keepless' in hud) && !('heroWaiting' in hud));
+    assert.ok(!('keepLostAt' in w.players[0]) && !('keepWarned' in w.players[0]));
+  }
+  assert.ok(!('defeat' in w.balance.kingdom));
 });
 
 test('everything of a seat that is out is gone, its ground is free, and nothing of it works on', () => {
   const w = kingdom((slot, seat) => { slot.alliance = seat < 2 ? 0 : 1; });
-  for (const seat of [1, 2, 3]) put(w, 'keep', seat);
-  const keep = put(w, 'keep', 0, 6), barracks = put(w, 'barracks', 0);
+  const keep = unitOf(w, 0, 'base'), barracks = put(w, 'barracks', 0);
   const mine = put(w, 'goldmine', 0);
   barracks.queue = ['footman', 'footman']; barracks.training = { done: 0, total: 12 };
   const gate = stand(w, 0, 'timbergate', { x: start(w, 0).x + 30, z: start(w, 0).z + 30 });
@@ -277,7 +244,6 @@ test('everything of a seat that is out is gone, its ground is free, and nothing 
   w.projectileHits.push({ projectileId: 902, attacker: structuredClone(unitOf(w, 0, 'hero')), target: victimHero.id, remaining: 1, damage: 1e9 });
   const places = [keep, barracks, mine].map(u => ({ x: u.x, z: u.z }));
   const stocks = stock(w, 1);
-  unitOf(w, 0, 'builder').hp = 0;
   keep.hp = 0;
   run(w, 0.05);
   assert.equal(w.players[0].eliminated, true);
@@ -297,27 +263,27 @@ test('everything of a seat that is out is gone, its ground is free, and nothing 
   assert.ok(victimHero.hp > 0);
 });
 
-test('the last alliance standing wins: 1v1, 2v2, and all falling at once', () => {
+test('an alliance loses only when every allied Keep has fallen: 1v1, 2v2, and all falling at once', () => {
+  const fall = (w: World, ...seats: number[]) => { for (const seat of seats) unitOf(w, seat, 'base').hp = 0; step(w, 0.05); };
   const duel = kingdom((slot, seat) => { if (seat > 1) slot.controller = 'closed'; });
-  put(duel, 'keep', 1);
-  unitOf(duel, 0, 'builder').hp = 0;
   step(duel, 0.05);
+  assert.equal(duel.winner, null);
+  fall(duel, 0);
   assert.equal(duel.winner, 1);
   assert.equal(buildHud(duel, 0, ownSelection(duel, 0, undefined)).result, 'defeat');
 
   const pairs = kingdom((slot, seat) => { slot.alliance = seat % 2; });
-  for (const seat of [1, 3]) put(pairs, 'keep', seat);
-  unitOf(pairs, 0, 'builder').hp = 0;
-  step(pairs, 0.05);
+  fall(pairs, 0);
+  assert.deepEqual(pairs.players.map(p => p.eliminated), [true, false, false, false]);
   assert.equal(pairs.winner, null);
-  unitOf(pairs, 2, 'builder').hp = 0;
-  step(pairs, 0.05);
+  run(pairs, 30);
+  assert.equal(pairs.winner, null, 'the ally plays on');
+  fall(pairs, 2);
+  assert.deepEqual(pairs.players.map(p => p.eliminated), [true, false, true, false]);
   assert.equal(pairs.winner, 1);
 
   const all = kingdom((slot, seat) => { slot.alliance = seat % 2; if (seat === 3) slot.controller = 'ai'; });
-  step(all, 0.05);
-  all.time = 300;
-  step(all, 0.05);
+  fall(all, 0, 1, 2, 3);
   assert.ok(all.players.every(p => p.eliminated));
   assert.equal(all.winner, -1);
   step(all, 0.05);
@@ -325,7 +291,6 @@ test('the last alliance standing wins: 1v1, 2v2, and all falling at once', () =>
 
 test('the hero returns at the Keep after the usual time, a level lower', () => {
   const w = kingdom();
-  put(w, 'keep', 0, 6);
   step(w, 0.05);
   w.players[0].level = 3;
   strike(w, unitOf(w, 1, 'hero'), unitOf(w, 0, 'hero'));
@@ -339,33 +304,21 @@ test('the hero returns at the Keep after the usual time, a level lower', () => {
   assert.ok(distance(hero, home(w, 0).heroSpawn) < 4);
 });
 
-test('with no Keep the hero waits, is told once, and comes when a Keep is finished', () => {
+test('a hero whose count ends in the step his Keep falls does not return', () => {
   const w = kingdom();
   step(w, 0.05);
   strike(w, unitOf(w, 1, 'hero'), unitOf(w, 0, 'hero'));
-  const hud = () => buildHud(w, 0, ownSelection(w, 0, undefined));
-  assert.equal(hud().heroWaiting, true);
-  run(w, w.players[0].respawn + 20);
-  assert.equal(w.players[0].respawn, 0);
-  assert.equal(w.players[0].heroWaiting, true);
-  assert.equal(unitOf(w, 0, 'hero'), undefined);
-  assert.equal(notices(w, 0).filter(n => n === 'Your hero is waiting for a Keep to return to.').length, 1);
-  const keep = put(w, 'keep', 0, 6);
-  keep.build = { done: 0, need: 60, paid: { gold: 0, wood: 0, ore: 0 } };
+  w.players[0].respawn = 0.04;
+  unitOf(w, 0, 'base').hp = 0;
   run(w, 1);
-  assert.equal(unitOf(w, 0, 'hero'), undefined);
-  delete keep.build;
-  run(w, 0.15);
-  const hero = unitOf(w, 0, 'hero');
-  assert.ok(hero && distance(hero, keep) < 24);
-  assert.equal(w.players[0].heroWaiting, undefined);
-  assert.equal(hud().heroWaiting, undefined);
+  assert.equal(w.players[0].eliminated, true);
+  assert.equal(own(w, 0).length, 0);
 });
 
 test('a building or a wall on his point does not take him in or shut him out', () => {
   for (const kind of ['farm', 'stonewall'] as const) {
     const w = kingdom();
-    const keep = put(w, 'keep', 0, 6);
+    const keep = unitOf(w, 0, 'base');
     step(w, 0.05);
     const at = { ...home(w, 0).heroSpawn };
     // On the very spot: a farm, or a wall across the way out from the Keep.
@@ -387,7 +340,6 @@ test('a building or a wall on his point does not take him in or shut him out', (
 
 test('the decoded World is the server\'s, plunder and clocks and all', () => {
   const w = kingdom();
-  put(w, 'keep', 1);
   const encoder = new SnapshotEncoder(), decoder = new SnapshotDecoder();
   step(w, 0.05);
   encoder.next(w); decoder.full(JSON.parse(encoder.full(w)), encoder.seq);
@@ -398,7 +350,8 @@ test('the decoded World is the server\'s, plunder and clocks and all', () => {
   strike(w, unitOf(w, 1, 'hero'), unitOf(w, 0, 'hero'));
   step(w, 0.05); send();
   assert.equal(decoder.world!.effects.filter(e => e.kind === 'plunder')[0].loot!.gold, 90);
-  w.time = 300; step(w, 0.05); send();
+  unitOf(w, 0, 'base').hp = 0; step(w, 0.05); send();
+  assert.equal(decoder.world!.players[0].eliminated, true);
   const full = new SnapshotDecoder().full(quantize(worldSnapshot(w)) as unknown as ReturnType<typeof worldSnapshot>);
   for (const world of [decoder.world!, full]) {
     assert.deepEqual(quantize(world.players), quantize(worldSnapshot(w).players));
@@ -410,8 +363,8 @@ test('the decoded World is the server\'s, plunder and clocks and all', () => {
 test('ten minutes with four seats fighting and plundering: no throw', t => {
   const w = kingdom();
   for (const p of w.players) give(w, p.id, 1e4, 1e4, 1e4);
-  for (let seat = 0; seat < 4; seat++) for (const id of ['keep', 'farm', 'lumbermill', 'goldmine', 'quarry', 'barracks']) {
-    const unit = put(w, id, seat, id === 'keep' ? 6 : 0);
+  for (let seat = 0; seat < 4; seat++) for (const id of ['farm', 'lumbermill', 'goldmine', 'quarry', 'barracks']) {
+    const unit = put(w, id, seat);
     if (resourceMadeBy(unit.kind)) staff(w, unit);
   }
   let ticks = 0;

@@ -1,6 +1,7 @@
 import { clumpRadius, regimentArrived } from '../combat';
 import { copyPoint, distance, projectWalkable, slotGround, type Regiment, type Unit, type World } from '../core';
 import { isHeroKind } from '../units';
+import { dropForcedTargets } from './gate-tower';
 import { quarryOf } from './knowledge';
 
 /**
@@ -30,6 +31,7 @@ export function chaseLost(w: World, r: Regiment, troops: readonly Unit[]) {
 /** The same for the hero and for soldiers ordered on their own; run before the breaches and the fighting. */
 export function stepQuarry(w: World) {
   if (w.fogged) return;
+  dropForcedTargets(w);
   for (const u of w.units) {
     if (u.target === undefined || u.hp <= 0 || !(u.tactical || isHeroKind(u.kind))) continue;
     const state = quarryOf(w, u.team, u.target);

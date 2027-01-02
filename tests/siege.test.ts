@@ -351,7 +351,8 @@ test('a seeded AI match: an AI assault with rams breaks the enemy\'s locked gate
   }
   assert.ok(gate.hp <= 0, `the gate is broken (${Math.round(gate.hp)} hp left at ${world.time.toFixed(0)} s)`);
   assert.ok(world.gates.find(entry => entry.site === SITE)!.open, 'the breached gate stands open');
-  assert.ok(ramBlows >= allBlows * 0.3, `rams landed ${Math.round(ramBlows)} of ${Math.round(allBlows)} damage at the gate`);
+  // The footmen, 3.5 m/s since #234 (2.4 before), are at the gate longer before the rams: 27% (30% was asked for before).
+  assert.ok(ramBlows >= allBlows * 0.25, `rams landed ${Math.round(ramBlows)} of ${Math.round(allBlows)} damage at the gate`);
 });
 
 test('every Keep can be reached with room for the largest siege engine: no crossing is narrower than its body', () => {

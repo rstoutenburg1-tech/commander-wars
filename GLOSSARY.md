@@ -13,7 +13,7 @@ One of the four sides in a match, named Azure, Crimson, Amber and Violet, each w
 _Avoid_: Seat colour, faction, Blue/Red/Green/Purple
 
 **Troop**:
-A trainable soldier: footman, archer, musketeer or knight, or a Siege engine.
+A trainable soldier: footman, archer, musketeer or knight, or a Siege engine. In Kingdom a seat's Branch of the Barracks adds one more: the pikeman, whose long pike stops a charge from any side, or the swordsman, whose big shield halves arrows and shot from the front and who hacks a timber Gate faster. Its Branch of the Archery Range adds the longbowman, who shoots half again as far as an archer, or the crossbowman, whose slow heavy bolt stops knights and hurts heroes; its Branch of the Gunsmith adds the sharpshooter, who fires one hard shot from very far off, or the grenadier, who throws a short way at a place and hurts every enemy there. Its Branch of the Stables adds the lancer, a heavier and slower knight with a far harder charge, or the hussar, a fast, cheap, light raider who does double damage to Carts, Caravans, Builders, Catapults and archers.
 _Avoid_: Soldier, minion
 
 **Siege engine**:
@@ -21,11 +21,11 @@ A large crewed machine trained like a Troop once the Keep reaches the Tier it ne
 _Avoid_: Siege weapon, artillery unit (for both)
 
 **Ram**:
-The Siege engine that strikes Structures from reach: hardest against gates, less against the Keep, almost nothing against soldiers. It strikes a gate only while no defender stands at the gate's passage on its side; soldiers wreck it unless it is escorted.
+The Siege engine that strikes Structures from reach: hardest against gates, less against the Keep, almost nothing against soldiers. It strikes a gate only while no defender stands at the gate's passage on its side; soldiers wreck it unless it is escorted. In Kingdom it only forces Gates: it takes and damages nothing else, not the Keep, a building, a wall or a Tower, and it rolls very slowly. One Ram left undisturbed forces a timber Gate in about 20 seconds and a stone Gate in about a minute.
 _Avoid_: Battering ram, siege ram
 
 **Catapult**:
-The Siege engine that throws a stone in an arc over long range: it lands after a flight on where its target stood and hits everyone in a small area there, hardest the Keep and gate towers. It cannot fire inside its minimum range.
+The Siege engine that throws a stone in an arc over long range: it lands after a flight on where its target stood and hits everyone in a small area there, hardest the Keep and gate towers. It cannot fire inside its minimum range. In Kingdom it sets up for 8 s before it throws and packs up for 5 s before it moves, throws one stone every 15 s that hits the Keep, buildings and Gates as hard a minute as before, is the only thing that damages a wall piece or Tower (slowly), leaves a full Garrison alive with its first stone and kills it with the second, never aims at a troop, hero or worker on the ground, and does those a stone lands beside a quarter of the old damage.
 _Avoid_: Trebuchet, artillery (for the unit)
 
 **Regiment**:
@@ -33,19 +33,19 @@ A numbered group of troops that takes orders together: the player's control grou
 _Avoid_: Squad, group, army
 
 **Spot**:
-The place of one soldier in the loose clump his Regiment stands in round the ordered point, dealt when the order is given. He walks to it at his own speed and stands there.
+The place of one soldier in the loose clump his Regiment stands in round the ordered point, dealt when the order is given. He walks to it at his own speed and stands there. When a fight ends and his Regiment has no way still to go, it is the place where he stands then, until a new order.
 _Avoid_: Slot, rank, formation
 
 **Engaged**:
-A Regiment from first contact until no enemy has been within 25 m of any of its soldiers for 3 s. While engaged its soldiers fight on their own: every soldier who can reach an enemy strikes, the rest go to the nearest enemy they can reach (lapping round the flanks), and the doctrine's aggro and leash are ignored. When it ends, its soldiers go back to their spots.
+A Regiment from first contact until no enemy has been within 25 m of any of its soldiers for 3 s. While engaged its soldiers fight on their own: every soldier who can reach an enemy strikes, the rest go to the nearest enemy they can reach (lapping round the flanks), and the doctrine's aggro and leash are ignored. A soldier who has a living enemy in reach keeps to him when places are dealt again or another Advance or Attack is ordered, until one of them is dead or he is out of reach (he may turn to another in reach that far fewer men are on); a Move takes him out of the fight. When it ends, a Regiment that was still on its way (an Advance or Move not yet arrived) goes on to its goal; otherwise its soldiers stay where they are and that is each one's Spot.
 _Avoid_: In combat, aggroed
 
 **Cohesion**:
-A Regiment's order and nerve, 0 to 100. It falls with casualties, the hero's death (only for Regiments within 60 m of where it fell), charges and blows to a soldier's own flank and rear (fire from further than 25 m costs none, and at most one such loss a second), and the boss's smash (one loss for each Regiment), and recovers only out of combat. At zero the Regiment routs.
+A Regiment's order and nerve, 0 to 100. It falls with casualties, the hero's death (only for Regiments within 60 m of where it fell), charges and blows to a soldier's own flank and rear (fire from further than 25 m costs none, and at most one such loss a second), and the boss's smash (one loss for each Regiment), and recovers only out of combat. At zero the Regiment routs. Classic only: a Kingdom Regiment has none.
 _Avoid_: Morale
 
 **Routing**:
-A Regiment whose cohesion has reached zero: it runs toward its own Keep, ignores orders until it rallies and fights only to save itself (a troop struck in melee by a faster attacker, or blocked, or at its own Keep, strikes a melee enemy in reach and never chases), 6 s after the last enemy was within 25 m of it (3 s when its hero is within 20 m of it or in it). It also rallies as soon as 60% of its troops are home (inside the walls of its own base, or within 30 m of its Keep where there is no wall), enemy near or not, and faces the nearest Gate or enemy; and no rout lasts longer than 60 s, when it rallies where it stands. A Regiment that rallies holds with 40 cohesion. Routing soldiers take 50% more damage from behind. A routing Regiment *rallies*; that is not a Rally Point and not the hero's Rally ability.
+A Regiment whose cohesion has reached zero: it runs toward its own Keep, ignores orders until it rallies and fights only to save itself (a troop struck in melee by a faster attacker, or blocked, or at its own Keep, strikes a melee enemy in reach and never chases), 6 s after the last enemy was within 25 m of it (3 s when its hero is within 20 m of it or in it). It also rallies as soon as 60% of its troops are home (inside the walls of its own base, or within 30 m of its Keep where there is no wall), enemy near or not, and faces the nearest Gate or enemy; and no rout lasts longer than 60 s, when it rallies where it stands. A Regiment that rallies holds with 40 cohesion. Routing soldiers take 50% more damage from behind. A routing Regiment *rallies*; that is not a Rally Point and not the hero's Rally ability. Classic only: a Kingdom Regiment never routs.
 _Avoid_: Fleeing, panic, broken (as the name of the state; "it breaks" for the moment it routs is fine)
 
 **Structure**:
@@ -99,6 +99,38 @@ _Avoid_: Environment, theme, skybox
 **Balance**:
 A named set of every gameplay number (unit stats, attacker-versus-defender modifiers, cohesion and aura values, costs and timers) that a match is played with.
 _Avoid_: Config, tuning, stats file
+
+## Kingdom
+
+The terms of this section were decided on 2026-12-29 (ADR 0017, ADR 0018) and are built by the tickets "Kingdom rebalance / R". Until a ticket is done the rules may not behave as its term says.
+
+**Building level**:
+The level, 1 to 3, of one Barracks, Archery Range, Gunsmith or Stables. Level 2 needs Keep Tier 2 and level 3 needs Tier 3; each building is upgraded on its own. Not a Keep Tier, and not the level of a Classic Structure.
+_Avoid_: Building tier, building rank
+
+**Branch**:
+One of the two kinds of advanced troop a building type can lead to, chosen by a seat when it orders its first building of that type to level 2. Once a building of the type reaches level 2 the choice holds for the match and for every building of that type.
+_Avoid_: Upgrade path, tech path, specialisation
+
+**Elite**:
+A troop of a Branch's kind that stepped out of a building of its type at level 3: better numbers and one trait of its kind, for as long as he lives. A basic troop is never elite, and nobody becomes so later.
+_Avoid_: Veteran, rank, upgraded unit
+
+**Garrison**:
+The shooting troops (archers, musketeers and the shooter kinds of their Branches) stationed on top of a Tower, a gatehouse or a stone wall piece. They shoot over every wall, no blow on foot reaches them, and the Catapult is what kills them.
+_Avoid_: Troops on walls, wall guards
+
+**Forced open**:
+A Gate whose doors have been broken: its passage stands open to everyone, the gatehouse and its Garrison stay, and it cannot shut until Builders have repaired the doors. A Gate is forced open, never removed, by what breaks it.
+_Avoid_: Destroyed gate, breached gate
+
+**Powder keg**:
+A charge bought at the Gunsmith and handed to a Regiment of foot troops, one of whom carries it to a Gate and sets it there. Its blast forces a timber Gate open (a stone Gate takes two) and hurts everyone near, friends too. It does nothing to a wall.
+_Avoid_: Explosives, bomb, mine
+
+**Summon**:
+The hero's call to all Regiments or to one: the troops walk once to where the hero stood when he called and stay there. They do not follow him afterwards. Not a Rally Point, not the Rally ability and not an Escort.
+_Avoid_: Gather, follow, call army
 
 ## Controls
 

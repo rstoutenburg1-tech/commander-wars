@@ -2,7 +2,7 @@ import { distance, home, type Resource, type Unit } from '../../core';
 import { isTroopDefinition } from '../../units';
 import { isFinished } from '../buildings';
 import { eatenBy, foodFrom, makesFood } from '../food';
-import { resourceMadeBy } from '../goods';
+import { fleetOf, resourceMadeBy } from '../goods';
 import { isWorkplace, maxWorkers, workersOf } from '../workers';
 import { act, builders, canPay, finishedKeep, type Think } from './act';
 import { foesOf, near } from './foes';
@@ -14,13 +14,20 @@ import { foesOf, near } from './foes';
 
 interface Place { unit: Unit; makes: Resource | 'food'; crew: number; have: number; wanted: number }
 
-/** How many workers a producer is to have: as the difficulty says, but none whose goods its Carts could not bring home. */
-export function crewOf(t: Think, producer: Unit): number {
-  const { w, p } = t, goods = w.balance.kingdom.goods, resource = resourceMadeBy(producer.kind)!, most = w.balance.kingdom.ai.difficulty[p.difficulty].workers[resource];
-  // From edge to edge: about the half widths of Keep and producer less than between their middles.
-  const way = Math.max(0, distance(producer, home(w, p.id).base) - 20), trip = 2 * way / w.balance.stats.cart.speed + goods.loadSeconds + goods.unloadSeconds;
-  const carried = goods.carts * goods.load / trip, enough = goods.workers.shares.findIndex(share => goods.rate[resource] * share >= carried);
-  return Math.min(most, enough < 0 ? maxWorkers(w) : enough + 1);
+/** How many workers a producer is to have, as the difficulty says; Carts are hired to match. */
+export const crewOf = (t: Think, producer: Unit) => Math.min(maxWorkers(t.w), t.w.balance.kingdom.ai.difficulty[t.p.difficulty].workers[resourceMadeBy(producer.kind)!]);
+
+/**
+ * Hires a Cart for each producer whose store is over half full, when there is the wood for it. Not while one of its Carts finds no way or a
+ * lost one is still to come, for then more of them would bring home no more.
+ */
+export function stepCarts(t: Think) {
+  const { w, p } = t, rules = w.balance.kingdom.goods;
+  for (const producer of t.own) {
+    if (producer.hp <= 0 || !resourceMadeBy(producer.kind) || !isFinished(producer) || (producer.store ?? 0) <= rules.limit / 2 || producer.cartsDue?.length || fleetOf(w, producer) >= rules.cartLimit) continue;
+    if (t.own.some(u => u.producer === producer.id && u.cartRun?.blocked) || !canPay(p, rules.cartPrice, t.floor)) continue;
+    act(t, { type: 'hireCart', building: producer.id });
+  }
 }
 
 /** What all its own eat in a minute, those in training too. */
@@ -102,11 +109,12 @@ export function stepStaff(t: Think) {
     if (!post(idle.shift()!, place)) break;
     free--;
   }
-  // One where there are too many goes where there are too few, or is free to build; not more often than now and then.
-  const over = places.find(place => place.have > place.wanted), place = open();
-  if (over && (place || free < kept) && w.time >= (state.movedAt ?? -Infinity) + rules.moveSeconds) {
+  // One where there are too many goes where there are too few, or is free to build; not more often than now and then. A Farm with one
+  // more than it wants lets him go even when nowhere is short: he would stay there for good.
+  const place = open(), over = places.find(p => p.have > p.wanted && (place || free < kept || p.makes === 'food'));
+  if (over && w.time >= (state.movedAt ?? -Infinity) + rules.moveSeconds) {
     const last = workersOf(w, over.unit).sort((a, b) => Number(!!a.working) - Number(!!b.working) || b.id - a.id)[0];
-    if (free < kept ? act(t, { type: 'order', ids: [last.id], order: 'hold' }) : post(last, place!)) state.movedAt = w.time;
+    if (free < kept || !place ? act(t, { type: 'order', ids: [last.id], order: 'hold' }) : post(last, place)) state.movedAt = w.time;
   }
 
   if (!keep) return;

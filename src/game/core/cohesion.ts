@@ -26,8 +26,11 @@ export function enableCohesionLedger(w: World): CohesionLedger { return w.cohesi
  *
  * Recovery happens every tick for every Regiment, so consecutive recovery entries are merged into one. A change of nothing is
  * not recorded, except a `rout` or `rally`, which mark the moment even when the number does not move.
+ *
+ * A Kingdom match has no Cohesion (ADR 0017): nothing changes it there, so every Regiment keeps the value it began with.
  */
 export function changeCohesion(w: World, r: Regiment, cause: CohesionCause, change: { by: number } | { to: number }, note?: () => CohesionNote | undefined) {
+  if (w.kingdom) return;
   const before = r.cohesion;
   r.cohesion = clamp('by' in change ? before + change.by : change.to, 0, 100);
   const ledger = w.cohesionLedger;

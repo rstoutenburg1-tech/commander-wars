@@ -1,4 +1,4 @@
-import { bodyFits, boxDistance, clearRoute, connectedOnGround, copyPoint, distance, enemies, freeGroundNear, home, localPlayer, roundBox, spawn, type GroundBox, type Point, type Resource, type Unit, type World } from '../core';
+import { bodyFits, boxDistance, clearRoute, connectedOnGround, copyPoint, distance, enemies, freeGroundNear, home, localPlayer, roundBox, spawn, type ActionRefusal, type GroundBox, type Point, type Resource, type Unit, type World } from '../core';
 import { hasUnitFlag, statsFor, unitDefinition, unitDefinitionWithFlag, type Kind } from '../units';
 import { buildingBox } from './body';
 import { isFinished, kingdomBuildings } from './buildings';
@@ -24,8 +24,9 @@ export const resourceMadeBy = (kind: string): Resource | undefined =>
   (makers ??= new Map(kingdomBuildings().flatMap(building => building.makes ? [[building.kind, building.makes] as const] : []))).get(kind);
 
 export interface GoodsInfo {
-  /** `rate`: what it makes in a second now, with those of its `workers` who are at work; `workers` counts those on their way too. A Farm has no store and no Carts. */
-  producer?: { resource: Resource | 'food'; store?: number; limit?: number; rate: number; carts?: number; workers: number; workersMax: number };
+  /** `rate`: what it makes in a second now, with those of its `workers` who are at work; `workers` counts those on their way too. `full`: the store
+   * is at its limit and work has stopped. `carts` are the living ones, `cartsMax` the most there may be. A Farm has no store and no Carts. */
+  producer?: { resource: Resource | 'food'; store?: number; limit?: number; full?: true; rate: number; carts?: number; cartsMax?: number; workers: number; workersMax: number };
   carrying?: { resource: Resource; amount: number };
 }
 /** What the HUD says about a selected producer or Cart; nothing for any other Unit. */
@@ -38,7 +39,42 @@ export function goodsInfo(w: World, unit: Unit): GoodsInfo {
   const workers = w.units.filter(u => u.hp > 0 && u.post === unit.id), atWork = workers.filter(u => u.working).length;
   const rate = Math.round((resource ? rateOf(w, unit, atWork) : foodFrom(w, atWork) / 60) * 1000) / 1000;
   if (!resource) return { producer: { resource: 'food', rate, workers: workers.length, workersMax: maxWorkers(w) } };
-  return { producer: { resource, store: Math.floor(unit.store ?? 0), limit: rules.limit, rate, carts, workers: workers.length, workersMax: maxWorkers(w) } };
+  return { producer: { resource, store: Math.floor(unit.store ?? 0), limit: rules.limit, ...unit.storeFull && { full: true as const }, rate: unit.storeFull ? 0 : rate, carts, cartsMax: rules.cartLimit, workers: workers.length, workersMax: maxWorkers(w) } };
+}
+
+const HIRE_TEXT: Record<string, string> = {
+  'not-kingdom': 'Carts are for Kingdom matches only',
+  invalid: 'Name a mine, quarry or mill',
+  'not-yours': 'That is not a building of yours',
+  'no-carts': 'That building has no Carts',
+  unfinished: 'That building is not finished',
+};
+/** The Carts a producer is to have: the first ones and those hired, also while a lost one is still to be replaced. */
+export const fleetOf = (w: World, producer: Unit) => producer.fleet ?? w.balance.kingdom.goods.carts;
+
+/** Why the seat cannot hire a Cart for this building now; null when it can. */
+export function hireCartRefusal(w: World, seat: number, id: unknown): ActionRefusal | null {
+  const refused = (reason: string, message = HIRE_TEXT[reason]): ActionRefusal => ({ reason, message }), rules = w.balance.kingdom.goods;
+  if (!w.kingdom) return refused('not-kingdom');
+  if (!Number.isSafeInteger(id)) return refused('invalid');
+  const building = w.units.find(u => u.id === id && u.team === seat && u.hp > 0);
+  if (!building) return refused('not-yours');
+  if (!resourceMadeBy(building.kind)) return refused('no-carts');
+  if (!isFinished(building)) return refused('unfinished');
+  if (fleetOf(w, building) >= rules.cartLimit) return refused('cart-limit', `It has all ${rules.cartLimit} Carts it can have`);
+  const player = w.players[seat], { gold, wood, ore } = rules.cartPrice;
+  return player.gold < gold || player.wood < wood || player.ore < ore ? refused('cost', `Need ${gold} gold, ${wood} wood and ${ore} ore`) : null;
+}
+
+/** One more Cart for the own producer, paid now; it comes out in the next step. */
+export function hireCart(w: World, seat: number, id: unknown): boolean {
+  if (hireCartRefusal(w, seat, id)) return false;
+  const producer = w.units.find(u => u.id === id)!;
+  const player = w.players[seat], { gold, wood, ore } = w.balance.kingdom.goods.cartPrice;
+  player.gold -= gold; player.wood -= wood; player.ore -= ore;
+  firstCarts(w, producer).unshift(w.time);
+  producer.fleet = fleetOf(w, producer) + 1;
+  return true;
 }
 
 /** A Cart or Caravan was hit: its owner is told, not more often than the Balance says (each of the two on its own). */
@@ -60,14 +96,32 @@ export function beside(w: World, producer: Unit, radius: number): Point {
   return open ?? freeGroundNear(w, spots[0], radius) ?? spots[0];
 }
 
-/** Makes goods, and the Carts a producer lacks: the first ones a moment apart, a lost one after the Balance delay. */
+/** When its next Carts come: at first the ones it starts with, a moment apart. */
+function firstCarts(w: World, producer: Unit): number[] {
+  const rules = w.balance.kingdom.goods;
+  return producer.cartsDue ??= Array.from({ length: rules.carts }, (_, i) => w.time + i * rules.cartStagger);
+}
+
+/** Marks a store that is full, and tells its owner once until it has been under half full again. */
+function noteStore(w: World, producer: Unit) {
+  const rules = w.balance.kingdom.goods, store = producer.store!;
+  if (store < rules.limit) { delete producer.storeFull; if (store < rules.limit / 2) delete producer.fullTold; return; }
+  producer.storeFull = true;
+  if (producer.fullTold) return;
+  producer.fullTold = true;
+  tellSeat(w, producer.team, `The store of your ${unitDefinition(producer.kind).hud.name} is full and work has stopped.${fleetOf(w, producer) < rules.cartLimit ? ' Hire another Cart.' : ''}`);
+}
+
+/** Makes goods, and the Carts a producer lacks: the first ones a moment apart, a hired one at once, a lost one after the Balance delay. */
 function produce(w: World, producer: Unit, atWork: number, carts: number, dt: number) {
   const rules = w.balance.kingdom.goods;
   producer.store = Math.min(rules.limit, (producer.store ?? 0) + rateOf(w, producer, atWork) * dt);
-  if (!producer.cartsDue) producer.cartsDue = Array.from({ length: rules.carts }, (_, i) => w.time + i * rules.cartStagger);
-  else for (let lacking = rules.carts - carts - producer.cartsDue.length; lacking > 0; lacking--) producer.cartsDue.push(w.time + rules.replaceSeconds);
-  while (producer.cartsDue.length && producer.cartsDue[0] <= w.time + 1e-9) {
-    producer.cartsDue.shift();
+  noteStore(w, producer);
+  producer.fleet ??= rules.carts;
+  const due = firstCarts(w, producer);
+  for (let lacking = producer.fleet - carts - due.length; lacking > 0; lacking--) due.push(w.time + rules.replaceSeconds);
+  while (due.length && due[0] <= w.time + 1e-9) {
+    due.shift();
     const kind = unitDefinitionWithFlag('cart').id as Kind;
     const cart = spawn(w, producer.team, kind, beside(w, producer, statsFor(w, kind).radius), -1);
     cart.producer = producer.id; cart.haul = 'returning';
@@ -145,19 +199,13 @@ function haul(w: World, cart: Unit, producer: Unit | undefined, keep: Unit | und
     return;
   }
   if (cart.haul === 'loading' && producer && w.time < cart.haulUntil! - 1e-9) return;
-  if (keep) {
-    if (!reach(w, cart, keep, workers)) { delete cart.haulUntil; if (!cart.cartRun?.blocked) cart.haul = 'toKeep'; return; }
-    if (cart.haul !== 'unloading') { cart.haul = 'unloading'; cart.haulUntil = w.time + rules.unloadSeconds; return; }
-    if (w.time < cart.haulUntil! - 1e-9) return;
-    w.players[cart.team][load.resource] += load.amount;
-    delete cart.carrying; delete cart.haulUntil;
-    if (producer) cart.haul = 'returning'; else { cart.hp = 0; noteRemoved(w, cart); }
-    return;
-  }
-  // No Keep: it waits, loaded, beside its producer, or where it is when that is gone too.
-  delete cart.haulUntil;
-  if (!producer) { cart.haul = 'waiting'; if (cart.order !== 'hold') stand(cart); return; }
-  cart.haul = reach(w, cart, producer, workers) || cart.cartRun?.blocked ? 'waiting' : 'returning';
+  if (!keep) return;
+  if (!reach(w, cart, keep, workers)) { delete cart.haulUntil; if (!cart.cartRun?.blocked) cart.haul = 'toKeep'; return; }
+  if (cart.haul !== 'unloading') { cart.haul = 'unloading'; cart.haulUntil = w.time + rules.unloadSeconds; return; }
+  if (w.time < cart.haulUntil! - 1e-9) return;
+  w.players[cart.team][load.resource] += load.amount;
+  delete cart.carrying; delete cart.haulUntil;
+  if (producer) cart.haul = 'returning'; else { cart.hp = 0; noteRemoved(w, cart); }
 }
 
 export function stepGoods(w: World, dt: number) {

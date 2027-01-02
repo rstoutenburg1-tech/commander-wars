@@ -72,7 +72,7 @@ test('it does not seek out an enemy that has not attacked it', () => {
   assert.ok(distance(r.anchor, goal) < 15, `it reached its goal (${distance(r.anchor, goal).toFixed(1)} m off)`);
 });
 
-test('a Regiment that has arrived fights back when attacked, then returns to its place', () => {
+test('a Regiment that has arrived fights back when attacked, then stays where the fight ended', () => {
   const goal = { x: -50, z: 0 };
   const { w, r, attackers, marchers } = marchWorld({ goal, attackerAt: { x: 30, z: 0 }, attackers: 5 });
   commandRegiment(w, 1, 0, 'hold'); // nobody attacks it while it marches
@@ -87,7 +87,10 @@ test('a Regiment that has arrived fights back when attacked, then returns to its
   seconds(w, 4);
   assert.ok(attackers.some(u => u.hp < statsFor(w, u.kind).hp), 'and hurts them');
   for (const u of attackers) u.hp = 0;
-  seconds(w, 20);
+  seconds(w, 0.5);
+  const ended = marchers.map(u => ({ x: u.x, z: u.z }));
+  seconds(w, 25);
+  assert.equal(isEngaged(r, w.time), false);
   assert.equal(r.order!.movement, 'move');
-  assert.ok(distance(r.anchor, goal) < 10, `back at its place (${distance(r.anchor, goal).toFixed(1)} m off)`);
+  marchers.forEach((u, i) => assert.ok(u.hp <= 0 || distance(u, ended[i]) < 0.5, `soldier ${u.id} walked ${distance(u, ended[i]).toFixed(1)} m after the fight`));
 });

@@ -1,4 +1,4 @@
-import { targetGap, inView } from '../kingdom';
+import { inView, shotStopped, targetGap } from '../kingdom';
 import { allied, bodyFits, connectedOnGround, distance, enemies, home, projectWalkable, type Point, type Regiment, type Unit, type World } from '../core';
 import { hitSide, inRoutingRegiment, isHome, isRouting, rallyReading, regimentArrived, regimentTroops } from '../combat';
 import { canGarrison, teamGates } from '../structures';
@@ -227,7 +227,8 @@ function strikeTargets(w: World, team: number): { living: Set<number>; structure
   for (const e of w.units) {
     if (e.hp <= 0 || !(hostile[e.team] ??= enemies(w, team, e.team)) || !inView(w, team, e)) continue;
     living.add(e.id);
-    if (isStructureUnit(e.kind)) structures.push(e);
+    // A forced Gate is nothing to strike.
+    if (isStructureUnit(e.kind) && !e.forced) structures.push(e);
   }
   const found = { living, structures };
   pass?.strike.set(team, found);
@@ -237,8 +238,8 @@ function strikeTargets(w: World, team: number): { living: Set<number>; structure
 /** Hit points times damage: what a unit is worth in a fight (ADR 0014). */
 const power = (u: Unit) => u.hp * u.damage;
 
-/** Cohesion: 0 at Cohesion 0, 1 at 100. */
-export function cohesion(_w: World, r: Regiment): number { return clamp01(r.cohesion / 100); }
+/** Cohesion: 0 at Cohesion 0, 1 at 100. Always 1 in a Kingdom match, which has no Cohesion (ADR 0017). */
+export function cohesion(w: World, r: Regiment): number { return w.kingdom ? 1 : clamp01(r.cohesion / 100); }
 
 /**
  * Strength left: 0 with no troops, 1 as strong as it has been. `peak` is the most troops the Regiment has had since it formed;
@@ -386,7 +387,7 @@ function weaponReach(w: World, u: Unit): number {
   const melee = hasUnitFlag(u.kind, 'hero') || hasUnitFlag(u.kind, 'ram') || u.range < w.balance.tuning.combat.meleeReach;
   return melee ? w.balance.tuning.combat.meleeReach : u.range;
 }
-const canHit = (w: World, from: Unit, to: Unit) => distance(from, to) - statsFor(w, to.kind).radius <= weaponReach(w, from);
+const canHit = (w: World, from: Unit, to: Unit) => distance(from, to) - statsFor(w, to.kind).radius <= weaponReach(w, from) && !shotStopped(w, from, to);
 
 /**
  * Under fire without reply: the share of the Regiment's troops that an enemy shooter (ranged troop or artillery) can hit while
@@ -419,7 +420,7 @@ export function replyReady(w: World, _r: Regiment, view: RegimentView): number {
     const reach = weaponReach(w, u), ux = u.x, uz = u.z;
     for (let i = 0; i < foes.length; i++) {
       const room = reach + radii[i];
-      if (Math.abs(ux - ex[i]) <= room && Math.abs(uz - ez[i]) <= room && distance(u, foes[i]) - radii[i] <= reach) { ready++; break; } // canHit(w, u, e)
+      if (Math.abs(ux - ex[i]) <= room && Math.abs(uz - ez[i]) <= room && distance(u, foes[i]) - radii[i] <= reach && !shotStopped(w, u, foes[i])) { ready++; break; } // canHit(w, u, e)
     }
   }
   return ready / ranged.length;
@@ -518,6 +519,7 @@ export function wayBack(w: World, r: Regiment, view: RegimentView): number {
  * A broken Regiment that has not run is ready at home (the share rule, or its centre home) or with the hero near (Hero near at 1): it does not rout (ADR 0014, "Routing becomes a Behaviour").
  */
 export function rallyReady(w: World, r: Regiment, view = regimentView(w, r)): number {
+  if (w.kingdom) return 0;
   const routing = isRouting(r);
   if (!routing && r.cohesion > w.balance.utility.routBelow) return 0;
   const reading = rallyReading(w, r);

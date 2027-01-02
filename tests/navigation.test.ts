@@ -5,6 +5,7 @@ import { beginNavigationTick, command, createWorld, defaultSettings, endNavigati
 import { cloneMap, mapGate, MAPS, registerMap } from '../src/game/maps';
 import { STRUCTURES } from '../src/game/structures';
 import { unitDefinition } from '../src/game/units';
+import { predictionCopy } from '../src/network/prediction';
 import { navigationFixtureMap } from './fixtures/navigation-map';
 
 /** A work Structure inside the base: the Quarry on fixture Maps; on the default Map the Quarry stands outside the base wall, so the Workshop stands in. */
@@ -414,7 +415,7 @@ test('prediction rebases reuse geometry for cloned Maps and preserve routes unde
   let elapsed = 0, cloneElapsed = 0, stepElapsed = 0;
   for (let iteration = 0; iteration < 20; iteration++) {
     const started = performance.now();
-    const rebased = structuredClone(authoritative);
+    const rebased = predictionCopy(authoritative);
     const cloned = performance.now();
     step(rebased, 0.05);
     const stepped = performance.now();
@@ -425,6 +426,19 @@ test('prediction rebases reuse geometry for cloned Maps and preserve routes unde
   const average = elapsed / 20;
   t.diagnostic(`full-World prediction clone plus step average over 20 iterations: ${average.toFixed(2)} ms wall (clone ${(cloneElapsed / 20).toFixed(2)} ms, step ${(stepElapsed / 20).toFixed(2)} ms)`);
   assert.ok(average < 5, `prediction clone plus step averaged ${average.toFixed(2)} ms (budget 5 ms)`);
+});
+
+test('a prediction copy shares the Map and the Balance, which no step writes to, and nothing else', () => {
+  const freeze = (value: unknown): void => { if (value && typeof value === 'object' && !Object.isFrozen(value)) { Object.freeze(value); Object.values(value).forEach(freeze); } };
+  for (const mode of ['classic', 'kingdom'] as const) {
+    const world = createWorld({ ...defaultSettings(), ...mode === 'kingdom' && { mode } });
+    freeze(world.map); freeze(world.balance);
+    for (let i = 0; i < 60 * 20; i++) step(world, 0.05);
+    const before = JSON.stringify(world), copy = predictionCopy(world);
+    assert.equal(copy.map, world.map); assert.equal(copy.balance, world.balance);
+    for (let i = 0; i < 20; i++) step(copy, 0.05);
+    assert.equal(JSON.stringify(world), before, `${mode}: a step of the copy changed the original`);
+  }
 });
 
 test('freshly produced troops can walk to their rally points without entering a Structure', () => {

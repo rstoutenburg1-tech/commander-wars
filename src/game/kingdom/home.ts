@@ -6,7 +6,7 @@ interface Remembered { time: number; nextId: number; keep?: Unit; key: string; h
 const remembered = new WeakMap<World, Remembered[]>();
 
 /**
- * Where a team is at home in a Kingdom match: at its Keep while it has a finished one standing, else at its start. The muster point,
+ * Where a team is at home in a Kingdom match: at its Keep, or its start when it has none (a closed seat, or one that is out). The muster point,
  * the retreat point and the hero's point lie from there toward the middle of the Map, on open ground.
  */
 export function kingdomHome(w: World, team: number): Home {

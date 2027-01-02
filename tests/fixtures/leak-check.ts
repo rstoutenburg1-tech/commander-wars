@@ -12,7 +12,7 @@ import { KINGDOM_WELCOME } from '../../src/game/kingdom';
 
 /** The fields an enemy Unit may have on the wire. */
 export const ENEMY_FIELDS = new Set(['id', 'team', 'kind', 'x', 'z', 'hp', 'maxHp', 'damage', 'meleeDamage', 'speed', 'range', 'cooldown', 'attackTimer', 'order', 'goal', 'facing',
-  'regiment', 'travel', 'tactical', 'footprint', 'opening', 'build', 'deposit', 'working', 'carrying', 'haul', 'target', 'autoTarget', 'garrison', 'remembered', 'seenAt']);
+  'regiment', 'travel', 'tactical', 'footprint', 'opening', 'build', 'deposit', 'working', 'carrying', 'haul', 'target', 'autoTarget', 'garrison', 'elite', 'remembered', 'seenAt']);
 /** Keys whose numbers name a Unit. */
 const ID_KEYS = new Set(['id', 'target', 'autoTarget', 'source', 'garrison', 'job', 'post', 'postAfter', 'workplace', 'producer', 'market', 'attacker']);
 
@@ -69,6 +69,8 @@ export class LeakCheck {
       if (own(u.team)) continue;
       for (const key of Object.keys(u)) if (!ENEMY_FIELDS.has(key)) leaks.push(`${at}.${key}: not a field of an enemy`);
       if (u.goal.x !== u.x || u.goal.z !== u.z) leaks.push(`${at}.goal: says where it is going`);
+      // Elite or not is said as it is (ADR 0018).
+      if (!u.remembered && !!u.elite !== !!w.units.find(t => t.id === u.id)?.elite) leaks.push(`${at}.elite: says wrongly whether it is elite`);
       if (u.build && (u.build.paid.gold || u.build.paid.wood || u.build.paid.ore)) leaks.push(`${at}.build.paid`);
     }
     const named = (id: number) => holds.has(id) || before.has(id);
@@ -91,8 +93,9 @@ export class LeakCheck {
     walk(rest, 'message', '');
     walk(hud, 'message.hud', 'hud');
     for (const entry of left ?? []) if (!before.has(entry.id)) leaks.push(`message.left: ${entry.id} was never held`);
-    // Places: nothing the seat holds lies where a hidden enemy stands.
-    const hidden = w.units.filter(u => u.hp > 0 && !own(u.team) && !visible.has(u.id) && !holds.has(u.id));
+    // Places: nothing the seat holds lies where a hidden enemy stands. That a Keep stands at its seat's start is told to everybody.
+    const atStart = (u: Unit) => u.kind === 'base' && w.kingdom!.starts.some(s => s.x === u.x && s.z === u.z);
+    const hidden = w.units.filter(u => u.hp > 0 && !atStart(u) && !own(u.team) && !visible.has(u.id) && !holds.has(u.id));
     const places = new Map(hidden.map(u => [`${u.x.toFixed(2)},${u.z.toFixed(2)}`, u]));
     const seek = (value: any, path: string) => {
       if (!value || typeof value !== 'object') return;
@@ -120,7 +123,7 @@ export class LeakCheck {
       const at = `client.players[${i}]`;
       for (const key of ['gold', 'wood', 'ore', 'xp', 'mana', 'bankedXP', 'aiTimer', 'respawn', 'siegeUntil'] as const) if (p[key]) leaks.push(`${at}.${key}: ${p[key]}`);
       for (const key of ['notices', 'rally', 'rallyWork', 'food', 'foodTold', 'keepUpgrade', 'craft', 'planner'] as const) if (p[key] !== undefined) leaks.push(`${at}.${key}`);
-      for (const key of ['plundered', 'lostGoods', 'keepLostAt', 'keepWarned', 'heroWaiting', 'cartWarnedAt'] as const) if (p[key] !== undefined) leaks.push(`${at}.${key}`);
+      for (const key of ['plundered', 'lostGoods', 'cartWarnedAt', 'branches'] as const) if (p[key] !== undefined) leaks.push(`${at}.${key}`);
       if (Object.values(p.cooldowns).some(Boolean) || Object.values(p.auraTimers).some(Boolean)) leaks.push(`${at}.cooldowns`);
       if (Object.keys(p.production.counts).length || Object.keys(p.items).length) leaks.push(`${at}.production or items`);
       const keep = client.units.some(u => u.team === i && u.kind === 'base');

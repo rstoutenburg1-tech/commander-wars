@@ -38,7 +38,7 @@ function closedGateAcross(w: World, a: Point, b: Point, ignore: number | number[
 export const blockingGate = (w: World, a: Point, b: Point, ignore?: number | number[]) => closedGateAcross(w, a, b, ignore, openingReach);
 /** A closed, living gate between a and b for sight, targeting and fire: the whole gate line, wall included. */
 export const shutGateBetween = (w: World, a: Point, b: Point) => closedGateAcross(w, a, b, undefined, lineReach);
-export const gateInTheWay = (w: World, a: Point, b: Point, ignore?: number | number[]) => w.kingdom ? undefined : closedGateAcross(w, a, b, ignore, lineReach); // Kingdom: shots go over walls and Gates, and blows are stopped by `blowStopped` (ADR 0016)
+export const gateInTheWay = (w: World, a: Point, b: Point, ignore?: number | number[]) => w.kingdom ? undefined : closedGateAcross(w, a, b, ignore, lineReach); // Kingdom: blows and shots are stopped by `blowStopped` and `shotStopped` (ADR 0016)
 /**
  * One walking step of `amount` towards `destination`: the route is planned on a stand-in so navigation never writes the unit's position, then the step goes through
  * `moveUnit`, which stops it at walls and closed Gates. A step the closed Gate stops slides sideways along it, as before.
@@ -58,7 +58,7 @@ export function moveWithGates(w: World, a: Point & Partial<Unit>, destination: P
   // A Cart, wider than a route's clearance too, takes the same care: it walks alone and would press for good against a corner its route turns at.
   // Kingdom's workers and siege engines walk a route as wide as they are: a thin post beside a zero-width line would stop a Cart or a Ram for good.
   const engine = !!w.kingdom && a.kind !== undefined && isSiegeEngine(a.kind);
-  const worker = w.kingdom && a.kind !== undefined && unitDefinition(a.kind).category === 'worker', body = worker || engine ? radius - 0.01 : undefined;
+  const worker = w.kingdom && a.kind !== undefined && unitDefinition(a.kind).category === 'worker', body = worker || engine || a.navigationRoute?.wide ? radius - 0.01 : undefined;
   const fit = radius > WIDE_BODY || worker ? (turn: Point) => freeGroundNear(w, turn, radius, before, room) ?? turn : undefined;
   if (steering) moveOnMapSteered(probe, destination, amount, w.map, w.structures, w.units, steering, w.balance.tuning.steering.lateralGain, fit, body);
   else moveOnMap(probe, destination, amount, w.map, w.structures, w.units, fit, body);
@@ -114,7 +114,8 @@ export function setGateMode(w: World, site: number, mode: GateMode, team = local
 export const setGateModeById = (w: World, id: number, mode: GateMode, team = localPlayer(w)) => applyGateMode(w, w.gates.find(g => g.id === id), mode, team);
 function applyGateMode(w: World, g: Gate | undefined, mode: GateMode, team: number) {
   const p = w.players[team];
-  if (!g || !p || g.owner !== team || p.eliminated || !w.units.some(u => u.id === g.id && u.hp > 0)) return false;
+  // A forced Gate has no doors to set: it keeps its mode for when they are repaired.
+  if (!g || !p || g.owner !== team || p.eliminated || !w.units.some(u => u.id === g.id && u.hp > 0 && !u.forced)) return false;
   g.mode = mode; refreshGate(w, g);
   if (w.kingdom || team === 0) announceTo(w, [team], `Gate ${mode === 'locked' ? 'locked' : mode === 'heldOpen' ? 'held open' : 'on auto'}.`);
   return true;
@@ -140,7 +141,7 @@ function friendlyAtPassage(w: World, g: Gate, gate: Unit) {
 function refreshGate(w: World, g: Gate) {
   const gate = w.units.find(u => u.id === g.id && u.hp > 0);
   // A Kingdom Gate still being built is solid, whatever its mode.
-  g.open = !gate || !gate.build && (g.mode === 'heldOpen' ? true : g.mode === 'locked' ? false : friendlyAtPassage(w, g, gate));
+  g.open = !gate || !!gate.forced || !gate.build && (g.mode === 'heldOpen' ? true : g.mode === 'locked' ? false : friendlyAtPassage(w, g, gate));
 }
 export function towerReason(w: World, site: number, team = localPlayer(w)) {
   const g = w.gates.find(g => g.site === site);
@@ -162,8 +163,8 @@ export function leaveTower(w: World, u: Unit) {
   if (u.garrison === undefined) return;
   const g = w.gates.find(g => g.id === u.garrison);
   if (g) g.garrison = g.garrison.filter(id => id !== u.id);
-  if (g && u.hp > 0) placeUnit(w, u, { x: g.x + Math.sin(g.facing) * 3, z: g.z + Math.cos(g.facing) * 3 });
-  else if (!g && w.kingdom && u.hp > 0) stepOutOfTower(w, u);
+  if (w.kingdom) { if (u.hp > 0) stepOutOfTower(w, u); }
+  else if (g && u.hp > 0) placeUnit(w, u, { x: g.x + Math.sin(g.facing) * 3, z: g.z + Math.cos(g.facing) * 3 });
   u.garrison = undefined; u.order = 'hold'; u.goal = { x: u.x, z: u.z }; u.target = undefined; u.autoTarget = undefined; u.autoTargetAnchor = undefined; u.reacquireAfter = undefined; u.tactical = true;
 }
 export function garrisonUnit(w: World, site: number, id: number, team = localPlayer(w)) {

@@ -1,7 +1,7 @@
 import type { Order, Point, Regiment, StandingOrder, Unit, World } from './types';
 import { hasUnitFlag, isArmyUnit, isBuilderKind, isTroopDefinition } from '../units';
 import { leaveTower } from '../structures';
-import { centroid, dealSpots, inRoutingRegiment, isRouting, isUnitTarget, looseSpots, regimentTroops, updateRegimentGoals } from '../combat';
+import { centroid, clumpRadius, dealSpots, foeInReach, inRoutingRegiment, isRouting, isUnitTarget, looseSpots, regimentTroops, staysPut, updateRegimentGoals } from '../combat';
 import { clearRoute, projectWalkable } from './navigation';
 import { copyPoint, distance } from './math';
 import { slotGround } from './placement';
@@ -9,38 +9,42 @@ import { enemies, localPlayer } from './match';
 import { home } from './world';
 import { rememberedUnit } from '../kingdom';
 
-/** What a unit was doing ends with a new order: its enemies, its commitment and its way. */
-function forgetOldOrder(u: Unit) {
-  delete u.aim; delete u.breach; delete u.boarding; delete u.lastSeen;
+/** What a unit was doing ends with a new order: its enemies, its commitment and its way. A soldier told to advance or attack keeps the enemy he is striking (ADR 0017); call `foeInReach` before his target changes. */
+function forgetOldOrder(u: Unit, foe?: Unit) {
+  delete u.aim; delete u.breach; delete u.boarding; delete u.lastSeen; delete u.answered; delete u.kegTarget; delete u.kegSetting;
   u.autoTarget = undefined; u.commitment = undefined; u.autoTargetAnchor = undefined; u.reacquireAfter = undefined; u.navigationStuck = undefined; clearRoute(u);
+  if (foe) u.autoTarget = foe.id;
 }
+const fightsOn = (order: Order) => order === 'advance' || order === 'attack';
 /** The orders that send troops to a point; two in a row to the same point leave everybody the spot he has. */
 const walks = (order: Order) => order === 'move' || order === 'advance' || order === 'retreat';
 const SAME_POINT = 1;
+/** Metres beyond his clump at which a man's spot is one a fight left him with, not one dealt to him. */
+const STRAYED = 2;
 /** A living enemy, or in Kingdom an enemy building the side remembers, which may be gone. */
 const mayName = (w: World, team: number, target: number) => w.units.some(u => u.id === target && u.hp > 0 && enemies(w, team, u.team)) || !!w.kingdom && !!rememberedUnit(w, team, target);
 /** An order to a whole Regiment. A routing Regiment ignores it (#150): it runs until it rallies. */
-export function commandRegiment(w: World, team: number, index: number, order: Order, point?: Point, target?: number) {
+export function commandRegiment(w: World, team: number, index: number, order: Order, point?: Point, target?: number, stays?: (u: Unit) => boolean) {
   if (isRouting(w.regiments.find(r => r.team === team && r.index === index))) return;
-  orderRegiment(w, team, index, order, point, target);
+  orderRegiment(w, team, index, order, point, target, stays);
 }
 /** commandRegiment without the routing check: only the routing rule itself (combat/routing.ts) sends a rout and a rally this way. */
-export function orderRegiment(w: World, team: number, index: number, order: Order, point?: Point, target?: number) {
+export function orderRegiment(w: World, team: number, index: number, order: Order, point?: Point, target?: number, stays?: (u: Unit) => boolean) {
   const r = w.regiments.find(r => r.team === team && r.index === index);
   if (!r) return;
   const escort = order === 'follow' && !!w.kingdom && target !== undefined;
   if (target !== undefined && !escort && !mayName(w, team, target)) return;
-  const troops = w.units.filter(u => u.hp > 0 && u.team === team && u.regiment === index && isTroopDefinition(u.kind) && u.garrison === undefined);
+  const troops = w.units.filter(u => u.hp > 0 && u.team === team && u.regiment === index && isTroopDefinition(u.kind) && u.garrison === undefined && !stays?.(u));
   if (troops.length) r.anchor = centroid(troops);
-  const before = { movement: r.movement, goal: r.goal };
+  const before = { movement: r.movement, goal: r.goal }, settled = r.engagedSince !== undefined && staysPut(w, r);
   r.movement = order;
   r.target = target;
   if (point) r.goal = projectWalkable(point, w.map, w.structures, w.units, troops[0]);
   if (order === 'hold' || escort) r.goal = { ...r.anchor };
   if (order === 'retreat') r.goal = { ...home(w, team).rally };
   face(r);
-  const sameWay = walks(order) && walks(before.movement) && distance(before.goal, r.goal) <= SAME_POINT && troops.every(u => u.spot && !u.tactical);
-  for (const u of troops) { u.tactical = false; u.order = order; u.target = target; forgetOldOrder(u); }
+  const sameWay = walks(order) && walks(before.movement) && distance(before.goal, r.goal) <= SAME_POINT && troops.every(u => u.spot && !u.tactical && !(settled && Math.hypot(u.spot.x, u.spot.z) > clumpRadius(w, troops) + STRAYED));
+  for (const u of troops) { const foe = fightsOn(order) ? foeInReach(w, u) : undefined; u.tactical = false; u.order = order; u.target = target; forgetOldOrder(u, foe); }
   // An order to the place where they stand (a Stop) leaves everybody standing.
   if (order === 'hold' || walks(order) && distance(r.anchor, r.goal) <= SAME_POINT) holdSpots(r, troops);
   else if (!sameWay) dealSpots(w, r, troops);
@@ -110,8 +114,9 @@ export function command(w: World, ids: Set<number>, order: Order, point?: Point,
   }
   orderBuilders(w, w.units.filter(u => ids.has(u.id) && u.team === team && u.hp > 0 && isBuilderKind(u.kind)), together, order, point);
   for (const u of independent) {
+    const foe = fightsOn(order) ? foeInReach(w, u) : undefined;
     u.tactical = true; delete u.spot;
-    u.order = order; u.target = target; forgetOldOrder(u);
+    u.order = order; u.target = target; forgetOldOrder(u, foe);
     const aim = hasUnitFlag(u.kind, 'hero') ? point : place;
     if (aim) { const spot = spots.get(u.id) ?? { x: 0, z: 0 }; u.goal = slotGround(w, { x: aim.x + spot.x, z: aim.z + spot.z }, u); }
     if (order === 'hold' || staying) u.goal = { x: u.x, z: u.z };
