@@ -40,17 +40,18 @@ export interface Atmosphere { biome: Biome; timeOfDay: TimeOfDay; weather: Weath
 export const DEFAULT_ATMOSPHERE: Readonly<Atmosphere> = Object.freeze({ biome: 'temperate', timeOfDay: 'day', weather: 'clear' });
 
 /**
- * Fortification lines of one Territory. Clients draw walls and towers from it, and the rules read exactly one part: the
- * gate walls block movement (ADR 0004; see gate-walls.ts). The base wall and towers are presentation only, like Atmosphere.
+ * Fortification lines of one Territory. Clients draw walls and towers from it, and the rules block the ground they stand
+ * on (ADR 0004; see gate-walls.ts).
  * Points are on the ground, in metres.
  * - baseWall: an open polyline along the base square's edge that leaves the lane's mouth open (the gap between
- *   its two ends is the lane's full width where the lane crosses the square's edge).
- * - baseTowers: the wall's corners and the two ends of the gap.
+ *   its two ends is the lane's full width where the lane crosses the square's edge). The wall stands on the line and
+ *   BASE_WALL_THICKNESS outward of it, away from the base.
+ * - baseTowers: the wall's corners and the two ends of the gap; each blocks BASE_TOWER_RADIUS round its point.
  * - gateWall: two polylines, one each side of the Gate, each from an end of the Gate's 10 m body across the lane
  *   to the foot of its bluff; the last point lies inside the cliff shape. The ground within 1 m of each line (a 2 m
  *   wall) is blocked, whether the Gate is closed, open or destroyed; the gap between the two first points is the
  *   Gate's opening, the only way through the gate line.
- * validateMap rejects a base wall that crosses walkable ground, and a gate wall that leaves a walkable gap to the Gate
+ * validateMap rejects a gate wall that leaves a walkable gap to the Gate
  * or to rock, or an opening narrower than MIN_GATE_OPENING.
  */
 export interface MapFortification { territory: number; baseWall: Point[]; baseTowers: Point[]; gateWall: Point[][] }
@@ -58,7 +59,7 @@ export interface MapFortification { territory: number; baseWall: Point[]; baseTo
 export interface MapDefinition {
   /** 'authored' for a Map imported from an Unreal level (ADR 0012): it has no lanes and its playable ground is its walkable ground. Absent means coded. */
   source?: 'coded' | 'authored';
-  /** Optional fortification lines, one per Territory; the gate walls block movement. See MapFortification. */
+  /** Optional fortification lines, one per Territory; the walls and towers block movement. See MapFortification. */
   fortifications?: MapFortification[];
   /** Optional; see mapAtmosphere for the default. */
   atmosphere?: Atmosphere;

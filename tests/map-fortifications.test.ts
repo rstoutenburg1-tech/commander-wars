@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { exportMap, walkable } from '../src/game/core';
-import { cloneMap, MAPS, terrainBlocksAt, terrainGrid, terrainHeightAt, terrainKindAt, validateMap, type MapDefinition, type MapStructureSite } from '../src/game/maps';
+import { connectedOnMap, exportMap, walkable } from '../src/game/core';
+import { BASE_TOWER_RADIUS, BASE_WALL_THICKNESS, cloneMap, MAPS, terrainBlocksAt, terrainGrid, terrainHeightAt, terrainKindAt, validateMap, type MapDefinition, type MapStructureSite } from '../src/game/maps';
 import { STRUCTURES } from '../src/game/structures';
 
 const map = MAPS.default;
@@ -199,10 +199,7 @@ test('the fortification lines cut no walkable ground except at the Gate, and the
   assert.deepEqual(validateMap(map), []);
 });
 
-test('validateMap rejects a base wall across walkable ground and a gate wall that ends in the open', () => {
-  const broken = cloneMap(map);
-  broken.fortifications![0].baseWall = [{ x: -240, z: 200 }, { x: -240, z: 280 }];
-  assert.match(validateMap(broken).join('\n'), /Base wall of Territory 0 crosses walkable ground at \(-240, 20\d(\.\d+)?\)/);
+test('validateMap rejects a gate wall that ends in the open or off the gate line', () => {
   const open = cloneMap(map);
   const end = open.fortifications![1].gateWall[1];
   end[end.length - 1] = { x: -170, z: -140 };
@@ -213,7 +210,47 @@ test('validateMap rejects a base wall across walkable ground and a gate wall tha
   assert.match(validateMap(across).join('\n'), /Gate wall 0 of Territory 2 starts at \(150, -120\), which is not on the gate line/);
 });
 
-test('nothing in the rules reads fortifications, and the export carries it as is', () => {
+test('every walk cell under a base wall, a tower or a gate wall of the default Map is blocked (#216)', () => {
+  const { grid, walkableGround } = exportMap('default').terrain;
+  const open = (x: number, z: number) => walkableGround[Math.floor((z - grid.origin.z) / grid.walkCell)]?.[Math.floor((x - grid.origin.x) / grid.walkCell)] === '1';
+  let under = 0;
+  const blocked = (what: string, inside: (x: number, z: number) => boolean, about: { x: number; z: number }, reach: number) => {
+    for (let z = Math.floor(about.z - reach) - 0.5; z <= about.z + reach + 1; z += 0.5) for (let x = Math.floor(about.x - reach) - 0.5; x <= about.x + reach + 1; x += 0.5) {
+      // Only cell centres: they lie half a cell from the grid's corner.
+      if (!Number.isInteger((x - grid.origin.x) / grid.walkCell - 0.5) || !Number.isInteger((z - grid.origin.z) / grid.walkCell - 0.5) || !inside(x, z)) continue;
+      under++;
+      assert.equal(open(x, z), false, `${what} at ${x}, ${z}`);
+    }
+  };
+  for (const f of map.fortifications!) {
+    const base = map.territories[f.territory].base;
+    // The default base walls run along the sides of the base square: outward is away from its centre.
+    for (let i = 0; i + 1 < f.baseWall.length; i++) {
+      const a = f.baseWall[i], b = f.baseWall[i + 1], acrossX = a.x === b.x, line = acrossX ? a.x : a.z, side = Math.sign(line - (acrossX ? base.x : base.z));
+      blocked('base wall', (x, z) => {
+        const out = ((acrossX ? x : z) - line) * side, along = acrossX ? z : x;
+        return out > 0.01 && out <= BASE_WALL_THICKNESS && along >= Math.min(acrossX ? a.z : a.x, acrossX ? b.z : b.x) && along <= Math.max(acrossX ? a.z : a.x, acrossX ? b.z : b.x);
+      }, { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }, Math.hypot(a.x - b.x, a.z - b.z) / 2 + BASE_WALL_THICKNESS);
+    }
+    for (const tower of f.baseTowers) blocked('tower', (x, z) => Math.hypot(x - tower.x, z - tower.z) <= BASE_TOWER_RADIUS, tower, BASE_TOWER_RADIUS);
+    for (const [a, b] of f.gateWall) blocked('gate wall', (x, z) => {
+      const dx = b.x - a.x, dz = b.z - a.z, length = Math.hypot(dx, dz), along = ((x - a.x) * dx + (z - a.z) * dz) / length, across = ((x - a.x) * -dz + (z - a.z) * dx) / length;
+      return along >= 0 && along <= length && Math.abs(across) <= 0.99;
+    }, { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }, 20);
+  }
+  assert.ok(under > 2000, `${under} cells looked at`);
+});
+
+test('the Sites, Keeps and spawns of the default Map can all reach one another past its walls (#216)', () => {
+  for (const territory of map.territories) {
+    const points = [territory.heroSpawn, territory.troopSpawn, territory.regimentAnchor, territory.rally, territory.retreat, ...territory.startingTroops, ...territory.productionSpawns,
+      ...territory.structures.flatMap(site => [site, ...site.barracksSpawns ?? []])];
+    for (const p of points) assert.ok(connectedOnMap(p, territory.base, map), `(${p.x}, ${p.z}) of Territory ${territory.site}`);
+    assert.ok(connectedOnMap(territory.base, map.boss, map), `Keep of Territory ${territory.site}`);
+  }
+});
+
+test('the export carries the fortifications as they are', () => {
   const data = exportMap('default').map as { fortifications: unknown };
   assert.deepEqual(data.fortifications, JSON.parse(JSON.stringify(map.fortifications)));
   assert.equal(exportMap('default').formatVersion, 1);

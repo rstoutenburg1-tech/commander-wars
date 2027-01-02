@@ -289,3 +289,39 @@ test('the import command exits 0 when usable, non-zero when refused, and prints 
   assert.match(refused.stdout, /REFUSED: Structure Site 2 \(goldmine\) of Territory 0 at \(-147, 228\) is on a cliff/);
   assert.notEqual(run({ ...authoredFile(), formatVersion: 7 }).status, 0);
 });
+
+/** A closed base wall (and its towers) round a square about a point, as a fortification of Territory 0. */
+function walledIn(file: File, x: number, z: number, half: number) {
+  const at = (dx: number, dz: number) => ({ x: x + dx * half, z: z + dz * half });
+  const line = [at(-1, -1), at(1, -1), at(1, 1), at(-1, 1), at(-1, -1)];
+  file.map.fortifications = [{ territory: 0, baseWall: line, baseTowers: line.slice(0, 4), gateWall: [] }];
+}
+
+test('the walk cells under a base wall of an authored Map are blocked, with no warning that it crosses walkable ground (#216)', () => {
+  const file = authoredFile();
+  file.map.fortifications = [{ territory: 0, baseWall: [{ x: -100, z: 40 }, { x: -60, z: 40 }], baseTowers: [{ x: -100, z: 40 }], gateWall: [] }];
+  const { result, data, off } = accepted(file);
+  try {
+    assert.deepEqual(result.warnings.filter(warning => /walkable ground/.test(warning.message)), []);
+    const open = (x: number, z: number) => data.terrain.walkableGround[Math.floor(z + HALF)][Math.floor(x + HALF)] === '1';
+    // Territory 0's base is at z = 240: away from it is toward smaller z.
+    for (let x = -97; x <= -61; x++) {
+      for (const z of [37, 38, 39]) assert.equal(open(x, z), false, `under the wall at ${x}, ${z}`);
+      assert.equal(open(x, 41), true, `behind the wall at ${x}`);
+      assert.equal(open(x, 35), true, `past the wall at ${x}`);
+    }
+    assert.equal(open(-100, 41), false, 'under the tower');
+  } finally { off(); }
+});
+
+test('a Site or a spawn cut off by a wall is refused with its name and cells (#216)', () => {
+  const goldmine = MAPS.default.territories[0].structures.findIndex(site => site.structure === 'goldmine'), site = MAPS.default.territories[0].structures[goldmine];
+  const cut = authoredFile();
+  walledIn(cut, site.x, site.z, 14);
+  const result = importAuthoredMap(cut);
+  assert.equal(result.ok, false);
+  assert.match(text(result), new RegExp(`Structure Site ${goldmine} \\(goldmine\\) of Territory 0 .*cannot reach its own Keep.*Terrain cells \\(`));
+  const spawn = authoredFile();
+  walledIn(spawn, -190, 190, 18);   // Round the muster point and the spawns beside it.
+  assert.match(text(importAuthoredMap(spawn)), /Muster point of Territory 0 at .*cannot reach its own Keep.*Terrain cells \(/);
+});
