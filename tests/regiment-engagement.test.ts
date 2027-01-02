@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { isEngaged, ENGAGEMENT_LINGER } from '../src/game/combat';
-import { distance, spawn, step } from '../src/game/core';
+import { commandRegiment, distance, spawn, step } from '../src/game/core';
+import { inMerchantZone } from '../src/game/items';
 import { Worker } from 'node:worker_threads';
 import { engagementWorld, measureEngagement } from './fixtures/engagement-scenario';
 import { jitter } from './fixtures/jitter';
-import type { FightReport } from './fixtures/ai-fights';
+import { watchAiFights, type FightReport } from './fixtures/ai-fights';
 
 // #140: when Regiments meet, every soldier who can reach an enemy fights. 20 against 20 on open ground, one case per
 // way they stand at the start. "Striking" is an enemy in weapon reach and a blow landed within the last cooldown.
@@ -76,6 +77,28 @@ test('the regiment stays engaged until no enemy has been within 25 m for 3 s, th
   assert.equal(isEngaged(regiment, world.time), false);
 });
 
+test('in the large-fights watch a soldier inside the merchant\'s circle is left out, and one outside it with an enemy is held to the limits (#225)', () => {
+  // 4 footmen against 8, fighting beside the circle, and one more of the smaller side who neither moves nor strikes.
+  const watch = (inside: boolean) => {
+    const { world, sides } = engagementWorld('broad', 'footman', 8, 6);
+    const { x, z, radius } = world.map.merchant;
+    const across = (away: number) => ({ x: x - radius - away, z });
+    for (const unit of sides.flat()) { const at = across(9); unit.x += at.x + 40; unit.z += at.z; unit.goal = { x: unit.x, z: unit.z }; unit.hp = unit.maxHp = 1e6; }
+    for (const unit of sides[0].slice(4)) unit.hp = 0;
+    for (const team of [0, 1]) commandRegiment(world, team, 0, 'advance', across(9));
+    const idler = spawn(world, 0, 'footman', across(inside ? -1 : 1.5), 0);
+    Object.assign(idler, { speed: 0, attackTimer: 1e9, hp: 1e6, maxHp: 1e6 });
+    assert.equal(inMerchantZone(idler, world.map), inside);
+    const [fight] = watchAiFights([0, 1, 2, 3], 1, 30, 0.05, world);
+    assert.ok(fight, 'the fight was watched');
+    return fight;
+  };
+  const outside = watch(false), within = watch(true);
+  assert.ok(outside.worstIdle > 5, `outside the circle he idled ${outside.worstIdle.toFixed(1)} s`);
+  assert.ok(within.worstIdle <= 5, `inside it ${within.worstIdle.toFixed(1)} s were counted`);
+  assert.ok(Math.max(...within.shares) > Math.max(...outside.shares), `striking share ${within.shares} with him inside, ${outside.shares} with him outside`);
+});
+
 // The same rule in a seeded four-seat AI match. "Seeds" are alliance layouts, as in match-pacing: the rules are deterministic,
 // so a layout fixes the match. A large fight is three or more engaged melee soldiers on each of two hostile sides within 25 m;
 // the first three found in each layout are watched from the first blow. The share is that of the smaller side among the soldiers
@@ -106,8 +129,8 @@ const STANDING_FIGHTS = 2;
 test('in a seeded four-seat AI match the large fights are fought: half of the smaller side strikes within 10 s of first blow and nobody idles for 5 s', async () => {
   const found = (await fights).flatMap(entry => entry.fights.map(fight => ({ ...fight, layout: entry.alliance.join('') })));
   assert.ok(found.length >= 1, 'no large fight happened in any layout');
-  const list = found.map(fight => `${fight.layout} at ${fight.start.toFixed(0)} s: ${(Math.max(...fight.shares) * 100).toFixed(0)}%${fight.pursuit ? ' (pursuit)' : ''}${fight.siege ? ' (siege)' : ''}`).join(', ');
-  const standing = found.filter(fight => !fight.pursuit && !fight.siege);
+  const list = found.map(fight => `${fight.layout} at ${fight.start.toFixed(0)} s: ${(Math.max(...fight.shares) * 100).toFixed(0)}%${fight.pursuit ? ' (pursuit)' : ''}${fight.siege ? ' (siege)' : ''}${fight.safe ? ' (in the merchant\'s circle)' : ''}`).join(', ');
+  const standing = found.filter(fight => !fight.pursuit && !fight.siege && !fight.safe);
   assert.ok(standing.length >= STANDING_FIGHTS, `only ${standing.length} standing fights were scored (${list})`);
   for (const fight of standing) {
     // Measured (peak of the smaller side's share in 10 s, default Map without bridges): 100, 100, 100, 57, 100, 100 percent; the 57 is soldiers walking past a nearby footman to reach ranged priority targets or archers that step back. Real fights are messier than 20 against 20 (reinforcements

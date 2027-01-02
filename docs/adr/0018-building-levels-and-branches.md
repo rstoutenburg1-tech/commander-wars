@@ -73,7 +73,7 @@ Owner: "There should be upgrades to each type of building that let's you train m
 ## Built: the elite level (R20, #287)
 
 - A man is elite when he steps out of a building of his Branch's type that is at level 3 (`Unit.elite`, set then and for good). A basic troop never is. A level 2 man stays as he is when his building reaches level 3. What was queued when the upgrade was ordered steps out after it, and so is elite: the building trains nothing meanwhile, and the level is judged when the man steps out.
-- Balance `kingdom.elite`, by kind: factors `health` and `damage` on the kind's one stats row, and the number of its trait. Health 1.25 and damage 1.2, except where that turned a fight the kind is meant to lose: the Pikeman 1.15 and 1.1 (else they beat Swordsmen), the Swordsman 1.15 and 1.1 (else they beat knights charging their flank or rear), the Grenadier 1 and 1.1 (his 160 health is exactly five musket shots, so any more turns the fight with musketeers) and the Lancer 1 and 1.2 (any more health turns the fight with Crossbowmen). An elite man costs, eats and sees what any of his kind does.
+- Balance `kingdom.elite`, by kind: factors `health` and `damage` on the kind's one stats row, and the number of its trait. Health 1.25 and damage 1.2, except where that turned a fight the kind is meant to lose: the Pikeman 1.15 and 1.1 (else they beat Swordsmen), the Swordsman 1.15 and 1.1 (else they beat knights charging their flank or rear), the Grenadier 1 and 1.1 (his 160 health is exactly five musket shots, so any more turns the fight with musketeers) and the Lancer 1.03 and 1.2 (with no more health footmen hold elite Lancers, and the Crossbowman's modifier against the Lancer is 2.6 to match). An elite man costs, eats and sees what any of his kind does.
 - Each trait is chosen by the kind's role flag and the man being elite:
   - Pikeman (`braceAllSides`, `secondRow` 1.2 m): he strikes an enemy up to that much beyond his reach while a friend on foot stands between the two. His range is unchanged, so he stays a man who fights hand to hand.
   - Swordsman (`shield`): while his order is Hold the shield stops arrows and shot from every side.
@@ -113,8 +113,9 @@ Owner: "There should be upgrades to each type of building that let's you train m
 
 | Number | Was | Is | Why |
 |---|---|---|---|
-| `stats.pikeman.cooldown` | 1.7 | 1.72 | With the next line: Pikemen take 4 of 12 from footmen (3 with the footmen as the first side), where they took none |
-| Pikeman against footman | 1 | 1.25 | As above |
+| `kingdom.elite.lancer.health` | 1 | 1.03 | After the combat changes of #224 and #230 footmen held elite Lancers in 10 of 12 (6 now) |
+| Crossbowman against Lancer | 2.5 | 2.6 | With the line above, Crossbowmen beat elite Lancers in none of 12 (10 now) |
+| Pikeman against footman | 1 | 1.25 | Pikemen take 4 of 12 from footmen, where they took none. `stats.pikeman.cooldown` stays 1.7: at 1.72 they take none since #224 and #230 |
 | Longbowman against footman | 1.3 | 1.6 | Longbowmen took none of 12 from footmen, archers 10 |
 | Longbowman against Pikeman | 1.5 | 2 | Elite Pikemen beat Longbowmen 10 of 12 |
 | Crossbowman against Pikeman | 1 | 1.6 | Crossbowmen beat Pikemen 8 of 12, and lost to elite ones |
@@ -125,6 +126,8 @@ Owner: "There should be upgrades to each type of building that let's you train m
 | Lancer against Swordsman | 1 | 1.1 | Elite Swordsmen took 4 of 12 from Lancers |
 
 The attack modifiers are changed in both tables (normal and melee).
+
+The three tables below were measured before the combat changes of #224 and #230 and have not been measured again; the role outcomes have.
 
 Wins of 12 for the row kind; `(k n)`: k set-ups that neither won. The last column is match-ups won and lost.
 

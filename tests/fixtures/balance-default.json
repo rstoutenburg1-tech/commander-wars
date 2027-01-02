@@ -55,7 +55,7 @@
       "damage": 16,
       "range": 2.3,
       "speed": 3.5,
-      "cooldown": 1.72,
+      "cooldown": 1.7,
       "cost": 24,
       "xp": 24,
       "radius": 0.6
@@ -553,6 +553,72 @@
       "defendRadius": 40,
       "gateRadius": 25,
       "pursueRadius": 50
+    },
+    "units": {
+      "engineDanger": 12,
+      "engineEscort": 10,
+      "siege": [
+        {
+          "weight": 0.05,
+          "considerations": []
+        },
+        {
+          "weight": 1,
+          "considerations": [
+            {}
+          ]
+        },
+        {
+          "weight": 3,
+          "considerations": [
+            {},
+            {}
+          ]
+        }
+      ],
+      "boss": [
+        {
+          "weight": 0.05,
+          "considerations": []
+        },
+        {
+          "weight": 1,
+          "considerations": [
+            {}
+          ]
+        },
+        {
+          "weight": 0.5,
+          "considerations": [
+            {},
+            {}
+          ]
+        }
+      ],
+      "hero": [
+        {
+          "weight": 0.05,
+          "considerations": []
+        },
+        {
+          "weight": 1,
+          "considerations": [
+            {}
+          ]
+        },
+        {
+          "weight": 0.5,
+          "considerations": [
+            {}
+          ]
+        },
+        {
+          "weight": 10,
+          "considerations": [
+            {}
+          ]
+        }
+      ]
     },
     "behaviours": [
       {
@@ -1375,7 +1441,7 @@
         "crossbowman": 1,
         "sharpshooter": 1,
         "grenadier": 1,
-        "lancer": 2.5,
+        "lancer": 2.6,
         "hussar": 2.5,
         "base": 0.55,
         "boss": 1,
@@ -2897,7 +2963,7 @@
         "crossbowman": 1,
         "sharpshooter": 1,
         "grenadier": 1,
-        "lancer": 2.5,
+        "lancer": 2.6,
         "hussar": 2.5,
         "base": 0.55,
         "boss": 1,
@@ -4619,40 +4685,40 @@
       },
       "barracks": {
         "cost": {
-          "gold": 60,
-          "wood": 120,
+          "gold": 120,
+          "wood": 80,
           "ore": 0
         },
         "work": 35
       },
       "archeryrange": {
         "cost": {
-          "gold": 80,
-          "wood": 140,
+          "gold": 140,
+          "wood": 80,
           "ore": 0
         },
         "work": 35
       },
       "gunsmith": {
         "cost": {
-          "gold": 120,
-          "wood": 100,
-          "ore": 80
+          "gold": 180,
+          "wood": 80,
+          "ore": 60
         },
         "work": 40
       },
       "stables": {
         "cost": {
-          "gold": 140,
-          "wood": 140,
+          "gold": 200,
+          "wood": 80,
           "ore": 0
         },
         "work": 40
       },
       "siegeworkshop": {
         "cost": {
-          "gold": 150,
-          "wood": 180,
+          "gold": 250,
+          "wood": 100,
           "ore": 60
         },
         "work": 45
@@ -4667,52 +4733,82 @@
       },
       "market": {
         "cost": {
-          "gold": 120,
-          "wood": 150,
+          "gold": 180,
+          "wood": 100,
           "ore": 0
         },
         "work": 40
       }
     },
     "elite": {
-      "pikeman": { "health": 1.15, "damage": 1.1, "secondRow": 1.2 },
-      "swordsman": { "health": 1.15, "damage": 1.1 },
-      "longbowman": { "health": 1.25, "damage": 1.2, "siegeEngineDamage": 2 },
-      "crossbowman": { "health": 1.25, "damage": 1.2, "shooterDamage": 0.5 },
-      "sharpshooter": { "health": 1.25, "damage": 1.2, "coverIgnored": 1 },
-      "grenadier": { "health": 1, "damage": 1.1, "kegSetting": 0.5 },
-      "lancer": { "health": 1, "damage": 1.2 },
-      "hussar": { "health": 1.25, "damage": 1.2, "plunder": 1.5 }
+      "pikeman": {
+        "health": 1.15,
+        "damage": 1.1,
+        "secondRow": 1.2
+      },
+      "swordsman": {
+        "health": 1.15,
+        "damage": 1.1
+      },
+      "longbowman": {
+        "health": 1.25,
+        "damage": 1.2,
+        "siegeEngineDamage": 2
+      },
+      "crossbowman": {
+        "health": 1.25,
+        "damage": 1.2,
+        "shooterDamage": 0.5
+      },
+      "sharpshooter": {
+        "health": 1.25,
+        "damage": 1.2,
+        "coverIgnored": 1
+      },
+      "grenadier": {
+        "health": 1,
+        "damage": 1.1,
+        "kegSetting": 0.5
+      },
+      "lancer": {
+        "health": 1.03,
+        "damage": 1.2
+      },
+      "hussar": {
+        "health": 1.25,
+        "damage": 1.2,
+        "plunder": 1.5
+      }
     },
     "training": {
       "footman": {
         "cost": {
-          "gold": 35,
-          "wood": 15,
+          "gold": 25,
+          "wood": 25,
           "ore": 0
         },
         "time": 12
       },
       "archer": {
         "cost": {
-          "gold": 30,
-          "wood": 30,
+          "gold": 20,
+          "wood": 40,
           "ore": 0
         },
         "time": 12
       },
       "musketeer": {
         "cost": {
-          "gold": 35,
-          "wood": 0,
-          "ore": 45
+          "gold": 30,
+          "wood": 10,
+          "ore": 40
         },
         "time": 15
       },
       "knight": {
         "cost": {
-          "gold": 50,
-          "wood": 20,
+          "gold": 40,
+          "wood": 30,
           "ore": 50
         },
         "time": 20
@@ -4799,7 +4895,7 @@
       },
       "builder": {
         "cost": {
-          "gold": 40,
+          "gold": 30,
           "wood": 0,
           "ore": 0
         },
@@ -4810,17 +4906,17 @@
       "barracks": {
         "2": {
           "cost": {
-            "gold": 10,
-            "wood": 60,
-            "ore": 20
+            "gold": 50,
+            "wood": 40,
+            "ore": 10
           },
           "time": 30
         },
         "3": {
           "cost": {
-            "gold": 20,
-            "wood": 120,
-            "ore": 40
+            "gold": 100,
+            "wood": 80,
+            "ore": 20
           },
           "time": 45
         }
@@ -4828,17 +4924,17 @@
       "archeryrange": {
         "2": {
           "cost": {
-            "gold": 10,
-            "wood": 70,
-            "ore": 30
+            "gold": 60,
+            "wood": 40,
+            "ore": 10
           },
           "time": 30
         },
         "3": {
           "cost": {
-            "gold": 20,
-            "wood": 140,
-            "ore": 60
+            "gold": 120,
+            "wood": 80,
+            "ore": 20
           },
           "time": 45
         }
@@ -4846,17 +4942,17 @@
       "gunsmith": {
         "2": {
           "cost": {
-            "gold": 20,
-            "wood": 50,
-            "ore": 80
+            "gold": 90,
+            "wood": 30,
+            "ore": 30
           },
           "time": 30
         },
         "3": {
           "cost": {
-            "gold": 40,
-            "wood": 100,
-            "ore": 160
+            "gold": 180,
+            "wood": 60,
+            "ore": 60
           },
           "time": 45
         }
@@ -4864,17 +4960,17 @@
       "stables": {
         "2": {
           "cost": {
-            "gold": 20,
-            "wood": 70,
-            "ore": 50
+            "gold": 70,
+            "wood": 40,
+            "ore": 30
           },
           "time": 30
         },
         "3": {
           "cost": {
-            "gold": 40,
-            "wood": 140,
-            "ore": 100
+            "gold": 140,
+            "wood": 80,
+            "ore": 60
           },
           "time": 45
         }
@@ -4883,17 +4979,17 @@
     "tiers": {
       "2": {
         "cost": {
-          "gold": 250,
-          "wood": 300,
+          "gold": 350,
+          "wood": 250,
           "ore": 100
         },
         "time": 90
       },
       "3": {
         "cost": {
-          "gold": 500,
-          "wood": 500,
-          "ore": 300
+          "gold": 900,
+          "wood": 300,
+          "ore": 100
         },
         "time": 90
       }
@@ -4955,8 +5051,8 @@
       "stoneTier": 2,
       "timber": {
         "price": {
-          "gold": 0,
-          "wood": 2,
+          "gold": 1,
+          "wood": 1,
           "ore": 0
         },
         "work": 6
@@ -5168,7 +5264,7 @@
             "late": 1440,
             "size": 10,
             "growth": 10,
-            "guard": 3,
+            "guard": 5,
             "rest": 60
           },
           "raid": {
@@ -5198,7 +5294,7 @@
             "late": 1200,
             "size": 12,
             "growth": 12,
-            "guard": 4,
+            "guard": 5,
             "rest": 45
           },
           "raid": {
@@ -5212,8 +5308,8 @@
         "first": 3,
         "muchWood": [
           250,
-          700,
-          900
+          500,
+          600
         ],
         "queue": 2,
         "ahead": 30,
@@ -5283,6 +5379,17 @@
         "chase": 20,
         "reorder": 12
       },
+      "call": {
+        "every": 25,
+        "most": 20,
+        "townMost": 60,
+        "gap": 22,
+        "reach": 90,
+        "fight": 14,
+        "town": 30,
+        "pace": 3,
+        "slack": 2
+      },
       "war": {
         "siegeWorth": 0,
         "forget": 420,
@@ -5324,6 +5431,7 @@
         "kegFrom": 60,
         "kegStand": 10,
         "kegSeconds": 90,
+        "kegBehind": 25,
         "gunReach": 60,
         "gateTower": 14,
         "stuck": 60,

@@ -14,7 +14,8 @@ function sameState(client: World, server: World) {
   b.units = b.units.map(({ navigationRoute: _route, ...unit }) => unit);
   // These are server side only (#192): taken from the server alone, so a client that got one would differ.
   delete b.step;
-  b.regiments = b.regiments.map(({ aiSituation: _situation, peak: _peak, redecide: _redecide, deferredSince: _deferred, pursuit: _pursuit, garrisoned: _garrisoned, garrisonThreatAt: _threat, ...regiment }) => regiment);
+  b.units = b.units.map(({ behaviour: _behaviour, behaviourSince: _since, refuge: _refuge, ...unit }) => unit);
+  b.regiments = b.regiments.map(({ aiSituation: _situation, peak: _peak, redecide: _redecide, deferredSince: _deferred, pursuit: _pursuit, garrisoned: _garrisoned, garrisonThreatAt: _threat, aiOrder: _aiOrder, ...regiment }) => regiment);
   assert.deepEqual(JSON.parse(JSON.stringify(a)), quantize(b));
   assert.deepEqual(clientMap, serverMap, 'both worlds resolve the same local Map definition');
   assert.equal(live(client), live(server), 'effects arrive once and age like the simulation');
@@ -125,7 +126,7 @@ test('a delta that skips state is refused so the client can resync, and a full s
 // Behaviour loop and without them puts its own troops in the wrong place (#192). Nothing else of that state leaves the server.
 test('of the Behaviour state only behaviour, order and behaviourSince reach a client, in a full snapshot and in deltas', () => {
   const server = aiMatch(), encoder = new SnapshotEncoder(), client = new SnapshotDecoder();
-  const kept = ['behaviour', 'order', 'behaviourSince'], secret = ['aiSituation', 'peak', 'redecide', 'deferredSince', 'pursuit', 'garrisoned', 'garrisonThreatAt'];
+  const kept = ['behaviour', 'order', 'behaviourSince'], secret = ['aiSituation', 'peak', 'redecide', 'deferredSince', 'pursuit', 'garrisoned', 'garrisonThreatAt', 'aiOrder'];
   const seen = new Set<string>();
   const check = (sent: World) => {
     assert.ok(!('step' in sent), 'World.step');
@@ -134,10 +135,10 @@ test('of the Behaviour state only behaviour, order and behaviourSince reach a cl
   for (let t = 0; t < 40; t++) {
     step(server, server.balance.rules.tick);
     // Every field is set on the server, so that each is really left out and not only absent.
-    Object.assign(server.regiments[t % 4], { peak: t + 1, redecide: true, deferredSince: t, pursuit: { from: { x: t, z: 0 }, spent: false }, garrisoned: [t], garrisonThreatAt: t, aiSituation: `${t}` });
+    Object.assign(server.regiments[t % 4], { peak: t + 1, redecide: true, deferredSince: t, pursuit: { from: { x: t, z: 0 }, spent: false }, garrisoned: [t], garrisonThreatAt: t, aiSituation: `${t}`, aiOrder: { order: 'advance', point: { x: t, z: 0 } } });
     const seq = encoder.next(server), text = encoder.delta();
     if (!text) { const full = JSON.parse(encoder.full(server)); check(full); client.full(full, seq); continue; }
-    assert.ok(!/"(step|aiSituation|peak|redecide|deferredSince|pursuit|garrisoned|garrisonThreatAt)"/.test(text), text.slice(0, 300));
+    assert.ok(!/"(step|aiSituation|peak|redecide|deferredSince|pursuit|garrisoned|garrisonThreatAt|aiOrder)"/.test(text), text.slice(0, 300));
     const message = JSON.parse(text); check(client.delta(seq, message.base, message.patch, message.fx)!);
   }
   assert.deepEqual([...seen].sort(), [...kept].sort());

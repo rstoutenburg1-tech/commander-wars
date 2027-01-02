@@ -1,4 +1,4 @@
-import type { BehaviourId, CurveSpec, StanceDoctrine, StanceMark, StanceOrder, UtilityBalance } from '../balance';
+import type { BehaviourId, ConsiderationUse, CurveSpec, StanceDoctrine, StanceMark, StanceOrder, UtilityBalance } from '../balance';
 
 /**
  * The Behaviour scorer of ADR 0014. Pure: it reads the `utility` Balance block and the Consideration values it is given
@@ -21,8 +21,8 @@ export interface Situation {
   waiveCommit?: boolean;
 }
 
-export interface BehaviourScore {
-  id: BehaviourId;
+export interface BehaviourScore<Id extends string = BehaviourId> {
+  id: Id;
   mark: StanceMark;
   /** weight * doctrine fit * product of the curved Considerations; 0 when forbidden (not scored). */
   score: number;
@@ -32,13 +32,13 @@ export interface BehaviourScore {
   values: { consideration: string; raw: number; curved: number }[];
 }
 
-export interface Decision {
+export interface Decision<Id extends string = BehaviourId> {
   /** The Behaviour to do; null only when the Stance leaves none. */
-  chosen: BehaviourId | null;
+  chosen: Id | null;
   /** Why: `forced`, `committed` (the commit time holds the current one) or `scored`. */
   reason: 'forced' | 'committed' | 'scored' | 'none';
   /** Every Behaviour of the table, in table order, for the debug read-out. */
-  scores: BehaviourScore[];
+  scores: BehaviourScore<Id>[];
 }
 
 const clamp01 = (x: number): number => max(0, min(1, x));
@@ -63,16 +63,28 @@ export function applyCurve(curve: CurveSpec, input: number): number {
   return max(curve.floor ?? 0, clamp01(v));
 }
 
-/** Score and choose. See ADR 0014 "Scoring, determinism and stability". */
+/** What the scorer scores: a Behaviour's id, weight and (Consideration, curve) pairs. */
+export interface Scored<Id extends string> { id: Id; weight: number; considerations: readonly ConsiderationUse[] }
+
+/** Score and choose for a Regiment: the Stance row of its order and the fit row of its doctrine. See ADR 0014 "Scoring, determinism and stability". */
 export function decide(table: UtilityBalance, situation: Situation): Decision {
   const row = table.stance[situation.order];
   const fit = table.doctrineFit[situation.doctrine];
-  const inertia = 1 + table.inertiaBonus;
-  const scores: BehaviourScore[] = [];
+  return choose(table.behaviours, id => row[id] ?? 'forbidden', id => fit[id] ?? 1, table, situation);
+}
+
+/** The scorer itself, used for Regiments and for single units (#219): `markOf` says what is forbidden or forced, `fitOf` weighs. */
+export function choose<Id extends string>(
+  specs: readonly Scored<Id>[], markOf: (id: Id) => StanceMark, fitOf: (id: Id) => number,
+  tuning: Pick<UtilityBalance, 'inertiaBonus' | 'commitSeconds'>,
+  situation: Pick<Situation, 'considerations' | 'elapsed' | 'waiveCommit'> & { current?: Id },
+): Decision<Id> {
+  const inertia = 1 + tuning.inertiaBonus;
+  const scores: BehaviourScore<Id>[] = [];
   let forced = -1;
-  for (const spec of table.behaviours) {
-    const mark: StanceMark = row[spec.id] ?? 'forbidden';
-    const doctrineWeight = fit[spec.id] ?? 1;
+  for (const spec of specs) {
+    const mark = markOf(spec.id);
+    const doctrineWeight = fitOf(spec.id);
     const values: BehaviourScore['values'] = [];
     let product = 1;
     for (const use of spec.considerations) {
@@ -87,10 +99,10 @@ export function decide(table: UtilityBalance, situation: Situation): Decision {
     if (forced < 0 && scored && mark === 'forced') forced = scores.length - 1;
   }
   if (forced >= 0) return { chosen: scores[forced].id, reason: 'forced', scores };
-  const allowed = (id: BehaviourId | undefined) => scores.find(s => s.id === id && s.mark !== 'forbidden');
+  const allowed = (id: Id | undefined) => scores.find(s => s.id === id && s.mark !== 'forbidden');
   const current = allowed(situation.current);
-  if (current && !situation.waiveCommit && (situation.elapsed ?? 0) < table.commitSeconds) return { chosen: current.id, reason: 'committed', scores };
-  let best: BehaviourScore | undefined;
+  if (current && !situation.waiveCommit && (situation.elapsed ?? 0) < tuning.commitSeconds) return { chosen: current.id, reason: 'committed', scores };
+  let best: BehaviourScore<Id> | undefined;
   for (const s of scores) if (s.mark !== 'forbidden' && (!best || s.compared > best.compared)) best = s;
   return { chosen: best?.id ?? null, reason: best ? 'scored' : 'none', scores };
 }

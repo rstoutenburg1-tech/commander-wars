@@ -90,10 +90,11 @@ export function updateRegimentGoals(w: World, r: Regiment) {
     r.goal = projectWalkable({ x: hero.x + offset.x, z: hero.z + offset.z }, w.map, w.structures, w.units, hero);
     r.facing = facing;
   } else if (r.movement === 'retreat') r.goal = { ...home(w, r.team).rally };
-  releaseDeadTarget(w, r, w.units.find(u => u.id === r.target));
+  // Only an Attack with a named enemy has one to give up: the search through all Units is left out otherwise.
+  if (r.movement === 'attack' && r.target !== undefined) releaseDeadTarget(w, r, w.units.find(u => u.id === r.target));
   // Kingdom: a named enemy out of sight is gone after where he was last seen, never where he is (kingdom/quarry.ts).
   const lost = !!w.kingdom && !escorting && r.target !== undefined && quarryOf(w, r.team, r.target) === 'lost';
-  const target = lost || escorting ? undefined : w.units.find(u => u.id === r.target && u.hp > 0 && u.team !== r.team);
+  const target = lost || escorting || r.target === undefined ? undefined : w.units.find(u => u.id === r.target && u.hp > 0 && u.team !== r.team);
   if (w.kingdom && target && isUnitTarget(target.kind) && r.order?.target === target.id) r.order.lastSeen = { x: target.x, z: target.z };
   // #227: a named troop or hero is chased no further than `attackChaseLimit` from the place of the order; beyond it the Regiment gives it up and goes to that place.
   const place = target && r.order?.movement === 'attack' && r.order.target === target.id && isUnitTarget(target.kind) ? r.order.goal : undefined;

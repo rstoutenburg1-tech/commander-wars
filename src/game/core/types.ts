@@ -35,10 +35,10 @@ export interface Unit extends Point {
   kegTarget?: number;
   /**
    * A melee soldier's commitment to the enemy it chose: `best` the least gap reached and `at` when it last got nearer (or struck), `left` the enemy it
-   * came from, which it does not go back to, and the way round bodies it chose (`via`, the `side`, and the least distance to it),
+   * came from, which it does not go back to, and the way round bodies it chose (`via`, the `side` and when he last changed it, and the least distance to it),
    * and whether it held a place to swing from (`placed`). Server-side: not sent to clients.
    */
-  commitment?: { target: number; best: number; at: number; left?: number; via?: Point; viaBest?: number; side?: number; placed?: boolean;
+  commitment?: { target: number; best: number; at: number; left?: number; via?: Point; viaBest?: number; side?: number; sideAt?: number; placed?: boolean;
     /** The place to swing from reserved for him (where it lies from the enemy), the waypoints of his walk to it, and that he `wait`s, having nowhere to go. */
     place?: Point; failed?: Point; path?: Point[]; pathBest?: number; wait?: boolean };
   navigationStuck?: { goal: Point; ticks: number };
@@ -46,6 +46,11 @@ export interface Unit extends Point {
   navigationRoute?: { target: Point; points: Point[]; signature: string; wide?: true; nearest?: { goal: Point; gap: number } };
   /** The soldier's own spot, from the Regiment's goal (ADR 0015): dealt when an order is given, moved to where he stands when he arrives or steps aside. Absent on a detached soldier. */
   spot?: Point;
+  /** A siege engine pulling back (#219, ADR 0014 amendment 6). Server side, not sent. */
+  behaviour?: import('../balance').UnitBehaviourId;
+  behaviourSince?: number;
+  /** Where a siege engine that pulls back is going. Server side, not sent. */
+  refuge?: Point;
   /** This Unit's own footprint, in place of its definition's. `yaw` is radians as `facing` is (0 looks along +z), halfWidth across that heading and halfDepth along it; it is not tied to `facing`. */
   footprint?: Footprint;
   /** A Kingdom Gate (ADR 0016): half the width of its opening. Once it is finished only the two parts of its footprint beside the opening block the ground; the rule of the opening is its `Gate` entry. */
@@ -284,6 +289,8 @@ export interface Regiment {
   convoy?: number;
   /** The situation in which the AI player last gave this Regiment its engagement and priority (#192); it gives them again only when that changes. Server side only: not in the snapshot. */
   aiSituation?: string;
+  /** The order the AI player has decided on and not yet given: it gives a few a step (ai/ai.ts). Server side only: not in the snapshot. */
+  aiOrder?: { order: 'advance' | 'retreat'; point: Point };
 }
 export interface World {
   localPlayer?: number; networked?: boolean; settings?: MatchSettings; balance: Balance; map: MapDefinition;
@@ -309,6 +316,7 @@ export interface World {
   step?: number;
   /** Debug only (#186): per-Regiment record of every decision with every Behaviour's score and Consideration values. Absent in a normal run. See enableDecisionLog. Never sent on the wire. */
   decisionLog?: Map<string, import('../behaviour').DecisionEntry[]>;
+  unitDecisionLog?: Map<number, import('../behaviour').UnitDecisionEntry[]>;
 }
 /** The level's obstacles as polygons with the Keep Tier each waits for, the Map's own blockers, and what is solid now. */
 export interface ObstacleRules { base: Point[][]; entries: { polygon: Point[]; territory?: number; minTier?: number;

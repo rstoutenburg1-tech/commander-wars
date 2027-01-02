@@ -16,7 +16,7 @@ export type Json = null | boolean | number | string | Json[] | { [key: string]: 
 type JsonObject = { [key: string]: Json };
 export type WorldSnapshot = Omit<World, 'balance' | 'map' | 'obstacleRules' | 'step' | 'gates' | 'fog'> & { gates: ReturnType<typeof wireGate>[] };
 /** A Regiment as clients get it. Of the Behaviour state (ADR 0014) `behaviour` is for display; `order` and `behaviourSince` are what the client's movement prediction needs to run the same loop (#192); the rest stays here. */
-function wireRegiment({ aiSituation: _situation, peak: _peak, redecide: _redecide, deferredSince: _deferred, pursuit: _pursuit, garrisoned: _garrisoned, garrisonThreatAt: _threat, convoy: _convoy, ...regiment }: World['regiments'][number]) {
+function wireRegiment({ aiSituation: _situation, peak: _peak, redecide: _redecide, deferredSince: _deferred, pursuit: _pursuit, garrisoned: _garrisoned, garrisonThreatAt: _threat, convoy: _convoy, aiOrder: _aiOrder, ...regiment }: World['regiments'][number]) {
   return regiment;
 }
 /** A Gate as clients get it: its geometry is the Map's, which the client has. */
@@ -32,7 +32,7 @@ export function worldSnapshot(world: World): WorldSnapshot {
   const { balance: _balance, map: _map, obstacleRules: _obstacleRules, step: _step, fog: _fog, kingdomAi: _kingdomAi, ...snapshot } = world; // obstacle rules are server-side only: thousands of entries would exceed the client's message limit
   return {
     ...snapshot,
-    units: snapshot.units.map(({ navigationRoute: _route, commitment: _commitment, jobProgress: _progress, cartRun: _run, yardWay: _yardWay, aim: _aim, breach: _breach, lastSeen: _lastSeen, answered: _answered, bringTo: _bring, toldShort: _short, boarding: _boarding, turnedAway: _turnedAway, staffing: _staffing, fullTold: _fullTold, starved: _starved, struck: _struck, kegTarget: _kegTarget, ...unit }) => unit),
+    units: snapshot.units.map(({ navigationRoute: _route, commitment: _commitment, jobProgress: _progress, cartRun: _run, yardWay: _yardWay, aim: _aim, breach: _breach, lastSeen: _lastSeen, answered: _answered, bringTo: _bring, toldShort: _short, boarding: _boarding, turnedAway: _turnedAway, staffing: _staffing, fullTold: _fullTold, starved: _starved, struck: _struck, kegTarget: _kegTarget, behaviour: _behaviour, behaviourSince: _since, refuge: _refuge, ...unit }) => unit),
     players: (snapshot.players ?? []).map(({ cartWarnedAt: _warned, caravanWarnedAt: _caravan, caravanHome: _home, food: _food, foodTold: _foodTold, ...player }) => player),
     regiments: snapshot.regiments.map(wireRegiment),
     gates: (snapshot.gates ?? []).map(wireGate),

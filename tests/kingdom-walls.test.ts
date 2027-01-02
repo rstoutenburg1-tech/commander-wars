@@ -215,8 +215,8 @@ test('every refusal of a line, a Gate, a Tower and demolishing', () => {
   assert.equal(reason(w, line(a, { x: 41, z: 60 })), 'too-short');
   assert.equal(reason(w, line(a, { x: 170, z: 60 })), 'too-long');
   assert.equal(reason(w, line({ x: 300, z: 0 }, { x: 330, z: 0 })), 'off-map');
-  w.players[0].wood = 59;
-  assert.match(actionRefusal(w, 0, line(a, b))!.message, /60 wood/);
+  w.players[0].wood = 29;
+  assert.match(actionRefusal(w, 0, line(a, b))!.message, /30 wood/);
   w.players[0].wood = 10000;
   const c = centreFor(w, 22), from = { x: c.x - 15, z: c.z }, to = { x: c.x + 15, z: c.z };
   assert.equal(reason(w, line(from, to)), null);
@@ -227,9 +227,9 @@ test('every refusal of a line, a Gate, a Tower and demolishing', () => {
   enemy.hp = 0;
   const merchant = w.map.merchant;
   assert.equal(reason(w, line({ x: merchant.x - 15, z: merchant.z }, { x: merchant.x + 15, z: merchant.z })), 'blocked');
-  const wood = w.players[0].wood;
+  const { gold, wood } = w.players[0];
   wall(w, from, to);
-  assert.equal(w.players[0].wood, wood - 60);
+  assert.deepEqual([w.players[0].gold, w.players[0].wood], [gold - 30, wood - 30]);
   assert.equal(reason(w, line({ x: from.x + 3, z: from.z + 0.5 }, { x: to.x - 3, z: to.z + 0.5 })), 'blocked', 'on top of another');
   assert.equal(reason(w, line({ x: c.x, z: c.z - 8 }, { x: c.x, z: c.z + 8 })), null, 'lines may cross');
   const barracksAt = { x: c.x, z: c.z + 20 };
@@ -294,11 +294,11 @@ test('cancelling, demolishing and destroying open the ground, and a wall piece i
   const worn = pieces[3], builder = unitOf(w, 0, 'builder');
   placeUnit(w, builder, { x: worn.x, z: worn.z + 4 });
   damageUnit(w, worn, unitOf(w, 1, 'hero'), worn.maxHp / 2);
-  const before = w.players[0].wood;
+  const goods = () => w.players[0].gold + w.players[0].wood, before = goods();
   run(w, 3.2);
   doAction(w, { type: 'work', ids: [builder.id], target: worn.id });
   until(w, 40, () => worn.hp === worn.maxHp);
-  const paid = before - w.players[0].wood, full = 2 * 2 * worn.footprint!.halfWidth * w.balance.kingdom.work.repairCost;
+  const paid = before - goods(), full = 2 * 2 * worn.footprint!.halfWidth * w.balance.kingdom.work.repairCost;
   assert.ok(Math.abs(paid - full / 2) < 0.01, `${paid} of ${full / 2}`);
 
   const gate = put(w, 'gate', { x: c.x, z: c.z + 14 }, 0);
