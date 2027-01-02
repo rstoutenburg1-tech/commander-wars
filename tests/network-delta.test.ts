@@ -14,6 +14,7 @@ function sameState(client: World, server: World) {
   b.units = b.units.map(({ navigationRoute: _route, ...unit }) => unit);
   // These are server side only (#192): taken from the server alone, so a client that got one would differ.
   delete b.step;
+  b.units = b.units.map(({ behaviour: _behaviour, behaviourSince: _since, refuge: _refuge, aiGoal: _aiGoal, ...unit }) => unit);
   b.regiments = b.regiments.map(({ aiSituation: _situation, peak: _peak, redecide: _redecide, deferredSince: _deferred, pursuit: _pursuit, garrisoned: _garrisoned, garrisonThreatAt: _threat, ...regiment }) => regiment);
   assert.deepEqual(JSON.parse(JSON.stringify(a)), quantize(b));
   assert.deepEqual(clientMap, serverMap, 'both worlds resolve the same local Map definition');

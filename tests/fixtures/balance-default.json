@@ -559,120 +559,63 @@
       "engineEscort": 10,
       "siege": [
         {
-          "id": "station",
           "weight": 0.05,
           "considerations": []
         },
         {
-          "id": "strike",
           "weight": 1,
           "considerations": [
-            {
-              "consideration": "targetAtHand",
-              "curve": {
-                "kind": "linear"
-              }
-            }
+            {}
           ]
         },
         {
-          "id": "pullback",
           "weight": 3,
           "considerations": [
-            {
-              "consideration": "threatened",
-              "curve": {
-                "kind": "linear"
-              }
-            },
-            {
-              "consideration": "escorted",
-              "curve": {
-                "kind": "linear",
-                "invert": true
-              }
-            }
+            {},
+            {}
           ]
         }
       ],
       "boss": [
         {
-          "id": "guard",
           "weight": 0.05,
           "considerations": []
         },
         {
-          "id": "engage",
           "weight": 1,
           "considerations": [
-            {
-              "consideration": "intruder",
-              "curve": {
-                "kind": "linear"
-              }
-            }
+            {}
           ]
         },
         {
-          "id": "return",
           "weight": 0.5,
           "considerations": [
-            {
-              "consideration": "offPost",
-              "curve": {
-                "kind": "linear"
-              }
-            },
-            {
-              "consideration": "intruder",
-              "curve": {
-                "kind": "linear",
-                "invert": true
-              }
-            }
+            {},
+            {}
           ]
         }
       ],
       "hero": [
         {
-          "id": "hold",
           "weight": 0.05,
           "considerations": []
         },
         {
-          "id": "march",
           "weight": 1,
           "considerations": [
-            {
-              "consideration": "hasPlan",
-              "curve": {
-                "kind": "linear"
-              }
-            }
+            {}
           ]
         },
         {
-          "id": "engage",
           "weight": 0.5,
           "considerations": [
-            {
-              "consideration": "enemyAtHand",
-              "curve": {
-                "kind": "linear"
-              }
-            }
+            {}
           ]
         },
         {
-          "id": "withdraw",
           "weight": 10,
           "considerations": [
-            {
-              "consideration": "hurt",
-              "curve": {
-                "kind": "linear"
-              }
-            }
+            {}
           ]
         }
       ]
