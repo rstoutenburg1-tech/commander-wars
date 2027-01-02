@@ -55,7 +55,7 @@ const defaultBalance = {
       "damage": 16,
       "range": 2.3,
       "speed": 3.5,
-      "cooldown": 1.72,
+      "cooldown": 1.7,
       "cost": 24,
       "xp": 24,
       "radius": 0.6
@@ -1838,7 +1838,7 @@ const defaultBalance = {
         "crossbowman": 1,
         "sharpshooter": 1,
         "grenadier": 1,
-        "lancer": 2.5,
+        "lancer": 2.6,
         "hussar": 2.5,
         "base": 0.55,
         "boss": 1,
@@ -3360,7 +3360,7 @@ const defaultBalance = {
         "crossbowman": 1,
         "sharpshooter": 1,
         "grenadier": 1,
-        "lancer": 2.5,
+        "lancer": 2.6,
         "hussar": 2.5,
         "base": 0.55,
         "boss": 1,
@@ -5079,7 +5079,7 @@ const defaultBalance = {
       "crossbowman": { "health": 1.25, "damage": 1.2, "shooterDamage": 0.5 },
       "sharpshooter": { "health": 1.25, "damage": 1.2, "coverIgnored": 1 },
       "grenadier": { "health": 1, "damage": 1.1, "kegSetting": 0.5 },
-      "lancer": { "health": 1, "damage": 1.2 },
+      "lancer": { "health": 1.03, "damage": 1.2 },
       "hussar": { "health": 1.25, "damage": 1.2, "plunder": 1.5 }
     },
     "training": {

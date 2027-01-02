@@ -55,7 +55,7 @@
       "damage": 16,
       "range": 2.3,
       "speed": 3.5,
-      "cooldown": 1.72,
+      "cooldown": 1.7,
       "cost": 24,
       "xp": 24,
       "radius": 0.6
@@ -1441,7 +1441,7 @@
         "crossbowman": 1,
         "sharpshooter": 1,
         "grenadier": 1,
-        "lancer": 2.5,
+        "lancer": 2.6,
         "hussar": 2.5,
         "base": 0.55,
         "boss": 1,
@@ -2963,7 +2963,7 @@
         "crossbowman": 1,
         "sharpshooter": 1,
         "grenadier": 1,
-        "lancer": 2.5,
+        "lancer": 2.6,
         "hussar": 2.5,
         "base": 0.55,
         "boss": 1,
@@ -4772,7 +4772,7 @@
         "kegSetting": 0.5
       },
       "lancer": {
-        "health": 1,
+        "health": 1.03,
         "damage": 1.2
       },
       "hussar": {
