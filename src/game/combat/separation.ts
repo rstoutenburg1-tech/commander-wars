@@ -1,4 +1,4 @@
-import { moveUnit, touchesFootprint, type Point, type Unit, type World } from '../core';
+import { hypot, moveUnit, touchesFootprint, type Point, type Unit, type World } from '../core';
 import { hasUnitFlag, isRangedTroopDefinition, isSiegeEngine, isStructureUnit, isWorkerKind, statsFor } from '../units';
 
 interface Body { unit: Unit; radius: number; ranged: boolean; inertia: number; among: number; dx: number; dz: number; moved: number }
@@ -58,7 +58,7 @@ export function separateUnits(w: World, units: readonly Unit[], holding: Readonl
           if (b.unit.id <= a.unit.id) continue;
           const friends = a.unit.team === b.unit.team;
           if (friends && (own.passing?.has(a.unit.id) || own.passing?.has(b.unit.id) || workersPass(a.unit, b.unit))) continue;
-          const dx = b.unit.x - a.unit.x, dz = b.unit.z - a.unit.z, d = Math.hypot(dx, dz);
+          const dx = b.unit.x - a.unit.x, dz = b.unit.z - a.unit.z, d = hypot(dx, dz);
           const factor = a.ranged && b.ranged ? tune.rangedSpacingFactor : tune.overlapFloor;
           const min = (a.radius + b.radius) * factor;
           if (d >= min) continue;
@@ -74,7 +74,7 @@ export function separateUnits(w: World, units: readonly Unit[], holding: Readonl
     if (!any) return;
     for (const body of bodies) {
       let { dx, dz } = body;
-      let length = Math.hypot(dx, dz);
+      let length = hypot(dx, dz);
       if (length < 1e-9) continue;
       const allowed = Math.min(length, tune.separationMaxStep - body.moved);
       if (allowed <= 1e-9) continue;
@@ -82,7 +82,7 @@ export function separateUnits(w: World, units: readonly Unit[], holding: Readonl
       const unit = body.unit, before = { x: unit.x, z: unit.z };
       // A push goes through moveUnit like any step: it slides along a wall and never ends with the body in rock, a wall or a closed Gate.
       const end = moveUnit(w, unit, { x: before.x + dx, z: before.z + dz });
-      body.moved += Math.hypot(end.x - before.x, end.z - before.z);
+      body.moved += hypot(end.x - before.x, end.z - before.z);
     }
   }
 }
