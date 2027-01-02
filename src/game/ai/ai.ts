@@ -143,10 +143,7 @@ export function stepAI(w: World, dt: number) {
     p.aiState = retreat ? 'Recover' : threat ? 'Defend' : ready ? 'Attack' : 'Muster';
     const march = goal && (siegeTrainGoal(w, army, goal === target && !threat && !retreat ? target : undefined) ?? goal);
     // The hero chooses with the scorer (#219) what to do about the AI's goal for it; with none it holds, engages or withdraws.
-    if (hero) {
-      if (march) hero.aiGoal = { x: march.x, z: march.z }; else delete hero.aiGoal;
-      decideHero(w, p, hero, true);
-    }
+    if (hero) decideHero(w, p, hero, march);
     if (!goal || !march) continue;
     const origin = hero ?? b, heading = Math.atan2(goal.x - origin.x, goal.z - origin.z);
     // Rams go with the assault in a Regiment of their own (it follows the army to its target and finds the gate in the way); artillery in another, kept back (#151).

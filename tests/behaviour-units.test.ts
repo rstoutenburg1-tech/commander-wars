@@ -90,42 +90,51 @@ test('the boss takes no enemy when the Balance gives engage no weight', () => {
   assert.ok(distance(boss, post) < 0.05);
 });
 
-/** Seat 1's AI hero alone with a goal of the AI's. */
+/** Seat 1's AI hero, asked as `stepAI` asks it. */
 function aiHero() {
   const w = createWorld();
   enableDecisionLog(w);
   const p = w.players[1], hero = w.units.find(u => u.team === 1 && u.kind === 'hero')!;
   p.controller = 'ai'; p.aiTimer = 1e9;
-  hero.aiGoal = { x: home(w, 1).base.x * 0.5, z: home(w, 1).base.z * 0.5 };
-  decideHero(w, p, hero, true);
-  return { w, p, hero };
+  const goal = { x: home(w, 1).base.x * 0.5, z: home(w, 1).base.z * 0.5 };
+  return { w, p, hero, goal };
 }
 
-test('an AI hero marches to the goal of the AI, withdraws as soon as it is hurt, and marches again once it is well', () => {
-  const { w, hero } = aiHero();
-  assert.equal(hero.behaviour, 'march');
+test('an AI hero marches to the goal of the AI, withdraws when it is hurt, and marches again once it is well', () => {
+  const { w, p, hero, goal } = aiHero();
+  decideHero(w, p, hero, goal);
+  assert.equal(last(w, hero), 'march');
   assert.equal(hero.order, 'advance');
-  assert.deepEqual(hero.goal, hero.aiGoal);
+  assert.deepEqual(hero.goal, goal);
   hero.hp = hero.maxHp * 0.1;
-  run(w, w.balance.utility.decisionTicks + Math.ceil(w.balance.utility.commitSeconds / DT));
-  assert.equal(hero.behaviour, 'withdraw');
+  decideHero(w, p, hero, goal);
+  assert.equal(last(w, hero), 'withdraw');
   assert.equal(hero.order, 'retreat');
   hero.hp = hero.maxHp;
-  run(w, w.balance.utility.decisionTicks + Math.ceil(w.balance.utility.commitSeconds / DT));
-  assert.equal(hero.behaviour, 'march');
+  decideHero(w, p, hero, goal);
+  assert.equal(last(w, hero), 'march');
   assert.equal(hero.order, 'advance');
 });
 
 test('an AI hero with no goal holds, and goes at an enemy at hand', () => {
   const { w, p, hero } = aiHero();
-  delete hero.aiGoal;
-  decideHero(w, p, hero, true);
-  assert.equal(hero.behaviour, undefined);
+  const order = hero.order, at = { ...hero.goal };
+  decideHero(w, p, hero);
+  assert.equal(last(w, hero), 'hold');
+  assert.equal(hero.order, order);
+  assert.deepEqual(hero.goal, at);
   const foe = spawn(w, 0, 'footman', { x: hero.x + 6, z: hero.z });
   still(foe);
-  decideHero(w, p, hero, true);
-  assert.equal(hero.behaviour, 'engage');
+  decideHero(w, p, hero);
+  assert.equal(last(w, hero), 'engage');
   assert.equal(hero.order, 'advance');
+});
+
+test('the AI asks its hero when it thinks', () => {
+  const { w, p, hero } = aiHero();
+  p.aiTimer = 0;
+  run(w, 1);
+  assert.ok(unitDecisions(w, hero.id).length > 0);
 });
 
 test('a player\'s hero is never given a Behaviour', () => {
@@ -137,7 +146,7 @@ test('a player\'s hero is never given a Behaviour', () => {
   hero.hp = 1;
   const foe = spawn(w, 1, 'footman', { x: hero.x + 6, z: hero.z });
   foe.attackTimer = 1e9;
-  decideHero(w, p, hero, true);
+  decideHero(w, p, hero, { x: 0, z: 0 });
   run(w, 100);
   assert.equal(unitDecisions(w, hero.id).length, 0);
   assert.equal(hero.behaviour, undefined);

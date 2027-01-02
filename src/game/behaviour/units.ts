@@ -58,30 +58,22 @@ export function withdrawPoint(w: World, p: Player): Point {
 }
 
 /**
- * An AI player's hero. `fresh`: the AI has just thought (`stepAI`), so no commit time holds and the chosen order is written even when the
- * Behaviour is the same; otherwise it is written only when the Behaviour changes. A player's hero is never asked.
+ * An AI player's hero, asked when the AI thinks (`stepAI`): `goal` is where the AI wants it now, if anywhere. The order is the AI's, so it is
+ * chosen at the AI's own pace and nothing is kept on the hero. A player's hero is never asked.
  */
-export function decideHero(w: World, p: Player, hero: Unit, fresh = false) {
+export function decideHero(w: World, p: Player, hero: Unit, goal?: Point) {
   if (w.kingdom || p.controller !== 'ai') return;
-  const awareness = w.balance.tuning.combat.defaultAwareness;
-  let near: Unit | undefined, nearest: number = awareness;
+  let near: Unit | undefined, nearest: number = w.balance.tuning.combat.defaultAwareness;
   for (const t of w.units) {
     if (!within(hero, t, nearest) || t.hp <= 0 || t.garrison !== undefined || !isArmyUnit(t.kind) || !enemies(w, p.id, t.team) || inMerchantZone(t, w.map)) continue;
-    const d = distance(hero, t);
-    if (d <= nearest) { near = t; nearest = d; }
+    near = t; nearest = distance(hero, t);
   }
   const hurt = hero.hp < hero.maxHp * w.balance.aiDifficulties[p.difficulty].retreatHp;
-  const chosen = score(w, hero, 'hero', { hasPlan: hero.aiGoal ? 1 : 0, enemyAtHand: near ? 1 : 0, hurt: hurt ? 1 : 0 }, () => true, fresh);
-  const changed = chosen !== (hero.behaviour ?? 'hold');
-  if (changed) {
-    if (chosen === null || chosen === 'hold') { delete hero.behaviour; delete hero.behaviourSince; }
-    else { hero.behaviour = chosen; hero.behaviourSince = w.time; }
-  }
-  const write = (order: Unit['order'], goal: Point) => { hero.order = order; hero.target = undefined; hero.goal = { x: goal.x, z: goal.z }; };
-  if (chosen === 'withdraw') { if (changed || fresh) write('retreat', withdrawPoint(w, p)); }
-  else if (chosen === 'march') { if (changed || fresh) write('advance', hero.aiGoal!); }
-  else if (chosen === 'engage' && near && (changed || distance(near, hero.goal) > w.balance.utility.engageRetarget))
-    write('advance', projectWalkable(near, w.map, w.structures, w.units, near));
+  const chosen = score(w, hero, 'hero', { hasPlan: goal ? 1 : 0, enemyAtHand: near ? 1 : 0, hurt: hurt ? 1 : 0 }, () => true);
+  const write = (order: Unit['order'], to: Point) => { hero.order = order; hero.target = undefined; hero.goal = { x: to.x, z: to.z }; };
+  if (chosen === 'withdraw') write('retreat', withdrawPoint(w, p));
+  else if (chosen === 'march') write('advance', goal!);
+  else if (chosen === 'engage') write('advance', projectWalkable(near!, w.map, w.structures, w.units, near!));
 }
 
 /** Something the engine may strike from where it is, or walk to under its doctrine: a ram a Structure or a Gate with a clear passage, artillery an enemy between its minimum and its range. */
@@ -134,16 +126,8 @@ function stepEngine(w: World, u: Unit) {
   }
 }
 
-/** The turns of the siege engines and of the AI players' heroes, called at the end of `stepRegiments`. */
+/** The turns of the siege engines, called at the end of `stepRegiments`. */
 export function stepUnitBehaviours(w: World) {
   if (w.kingdom) return;
-  for (const u of w.units) {
-    if (u.hp <= 0) continue;
-    if (isSiegeEngine(u.kind)) { if (u.garrison === undefined) timeDecision(() => stepEngine(w, u)); }
-    else if (hasUnitFlag(u.kind, 'hero')) {
-      const p = w.players[u.team];
-      if (p?.controller !== 'ai') { delete u.behaviour; delete u.behaviourSince; delete u.aiGoal; }
-      else if (w.aiEnabled && !p.eliminated && due(w, u)) timeDecision(() => decideHero(w, p, u));
-    }
-  }
+  for (const u of w.units) if (u.hp > 0 && u.garrison === undefined && isSiegeEngine(u.kind)) timeDecision(() => stepEngine(w, u));
 }
