@@ -24,11 +24,25 @@ export interface Walk { walker: number; seat: number; points: Point[] }
 const shut = new Uint8Array((WIDEST / CELL) ** 2), covers = new Int32Array(shut.length), ground = new Uint8Array(shut.length), leads = new Uint8Array(shut.length), tiles = new Uint8Array((WIDEST / CELL / TILE + 1) ** 2);
 const cost = new Int32Array(shut.length), parent = new Int32Array(shut.length), label = new Int32Array(shut.length), foe = new Int32Array(shut.length), again = new Int32Array(shut.length);
 
+// The flood's lists, as chains through typed arrays that are kept from call to call (arrays of arrays were most of a deal's time). An entry is a cell and the entry after it.
+let entries = 0, entryCell = new Int32Array(1 << 18), entryNext = new Int32Array(1 << 18);
+/** The last cell put in at each cost, taken first. */
+let buckets = new Int32Array(1 << 12);
+function entry(k: number) {
+  if (entries === entryCell.length) {
+    const cells = new Int32Array(entries * 2), nexts = new Int32Array(entries * 2);
+    cells.set(entryCell); nexts.set(entryNext); entryCell = cells; entryNext = nexts;
+  }
+  entryCell[entries] = k;
+  return entries++;
+}
+
 /**
  * Deals `seats` to `walkers`, the shortest walk first; a walker with no way to any free place gets none. `bodies` are all the bodies in the way (a walker is one of them, by id) with the distance
  * a walker's centre keeps from theirs, `apart` the least distance between two places dealt, `open` whether a walker's body, grown by `more` metres, stands wholly on open ground, and `accept` whether this walker may have this place.
  */
 export function dealWalks(walkers: readonly Walker[], seats: readonly Seat[], bodies: readonly (Walker & { keep: number })[], apart: number, open: (p: Point, more: number) => boolean, given: (seat: number) => void, accept: (walker: number, seat: number) => boolean): Walk[] {
+  (globalThis as any).cap?.([...arguments]);
   if (!walkers.length || !seats.length) return [];
   let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity;
   for (const p of [...walkers, ...seats.map(seat => seat.point)]) { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minZ = Math.min(minZ, p.z); maxZ = Math.max(maxZ, p.z); }
@@ -92,15 +106,27 @@ export function dealWalks(walkers: readonly Walker[], seats: readonly Seat[], bo
     return points;
   };
   const dealt: { walker: number; seat: number; cells: number[] }[] = [];
-  const highest = Math.max(...seats.map(seat => seat.bias)), buckets: number[][] = [];
-  // The enemies by number, the places at each and the cells flooded from them.
-  const numbers = new Map<number, number>(), inSeats: number[][] = [], flooded: number[][] = [];
-  const enemyAt = seats.map((seat, index) => { let n = numbers.get(seat.enemy); if (n === undefined) { numbers.set(seat.enemy, n = inSeats.length); inSeats.push([]); flooded.push([]); } inSeats[n].push(index); return n; });
+  const highest = Math.max(...seats.map(seat => seat.bias));
+  /** The highest cost looked at; a cell that costs more is marked and never gone on from. */
+  const last = Math.max(-1, Math.floor((LONGEST + highest) * UNITS));
+  if (last >= buckets.length) buckets = new Int32Array(last * 2);
+  buckets.fill(-1, 0, last + 1);
+  entries = 0;
+  // The enemies by number, the places at each and the cells flooded from them, in the order they were reached.
+  const numbers = new Map<number, number>(), inSeats: number[][] = [], first: number[] = [], final: number[] = [];
+  const enemyAt = seats.map((seat, index) => { let n = numbers.get(seat.enemy); if (n === undefined) { numbers.set(seat.enemy, n = inSeats.length); inSeats.push([]); first.push(-1); final.push(-1); } inSeats[n].push(index); return n; });
   cost.fill(NONE, 0, size);
   const put = (k: number, at: number, from: number, seat: number) => {
-    cost[k] = at; parent[k] = from; label[k] = seat; foe[k] = enemyAt[seat]; flooded[foe[k]].push(k);
-    const list = buckets[at];
-    if (list) list.push(k); else buckets[at] = [k];
+    const enemy = enemyAt[seat];
+    // One already flooded from this enemy is in his list, where it was first reached.
+    if (cost[k] === NONE || foe[k] !== enemy) {
+      const e = entry(k);
+      entryNext[e] = -1; foe[k] = enemy;
+      if (first[enemy] < 0) first[enemy] = e; else entryNext[final[enemy]] = e;
+      final[enemy] = e;
+    }
+    cost[k] = at; parent[k] = from; label[k] = seat;
+    if (at <= last) { const e = entry(k); entryNext[e] = buckets[at]; buckets[at] = e; }
   };
   /** The free places at an enemy as sources; returns the lowest cost put in. */
   const sources = (enemy: number) => {
@@ -112,10 +138,10 @@ export function dealWalks(walkers: readonly Walker[], seats: readonly Seat[], bo
     return lowest;
   };
   for (let enemy = 0; enemy < inSeats.length; enemy++) sources(enemy);
-  for (let at = 0; at < buckets.length && at <= (LONGEST + highest) * UNITS && waiting.size; at++) {
-    const list = buckets[at];
-    while (list?.length) {
-      const k = list.pop()!;
+  for (let at = 0; at <= last && waiting.size; at++) {
+    while (buckets[at] >= 0) {
+      const top = buckets[at], k = entryCell[top];
+      buckets[at] = entryNext[top];
       if (cost[k] !== at) continue;
       const seat = label[k], man = leads[k] ? exits.get(k)!.find(index => waiting.has(index) && accept(index, seat)) : undefined;
       if (man === undefined) {
@@ -130,14 +156,16 @@ export function dealWalks(walkers: readonly Walker[], seats: readonly Seat[], bo
       dealt.push({ walker: man, seat, cells });
       waiting.delete(man);
       given(seat);
+      // With nobody left to deal to, the flood is not made good.
+      if (!waiting.size) break;
       // Only the ground flooded from the places this changes is flooded again, from its rim and from the places left.
       const changed = new Uint8Array(inSeats.length), order = [enemyAt[seat]];
       let cleared = 0;
       changed[enemyAt[seat]] = 1;
       seats.forEach((other, index) => { if (!taken.has(index) && distance(other.point, seats[seat].point) < apart) { taken.add(index); if (!changed[enemyAt[index]]) { changed[enemyAt[index]] = 1; order.push(enemyAt[index]); } } });
       for (const enemy of order) {
-        for (const cell of flooded[enemy]) if (cost[cell] !== NONE && foe[cell] === enemy) { cost[cell] = NONE; again[cleared++] = cell; }
-        flooded[enemy] = [];
+        for (let e = first[enemy]; e >= 0; e = entryNext[e]) { const cell = entryCell[e]; if (cost[cell] !== NONE && foe[cell] === enemy) { cost[cell] = NONE; again[cleared++] = cell; } }
+        first[enemy] = final[enemy] = -1;
       }
       // A way that led through a cleared cell is cleared with it, whoever it led to, or two cells could each come to be reached from the other.
       for (let head = 0; head < cleared; head++) for (let n = 0, from = again[head]; n < 8; n++) {
@@ -158,7 +186,11 @@ export function dealWalks(walkers: readonly Walker[], seats: readonly Seat[], bo
     }
   }
   /** Every cell on or beside a way, with how far along it that is. */
-  const wayOf = (cells: readonly number[]) => { const on = new Map<number, number>(); cells.forEach((k, at) => { for (const near of [k, k - 1, k + 1, k - columns, k + columns]) if (!on.has(near)) on.set(near, at); }); return on; };
+  const wayOf = (cells: readonly number[]) => {
+    const on = new Map<number, number>(), mark = (near: number, at: number) => { if (!on.has(near)) on.set(near, at); };
+    cells.forEach((k, at) => { mark(k, at); mark(k - 1, at); mark(k + 1, at); mark(k - columns, at); mark(k + columns, at); });
+    return on;
+  };
   // Two whose ways meet: the one who is there first goes on to the further place and leaves the nearer to the other, or he would stand in the other's way. It is as far to walk.
   for (let i = 0; i < dealt.length; i++) for (let j = i + 1, on = wayOf(dealt[i].cells); j < dealt.length; j++) {
     const a = dealt[i], b = dealt[j];

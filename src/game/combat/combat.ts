@@ -180,8 +180,7 @@ function slotTarget(w: World, target: Unit): SlotTarget {
 }
 interface UnitSpatialHash { cellSize: number; cells: Map<number, Unit[]>; radii: Map<number, number>; keys: Map<number, number> }
 const unitCellKey = (x: number, z: number, size: number) => (Math.floor(x / size) + 8192) * 16384 + Math.floor(z / size) + 8192;
-interface TargetSpatialHash { cellSize: number; cells: Map<string, Unit[]>; maxRadius: number; keys: Map<number, string> }
-function cellKey(x: number, z: number, size: number) { return `${Math.floor(x / size)},${Math.floor(z / size)}`; }
+interface TargetSpatialHash { cellSize: number; cells: Map<number, Unit[]>; maxRadius: number; keys: Map<number, number> }
 /** A ground fighter that closes with its enemy: troops with a melee weapon, and the hero, which has no ranged attack (#130). */
 function isGroundMelee(w: World, u: Unit) {
   return u.garrison === undefined && (hasUnitFlag(u.kind, 'hero') || hasUnitFlag(u.kind, 'ram') || u.range < w.balance.tuning.combat.meleeReach);
@@ -302,17 +301,17 @@ function targetSpatialHash(w: World, units: readonly Unit[]): TargetSpatialHash 
   const maxDoctrineAggro = Math.max(...Object.values(w.balance.doctrine).map(doctrine => doctrine.aggro));
   const maxAcquireRange = Math.max(maxWeaponRange, Math.max(maxDoctrineAggro, tune.defaultAwareness, tune.bossAwareness, maxWeaponRange) + tune.acquireRangeMargin);
   const cellSize = Math.max(1, (maxAcquireRange + maxRadius) / 2);
-  const cells = new Map<string, Unit[]>();
-  const keys = new Map<number, string>();
+  const cells = new Map<number, Unit[]>();
+  const keys = new Map<number, number>();
   for (const unit of units) {
-    const key = cellKey(unit.x, unit.z, cellSize), cell = cells.get(key);
+    const key = unitCellKey(unit.x, unit.z, cellSize), cell = cells.get(key);
     if (cell) cell.push(unit); else cells.set(key, [unit]);
     keys.set(unit.id, key);
   }
   return { cellSize, cells, maxRadius, keys };
 }
 function updateTargetSpatialHash(hash: TargetSpatialHash, unit: Unit) {
-  const previous = hash.keys.get(unit.id), next = cellKey(unit.x, unit.z, hash.cellSize);
+  const previous = hash.keys.get(unit.id), next = unitCellKey(unit.x, unit.z, hash.cellSize);
   if (previous === next) return;
   const oldCell = previous === undefined ? undefined : hash.cells.get(previous);
   if (oldCell) {
@@ -329,7 +328,7 @@ function visitTargetCandidates(hash: TargetSpatialHash, unit: Unit, range: numbe
   const minX = Math.floor((unit.x - reach) / size), maxX = Math.floor((unit.x + reach) / size);
   const minZ = Math.floor((unit.z - reach) / size), maxZ = Math.floor((unit.z + reach) / size);
   for (let cellZ = minZ; cellZ <= maxZ; cellZ++) for (let cellX = minX; cellX <= maxX; cellX++) {
-    const cell = hash.cells.get(`${cellX},${cellZ}`);
+    const cell = hash.cells.get((cellX + 8192) * 16384 + cellZ + 8192);
     if (cell) for (const target of cell) visit(target);
   }
 }
@@ -421,8 +420,10 @@ export function stepCombat(w: World, dt: number) {
       // A siege engine (#151) does not open or keep an engagement: its reach is not a soldier's.
       if (isSiegeEngine(troop.kind)) continue;
       const reach = isRangedTroopDefinition(troop.kind) ? troop.range : w.balance.tuning.combat.meleeReach;
+      // One further off along x than this is neither near nor in reach: nothing more is asked of him.
+      const farthest = Math.max(ENGAGEMENT_RANGE, reach + 0.5) + targetingHash.maxRadius;
       visitTargetCandidates(targetingHash, troop, ENGAGEMENT_RANGE, other => {
-        if (near && contact) return;
+        if (near && contact || Math.abs(other.x - troop.x) > farthest) return;
         if (other.hp <= 0 || !enemies(w, troop.team, other.team) || !isTroopDefinition(other.kind) && !hasUnitFlag(other.kind, 'hero') || other.garrison !== undefined) return;
         const gap = distance(troop, other) - statsFor(w, other.kind).radius;
         // Kingdom: an enemy behind a wall whom he can neither walk to nor shoot is no fight.
@@ -598,6 +599,8 @@ export function stepCombat(w: World, dt: number) {
       if (!retained || heldSecond || reconsider || !matchesPriority(retained, priority) && (priority !== 'closest' || named && !fighting || blockers.size)) visitTargetCandidates(targetingHash, u, aggro, t => {
         // Cheap range checks first: gate tests are the expensive part of this loop.
         // An axis gap beyond the range already proves the distance is out of range.
+        // One of his own side is never taken (`targetValid`), and is not measured.
+        if (!enemies(w, u.team, t.team)) return;
         const box = buildingBox(w, t), reach = aggro + (box ? Math.hypot(box.halfWidth, box.halfDepth) : statsFor(w, t.kind).radius);
         if (Math.abs(u.x - t.x) > reach || Math.abs(u.z - t.z) > reach) return;
         let d = box ? boxDistance(u, box) : distance(u, t) - statsFor(w, t.kind).radius;
