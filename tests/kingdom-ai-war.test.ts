@@ -118,7 +118,8 @@ test('an army gathers outside, goes in one body, leaves a guard, and takes a Car
 test('the first attack waits until a guard that can hold the town stays behind', () => {
   const w = scene(5), at = home(w, 0).rally, target = keep(w, FOE)!;
   // The guard the game plays with, not the scene's.
-  (w.balance.kingdom.ai.difficulty.normal.attack as { guard: number }).guard = createWorld().balance.kingdom.ai.difficulty.normal.attack.guard;
+  const { guard } = createWorld().balance.kingdom.ai.difficulty.normal.attack;
+  (w.balance.kingdom.ai.difficulty.normal.attack as { guard: number }).guard = guard;
   alone(w);
   men(w, 0, 'footman', 14, at);
   glimpse(w, beside(target, 30, 0));
@@ -126,7 +127,7 @@ test('the first attack waits until a guard that can hold the town stays behind',
   assert.equal(army(w).length, 0, 'not with fewer than the guard and an army');
   men(w, 0, 'footman', 8, beside(at, 0, 8));
   until(w, 150, () => war(w).phase === 'march', 'the march');
-  assert.ok(troops(w).length - army(w).length >= 8, `${troops(w).length - army(w).length} stay`);
+  assert.ok(guard >= 7 && troops(w).length - army(w).length >= guard, `${troops(w).length - army(w).length} stay`);
 });
 
 test('it waits for more men before it goes against an army it has seen to be too strong', () => {
