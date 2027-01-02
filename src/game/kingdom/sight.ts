@@ -57,7 +57,7 @@ function radiusOf(w: World, unit: Unit): number {
 
 function buildGrid(w: World, alliance: number): Grid {
   const half = w.map.size.half + CELL, side = Math.ceil(half * 2 / CELL);
-  const grid: Grid = { half, side, full: new Array(side * side), part: new Array(side * side) };
+  const grid: Grid = { half, side, full: new Array(side * side).fill(undefined), part: new Array(side * side).fill(undefined) };
   const sources: Source[] = [];
   for (const unit of w.units) {
     if (unit.hp <= 0 || allianceOf(w, unit.team) !== alliance) continue;
@@ -66,7 +66,9 @@ function buildGrid(w: World, alliance: number): Grid {
   }
   // The widest first: the cells they fill need no other.
   sources.sort((a, b) => b.r - a.r);
+  let unfilled = side * side;
   for (const source of sources) {
+    if (!unfilled) break;
     const { x, z, r } = source, rr = r * r;
     for (let i = cellOf(grid, x - r), endI = cellOf(grid, x + r); i <= endI; i++) {
       const x0 = i * CELL - half, near = Math.max(x0 - x, 0, x - x0 - CELL), far = Math.max(Math.abs(x - x0), Math.abs(x - x0 - CELL));
@@ -76,7 +78,7 @@ function buildGrid(w: World, alliance: number): Grid {
         const z0 = j * CELL - half, dz = Math.max(z0 - z, 0, z - z0 - CELL);
         if (near * near + dz * dz > rr) continue;
         const fz = Math.max(Math.abs(z - z0), Math.abs(z - z0 - CELL));
-        if (far * far + fz * fz <= rr) { grid.full[at] = source; grid.part[at] = undefined; } else (grid.part[at] ??= []).push(source);
+        if (far * far + fz * fz <= rr) { grid.full[at] = source; grid.part[at] = undefined; unfilled--; } else (grid.part[at] ??= []).push(source);
       }
     }
   }
@@ -150,7 +152,8 @@ export function noteRemoved(w: World, unit: Unit) {
  * go to another seat; a new one that a client needs in order to draw an enemy is added here. `target`, `autoTarget` and `garrison`
  * are added by `pictureOf`, when what they name is in the picture.
  */
-function asSeen(u: Unit): Unit {
+// `atWork` false leaves out `working`.
+function asSeen(u: Unit, atWork = true): Unit {
   const seen: Unit = { id: u.id, team: u.team, kind: u.kind, x: u.x, z: u.z, hp: u.hp, maxHp: u.maxHp, damage: u.damage, meleeDamage: u.meleeDamage,
     speed: u.speed, range: u.range, cooldown: u.cooldown, attackTimer: u.attackTimer, order: u.order === 'hold' ? 'hold' : 'move', goal: { x: u.x, z: u.z },
     facing: u.facing, regiment: u.regiment, travel: u.travel, tactical: false };
@@ -165,7 +168,7 @@ function asSeen(u: Unit): Unit {
   if (u.keg) seen.keg = u.keg;
   if (u.build) seen.build = { done: u.build.done, need: u.build.need, ...u.build.clearing && { clearing: u.build.clearing }, paid: { gold: 0, wood: 0, ore: 0 } };
   if (u.deposit !== undefined) seen.deposit = u.deposit;
-  if (u.working) seen.working = true;
+  if (atWork && u.working) seen.working = true;
   if (u.carrying) seen.carrying = { ...u.carrying };
   if (u.haul) seen.haul = u.haul;
   return seen;
@@ -175,9 +178,10 @@ const gateAsSeen = (g: Gate): Gate => ({ ...g, mode: 'auto', garrison: [] });
 
 function remember(w: World, sight: AllianceSight, unit: Unit) {
   const gate = hasUnitFlag(unit.kind, 'gate') ? w.gates.find(g => g.id === unit.id) : undefined;
-  const { working: _working, ...seen } = asSeen(unit);
+  const seen = asSeen(unit, false);
+  seen.attackTimer = 0; seen.order = 'hold'; seen.remembered = true; seen.seenAt = w.time;
   sight.memory[unit.id] = {
-    unit: { ...seen, attackTimer: 0, order: 'hold', remembered: true, seenAt: w.time },
+    unit: seen,
     ...gate && { gate: gateAsSeen(gate) }, ...hasUnitFlag(unit.kind, 'keep') && { tier: w.players[unit.team].tier },
   };
 }
