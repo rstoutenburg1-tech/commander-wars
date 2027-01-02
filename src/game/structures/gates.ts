@@ -53,7 +53,9 @@ export const gateInTheWay = (w: World, a: Point, b: Point, ignore?: number | num
 const WIDE_BODY = 1;
 const WIDE_SEARCH = 4;
 export function moveWithGates(w: World, a: Point & Partial<Unit>, destination: Point, amount: number, steering?: Point, structureRoom?: number) {
-  const before = { x: a.x, z: a.z }, probe = { ...a };
+  // The stand-in carries only what navigation reads of a unit: copying the whole of one is dear and this runs for every step of every walker.
+  const before = { x: a.x, z: a.z }, probe: Point & Partial<Unit> = { x: a.x, z: a.z, navigationRoute: a.navigationRoute };
+  if ('id' in a && 'kind' in a) { probe.id = a.id; probe.kind = a.kind; }
   const radius = a.kind === undefined ? 0 : statsFor(w, a.kind).radius, room = Math.min(radius, structureRoom ?? radius);
   // A Cart, wider than a route's clearance too, takes the same care: it walks alone and would press for good against a corner its route turns at.
   // Kingdom's workers and siege engines walk a route as wide as they are: a thin post beside a zero-width line would stop a Cart or a Ram for good.
