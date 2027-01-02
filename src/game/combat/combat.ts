@@ -229,6 +229,8 @@ const PASSING_FLOOR = 0.92;
 const BOXED_IN = 0.4;
 /** A striking soldier turns to another enemy in reach only when this many fewer men are on it. */
 const FEWER_MEN = 3;
+/** And only to one this far inside his reach, metres: one at its edge can walk out of it in the same step, and he would have left an enemy he could strike for one he cannot. */
+const STAYS_IN_REACH = 0.2;
 /** Share of its pace a routing soldier keeps while it forces its way between enemies that box it in, and the share of their radii he comes to at the nearest. */
 const SHOULDER_PACE = 0.5, SHOULDER_ROOM = 0.9;
 /** How far inside his weapon's reach the hero comes before he stops, and how much heavier than a soldier he is to push. */
@@ -658,7 +660,7 @@ export function stepCombat(w: World, dt: number) {
       let other: Unit | undefined, fewest = (claims.get(enemy.id) ?? 0) - FEWER_MEN;
       if (fewest >= 0) visitTargetCandidates(targetingHash, u, attackRange, t => {
         const on = claims.get(t.id) ?? 0;
-        if (on > fewest || on === fewest && other && t.id > other.id || gapTo(t) > attackRange || !isUnitTarget(t.kind) || !targetValid(t) || inRoutingRegiment(w, t) || gateInTheWay(w, u, t)) return;
+        if (on > fewest || on === fewest && other && t.id > other.id || gapTo(t) > attackRange - STAYS_IN_REACH || !isUnitTarget(t.kind) || !targetValid(t) || inRoutingRegiment(w, t) || gateInTheWay(w, u, t)) return;
         other = t; fewest = on;
       });
       if (other) {
