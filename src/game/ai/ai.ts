@@ -97,6 +97,18 @@ function siegeTrainGoal(w: World, army: readonly Unit[], target: Unit | undefine
   return projectWalkable({ x: train.x + (at.x - train.x) / d * lead, z: train.z + (at.z - train.z) / d * lead }, w.map, w.structures, w.units, train);
 }
 
+/** Gives the orders the thinks of this step have left on the Regiments, once every seat has thought (#230). */
+function sendOrders(w: World) {
+  for (const r of w.regiments) {
+    const next = r.aiOrder;
+    if (!next) continue;
+    delete r.aiOrder;
+    const p = w.players[r.team];
+    if (p.controller !== 'ai' || p.eliminated || isRouting(r)) continue;
+    send(w, p, { type: 'order', ids: [], regiments: [r.index], order: next.order, point: next.point });
+  }
+}
+
 export function stepAI(w: World, dt: number) {
   if (!w.aiEnabled) return;
   // A human may change the settings of a seat: an AI that takes it over (again) starts with no plan given.
@@ -168,7 +180,8 @@ export function stepAI(w: World, dt: number) {
       }
       const offset = retreat ? { x: 0, z: 0 } : r.index === tuning.artilleryRegiment ? { x: -Math.sin(heading) * tuning.artilleryRearOffset, z: -Math.cos(heading) * tuning.artilleryRearOffset } : r.index === 1 ? { x: -Math.sin(heading) * tuning.regimentOffset, z: -Math.cos(heading) * tuning.regimentOffset } : r.index === 2 ? { x: Math.cos(heading) * tuning.regimentOffset, z: -Math.sin(heading) * tuning.regimentOffset } : { x: 0, z: 0 };
       const base = r.index === tuning.ramRegiment ? goal : march;
-      send(w, p, { type: 'order', ids: [], regiments: [r.index], order: retreat ? 'retreat' : 'advance', point: { x: base.x + offset.x, z: base.z + offset.z } });
+      r.aiOrder = { order: retreat ? 'retreat' : 'advance', point: { x: base.x + offset.x, z: base.z + offset.z } };
     }
   }
+  sendOrders(w);
 }
