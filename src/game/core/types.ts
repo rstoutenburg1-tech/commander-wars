@@ -35,10 +35,10 @@ export interface Unit extends Point {
   kegTarget?: number;
   /**
    * A melee soldier's commitment to the enemy it chose: `best` the least gap reached and `at` when it last got nearer (or struck), `left` the enemy it
-   * came from, which it does not go back to, and the way round bodies it chose (`via`, the `side`, and the least distance to it),
+   * came from, which it does not go back to, and the way round bodies it chose (`via`, the `side` and when he last changed it, and the least distance to it),
    * and whether it held a place to swing from (`placed`). Server-side: not sent to clients.
    */
-  commitment?: { target: number; best: number; at: number; left?: number; via?: Point; viaBest?: number; side?: number; placed?: boolean;
+  commitment?: { target: number; best: number; at: number; left?: number; via?: Point; viaBest?: number; side?: number; sideAt?: number; placed?: boolean;
     /** The place to swing from reserved for him (where it lies from the enemy), the waypoints of his walk to it, and that he `wait`s, having nowhere to go. */
     place?: Point; failed?: Point; path?: Point[]; pathBest?: number; wait?: boolean };
   navigationStuck?: { goal: Point; ticks: number };
@@ -289,6 +289,10 @@ export interface Regiment {
   convoy?: number;
   /** The situation in which the AI player last gave this Regiment its engagement and priority (#192); it gives them again only when that changes. Server side only: not in the snapshot. */
   aiSituation?: string;
+  /** A deal of places left some of its men over: they are dealt on the next step (combat.ts). Server side only: not in the snapshot. */
+  dealRest?: true;
+  /** The order the AI player has decided on and not yet given: it gives a few a step (ai/ai.ts). Server side only: not in the snapshot. */
+  aiOrder?: { order: 'advance' | 'retreat'; point: Point };
 }
 export interface World {
   localPlayer?: number; networked?: boolean; settings?: MatchSettings; balance: Balance; map: MapDefinition;

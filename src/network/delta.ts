@@ -16,7 +16,7 @@ export type Json = null | boolean | number | string | Json[] | { [key: string]: 
 type JsonObject = { [key: string]: Json };
 export type WorldSnapshot = Omit<World, 'balance' | 'map' | 'obstacleRules' | 'step' | 'gates' | 'fog'> & { gates: ReturnType<typeof wireGate>[] };
 /** A Regiment as clients get it. Of the Behaviour state (ADR 0014) `behaviour` is for display; `order` and `behaviourSince` are what the client's movement prediction needs to run the same loop (#192); the rest stays here. */
-function wireRegiment({ aiSituation: _situation, peak: _peak, redecide: _redecide, deferredSince: _deferred, pursuit: _pursuit, garrisoned: _garrisoned, garrisonThreatAt: _threat, convoy: _convoy, ...regiment }: World['regiments'][number]) {
+function wireRegiment({ aiSituation: _situation, peak: _peak, redecide: _redecide, deferredSince: _deferred, pursuit: _pursuit, garrisoned: _garrisoned, garrisonThreatAt: _threat, convoy: _convoy, dealRest: _dealRest, aiOrder: _aiOrder, ...regiment }: World['regiments'][number]) {
   return regiment;
 }
 /** A Gate as clients get it: its geometry is the Map's, which the client has. */

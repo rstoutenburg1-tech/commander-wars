@@ -233,6 +233,8 @@ const FEWER_MEN = 3;
 const SHOULDER_PACE = 0.5, SHOULDER_ROOM = 0.9;
 /** How far inside his weapon's reach the hero comes before he stops, and how much heavier than a soldier he is to push. */
 const HERO_CLOSES = 0.5, HERO_INERTIA = 20;
+/** The most men of a Regiment dealt a place in one step: a deal for a whole Regiment was most of a step's time (#230). */
+const DEAL_MOST = 7;
 function unitSpatialHash(w: World, units: readonly Unit[]): UnitSpatialHash {
   const factor = w.balance.tuning.steering.separationDistanceFactor;
   let largestRadius = 0;
@@ -782,9 +784,12 @@ export function stepCombat(w: World, dt: number) {
   const beat = w.balance.utility.dealBeatSeconds, onBeat = (r: Regiment) => { const phase = (r.team * 7 + r.index * 3) % 10 / 10 * beat; return Math.floor((w.time - phase) / beat + 1e-6) > Math.floor((w.time - dt - phase) / beat + 1e-6); };
   const dealing = new Map<string, Plan[]>();
   // Of the Regiments whose fight begins in this step one is dealt at once, unless another engaged one is on its beat, and the others on their beat: a deal is the dearest thing in a step.
-  const beginning = w.regiments.some(r => r.engagedSince !== undefined && onBeat(r)) ? undefined : w.regiments.find(r => r.engagedSince === w.time);
+  // A deal that left men over goes on in the next step, with those not yet looked for.
+  const goingOn = new Set(w.regiments.filter(r => r.dealRest));
+  for (const r of goingOn) delete r.dealRest;
+  const beginning = goingOn.size || w.regiments.some(r => r.engagedSince !== undefined && onBeat(r)) ? undefined : w.regiments.find(r => r.engagedSince === w.time);
   for (const p of plans) {
-    if (!p.slotted || p.limited || !p.fighting || !p.r || p.u.target !== undefined && !p.named && !p.aside || p.d <= p.attackRange || !p.enemy || !isUnitTarget(p.enemy.kind) || p.u.commitment?.place || !onBeat(p.r) && p.r !== beginning) continue;
+    if (!p.slotted || p.limited || !p.fighting || !p.r || p.u.target !== undefined && !p.named && !p.aside || p.d <= p.attackRange || !p.enemy || !isUnitTarget(p.enemy.kind) || p.u.commitment?.place || !onBeat(p.r) && p.r !== beginning && !(goingOn.has(p.r) && !p.u.commitment?.wait)) continue;
     // A running enemy is chased, not surrounded.
     if (inRoutingRegiment(w, p.enemy)) continue;
     const key = `${p.r.team}:${p.r.index}:${statsFor(w, p.u.kind).radius}`, list = dealing.get(key);
@@ -792,13 +797,16 @@ export function stepCombat(w: World, dt: number) {
   }
   const strikers = new Set(plans.filter(p => p.d <= p.attackRange).map(p => p.u.id));
   for (const list of dealing.values()) {
+    const mine = new Set(list.map(p => p.u.id));
+    // The nearest to their enemies first; the rest in the steps after.
+    if (list.length > DEAL_MOST) { list.sort((a, b) => a.d - b.d || a.u.id - b.u.id); list.length = DEAL_MOST; list[0].r!.dealRest = true; }
     const { r, u: first, attackRange } = list[0], radius = statsFor(w, first.kind).radius, seats: { t: Unit; enemy: number; point: Point; bias: number }[] = [], men = new Map<number, number>();
     const open = (point: Point, more: number) => bodyFits(point, radius + more, w.map, w.structures, w.units);
     const near = (t: Unit) => !w.kingdom || sameGround(w, first.team, first, t);
     const reserved = plans.filter(p => p.u.team === first.team && p.slot && (p.u.commitment?.place || p.isHero && p.slot.ring === 0)).map(p => ({ point: p.slot!.point, keep: (radius + statsFor(w, p.u.kind).radius) }));
     const bodies = living.filter(u => u.hp > 0 && steeringHash!.radii.has(u.id) && (u.team !== first.team || strikers.has(u.id))).map(u => ({ x: u.x, z: u.z, id: u.id, keep: (radius + steeringHash!.radii.get(u.id)!) }));
     // Men of other Regiments going for an enemy, and all the men at it already: striking it or with a place at it.
-    const mine = new Set(list.map(p => p.u.id)), othersAt = new Map<number, number>(), at = new Map<number, number>();
+    const othersAt = new Map<number, number>(), at = new Map<number, number>();
     for (const [id, target] of claimed) if (!mine.has(id)) othersAt.set(target, (othersAt.get(target) ?? 0) + 1);
     for (const p of plans) if (p.enemy && (p.u.commitment?.place || p.d <= p.attackRange)) at.set(p.enemy.id, (at.get(p.enemy.id) ?? 0) + 1);
     const free = (point: Point) => reserved.every(other => distance(other.point, point) >= other.keep);
@@ -938,12 +946,14 @@ export function stepCombat(w: World, dt: number) {
     // row of strikers it is meant to get round (or shuts the soldier in again) is taken only when neither is clear.
     for (const clear of [true, false]) {
       for (const way of [side, -side]) {
+        // A side he has just taken is not left again at once, or he turns to and fro on the spot (#224).
+        if (held?.side === side && way !== side && w.time - (held.sideAt ?? -Infinity) < w.balance.utility.commitStallSeconds) continue;
         const via = { x: u.x + perp.x * way * 6, z: u.z + perp.z * way * 6 };
         if (blockingGate(w, u, via)) continue;
         let open = true;
         for (let along = 2; open && along <= 6; along += 2) open = bodyFits({ x: u.x + perp.x * way * along, z: u.z + perp.z * way * along }, radius, w.map, w.structures, w.units);
         if (open && clear && (runBlocked(u, via, u, radius) || runBlocked(via, goal, u, radius))) open = false;
-        if (open) { keep(via); if (held) held.side = way; break; }
+        if (open) { keep(via); if (held) { if (held.side !== way) held.sideAt = w.time; held.side = way; } break; }
       }
       if (p.via) break;
     }
@@ -1020,11 +1030,11 @@ export function stepCombat(w: World, dt: number) {
     if ((pursuit || isRouting(r) && !u.waiting) && stepsIntoCrowd(w, steeringHash, u, before, !pursuit || isHero, dealtWalkers, passing)) {
       moveUnit(w, u, before);
       // An engaged soldier boxed in by its own men tries a step to either side of the way it was going rather than stand (#140), as soon as it is
-      // half a metre out of reach: with bodies kept off walls (#142) a second rank could otherwise stand pinned behind the first. So does a
+      // it is out of reach at all (#224: short by a little it would stand there for good): with bodies kept off walls (#142) a second rank could otherwise stand pinned behind the first. So does a
       // routing one, or it would stand behind the body in its way for good (#150).
       // The step is a moveUnit like any other (#142): only to ground its whole body fits on, never through a closed Gate.
       const bodyRadius = steeringHash.radii.get(u.id);
-      if (amount > 0 && bodyRadius !== undefined && (isRouting(r) && !u.waiting || (p.fighting || isHero || !!enemy && hasUnitFlag(enemy.kind, 'boss')) && !p.waiting && d > attackRange + 0.5)) {
+      if (amount > 0 && bodyRadius !== undefined && (isRouting(r) && !u.waiting || (p.fighting || isHero || !!enemy && hasUnitFlag(enemy.kind, 'boss')) && !p.waiting && d > attackRange)) {
         const heading = Math.atan2(target.x - before.x, target.z - before.z), room = siegeRoom(enemy, bodyRadius);
         // A committed soldier keeps to the side it chose; one on his way to a place dealt to him tries the other when he has been held up for a moment, and keeps to that then.
         const own = u.commitment?.side, other = u.commitment?.place && own && w.time - u.commitment.at >= BOXED_IN - 1e-9 ? [-own * Math.PI / 6, -own * Math.PI / 3, -own * Math.PI * 0.47] : [];
