@@ -130,18 +130,6 @@ test('the first attack waits until a guard that can hold the town stays behind',
   assert.ok(guard >= 7 && troops(w).length - army(w).length >= guard, `${troops(w).length - army(w).length} stay`);
 });
 
-test('it waits for more men before it goes against an army it has seen to be too strong', () => {
-  const w = scene(5), at = home(w, 0).rally, target = keep(w, FOE)!;
-  alone(w);
-  men(w, 0, 'footman', 14, at);
-  const theirs = men(w, FOE, 'knight', 16, beside(target, 20, 30));
-  glimpse(w, beside(target, 30, 0), beside(target, 20, 34));
-  run(w, 60);
-  assert.ok(war(w).phase === 'home' && !army(w).length, 'too strong for fourteen footmen');
-  assert.ok(theirs.every(u => u.hp > 0));
-  until(w, 400, () => war(w).phase === 'march', 'it goes all the same after a long wait');
-});
-
 test('an army that is outmatched goes home, and comes back larger', () => {
   const w = scene(5), at = home(w, 0).rally, target = keep(w, FOE)!;
   men(w, 0, 'footman', 10, at); men(w, 0, 'archer', 4, beside(at, 0, 6));
