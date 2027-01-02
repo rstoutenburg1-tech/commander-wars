@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { parentPort, workerData } from 'node:worker_threads';
 import { loadAuthoredMaps } from '../../server/maps';
@@ -83,14 +84,15 @@ export function kingdomHarnessWorld(map: string, alliance: readonly number[], ba
   const settings = defaultSettings();
   settings.mode = 'kingdom'; settings.map = map; settings.balance = balance;
   settings.slots.forEach((slot, seat) => { slot.controller = 'ai'; slot.difficulty = 'normal'; slot.alliance = alliance[seat]; });
-  let obstacles;
-  if (map !== 'default') {
-    const fixtures = process.env.CW_CLIENT_FIXTURES ?? path.resolve('..', 'commander-wars-unreal', 'Fixtures');
-    loadAuthoredMaps(path.join(fixtures, 'ServerMaps'), () => {});
-    obstacles = loadObstacleFile(map, path.join(fixtures, 'Maps', `${map}.obstacles.json`)).file;
-  }
+  const fixtures = process.env.CW_CLIENT_FIXTURES ?? path.resolve('..', 'commander-wars-unreal', 'Fixtures');
+  if (map !== 'default') loadAuthoredMaps(path.join(fixtures, 'ServerMaps'), () => {});
+  // The default Map has trees and rocks in the game too; without the client's fixtures it is played bare.
+  const file = obstacleFile(map, fixtures), obstacles = map !== 'default' || existsSync(file) ? loadObstacleFile(map, file).file : undefined;
   return createWorld(settings, { obstacles });
 }
+const obstacleFile = (map: string, fixtures: string) => path.join(fixtures, 'Maps', `${map}.obstacles.json`);
+/** Whether a match on this Map is played with its obstacles. */
+export const hasObstacles = (map: string) => map !== 'default' || existsSync(obstacleFile(map, process.env.CW_CLIENT_FIXTURES ?? path.resolve('..', 'commander-wars-unreal', 'Fixtures')));
 
 export function runKingdomMatch(job: KingdomJob): KingdomResult {
   const w = kingdomHarnessWorld(job.map, job.alliance);

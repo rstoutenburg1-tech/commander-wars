@@ -3,7 +3,7 @@ import { dirname } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { BALANCES } from '../src/game/balance';
 import { MINUTES, type MatchJob, type MatchResult, type Sample } from '../tests/fixtures/kingdom-harness';
-import { KINGDOM_ALLIANCES, sumLedgers, type Goods } from '../tests/fixtures/kingdom-stocks';
+import { KINGDOM_ALLIANCES, hasObstacles, sumLedgers, type Goods } from '../tests/fixtures/kingdom-stocks';
 
 // The Kingdom harness (#258, #288): whole matches of four Normal computer players; per seat and minute 10/15/20/30/45 the stocks,
 // what came in and went out in gold, wood and ore, the army and what it cost, the Keep Tier times, when the match ended and who won.
@@ -50,7 +50,7 @@ function report(results: MatchResult[]): string {
   const lines: string[] = [];
   for (const map of [...new Set(results.map(r => r.map))]) {
     const of = results.filter(r => r.map === map);
-    lines.push(`\n## ${map} (${of.length} matches)\n`, '| Minute | Seats | Median gold/wood/ore | Largest / smallest | Income % | Spending % | Army cost % | Median troops | Median Tier |', '|---|---|---|---|---|---|---|---|---|');
+    lines.push(`\n## ${map} (${of.length} matches)\n`, `Obstacles loaded: ${hasObstacles(map) ? 'yes' : 'no'}.\n`, '| Minute | Seats | Median gold/wood/ore | Largest / smallest | Income % | Spending % | Army cost % | Median troops | Median Tier |', '|---|---|---|---|---|---|---|---|---|');
     MINUTES.forEach((minute, i) => {
       // Seats still in a match that was still going.
       const seats = of.flatMap(r => r.seats.flatMap(s => s.samples[i] && !s.samples[i].out ? [s.samples[i]] : []));
