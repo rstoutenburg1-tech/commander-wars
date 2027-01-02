@@ -226,8 +226,6 @@ const COMMIT_PROGRESS = 0.25;
 const PASSING_FLOOR = 0.92;
 /** Seconds without getting nearer after which a soldier whose side is shut tries the other. */
 const BOXED_IN = 0.4;
-/** Metres out of reach within which a soldier with no place does not wait: he goes on at his enemy and steps round whoever is in the way (#224). */
-const JUST_SHORT = 0.5;
 /** A striking soldier turns to another enemy in reach only when this many fewer men are on it. */
 const FEWER_MEN = 3;
 /** Share of its pace a routing soldier keeps while it forces its way between enemies that box it in, and the share of their radii he comes to at the nearest. */
@@ -841,7 +839,7 @@ export function stepCombat(w: World, dt: number) {
   for (const p of plans) if (p.u.commitment) p.u.commitment.placed = p.slot?.ring === 0;
   const atBoss = (p: Plan) => !!p.enemy && hasUnitFlag(p.enemy.kind, 'boss');
   // A soldier with no place to swing from at any enemy waits close behind the fight on its own side of it, facing it; it does not go round.
-  for (const p of plans) if (p.slotted && !p.isHero && (p.fighting && p.u.commitment?.wait || atBoss(p) && p.slot && p.slot.ring > 0) && p.slot && p.d > p.attackRange + JUST_SHORT && !isStructureUnit(p.enemy!.kind) && !hasUnitFlag(p.enemy!.kind, 'gate')) {
+  for (const p of plans) if (p.slotted && !p.isHero && (p.fighting && p.u.commitment?.wait || atBoss(p) && p.slot && p.slot.ring > 0) && p.slot && p.d > p.attackRange && !isStructureUnit(p.enemy!.kind) && !hasUnitFlag(p.enemy!.kind, 'gate')) {
     const enemy = p.enemy!, radius = statsFor(w, p.u.kind).radius, gap = distance(p.u, enemy) || 1;
     const stand = Math.min(gap, ringRadius(statsFor(w, enemy.kind).radius, radius, 1, slotTune));
     p.waiting = true;

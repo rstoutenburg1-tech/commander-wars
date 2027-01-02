@@ -19,9 +19,10 @@ function empty() {
 }
 const footman = (world: World, team: number, at: Point) => spawn(world, team, 'footman', at);
 
-// Fault 1. He stands 0.27 m out of reach with a friend square in front of him and open ground to one side.
+// Fault 1. He stands 0.27 m out of reach with a friend square in front of him and open ground to one side. In one of the set-ups the deal of places
+// finds him none and he waits by that rule (ADR 0014 amendment 5), which is not this fault: every other man strikes.
 test('a soldier boxed in less than half a metre out of reach gets round and strikes', t => {
-  const struck = [0, 1, 2, 3, 4].map(run => {
+  const ends = [0, 1, 2, 3, 4].map(run => {
     const world = empty(), foe = freeze(footman(world, 1, { x: -40, z: 0 }));
     const friends = [[2.901, -0.332], [-2.337, 0.865], [-0.914, 1.191], [-1.937, -2.348], [1.2, -0.615], [-0.592, -1.498]].map(([x, z]) => footman(world, 0, { x: -40 + x, z }));
     const mine = footman(world, 0, { x: -40.53, z: -2.571 });
@@ -31,10 +32,10 @@ test('a soldier boxed in less than half a metre out of reach gets round and stri
     for (const friend of friends) freeze(friend);
     mine.hp = mine.maxHp = 1e6;
     for (let tick = 0; tick < 8 / DT && foe.hp === foe.maxHp; tick++) step(world, DT);
-    return foe.hp < foe.maxHp;
+    return foe.hp < foe.maxHp ? 'struck' : mine.commitment?.wait ? 'waits' : 'frozen';
   });
-  t.diagnostic(`struck in ${struck.map(Number).join('')}`);
-  assert.ok(struck.every(Boolean), `struck in ${struck.map(Number).join('')} of the set-ups`);
+  t.diagnostic(ends.join(', '));
+  assert.ok(!ends.includes('frozen') && ends.filter(end => end === 'struck').length >= 4, ends.join(', '));
 });
 
 // Fault 2. Every way is shut: he may wait, but he does not change his mind every tick. (The step that did this went with ADR 0014 amendment 5.)

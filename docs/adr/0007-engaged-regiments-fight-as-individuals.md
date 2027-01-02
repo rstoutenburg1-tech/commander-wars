@@ -31,7 +31,7 @@ The engagement measure (tests/regiment-engagement.test.ts) leaves out soldiers w
 ## Amendment (#224): a soldier boxed in by its own men (2026-12-27)
 
 - A soldier whose step is shut by a friend tries a step to either side as soon as it is out of reach at all, not only once it is more than 0.5 m out.
-- One with no place to swing from does not stand behind the fight (ADR 0014 amendment 5) when it is within 0.5 m of reach: it goes on at its enemy and steps round.
+- One with no place to swing from still waits behind the fight (ADR 0014 amendment 5), also when that is just out of reach. Letting it go on instead was tried and left only one standing fight in the large-fights test.
 - The step to the side of a crowd before a Gate or Keep, or in a pursuit, is not turned the other way within `commitStallSeconds` of the last turn (`commitment.sideAt`, server only).
 - A way walked to its end is looked for again when the destination has moved at all, not only by more than 1.5 m (`moveOnGrid`).
 - The fourth fault the ticket names, the enemy changing every tick when every way is shut, went with the deal of places (ADR 0014 amendment 5).
