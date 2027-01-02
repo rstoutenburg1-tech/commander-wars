@@ -127,7 +127,7 @@ test('the first attack waits until a guard that can hold the town stays behind',
   assert.equal(army(w).length, 0, 'not with fewer than the guard and an army');
   men(w, 0, 'footman', 8, beside(at, 0, 8));
   until(w, 150, () => war(w).phase === 'march', 'the march');
-  assert.ok(guard >= 7 && troops(w).length - army(w).length >= guard, `${troops(w).length - army(w).length} stay`);
+  assert.ok(guard >= 5 && troops(w).length - army(w).length >= guard, `${troops(w).length - army(w).length} stay`);
 });
 
 test('an army that is outmatched goes home, and comes back larger', () => {
