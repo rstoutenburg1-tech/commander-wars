@@ -7,6 +7,7 @@ import { branchKind } from '../training';
 import { eatenBy } from '../food';
 import { FREE, type Price } from './state';
 import { troopCap } from '../troops';
+import { stepCall } from './call';
 import { act, canPay, finishedKeep, heroOf, type Think } from './act';
 import { stepDefence, stepGateRepair, stepTowerMen } from './defend';
 import { forcedOpen, foesOf, guarded, lacks, middleOf, noteFoes, shutGate, walledIn } from './foes';
@@ -171,6 +172,7 @@ export function stepTroops(t: Think) {
   } else { delete state.resting; if (state.party?.hero) delete state.party; }
   const danger = stepDefence(t);
   stepWar(t, danger);
+  stepCall(t, danger);
   stepParty(t, danger);
   stepTowerMen(t);
   stepGateRepair(t);

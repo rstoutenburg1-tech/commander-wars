@@ -115,6 +115,32 @@ test('an army gathers outside, goes in one body, leaves a guard, and takes a Car
   assert.ok((w.players[0].plundered?.gold ?? 0) >= 40);
 });
 
+test('the first attack waits until a guard that can hold the town stays behind', () => {
+  const w = scene(5), at = home(w, 0).rally, target = keep(w, FOE)!;
+  // The guard the game plays with, not the scene's.
+  (w.balance.kingdom.ai.difficulty.normal.attack as { guard: number }).guard = createWorld().balance.kingdom.ai.difficulty.normal.attack.guard;
+  alone(w);
+  men(w, 0, 'footman', 14, at);
+  glimpse(w, beside(target, 30, 0));
+  run(w, 60);
+  assert.equal(army(w).length, 0, 'not with fewer than the guard and an army');
+  men(w, 0, 'footman', 8, beside(at, 0, 8));
+  until(w, 150, () => war(w).phase === 'march', 'the march');
+  assert.ok(troops(w).length - army(w).length >= 8, `${troops(w).length - army(w).length} stay`);
+});
+
+test('it waits for more men before it goes against an army it has seen to be too strong', () => {
+  const w = scene(5), at = home(w, 0).rally, target = keep(w, FOE)!;
+  alone(w);
+  men(w, 0, 'footman', 14, at);
+  const theirs = men(w, FOE, 'knight', 16, beside(target, 20, 30));
+  glimpse(w, beside(target, 30, 0), beside(target, 20, 34));
+  run(w, 60);
+  assert.ok(war(w).phase === 'home' && !army(w).length, 'too strong for fourteen footmen');
+  assert.ok(theirs.every(u => u.hp > 0));
+  until(w, 400, () => war(w).phase === 'march', 'it goes all the same after a long wait');
+});
+
 test('an army that is outmatched goes home, and comes back larger', () => {
   const w = scene(5), at = home(w, 0).rally, target = keep(w, FOE)!;
   men(w, 0, 'footman', 10, at); men(w, 0, 'archer', 4, beside(at, 0, 6));
@@ -192,6 +218,17 @@ test('a timber Gate is hacked down by those who fight hand to hand, with no engi
   const last = keepFalls(w, target, ring, 900);
   assert.equal(last.gate, false, 'the Gate hacked down');
   assert.equal(last.pieces, ring.pieces.length);
+});
+
+test('slow engines stay at home when the Gate is timber and its men can hack it', () => {
+  const w = scene(5), at = home(w, 0).rally, target = keep(w, FOE)!;
+  alone(w);
+  const ring = wallIn(w, target, 'timber', 'timber');
+  men(w, 0, 'footman', 20, at); men(w, 0, 'archer', 6, beside(at, 0, 12)); men(w, 0, 'ram', 2, beside(at, 8, 0));
+  glimpse(w, beside(target, 40, 0), beside(ring.gate!, -12, 0));
+  until(w, 150, () => war(w).phase === 'march', 'the march');
+  assert.ok(army(w).length >= 10);
+  assert.equal(army(w).filter(u => u.kind === 'ram').length, 0);
 });
 
 test('an attack on a walled town waits for a Ram the computer trains itself, and brings it', t => {
@@ -587,4 +624,34 @@ test('the computer forces a Gate with defenders at its doors: the man with the k
   t.diagnostic(`forced at ${w.time.toFixed(0)} s`);
   assert.ok(blasts >= 1, 'by a keg');
   nothingRefused(w);
+});
+
+/** #278: two bands of enemies who meet the army on its way: footmen, archers and knights of each, and how far along the way each stands. */
+const AMBUSHES: readonly [footmen: number, archers: number, knights: number, first: number, second: number][] = [[16, 0, 0, 0.35, 0.65], [10, 6, 0, 0.35, 0.65], [0, 0, 10, 0.35, 0.65], [12, 6, 0, 0.4, 0.6], [10, 0, 5, 0.4, 0.7], [8, 10, 0, 0.35, 0.7]];
+
+test('the man with the keg walks behind the army, and in most set-ups one arrives at the Gate though enemies meet it on the way', t => {
+  const arrived = AMBUSHES.map(([footmen, archers, knights, first, second]) => {
+    const { w, ring } = kegScene(), gate = ring.gate!;
+    until(w, 200, () => war(w).phase === 'march', 'the march');
+    const way = war(w).way;
+    for (const along of [first, second]) {
+      const at = way[Math.min(way.length - 1, Math.max(1, Math.round((way.length - 1) * along)))];
+      men(w, FOE, 'footman', footmen, at); men(w, FOE, 'archer', archers, beside(at, 0, 6)); men(w, FOE, 'knight', knights, beside(at, 0, -6));
+    }
+    // Every ten seconds of the march: how much farther from the Gate the man with the keg is than the middle of the others.
+    let lost = 0;
+    const behind: number[] = [];
+    for (let i = 0; i < 20 * 600 && !gate.forced && !w.effects.some(e => e.kind === 'keg'); i++) {
+      step(w, 0.05);
+      if (!lost && !troops(w).some(u => u.keg)) lost = w.time;
+      const carriers = army(w).filter(u => u.keg), others = army(w).filter(u => !u.keg);
+      if (i % 200 === 199 && war(w).phase === 'march' && carriers.length && others.length) behind.push(...carriers.map(u => distance(u, gate) - distance(middle(others), gate)));
+    }
+    const trails = behind.length ? behind.reduce((a, b) => a + b) / behind.length : 0;
+    const forced = !!gate.forced || w.effects.some(e => e.kind === 'keg');
+    t.diagnostic(`${footmen}f ${archers}a ${knights}k at ${first} and ${second}: ${forced ? `a keg went off at ${w.time.toFixed(0)} s` : lost ? `kegs lost at ${lost.toFixed(0)} s` : 'no keg arrived'}, ${troops(w).length} of 20 left, ${war(w).attacks} attacks, carriers ${trails.toFixed(0)} m behind on the march`);
+    assert.ok(trails > 8, `the carriers keep behind: ${trails}`);
+    return forced;
+  });
+  assert.ok(arrived.filter(Boolean).length > AMBUSHES.length / 2, `${arrived}`);
 });

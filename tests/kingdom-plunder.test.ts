@@ -114,7 +114,7 @@ test('the Keep gives half of its owner\'s stock, rounded down', () => {
 });
 
 test('any other finished building gives a quarter of its cost and its owner keeps his stock', () => {
-  const expected: [Kind, number[]][] = [['barracks', [15, 30, 0]], ['archeryrange', [20, 35, 0]], ['smithy', [20, 25, 7]], ['farm', [0, 15, 0]], ['market', [30, 37, 0]]];
+  const expected: [Kind, number[]][] = [['barracks', [30, 20, 0]], ['archeryrange', [35, 20, 0]], ['smithy', [20, 25, 7]], ['farm', [0, 15, 0]], ['market', [45, 25, 0]]];
   for (const [kind, paid] of expected) {
     const { w, attacker, at } = set();
     give(w, 0, 500, 500, 500);

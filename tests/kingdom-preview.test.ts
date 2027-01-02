@@ -56,7 +56,7 @@ test('agrees with the action for Gates, Towers and wall lines', () => {
   rich(w); w.players[0].wood = 1;
   const short = previewAction(w, 0, { type: 'buildWall', from: { x: at.x - 40, z: at.z }, to: { x: at.x - 40, z: at.z + 20 } });
   assert.equal(short.reason, 'cost');
-  assert.ok(short.boxes.length === 3 && short.price.wood === 40, 'the ghost and its price are there when it cannot be paid');
+  assert.ok(short.boxes.length === 3 && short.price.wood === 20 && short.price.gold === 20, 'the ghost and its price are there when it cannot be paid');
 });
 
 test('a ghost that cannot be built yet still has its box', () => {
