@@ -27,3 +27,11 @@ More soldiers strike at once, so fights are shorter. The pacing window (580 to 1
 ## Amendment (#212): sieges across a shut Gate are not scored
 
 The engagement measure (tests/regiment-engagement.test.ts) leaves out soldiers whose nearest enemy is behind a shut Gate, and a fight with fewer than 3 soldiers left on its smaller side is a siege: its share is not scored and its soldiers are not held to the idle limit (owner decision, 2026-12-19). A Regiment besieging a shut Gate is still not engaged; the rule above is unchanged.
+
+## Amendment (#224): a soldier boxed in by its own men (2026-12-27)
+
+- A soldier whose step is shut by a friend tries a step to either side as soon as it is out of reach at all, not only once it is more than 0.5 m out.
+- One with no place to swing from does not stand behind the fight (ADR 0014 amendment 5) when it is within 0.5 m of reach: it goes on at its enemy and steps round.
+- The step to the side of a crowd before a Gate or Keep, or in a pursuit, is not turned the other way within `commitStallSeconds` of the last turn (`commitment.sideAt`, server only).
+- A way walked to its end is looked for again when the destination has moved at all, not only by more than 1.5 m (`moveOnGrid`).
+- The fourth fault the ticket names, the enemy changing every tick when every way is shut, went with the deal of places (ADR 0014 amendment 5).
