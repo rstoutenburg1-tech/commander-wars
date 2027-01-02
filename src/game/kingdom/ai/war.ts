@@ -8,7 +8,7 @@ import { troopCap } from '../troops';
 import { act, finishedKeep, type Think } from './act';
 import { keepInDanger } from './defend';
 import { behindWall, bodyOf, centreOf, enemySeats, foesOf, guarded, keepOfSeat, knownStrength, lacks, lateWar, menOn, middleOf, near, roundTo, shutGate, strength, townOf } from './foes';
-import { armyHero, armyMen, bringHome, freeHero, handOver, homeMen, intoArmy, onKegErrand, orderMen, ATTACK } from './groups';
+import { armyHero, armyMen, bringHome, freeHero, handOver, homeMen, intoArmy, onKegErrand, orderMen, trailKegs, trailing, ATTACK } from './groups';
 import type { WarPhase } from './state';
 
 /**
@@ -135,7 +135,7 @@ function march(t: Think, men: readonly Unit[], hero: Unit | undefined, at: Point
 const marchLimit = (t: Think, men: readonly Unit[]) => seconds(t, men, t.state.war.way.length * rulesOf(t).leg) * rulesOf(t).slack + rulesOf(t).marchSeconds;
 /** Whether every part of the army has come up to this place, but for a few stragglers; its engines are always waited for. */
 const together = (t: Think, men: readonly Unit[], to: Point) => Object.values(ATTACK).every(index => {
-  const part = men.filter(u => u.regiment === index);
+  const part = men.filter(u => u.regiment === index && !trailing(t, u));
   return !part.length || index !== ATTACK.siege && part.length <= men.length * rulesOf(t).few || distance(middleOf(part), to) <= rulesOf(t).together || near(part, to, rulesOf(t).together).length >= part.length * rulesOf(t).most;
 });
 
@@ -370,6 +370,10 @@ function onward(t: Think, men: readonly Unit[], at: Point, own: number) {
 
 /** One think of the war. `danger`: those at home have an enemy to meet. */
 export function stepWar(t: Think, danger: boolean) {
+  stepPhase(t, danger);
+  trailKegs(t);
+}
+function stepPhase(t: Think, danger: boolean) {
   const { w, p, state } = t, { war } = state, rules = rulesOf(t), at = home(w, p.id);
   if (war.phase === 'home') {
     const left = armyMen(t);

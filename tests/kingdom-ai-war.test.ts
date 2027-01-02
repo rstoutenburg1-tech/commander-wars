@@ -588,3 +588,33 @@ test('the computer forces a Gate with defenders at its doors: the man with the k
   assert.ok(blasts >= 1, 'by a keg');
   nothingRefused(w);
 });
+
+/** #278: two bands of enemies who meet the army on its way: footmen, archers and knights of each, and how far along the way each stands. */
+const AMBUSHES: readonly [footmen: number, archers: number, knights: number, first: number, second: number][] = [[16, 0, 0, 0.35, 0.65], [10, 6, 0, 0.35, 0.65], [0, 0, 10, 0.35, 0.65], [12, 6, 0, 0.4, 0.6], [10, 0, 5, 0.4, 0.7], [8, 10, 0, 0.35, 0.7]];
+
+test('the man with the keg walks behind the army, and in most set-ups one arrives at the Gate though enemies meet it on the way', t => {
+  const arrived = AMBUSHES.map(([footmen, archers, knights, first, second]) => {
+    const { w, ring } = kegScene(), gate = ring.gate!;
+    until(w, 200, () => war(w).phase === 'march', 'the march');
+    const way = war(w).way;
+    for (const along of [first, second]) {
+      const at = way[Math.min(way.length - 1, Math.max(1, Math.round((way.length - 1) * along)))];
+      men(w, FOE, 'footman', footmen, at); men(w, FOE, 'archer', archers, beside(at, 0, 6)); men(w, FOE, 'knight', knights, beside(at, 0, -6));
+    }
+    // Every ten seconds of the march: how much farther from the Gate the man with the keg is than the middle of the others.
+    let lost = 0;
+    const behind: number[] = [];
+    for (let i = 0; i < 20 * 600 && !gate.forced && !w.effects.some(e => e.kind === 'keg'); i++) {
+      step(w, 0.05);
+      if (!lost && !troops(w).some(u => u.keg)) lost = w.time;
+      const carriers = army(w).filter(u => u.keg), others = army(w).filter(u => !u.keg);
+      if (i % 200 === 199 && war(w).phase === 'march' && carriers.length && others.length) behind.push(...carriers.map(u => distance(u, gate) - distance(middle(others), gate)));
+    }
+    const trails = behind.length ? behind.reduce((a, b) => a + b) / behind.length : 0;
+    const forced = !!gate.forced || w.effects.some(e => e.kind === 'keg');
+    t.diagnostic(`${footmen}f ${archers}a ${knights}k at ${first} and ${second}: ${forced ? `a keg went off at ${w.time.toFixed(0)} s` : lost ? `kegs lost at ${lost.toFixed(0)} s` : 'no keg arrived'}, ${troops(w).length} of 20 left, ${war(w).attacks} attacks, carriers ${trails.toFixed(0)} m behind on the march`);
+    assert.ok(trails > 8, `the carriers keep behind: ${trails}`);
+    return forced;
+  });
+  assert.ok(arrived.filter(Boolean).length > AMBUSHES.length / 2, `${arrived}`);
+});
