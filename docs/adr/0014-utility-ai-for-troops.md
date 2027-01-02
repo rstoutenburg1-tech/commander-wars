@@ -162,6 +162,29 @@ Owner's request: fights work as in The Scouring. Each melee soldier takes an ene
 - **The boss lane.** Men going for a place at the boss walk round outside its strikers, a sixth of a turn at a time; those without a place wait.
 - `utility.sidestepLookAhead` (3) is how near a body must be to start a sidestep on the way to a Gate or Structure.
 
+### Amendment 6: the single units choose with the scorer (#219, 2027-01-01)
+
+This builds the part of the "For a unit with no Regiment" table that #190 did not. Where the two differ, this is what is built.
+
+**The loop.** Beside the Regiment loop there is one for single units (`behaviour/units.ts`): siege engines, the boss and the hero of an AI player. It uses the same scorer (`choose`: weight times the curved Considerations, the inertia bonus, the commit time) with lists of its own in Balance `utility.units`. The lists are not keyed by player order and have no Stance rows: what a unit may not do in its situation is marked forbidden in code, by the rules below. The cadence is `decisionTicks`, staggered by Unit id (`(step + id) mod decisionTicks`). Engines and AI heroes decide at the end of `stepRegiments`, after every Regiment's goals are set; the boss decides in the combat step, just before it picks its enemy, on every step and with no commit time (its Considerations are yes or no, and it turns on an enemy the step one enters its circle). A Behaviour acts only through order fields (`order`, `goal`, `target`, `autoTarget`), never a position. No switch: the new code is the only code. A player's hero, and any hero of a seat that is not AI, is never given a Behaviour. **Kingdom is unchanged**: none of this loop runs there. Catapult set-up (`stepSetUp`), the way through walls (`kingdom/breach.ts`) and the Kingdom computer player (`kingdom/ai`), which orders its own hero, stay in charge; a Kingdom match has no boss.
+
+| Unit | Behaviours (in tie order) | Considerations | Effect |
+|---|---|---|---|
+| Boss | `guard`, `engage`, `return` | `intruder` (an enemy that is no Structure inside its leash circle), `offPost` | `engage`: the combat step picks its enemy as before. `guard`, `return`: it takes none; with none it walks to its post |
+| AI hero | `hold`, `march`, `engage`, `withdraw` | `hasPlan` (the AI has somewhere for it), `enemyAtHand` (an enemy troop or hero within `tuning.combat.defaultAwareness`), `hurt` (health below the difficulty's `retreatHp`) | `hold`: nothing written. `march`: `advance` to the AI's goal. `engage`: `advance` at that enemy. `withdraw`: `retreat` toward the Keep (`tuning.ai.retreatBaseFactor`) |
+| Siege engine | `station`, `strike`, `pullback` | `targetAtHand` (ram: a Gate or Structure within the doctrine's aggro with no defender at the passage; catapult: an enemy between its minimum and its range), `threatened` (an enemy melee troop or hero within `utility.units.engineDanger`), `escorted` (a friendly troop that is no engine, or the hero, within `engineEscort`) | `station`, `strike`: nothing written; the Regiment's order and the combat step's own choice of target stand. `pullback`: `move` to the nearest friendly troop of its Regiment that is no engine, else of its Team, else the hero, else the muster point; the target is dropped |
+
+The AI player still decides where its army goes. `stepAI` keeps that goal on the hero (`Unit.aiGoal`) and has it decide at once, with no commit time, writing the chosen order even if the Behaviour is the same as before; between thinks the order is written only when the Behaviour changes. So a hero now withdraws within a quarter of a second of being hurt, not at the next think. **`escort` is not in the hero's list**: it was `marchWithArmy`, which ADR 0015 removed.
+
+**An engine beside its Regiment's order.** The Regiment's order stands, and the engine's own choice is only what it does inside it (rule 1: an order is never overruled).
+
+- `station` is always allowed: it is the engine doing what its Regiment was told.
+- `strike` is forbidden while the Regiment is Routing or the engine's order is a Move or a Retreat. Under Hold it strikes only what is in reach without moving, as the order already has it.
+- `pullback` leaves the engine's place, so as in amendment 4 it is for AI players' engines only, and only under a Regiment whose standing order is an Advance or a Follow. Never under Move, Hold, Attack or Retreat, never while Routing, never for a detached engine. A Behaviour that becomes forbidden ends at once.
+- A Regiment does not wait for, or turn back for, an engine that has pulled back.
+
+**State.** `Unit.behaviour`, `behaviourSince`, `refuge` and `aiGoal`, all server side and not sent. They are written only where they are needed: none for the boss, and for an engine only while it pulls back. The decision log (`enableDecisionLog`) has a second part, `unitDecisions(w, id)`.
+
 ## Scoring, determinism and stability
 
 - **Scoring.** For each Behaviour the Stance allows: `score = weight * doctrineFit * product(curve(consideration))`. The highest wins. A forced Behaviour is chosen without being scored against others (its score is still written to the debug read-out); a forbidden one is not scored.

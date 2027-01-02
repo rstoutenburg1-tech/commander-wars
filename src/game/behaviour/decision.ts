@@ -76,7 +76,10 @@ export interface DecisionEntry {
   scores: BehaviourScore[];
 }
 /** Starts the per-Regiment decision log for this World (debug and test runs). A normal World has none and pays one `undefined` test per decision. */
-export function enableDecisionLog(w: World): Map<string, DecisionEntry[]> { return w.decisionLog ??= new Map(); }
+export function enableDecisionLog(w: World): Map<string, DecisionEntry[]> {
+  w.unitDecisionLog ??= new Map();
+  return w.decisionLog ??= new Map();
+}
 const logKey = (r: Pick<Regiment, 'team' | 'index'>) => `${r.team}:${r.index}`;
 /** The decisions a Regiment has made, oldest first; empty without `enableDecisionLog`. */
 export function decisionHistory(w: World, r: Pick<Regiment, 'team' | 'index'>): readonly DecisionEntry[] { return w.decisionLog?.get(logKey(r)) ?? []; }
@@ -155,9 +158,13 @@ function standGuard(r: Regiment, view: ReturnType<typeof regimentView>) {
  * A Routing Regiment decides on every step and scores `rout` and `rally` only; `updateRouting`, later in the same step, keeps its quiet clock and its zero Cohesion.
  */
 export function decideRegiment(w: World, r: Regiment, slot: number) {
-  if (!decisionObserver) return decideRegimentNow(w, r, slot);
+  timeDecision(() => decideRegimentNow(w, r, slot));
+}
+/** Runs one decision, or one round of the single units' (`units.ts`), and tells the observer what it cost. */
+export function timeDecision<T>(run: () => T): T {
+  if (!decisionObserver) return run();
   const started = performance.now();
-  try { decideRegimentNow(w, r, slot); } finally { decisionObserver(performance.now() - started); }
+  try { return run(); } finally { decisionObserver(performance.now() - started); }
 }
 
 /**
