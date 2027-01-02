@@ -29,7 +29,8 @@ for (let i = 0; i < args.length; i++) {
 const list = (name: string, fallback: string) => (values.get(name) ?? fallback).split(',');
 const limitSeconds = Number(values.get('--seconds') ?? 2700), workers = Number(values.get('--workers') ?? 2);
 if (!(limitSeconds > 0) || workers !== 1 && workers !== 2) usage('bad --seconds or --workers (1 or 2)');
-const jobs: MatchJob[] = list('--map', 'default,riverlands').flatMap(map => list('--alliance', '0').flatMap(alliance => list('--rotate', '0,1,2,3').map(rotate => {
+// Maps take turns, so that a run stopped early has played every one.
+const jobs: MatchJob[] = list('--rotate', '0,1,2,3').flatMap(rotate => list('--alliance', '0').flatMap(alliance => list('--map', 'default,riverlands').map(map => {
   if (!KINGDOM_ALLIANCES[Number(alliance)] || !(Number(rotate) >= 0)) usage('bad --alliance or --rotate');
   return { map, alliance: KINGDOM_ALLIANCES[Number(alliance)], rotate: Number(rotate), limitSeconds, overrides };
 })));

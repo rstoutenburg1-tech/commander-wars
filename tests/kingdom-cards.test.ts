@@ -88,7 +88,7 @@ test('the builder card: orders and three pages that hold every building once', (
   assert.equal(farm.detail, '0g / 60w / 0o');
   assert.equal(farm.reason, undefined);
   assert.match(farm.description!, /Needs a finished Keep\./);
-  assert.equal(wall.detail, '0g / 2w / 0o per m');
+  assert.equal(wall.detail, '1g / 1w / 0o per m');
   assert.equal(wall.reason, undefined);
   assert.deepEqual(wall.line, { material: 'timber', pieceLength: 8 });
   assert.deepEqual(slotOf(fresh, ctx, 'build:goldmine').place, { building: 'goldmine', halfWidth: 10, halfDepth: 11.875, snap: 'deposit', resource: 'gold' });

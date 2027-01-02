@@ -129,7 +129,7 @@ test('an unfinished site is paid for, stands at a tenth of its health and blocks
   const yaw = Math.PI / 5, there = spot(w, 'barracks', MIDDLE, 0, yaw);
   const inCorner = (b: Unit) => ({ x: b.x + 8.5 * Math.cos(yaw) + 9 * Math.sin(yaw), z: b.z - 8.5 * Math.sin(yaw) + 9 * Math.cos(yaw) });
   const barracks = place(w, 'barracks', there, yaw);
-  assert.deepEqual([player.gold, player.wood, player.ore], [340, 180, 100]);
+  assert.deepEqual([player.gold, player.wood, player.ore], [280, 220, 100]);
   assert.deepEqual(barracks.footprint, { halfWidth: 9.375, halfDepth: 10, yaw });
   assert.equal(barracks.facing, yaw);
   assert.deepEqual([barracks.hp, barracks.maxHp], [160, 1600]);
@@ -148,7 +148,7 @@ test('cancel pays back the unbuilt share, to the owner only, and never for a fin
   assert.equal(applyAction(w, 1, { type: 'cancelBuild', id: barracks.id }), false);
   assert.equal(applyAction(w, 0, { type: 'cancelBuild', id: unitOf(w, 0, 'base').id }), false);
   assert.equal(applyAction(w, 0, { type: 'cancelBuild', id: barracks.id }), true);
-  assert.deepEqual([player.gold, player.wood], [385, 270]);
+  assert.deepEqual([player.gold, player.wood], [370, 280]);
   assert.equal(unitOf(w, 0, 'builder').job, undefined);
 });
 

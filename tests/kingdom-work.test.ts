@@ -120,7 +120,7 @@ test('damage taken while building stays, and repair is paid as it heals, waits a
   until(w, 30, () => !!builder.working);
   const seconds = until(w, 30, () => site.hp === site.maxHp);
   assert.ok(Math.abs(seconds - 35 / 2) < 0.3, `half the health in ${seconds} s`);
-  assert.ok(Math.abs(1000 - player.gold - 60 * 0.35 / 2) < 0.05 && Math.abs(1000 - player.wood - 120 * 0.35 / 2) < 0.1, `${1000 - player.gold} gold, ${1000 - player.wood} wood`);
+  assert.ok(Math.abs(1000 - player.gold - 120 * 0.35 / 2) < 0.1 && Math.abs(1000 - player.wood - 80 * 0.35 / 2) < 0.05, `${1000 - player.gold} gold, ${1000 - player.wood} wood`);
   assert.equal(builder.job, undefined);
 
   damageUnit(w, site, enemy, 800);
