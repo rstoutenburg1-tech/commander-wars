@@ -20,6 +20,10 @@ export interface UnitDecisionEntry {
 /** The decisions a single unit has made, oldest first; empty without `enableDecisionLog`. */
 export function unitDecisions(w: World, id: number): readonly UnitDecisionEntry[] { return w.unitDecisionLog?.get(id) ?? []; }
 
+/** A radius test without a square root: these scans run over every Unit. */
+const within = (a: Point, b: Point, radius: number) => (a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z) <= radius * radius;
+/** More than any footprint reaches from its middle: an enemy further off than a reach and this is not looked at closer. */
+const FOOTPRINT_SLACK = 20;
 const due = (w: World, u: Unit) => ((w.step ?? 0) + u.id) % w.balance.utility.decisionTicks === 0;
 
 function score<L extends UnitList>(w: World, u: Unit, list: L, considerations: Record<string, number>, allowed: (id: UnitBehaviourId<L>) => boolean, waiveCommit = false): UnitBehaviourId<L> | null {
@@ -43,7 +47,7 @@ function score<L extends UnitList>(w: World, u: Unit, list: L, considerations: R
  */
 export function decideBoss(w: World, boss: Unit): UnitBehaviourId<'boss'> | null {
   const post = w.map.boss;
-  const intruder = w.units.some(t => t.hp > 0 && t.garrison === undefined && enemies(w, boss.team, t.team) && !isStructureUnit(t.kind) && distance(t, post) <= post.radius && !inMerchantZone(t, w.map));
+  const intruder = w.units.some(t => within(t, post, post.radius) && t.hp > 0 && t.garrison === undefined && enemies(w, boss.team, t.team) && !isStructureUnit(t.kind) && !inMerchantZone(t, w.map));
   return score(w, boss, 'boss', { intruder: intruder ? 1 : 0, offPost: distance(boss, post) > 0.05 ? 1 : 0 }, () => true);
 }
 
@@ -62,7 +66,7 @@ export function decideHero(w: World, p: Player, hero: Unit, fresh = false) {
   const awareness = w.balance.tuning.combat.defaultAwareness;
   let near: Unit | undefined, nearest: number = awareness;
   for (const t of w.units) {
-    if (t.hp <= 0 || t.garrison !== undefined || !isArmyUnit(t.kind) || !enemies(w, p.id, t.team) || inMerchantZone(t, w.map)) continue;
+    if (!within(hero, t, nearest) || t.hp <= 0 || t.garrison !== undefined || !isArmyUnit(t.kind) || !enemies(w, p.id, t.team) || inMerchantZone(t, w.map)) continue;
     const d = distance(hero, t);
     if (d <= nearest) { near = t; nearest = d; }
   }
@@ -84,7 +88,7 @@ export function decideHero(w: World, p: Player, hero: Unit, fresh = false) {
 function targetAtHand(w: World, engine: Unit, r: Regiment | undefined) {
   const ram = hasUnitFlag(engine.kind, 'ram');
   const reach = ram ? Math.max(engine.range, r ? w.balance.doctrine[r.engagement].aggro : w.balance.tuning.combat.defaultAwareness) : engine.range;
-  return w.units.some(t => t.hp > 0 && enemies(w, engine.team, t.team) && !inMerchantZone(t, w.map) && targetGap(w, engine, t) <= reach
+  return w.units.some(t => within(engine, t, reach + FOOTPRINT_SLACK) && t.hp > 0 && (!ram || isStructureUnit(t.kind) || hasUnitFlag(t.kind, 'gate')) && enemies(w, engine.team, t.team) && !inMerchantZone(t, w.map) && targetGap(w, engine, t) <= reach
     && siegeTargetable(w, engine, t) && !(ram && hasUnitFlag(t.kind, 'gate') && defenderAtPassage(w, engine, t)));
 }
 
@@ -109,15 +113,17 @@ function stepEngine(w: World, u: Unit) {
   if (due(w, u) || u.behaviour === 'pullback' && !mayLeave) {
     const { engineDanger, engineEscort } = w.balance.utility.units;
     let threatened = false, escorted = false;
-    for (const t of w.units) {
-      if (t.hp <= 0 || t === u || t.garrison !== undefined || !isArmyUnit(t.kind) || isSiegeEngine(t.kind)) continue;
+    const look = Math.max(engineDanger, engineEscort);
+    if (mayLeave) for (const t of w.units) {
+      if (!within(u, t, look) || t.hp <= 0 || t === u || t.garrison !== undefined || !isArmyUnit(t.kind) || isSiegeEngine(t.kind)) continue;
       if (enemies(w, u.team, t.team)) threatened ||= !isRangedTroopDefinition(t.kind) && distance(u, t) <= engineDanger;
       else if (t.team === u.team) escorted ||= distance(u, t) <= engineEscort;
     }
     // The order the engine is under, before any pull back of its own was written over it.
     const order = r && !u.tactical ? r.movement : u.order;
-    const chosen = score(w, u, 'siege', { targetAtHand: targetAtHand(w, u, r) ? 1 : 0, threatened: threatened ? 1 : 0, escorted: escorted ? 1 : 0 },
-      id => id === 'station' || (id === 'strike' ? !routing && order !== 'move' && order !== 'retreat' : mayLeave));
+    const mayStrike = !routing && order !== 'move' && order !== 'retreat';
+    const chosen = score(w, u, 'siege', { targetAtHand: mayStrike && targetAtHand(w, u, r) ? 1 : 0, threatened: threatened ? 1 : 0, escorted: escorted ? 1 : 0 },
+      id => id === 'station' || (id === 'strike' ? mayStrike : mayLeave));
     if (chosen === 'pullback') {
       if (u.behaviour !== 'pullback') { u.behaviour = 'pullback'; u.behaviourSince = w.time; }
       u.refuge = refugeFor(w, u);
