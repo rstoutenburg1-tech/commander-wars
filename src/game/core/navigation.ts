@@ -32,13 +32,13 @@ interface SearchScratch {
   costStamp: Uint32Array;
   previous: Int32Array;
   closedStamp: Uint32Array;
-  heuristicCosts: Float64Array;
-  /** cost + weighted heuristic, set whenever a node's cost changes. */
-  priorities: Float64Array;
+  /** The open set, a binary heap: at each place of it the node and its two keys, cost + weighted heuristic and the heuristic, side by side. */
   heapNodes: Int32Array;
+  heapPriorities: Float64Array;
+  heapHeuristics: Float64Array;
+  /** Where a node stands in the heap, while `heapStamp` is of this search. */
   heapPositions: Int32Array;
   heapStamp: Uint32Array;
-  heapSize: number;
   searchGeneration: number;
 }
 interface NavGrid {
@@ -1210,14 +1210,25 @@ export function projectWalkable(p: Point, map: MapDefinition, structures: readon
   return projectOnComponent(p, map, grid, startComponent);
 }
 
+/** Every so many samples of a line are looked at first. */
+const COARSE = 8;
 function segmentWalkable(a: Point, b: Point, map: MapDefinition, grid: NavGrid) {
   if (!walkableOnGrid(a, map, grid) || !walkableOnGrid(b, map, grid)) return false;
   const count = Math.max(1, Math.ceil(distance(a, b) / (CELL_SIZE / 2)));
-  const { columns, rows, min, walkable, geometryEdge } = grid;
+  const { columns, rows, min, walkable, geometryEdge } = grid, right = columns - 1, bottom = rows - 1, ax = a.x, az = a.z, dx = b.x - ax, dz = b.z - az;
+  // A long line that is shut is most often shut by a wide thing, which every few samples find at once: the answer is the same in any order.
+  for (let i = COARSE; i < count; i += COARSE) {
+    const t = i / count;
+    let x = Math.floor((ax + dx * t - min) / CELL_SIZE), z = Math.floor((az + dz * t - min) / CELL_SIZE);
+    x = x < 0 ? 0 : x > right ? right : x; z = z < 0 ? 0 : z > bottom ? bottom : z;
+    if (!walkable[z * columns + x]) return false;
+  }
   let previousX = -1, previousZ = -1;
   for (let i = 0; i <= count; i++) {
-    const t = i / count, px = a.x + (b.x - a.x) * t, pz = a.z + (b.z - a.z) * t;
-    const x = clamp(Math.floor((px - min) / CELL_SIZE), 0, columns - 1), z = clamp(Math.floor((pz - min) / CELL_SIZE), 0, rows - 1), index = z * columns + x;
+    const t = i / count, px = ax + dx * t, pz = az + dz * t;
+    let x = Math.floor((px - min) / CELL_SIZE), z = Math.floor((pz - min) / CELL_SIZE);
+    x = x < 0 ? 0 : x > right ? right : x; z = z < 0 ? 0 : z > bottom ? bottom : z;
+    const index = z * columns + x;
     if (!walkable[index]) return false;
     // A cell whose centre is open can still hold a sliver of Terrain (a narrow gap between a ford and a bridge): take the exact point test there.
     if (geometryEdge[index] && !walkableGeometry({ x: px, z: pz }, map)) return false;
@@ -1382,9 +1393,9 @@ function scratchFor(count: number): SearchScratch {
   let scratch = sharedScratch.get(count);
   if (!scratch) {
     scratch = {
-      costs: new Float64Array(count), costStamp: new Uint32Array(count), previous: new Int32Array(count),
-      closedStamp: new Uint32Array(count), heuristicCosts: new Float64Array(count), priorities: new Float64Array(count), heapNodes: new Int32Array(count),
-      heapPositions: new Int32Array(count), heapStamp: new Uint32Array(count), heapSize: 0, searchGeneration: 0,
+      costs: new Float64Array(count), costStamp: new Uint32Array(count), previous: new Int32Array(count), closedStamp: new Uint32Array(count),
+      heapNodes: new Int32Array(count), heapPriorities: new Float64Array(count), heapHeuristics: new Float64Array(count),
+      heapPositions: new Int32Array(count), heapStamp: new Uint32Array(count), searchGeneration: 0,
     };
     sharedScratch.set(count, scratch);
   }
@@ -1398,54 +1409,35 @@ function findCells(start: number, goal: number, grid: NavGrid) {
   let generation = (scratch.searchGeneration + 1) >>> 0;
   if (!generation) { scratch.costStamp.fill(0); scratch.closedStamp.fill(0); scratch.heapStamp.fill(0); generation = 1; }
   scratch.searchGeneration = generation;
-  // Hot loop: everything is read through locals (the cell arrays are large and the search runs per route).
-  const { costs, costStamp, previous, closedStamp, heuristicCosts, priorities, heapNodes, heapPositions, heapStamp } = scratch;
+  // Hot loop (it runs per route): everything is read through locals and nothing is a closure. The open set is ordered by
+  // (priority, heuristic, node), which leaves no ties, so which node comes next does not depend on how the heap is laid out.
+  const { costs, costStamp, previous, closedStamp, heapNodes, heapPriorities, heapHeuristics, heapPositions, heapStamp } = scratch;
   const { walkable, component, columns, rows } = grid, startComponent = component[start];
-  const goalX = goal % columns, goalZ = Math.floor(goal / columns);
-  const heuristicTo = (cellX: number, cellZ: number) => {
-    const dx = Math.abs(cellX - goalX), dz = Math.abs(cellZ - goalZ), diagonal = Math.min(dx, dz);
-    return (Math.max(dx, dz) - diagonal + diagonal * DIAGONAL) * CELL_SIZE;
-  };
-  const before = (left: number, right: number) => {
-    const leftF = priorities[left], rightF = priorities[right];
-    if (leftF !== rightF) return leftF < rightF;
-    const leftH = heuristicCosts[left], rightH = heuristicCosts[right];
-    return leftH < rightH || leftH === rightH && left < right;
-  };
-  let heapSize = 0;
+  const goalX = goal % columns, goalZ = (goal - goalX) / columns, startX = start % columns;
   costs[start] = 0; costStamp[start] = generation;
-  heuristicCosts[start] = heuristicTo(start % columns, Math.floor(start / columns)); priorities[start] = heuristicCosts[start] * HEURISTIC_WEIGHT;
-  const push = (node: number) => {
-    let index: number;
-    if (heapStamp[node] !== generation) {
-      index = heapSize++; heapNodes[index] = node; heapStamp[node] = generation; heapPositions[node] = index;
-    } else index = heapPositions[node];
-    while (index > 0) {
-      const parent = (index - 1) >> 1, parentNode = heapNodes[parent];
-      if (before(parentNode, node)) break;
-      heapNodes[index] = parentNode; heapPositions[parentNode] = index; index = parent;
-    }
-    heapNodes[index] = node; heapPositions[node] = index;
-  };
-  const pop = () => {
-    const first = heapNodes[0], last = heapNodes[--heapSize];
-    if (heapSize > 0) {
-      let index = 0;
-      while (index * 2 + 1 < heapSize) {
-        let child = index * 2 + 1;
-        if (child + 1 < heapSize && before(heapNodes[child + 1], heapNodes[child])) child++;
-        if (before(last, heapNodes[child])) break;
-        const node = heapNodes[child]; heapNodes[index] = node; heapPositions[node] = index; index = child;
-      }
-      heapNodes[index] = last; heapPositions[last] = index;
-    }
-    heapPositions[first] = -1;
-    return first;
-  };
-  push(start);
-  let reached = false;
+  {
+    const dx = Math.abs(startX - goalX), dz = Math.abs((start - startX) / columns - goalZ), diagonal = dx < dz ? dx : dz;
+    const h = ((dx > dz ? dx : dz) - diagonal + diagonal * DIAGONAL) * CELL_SIZE;
+    heapNodes[0] = start; heapPriorities[0] = h * HEURISTIC_WEIGHT; heapHeuristics[0] = h; heapStamp[start] = generation; heapPositions[start] = 0;
+  }
+  let heapSize = 1, reached = false;
   while (heapSize) {
-    const current = pop();
+    const current = heapNodes[0];
+    if (--heapSize > 0) {
+      const last = heapNodes[heapSize], lastPriority = heapPriorities[heapSize], lastHeuristic = heapHeuristics[heapSize];
+      let index = 0;
+      for (let child = 1; child < heapSize; child = index * 2 + 1) {
+        let priority = heapPriorities[child];
+        if (child + 1 < heapSize) {
+          const other = heapPriorities[child + 1];
+          if (other < priority || other === priority && (heapHeuristics[child + 1] < heapHeuristics[child] || heapHeuristics[child + 1] === heapHeuristics[child] && heapNodes[child + 1] < heapNodes[child])) { child++; priority = other; }
+        }
+        if (lastPriority < priority || lastPriority === priority && (lastHeuristic < heapHeuristics[child] || lastHeuristic === heapHeuristics[child] && last < heapNodes[child])) break;
+        const node = heapNodes[child];
+        heapNodes[index] = node; heapPriorities[index] = priority; heapHeuristics[index] = heapHeuristics[child]; heapPositions[node] = index; index = child;
+      }
+      heapNodes[index] = last; heapPriorities[index] = lastPriority; heapHeuristics[index] = lastHeuristic; heapPositions[last] = index;
+    }
     if (closedStamp[current] === generation) continue;
     closedStamp[current] = generation;
     if (current === goal) { reached = true; break; }
@@ -1459,7 +1451,17 @@ function findCells(start: number, goal: number, grid: NavGrid) {
       const cost = currentCost + NEIGHBOR_COST[n];
       if (costStamp[next] === generation && cost >= costs[next]) continue;
       costs[next] = cost; costStamp[next] = generation; previous[next] = current;
-      const h = heuristicTo(nx, nz); heuristicCosts[next] = h; priorities[next] = cost + h * HEURISTIC_WEIGHT; push(next);
+      const gx = nx > goalX ? nx - goalX : goalX - nx, gz = nz > goalZ ? nz - goalZ : goalZ - nz, diagonal = gx < gz ? gx : gz;
+      const h = ((gx > gz ? gx : gz) - diagonal + diagonal * DIAGONAL) * CELL_SIZE, priority = cost + h * HEURISTIC_WEIGHT;
+      let index: number;
+      if (heapStamp[next] !== generation) { index = heapSize++; heapStamp[next] = generation; } else index = heapPositions[next];
+      while (index > 0) {
+        const parent = (index - 1) >> 1, above = heapPriorities[parent];
+        if (above < priority || above === priority && (heapHeuristics[parent] < h || heapHeuristics[parent] === h && heapNodes[parent] < next)) break;
+        const node = heapNodes[parent];
+        heapNodes[index] = node; heapPriorities[index] = above; heapHeuristics[index] = heapHeuristics[parent]; heapPositions[node] = index; index = parent;
+      }
+      heapNodes[index] = next; heapPriorities[index] = priority; heapHeuristics[index] = h; heapPositions[next] = index;
     }
   }
   if (!reached) {
